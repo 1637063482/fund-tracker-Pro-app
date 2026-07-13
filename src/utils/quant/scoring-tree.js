@@ -2,7 +2,7 @@
 // 将 System Prompt 中的 F1-F4 档位规则翻译为确定性的 JS 决策树
 // 设计原则（防坑3）：输出"标签"(category/baseScore/scoreRange)，不输出连续分数
 // LLM 在 scoreRange 内做 ±1 微调，利用其模糊理解优势
-import { logDecisionTree, logVRCalc, logFundScore } from './quantLogger';
+import { logDecisionTree, logVRCalc, logFundScore } from './quantLogger.js';
 
 // ============================================================================
 // 通用工具：EMA / SMA
@@ -186,6 +186,17 @@ export function classifyF1a(ctx) {
     const macd = ctx.weeklyMACD || {};
     const macdBullish = (macd.dif || 0) > (macd.dea || 0) && (macd.dea || 0) > 0;
     if (macdBullish) {
+      // BIAS检查：偏离60日线>8%→短期超买，降分防追高
+      const deviationFrom60 = (price - dailyMA60) / dailyMA60;
+      if (deviationFrom60 > 0.08) {
+        return {
+          category: '站上关键均线+多头(短期超买,防追高)',
+          baseScore: 9,
+          scoreRange: [8, 10],
+          confidence: 'medium',
+          keySignals: ['价上穿60日均线', '价上穿20周均线', '乖离率过高>8%', '短期超买']
+        };
+      }
       return {
         category: '站上关键均线+周线MACD多头',
         baseScore: 13,
@@ -397,15 +408,16 @@ export function calcVRAndIntercept(ctx) {
     };
   }
 
-  // 拦截器(d)：虚假繁荣（权重强拉指数，全市场失血）← A股真正的掩护出货
-  // up>跌×1.5+指数跌=健康的高低切轮动，不是出货！删掉旧方向判定。
-  if (shChange > 0.005 && downCount > upCount * 2) {
+  // 拦截器(d)：结构性分化（权重拉指数，中小盘承压）← A股国家队/红利结构性行情特征
+  // 不再视为"虚假繁荣"熔断，改为风格切换信号传递给 CIO
+  // 阈值提高至跌>涨×3，避免在温和分化时触发
+  if (shChange > 0.005 && downCount > upCount * 3) {
     return {
-      score: 2,
-      category: '🚨虚假繁荣(权重独舞,虹吸全市场)',
-      reason: `上证+${(shChange*100).toFixed(1)}%但跌${downCount}>>涨${upCount}(${(downCount/Math.max(upCount,1)).toFixed(1)}:1)，权重强拉诱多，全市场失血`,
-      scoreRange: [0, 3],
-      overrides: { f3Cap: 3, f1CapIfAbove25: 25 },
+      score: 8,
+      category: '⚠️结构性分化(权重拉指数,中小盘承压)',
+      reason: `上证+${(shChange*100).toFixed(1)}%但跌${downCount}>>涨${upCount}(${(downCount/Math.max(upCount,1)).toFixed(1)}:1)，A股典型的结构性行情/红利托底特征，建议重仓大盘价值/红利，规避微盘`,
+      scoreRange: [6, 10],
+      overrides: { styleWarning: 'LARGE_CAP_FOCUS' },
       VR, vrSource
     };
   }
@@ -431,7 +443,7 @@ export function calcVRAndIntercept(ctx) {
     return {
       score: 3,
       category: '恐慌宣泄(爆量分歧,可能是V反前夜)',
-      reason: `VR=${VR.toFixed(1)}(>1.8) 成交=${todayTurnoverYi}亿 跌>涨，高量能意味着承接盘存在`,
+      reason: `VR=${VR.toFixed(1)}(>1.5) 成交=${todayTurnoverYi}亿 跌>涨，高量能意味着承接盘存在`,
       scoreRange: [1, 5],
       VR, vrSource
     };
@@ -496,12 +508,24 @@ export function calcVRAndIntercept(ctx) {
   // 注意: isConsecutiveDrop 和 isNearLow 应由调用方从K线数据传入。默认 false 防止误判。
   const isConsecutiveDrop = ctx.isConsecutiveDrop || false;
   const isNearLow = ctx.isNearLow || false;
+  // 独立判据：成交额 < 60日均量的60% + 有足够历史数据 → 极致缩量即信号
+  const extremeLowVolume = VR < 0.5 && validRecent.length >= 10;
   if (VR < 0.6 && isConsecutiveDrop && isNearLow) {
     return {
       score: 18,
       category: '地量见地价(空头衰竭变盘在即)',
       reason: `VR=${VR.toFixed(1)}(<0.6) 连跌后缩量企稳`,
       scoreRange: [16, 20],
+      VR, vrSource
+    };
+  }
+  // 极致缩量独立分支（无需连跌/低位参数，10日基线即可触发）
+  if (extremeLowVolume) {
+    return {
+      score: 14,
+      category: '极致缩量(空头衰竭,变盘信号)',
+      reason: `VR=${VR.toFixed(1)}(<0.5,低于60日均量60%) 成交${todayTurnoverYi}亿，市场交投极度清淡`,
+      scoreRange: [12, 16],
       VR, vrSource
     };
   }
@@ -562,14 +586,9 @@ export function classifyF1b(ctx) {
   const belowDaily60 = price < dailyMA60;
   const belowWeekly20 = price < weeklyMA20;
 
-  // 相关系数调整：用于后续各档位的分数修正
-  // correlation > 0.85: 双创跟风上证 → 衰减权重
-  // correlation < 0.65: 双创独立行情 → 提升权重
-  const corrAdj = correlationWithSH != null
-    ? (correlationWithSH > 0.85 ? 0.6
-        : correlationWithSH < 0.65 ? 1.2
-        : 1.0)
-    : 1.0;
+  // 相关系数参考：用于后续各档位的置信度调整，不直接修改基础分
+  // correlation > 0.85: 双创跟风上证 → confidence 调低
+  // correlation < 0.65: 双创独立行情 → confidence 调高
   const isHighCorr = correlationWithSH != null && correlationWithSH > 0.85;
   const isLowCorr = correlationWithSH != null && correlationWithSH < 0.65;
 
@@ -601,14 +620,13 @@ export function classifyF1b(ctx) {
   if (aboveDaily60 && aboveWeekly20 && ctx.weeklyMACD?.goldenCross) {
     const bb = ctx.bollinger;
     if (ctx.weeklyMACD?.bottomDivergence && bb?.squeeze) {
-      const bs = Math.round(15 * corrAdj);
       return {
         category: isHighCorr
-          ? `双创跟风(r=${correlationWithSH.toFixed(2)},结构牛衰减)`
-          : '双创周线MACD底背离+布林带宽收窄(结构牛市起点)',
-        baseScore: Math.min(bs, 15),
-        scoreRange: [Math.min(Math.round(14 * corrAdj * 0.5), 14), Math.min(bs, 15)],
-        confidence: isLowCorr ? 'very_high' : isHighCorr ? 'low' : 'high',
+          ? `双创跟风(r=${correlationWithSH.toFixed(2)},跟风)`
+          : '双创周线MACD底背离+布林带宽收窄(结构底部信号)',
+        baseScore: 15,
+        scoreRange: [13, 15],
+        confidence: isLowCorr ? 'very_high' : isHighCorr ? 'medium' : 'high',
         keySignals: ['周线MACD底背离', '布林带宽收窄', '站上关键均线'].concat(
           isHighCorr ? [`sh-cyb相关系数${correlationWithSH.toFixed(2)}(高度相关,跟风)`] : []
         ),
@@ -617,16 +635,15 @@ export function classifyF1b(ctx) {
     }
     const isExtremeBollinger = bb && parseFloat(bb.upper) > 0 && price > parseFloat(bb.upper) * 0.95;
     const baseScoreVal = isExtremeBollinger ? 9 : 13;
-    const adjusted = Math.round(baseScoreVal * corrAdj);
     return {
       category: isHighCorr
-        ? `双创跟风(r=${correlationWithSH.toFixed(2)},领涨衰减)`
+        ? `双创跟风(r=${correlationWithSH.toFixed(2)},跟风)`
         : isLowCorr
-        ? `双创领涨(r=${correlationWithSH.toFixed(2)},独立行情)`
-        : '双创领涨(站上关键均线+周线金叉/多头)',
-      baseScore: Math.min(adjusted, 15),
-      scoreRange: [Math.round((isExtremeBollinger ? 8 : 12) * corrAdj * 0.5), Math.min(adjusted, 15)],
-      confidence: isLowCorr ? 'very_high' : isHighCorr ? 'low' : 'high',
+        ? `双创偏强(r=${correlationWithSH.toFixed(2)},独立行情)`
+        : '双创偏多(站上关键均线+周线MACD金叉)',
+      baseScore: baseScoreVal,
+      scoreRange: isExtremeBollinger ? [8, 10] : [12, 14],
+      confidence: isLowCorr ? 'very_high' : isHighCorr ? 'medium' : 'high',
       keySignals: ['站上60日均线', '站上20周均线', '周线MACD金叉/多头', isExtremeBollinger ? '布林上轨附近(短期超买)' : '']
         .concat(isHighCorr ? [`相关系数${correlationWithSH.toFixed(2)}高,跟风`] : [])
         .filter(Boolean)
@@ -635,13 +652,12 @@ export function classifyF1b(ctx) {
 
   // ── 双创偏多：站上60日线+周线MACD未金叉但DIF走平 → 8-12 ──
   if (aboveDaily60 && !ctx.weeklyMACD?.goldenCross) {
-    const adjusted = Math.round(10 * corrAdj);
     return {
       category: isHighCorr
-        ? `双创跟风(r=${correlationWithSH.toFixed(2)},偏多衰减)`
+        ? `双创跟风(r=${correlationWithSH.toFixed(2)},跟风)`
         : '双创偏多(站上60日线,周线MACD未金叉)',
-      baseScore: Math.min(adjusted, 12),
-      scoreRange: [Math.round(8 * corrAdj * 0.5), Math.min(adjusted, 12)],
+      baseScore: 10,
+      scoreRange: [8, 12],
       confidence: isHighCorr ? 'low' : 'medium',
       keySignals: ['站上60日均线', '周线MACD未金叉'].concat(
         isHighCorr ? [`相关系数${correlationWithSH.toFixed(2)},跟风`] : []
@@ -1386,4 +1402,453 @@ export function allocateByScore(classWeights, fundScores, blackFunds = []) {
   }
 
   return result;
+}
+
+// ============================================================================
+// V2 预测系统 — 双极归一化 + 因子专职化 + 50% 水位线
+// 与 V1 完全独立，可并行运行对比验证
+// 每个函数返回 { baseRatio, baseScore, maxScore, scoreRange, confidence, keySignals, category, overrides }
+//   baseRatio = baseScore / maxScore（0-1，用于动态权重计算）
+//   baseScore = 当前档位的绝对分
+//   maxScore = 该因子的满分
+// ============================================================================
+
+// ── V2 满分常量（Auto-Tuner 锁定目标值）──
+const V2_MAX = { F1a: 25, F1b: 12, F2: 20, F3: 20, F4: 10 };
+const V2_NORM_TOTAL = 87; // 25+12+20+20+10
+
+/**
+ * V2 F1a: 估值锚定 + 技术背离 — 中性基线 12.5/25 (50%)
+ * 专职做宏观赔率，估值极端和背离产生分数，均线位置降为辅助
+ */
+export function classifyF1a_v2(ctx) {
+  const MAX = V2_MAX.F1a;
+  const { price, dailyMA60, weeklyMA20, pePercentile, monthlyPosition, monthlyTopDivergence,
+    weeklyMACD, weeklyBollinger, weeklyTopDivergence, weeklyBottomDivergence } = ctx;
+
+  const hasTopDiv = (weeklyMACD?.topDivergence || weeklyTopDivergence) && !ctx.topDivergenceResolved;
+
+  // 第1层: 周线顶背离+高估值 → 极度看空 0-3
+  if (hasTopDiv && (pePercentile > 70)) {
+    return {
+      baseScore: 1, maxScore: MAX, baseRatio: 1 / MAX,
+      scoreRange: [0, 3], confidence: 'high',
+      category: '周线MACD顶背离+估值偏高(系统风险预警)',
+      keySignals: ['周线顶背离', `PE分位${pePercentile}%`],
+      overrides: { totalCap: 45 }
+    };
+  }
+
+  // 第2层: 月K上轨+多周期顶背离+极致高估 → 0-1
+  if (monthlyPosition === 'upper' && monthlyTopDivergence && pePercentile > 80) {
+    return {
+      baseScore: 1, maxScore: MAX, baseRatio: 1 / MAX,
+      scoreRange: [0, 1], confidence: 'high',
+      category: '月K上轨+多周期顶背离+估值极高',
+      keySignals: ['月K上轨', '多周期顶背离', `PE分位${pePercentile}%`],
+      overrides: { totalCap: 45 }
+    };
+  }
+
+  // 第3层: 月K下轨+底背离+估值<20% → 极度看多 23-25
+  if (monthlyPosition === 'lower' && (weeklyMACD?.bottomDivergence || weeklyBottomDivergence) && pePercentile < 20) {
+    return {
+      baseScore: 24, maxScore: MAX, baseRatio: 24 / MAX,
+      scoreRange: [23, 25], confidence: 'high',
+      category: '月K下轨+周K底背离+估值极低(绝对大底)',
+      keySignals: ['月K下轨', '周K底背离', `PE分位${pePercentile}%`]
+    };
+  }
+
+  // 第4层: 周线底背离+布林收窄 → 强烈看多 18-22
+  if ((weeklyMACD?.bottomDivergence || weeklyBottomDivergence) && weeklyBollinger?.squeeze) {
+    return {
+      baseScore: 20, maxScore: MAX, baseRatio: 20 / MAX,
+      scoreRange: [18, 22], confidence: 'high',
+      category: '周线MACD底背离+布林带宽收窄(中期底部)',
+      keySignals: ['周线MACD底背离', '布林带宽收窄']
+    };
+  }
+
+  // 第5层: 估值极低(<15%) → 看多 16-20
+  if (pePercentile != null && pePercentile < 15) {
+    return {
+      baseScore: 18, maxScore: MAX, baseRatio: 18 / MAX,
+      scoreRange: [16, 20], confidence: 'medium',
+      category: '估值进入历史极低位(未来12月预期收益高)',
+      keySignals: [`PE分位${pePercentile}%(极低)`]
+    };
+  }
+
+  // 第6层: 估值偏低(15-30%) → 温和看多 12-16
+  if (pePercentile != null && pePercentile >= 15 && pePercentile < 30) {
+    return {
+      baseScore: 14, maxScore: MAX, baseRatio: 14 / MAX,
+      scoreRange: [12, 16], confidence: 'medium',
+      category: '估值偏低(具备安全边际)',
+      keySignals: [`PE分位${pePercentile}%(偏低)`]
+    };
+  }
+
+  // 第7层: 估值偏高(>70%) — 动量豁免检查
+  if (pePercentile != null && pePercentile > 70) {
+    const macd = weeklyMACD || {};
+    const isMomentumStrong = (macd.dif || 0) > (macd.dea || 0) && (macd.dea || 0) > 0;
+    if (isMomentumStrong && !hasTopDiv) {
+      // 动量豁免: MACD多头排列中, 回到中性基线
+      return {
+        baseScore: 12, maxScore: MAX, baseRatio: 12 / MAX,
+        scoreRange: [10, 14], confidence: 'low',
+        category: '估值偏高但有动量支撑(趋势未破,中性观察)',
+        keySignals: [`PE分位${pePercentile}%`, 'MACD多头排列']
+      };
+    }
+    // 无动量支撑 → 看空
+    return {
+      baseScore: 5, maxScore: MAX, baseRatio: 5 / MAX,
+      scoreRange: [3, 7], confidence: 'medium',
+      category: '估值偏高+动量衰竭(顶背离风险)',
+      keySignals: [`PE分位${pePercentile}%`, '动量衰竭']
+    };
+  }
+
+  // 第8层: 估值中性(30-70%)+无背离 → 中性基线 12.5/25
+  return {
+    baseScore: 12, maxScore: MAX, baseRatio: 0.5,
+    scoreRange: [10, 14], confidence: 'none',
+    category: '估值中性(无极端预测信号)',
+    keySignals: [`PE分位${pePercentile ?? '?'}%`, '中性基线']
+  };
+}
+
+/**
+ * V2 F1b: 专职双创背离检测 — 中性基线 6/12 (50%)
+ * 只有背离信号产生分数, 无背离 = 基线
+ */
+export function classifyF1b_v2(ctx) {
+  const MAX = V2_MAX.F1b;
+  const macd = ctx.weeklyMACD || {};
+
+  // 红线: 周线MACD顶背离 → 0-3
+  if (macd.topDivergence) {
+    return {
+      baseScore: 2, maxScore: MAX, baseRatio: 2 / MAX,
+      scoreRange: [0, 3], confidence: 'high',
+      category: '双创周线MACD顶背离',
+      keySignals: ['创业板周线顶背离(价新高DIF未新高)'],
+      overrides: { f1bCap: 6 }
+    };
+  }
+
+  // 日K顶背离 → 1-3
+  if (ctx.dailyTopDivergence) {
+    return {
+      baseScore: 2, maxScore: MAX, baseRatio: 2 / MAX,
+      scoreRange: [1, 3], confidence: 'high',
+      category: '双创日K顶背离+冲高回落',
+      keySignals: ['日K顶背离', '冲高回落']
+    };
+  }
+
+  // 周线底背离 → 强烈看多 10-12
+  if (macd.bottomDivergence) {
+    return {
+      baseScore: 11, maxScore: MAX, baseRatio: 11 / MAX,
+      scoreRange: [10, 12], confidence: 'high',
+      category: '双创周线MACD底背离(中期底部信号)',
+      keySignals: ['双创周线底背离']
+    };
+  }
+
+  // 无背离 → 中性基线 6/12
+  return {
+    baseScore: 6, maxScore: MAX, baseRatio: 0.5,
+    scoreRange: [5, 7], confidence: 'none',
+    category: '双创无独立背离信号(中性基线)',
+    keySignals: ['无背离信号']
+  };
+}
+
+/**
+ * V2 F2: 专职微观反转 — 中性基线 10/20 (50%)
+ * 只有反转信号产生分数, 删除描述性分支
+ */
+export function classifyF2_v2(ctx) {
+  const MAX = V2_MAX.F2;
+  const mult = ctx.isChuangYe ? 2 : 1;
+  const dev20Threshold = 5 * mult;   // 上证5%, 双创10% (比V1更严)
+  const dev60Threshold = 8 * mult;   // 上证8%, 双创16%
+
+  const isOversold = Math.abs(ctx.deviation20d) > dev20Threshold ||
+    Math.abs(ctx.deviation60d) > dev60Threshold ||
+    ctx.touchBollLower ||
+    ctx.consecutiveDownDays >= 5;     // 连阴≥5 (V1是4)
+
+  const isRSIEnhanced = ctx.rsiBottomDivergence || ctx.bollLowerRSILow;
+
+  // 第1层: 高位顶背离 → 0-4, F3≤10
+  if (ctx.topPattern) {
+    return {
+      baseScore: 2, maxScore: MAX, baseRatio: 2 / MAX,
+      scoreRange: [0, 4], confidence: 'high',
+      category: '日K高位+顶背离(回调预警)',
+      keySignals: ['日K高位', '顶背离'],
+      overrides: { f3Cap: 10 }
+    };
+  }
+
+  // 第2层: 超跌+深V/放量+RSI底背离 → 三重确认 18-20
+  if (isOversold && (ctx.deepV || ctx.volumeUp) && isRSIEnhanced) {
+    return {
+      baseScore: 19, maxScore: MAX, baseRatio: 19 / MAX,
+      scoreRange: [18, 20], confidence: 'very_high',
+      category: '超跌+深V+RSI底背离(三重确认,强反弹信号)',
+      keySignals: ['超跌', '深V/放量', 'RSI底背离']
+    };
+  }
+
+  // 第3层: 超跌+深V/放量 → 15-18
+  if (isOversold && (ctx.deepV || ctx.volumeUp)) {
+    return {
+      baseScore: 16, maxScore: MAX, baseRatio: 16 / MAX,
+      scoreRange: [15, 18], confidence: 'high',
+      category: '超跌+反转信号(深V/带量上行)',
+      keySignals: ['超跌', '深V/带量上行']
+    };
+  }
+
+  // 第4层: 跌幅收窄+分时企稳 → 12-15
+  if (ctx.declineNarrowing && ctx.intradayStable) {
+    return {
+      baseScore: 13, maxScore: MAX, baseRatio: 13 / MAX,
+      scoreRange: [12, 15], confidence: 'medium',
+      category: '跌势衰竭(跌幅收窄+分时企稳)',
+      keySignals: ['跌幅收窄', '分时企稳']
+    };
+  }
+
+  // 第5层: 持续走弱无量崩 → 2-5
+  if (ctx.declineNarrowing === false && Math.abs(ctx.deviation20d) > dev20Threshold * 0.5 && !ctx.volumeUp) {
+    return {
+      baseScore: 3, maxScore: MAX, baseRatio: 3 / MAX,
+      scoreRange: [2, 5], confidence: 'medium',
+      category: '持续走弱无量崩(无承接,警惕继续下探)',
+      keySignals: ['持续走弱', '无量下跌']
+    };
+  }
+
+  // 无反转信号 → 中性基线 10/20
+  return {
+    baseScore: 10, maxScore: MAX, baseRatio: 0.5,
+    scoreRange: [9, 11], confidence: 'none',
+    category: '无显著反转信号(中性基线)',
+    keySignals: ['无反转信号']
+  };
+}
+
+/**
+ * V2 F3: 专职极端量能 — 中性基线 10/20 (50%)
+ * 拦截器链保持, 恐慌宣泄加入抵抗特征检查
+ */
+export function calcVRAndIntercept_v2(ctx) {
+  const MAX = V2_MAX.F3;
+  const {
+    todayTurnoverYi, recentTurnovers = [], upCount = 0, downCount = 0,
+    indexChanges = {}, microstructureSignal = '', isEarlySession = false,
+    hasLowerShadow = false, declineNarrowing = false
+  } = ctx;
+
+  // VR 计算 (与V1一致)
+  const validRecent = recentTurnovers.filter(v => v > 0).slice(0, 20);
+  let VR = 1.0;
+  let vrSource = '定量(JS)';
+  if (validRecent.length >= 10) {
+    const avg20d = validRecent.reduce((a, b) => a + b, 0) / validRecent.length;
+    VR = avg20d > 0 ? todayTurnoverYi / avg20d : 1.0;
+    vrSource = '定量(JS-20d)';
+  } else if (validRecent.length >= 3) {
+    const avg5d = validRecent.reduce((a, b) => a + b, 0) / validRecent.length;
+    VR = avg5d > 0 ? todayTurnoverYi / avg5d : 1.0;
+    vrSource = '定量(JS-5d)';
+  } else if (todayTurnoverYi > 25000) { VR = 2.0; vrSource = '定性(天量标签)'; }
+  else if (todayTurnoverYi > 15000) { VR = 1.5; vrSource = '定性(放量标签)'; }
+  else if (todayTurnoverYi < 5000) { VR = 0.5; vrSource = '定性(地量标签)'; }
+  else { VR = 1.0; vrSource = '定性(中性标签)'; }
+
+  const upDominant = upCount > downCount;
+  const downDominant = downCount > upCount;
+  const shChange = indexChanges.sh || 0;
+  const cybChange = indexChanges.cyb || indexChanges.sz || 0;
+  const anyMajorDrop = (shChange < -0.003) || (cybChange < -0.01);
+
+  // ── 拦截器链 (与V1一致) ──
+  const now = new Date();
+  const isDividendSeason = now.getMonth() === 5 || now.getMonth() === 6;
+  const upDownRatio = upCount / Math.max(downCount, 1);
+  const isTrueCrash = (shChange <= -0.02) && (upDownRatio < 0.3);
+  const majorDropThreshold = isDividendSeason ? -0.015 : -0.003;
+  const majorDrop = (shChange < majorDropThreshold) || (cybChange < -0.01);
+  const canExempt = isDividendSeason && !isTrueCrash && upDownRatio > 0.5;
+
+  // 拦截器(a): 微观结构
+  if (!canExempt && microstructureSignal === '🚨 fatal') {
+    if (!majorDrop) {
+      return { score: 8, maxScore: MAX, baseRatio: 8 / MAX, category: '微观结构警告(流动性偏紧但大盘未跌)', scoreRange: [0, 15], overrides: { f3Cap: 15 }, VR, vrSource };
+    }
+    return { score: 2, maxScore: MAX, baseRatio: 2 / MAX, category: '微观结构熔断', scoreRange: [0, 5], overrides: { totalEquityCap: 35, fatalHardLimit: true, llmMayOverride: true }, VR, vrSource };
+  }
+  if (!canExempt && microstructureSignal === '⚠️ warn') {
+    return { score: 8, maxScore: MAX, baseRatio: 8 / MAX, category: '微观结构警告(F3上限≤15)', scoreRange: [0, 15], overrides: { f3Cap: 15 }, VR, vrSource };
+  }
+
+  // 拦截器(b): 踩踏式断层
+  if (VR > 1.15 && downCount > upCount * 3 && (shChange < -0.015 || cybChange < -0.02)) {
+    return { score: 1, maxScore: MAX, baseRatio: 1 / MAX, category: '🚨踩踏式断层(流动性危机)', scoreRange: [0, 3], overrides: { f3Cap: 3 }, VR, vrSource };
+  }
+
+  // 拦截器(c): 天量掩护出货
+  if (VR > 1.5 && anyMajorDrop) {
+    return { score: 2, maxScore: MAX, baseRatio: 2 / MAX, category: '天量掩护出货', scoreRange: [0, 3], overrides: { f1CapIfAbove25: 25 }, VR, vrSource };
+  }
+
+  // 拦截器(d): 结构性分化
+  if (shChange > 0.005 && downCount > upCount * 3) {
+    return { score: 8, maxScore: MAX, baseRatio: 8 / MAX, category: '⚠️结构性分化(权重拉指数,中小盘承压)', scoreRange: [6, 10], overrides: { styleWarning: 'LARGE_CAP_FOCUS' }, VR, vrSource };
+  }
+
+  // 拦截器(e): 天量派发
+  const isStall = Math.abs(shChange) < 0.003 && (upCount / Math.max(downCount, 1)) < 1.5;
+  if (VR > 1.8 && isStall) {
+    return { score: 2, maxScore: MAX, baseRatio: 2 / MAX, category: '🧱天量派发(放量滞涨)', scoreRange: [0, 3], VR, vrSource };
+  }
+
+  // ── 极端档位 ──
+
+  // 恐慌宣泄(爆量分歧): VR>1.5 跌>涨 — 检查抵抗特征
+  if (VR > 1.5 && downDominant) {
+    if (hasLowerShadow || declineNarrowing) {
+      return { score: 16, maxScore: MAX, baseRatio: 16 / MAX, category: '恐慌宣泄+资金承接(有抵抗,V反概率上升)', scoreRange: [14, 18], VR, vrSource };
+    }
+    return { score: 4, maxScore: MAX, baseRatio: 4 / MAX, category: '放量重挫+无抵抗(踩踏风险,切勿抄底)', scoreRange: [2, 6], VR, vrSource };
+  }
+
+  // 增量抢筹: VR>1.15 涨>跌×2 指数涨
+  if (VR > 1.15 && upCount > downCount * 2 && shChange > 0) {
+    return { score: 18, maxScore: MAX, baseRatio: 18 / MAX, category: '增量抢筹', scoreRange: [16, 20], VR, vrSource };
+  }
+
+  // 显著放量下跌: VR>1.3 跌>涨
+  if (VR > 1.3 && downDominant) {
+    return { score: 6, maxScore: MAX, baseRatio: 6 / MAX, category: '显著放量下跌', scoreRange: [4, 8], VR, vrSource };
+  }
+
+  // 温和放量上涨: VR>1.0 涨>跌 (轻微看多)
+  if (VR > 1.0 && upDominant) {
+    return { score: 12, maxScore: MAX, baseRatio: 12 / MAX, category: '温和放量上涨(正常博弈)', scoreRange: [10, 14], VR, vrSource };
+  }
+
+  // 放量分歧: VR>1.0 跌>涨 指数涨 (K型分化)
+  if (VR > 1.0 && downDominant && shChange > 0) {
+    return { score: 7, maxScore: MAX, baseRatio: 7 / MAX, category: '放量分歧(量价背离,广度失血)', scoreRange: [5, 9], VR, vrSource };
+  }
+
+  // 放量下行: VR>1.0 跌>涨
+  if (VR > 1.0 && downDominant) {
+    return { score: 8, maxScore: MAX, baseRatio: 8 / MAX, category: '放量下行', scoreRange: [6, 10], VR, vrSource };
+  }
+
+  // 地量见地价: VR<0.6 连跌 低位
+  const isConsecutiveDrop = ctx.isConsecutiveDrop || false;
+  const isNearLow = ctx.isNearLow || false;
+  if (VR < 0.6 && isConsecutiveDrop && isNearLow) {
+    return { score: 16, maxScore: MAX, baseRatio: 16 / MAX, category: '地量见地价(空头衰竭)', scoreRange: [14, 18], VR, vrSource };
+  }
+
+  // 极致缩量: VR<0.5 有基线
+  if (VR < 0.5 && validRecent.length >= 10) {
+    return { score: 14, maxScore: MAX, baseRatio: 14 / MAX, category: '极致缩量(空头衰竭,变盘信号)', scoreRange: [12, 16], VR, vrSource };
+  }
+
+  // 缩量阴跌: VR 0.5-0.7 跌>涨
+  if (VR >= 0.5 && VR <= 0.7 && downDominant) {
+    return { score: 5, maxScore: MAX, baseRatio: 5 / MAX, category: '缩量阴跌', scoreRange: [3, 7], VR, vrSource };
+  }
+
+  // 正常量能 → 中性基线 10/20
+  return {
+    score: 10, maxScore: MAX, baseRatio: 0.5,
+    category: '正常量能(中性基线)',
+    scoreRange: [9, 11],
+    VR, vrSource
+  };
+}
+
+/**
+ * V2 F4: 专职极端风险 — 中性基线 5/10 (50%)
+ */
+export function classifyF4_v2(ctx) {
+  const MAX = V2_MAX.F4;
+  const { rmb, copper, oil, gold, creditSpread } = ctx;
+
+  if (rmb === 'up' && copper === 'up' && oil === 'up' && (gold === 'stable' || gold === 'down') && creditSpread === 'narrow') {
+    return { baseScore: 9, maxScore: MAX, baseRatio: 9 / MAX, category: '全面risk-on', scoreRange: [8, 10], confidence: 'high', keySignals: ['人民币升', '铜涨', '油涨', '利差收窄'] };
+  }
+  if (gold === 'up' && copper === 'down' && oil === 'up' && rmb !== 'up') {
+    return { baseScore: 3, maxScore: MAX, baseRatio: 3 / MAX, category: '类滞胀信号', scoreRange: [2, 4], confidence: 'medium', keySignals: ['金涨', '铜跌', '油涨'] };
+  }
+  if (rmb === 'down' && copper === 'down' && oil === 'down' && creditSpread === 'widen') {
+    return { baseScore: 1, maxScore: MAX, baseRatio: 1 / MAX, category: '全面risk-off', scoreRange: [0, 1], confidence: 'high', keySignals: ['人民币贬', '铜跌', '油跌', '利差走阔'], overrides: { totalPenalty: -5 } };
+  }
+  const bullishSignals = [copper === 'up', oil === 'up'].filter(Boolean).length;
+  if (rmb === 'stable' && bullishSignals >= 1 && creditSpread !== 'widen') {
+    return { baseScore: 7, maxScore: MAX, baseRatio: 7 / MAX, category: '偏多(人民币稳+铜/油涨)', scoreRange: [6, 8], confidence: 'medium', keySignals: ['人民币稳', '铜/油涨'] };
+  }
+  const bearishSignals = [copper === 'down', oil === 'down'].filter(Boolean).length;
+  if (rmb === 'down' && bearishSignals >= 1 && creditSpread !== 'narrow') {
+    return { baseScore: 3, maxScore: MAX, baseRatio: 3 / MAX, category: '偏空(人民币贬+铜/油跌)', scoreRange: [2, 4], confidence: 'medium', keySignals: ['人民币贬', '铜/油跌'] };
+  }
+  // 中性/混合 → 基线 5/10
+  return { baseScore: 5, maxScore: MAX, baseRatio: 0.5, category: '信号涨跌互现/中性', scoreRange: [4, 6], confidence: 'low', keySignals: ['信号无明显一致性'] };
+}
+
+// ============================================================================
+// V2 聚合函数 — 动态归一化到 100
+// ============================================================================
+
+/**
+ * V2 总分聚合：因子专职化 × 动态权重归一化
+ * @param {Object} factorResults - { F1a: {}, F1b: {}, F2: {}, F3: {}, F4: {} }
+ *   每个因子结果为 { baseScore, maxScore, baseRatio, ... }
+ * @param {Object} tunedMaxScores - 可选的动态满分 { F1a:25, F1b:12, ... }
+ * @returns {{ normalizedScore, rawScore, maxTotal, breakdown }}
+ */
+export function compositeScore_v2(factorResults, tunedMaxScores) {
+  const maxScores = tunedMaxScores || { ...V2_MAX };
+  let rawScore = 0;
+  let maxTotal = 0;
+  const breakdown = {};
+
+  for (const [key, maxDef] of Object.entries(V2_MAX)) {
+    const result = factorResults[key];
+    const factorMax = maxScores[key] || maxDef;
+    maxTotal += factorMax;
+
+    if (result) {
+      const ratio = result.baseRatio != null ? result.baseRatio : (result.baseScore / result.maxScore);
+      const contribution = ratio * factorMax;
+      rawScore += contribution;
+      breakdown[key] = { ...result, contribution, factorMax };
+    } else {
+      // 因子缺失 → 按中性基线处理 (50%)
+      rawScore += 0.5 * factorMax;
+      breakdown[key] = { baseScore: null, maxScore: factorMax, baseRatio: 0.5, contribution: 0.5 * factorMax, category: '缺失(中性基线)', confidence: 'none' };
+    }
+  }
+
+  return {
+    normalizedScore: maxTotal > 0 ? Math.round(rawScore / maxTotal * 100) : 50,
+    rawScore: Math.round(rawScore * 10) / 10,
+    maxTotal,
+    breakdown
+  };
 }

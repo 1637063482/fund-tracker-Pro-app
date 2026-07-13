@@ -10,8 +10,8 @@
  * - 任何结论必须追溯到 具体regime + 样本量 + 命中率 三元组
  */
 
-import { computeBacktest } from './backtest';
-import { REGIME_SLICES, findRegime } from './regime-definitions';
+import { computeBacktest } from './backtest.js';
+import { REGIME_SLICES, findRegime } from './regime-definitions.js';
 
 // ============================================================================
 // Wilson 置信区间（用于分档胜率报告）

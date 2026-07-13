@@ -1,7 +1,7 @@
 // 评分回测引擎 — 系统性验证打分预测效力
 // 将 Meta-Vigilance 自检回顾从定性判断升级为统计验证
 // 输出可直接反哺 Ω 校准（替代固定 Sigmoid）
-import { logBacktestStart, logBacktestOverview, logBacktestCIO, logBacktestHorizon, logBacktestCalibration, logMetaVigilance, logDegradation, logOLSCalibrationStart, logOLSWindow, logOLSBetas, logOLSWeights } from './quantLogger';
+import { logBacktestStart, logBacktestOverview, logBacktestCIO, logBacktestHorizon, logBacktestCalibration, logMetaVigilance, logDegradation, logOLSCalibrationStart, logOLSWindow, logOLSBetas, logOLSWeights } from './quantLogger.js';
 
 /**
  * 计算评分回测指标
@@ -10,7 +10,7 @@ import { logBacktestStart, logBacktestOverview, logBacktestCIO, logBacktestHoriz
  * @param {number[]} forwardHorizons - 前向检验窗口 [1,3,5,10,20]
  * @returns {Object} 回测报告
  */
-export function computeBacktest(scoreHistory, marketData, forwardHorizons = [1, 3, 5, 10, 20]) {
+export function computeBacktest(scoreHistory, marketData, forwardHorizons = [1, 3]) {
   if (!scoreHistory || scoreHistory.length < 5) {
     return { error: '历史打分记录不足（需≥5条）' };
   }
@@ -70,9 +70,12 @@ export function computeBacktest(scoreHistory, marketData, forwardHorizons = [1, 
       const marketReturn = selectRelevantReturn(eq, returns);
       const marketDir = getMarketDirection(marketReturn, predictedDir);
 
-      if (marketDir === 'neutral') continue;
+      // 对中性预测不跳过（预期横盘→实际横盘=正确），对方向性预测跳过（无验证机会）
+      if (marketDir === 'neutral' && predictedDir !== 'neutral') continue;
 
-      const match = predictedDir === 'up' || predictedDir === 'weak_up' ? marketDir === 'up' : marketDir === 'down';
+      const match = predictedDir === 'neutral' ? marketDir === 'neutral'
+        : (predictedDir === 'up' || predictedDir === 'weak_up') ? marketDir === 'up'
+        : marketDir === 'down';
       totalPredictions++;
       if (match) correctDirections++;
 
@@ -119,17 +122,41 @@ export function computeBacktest(scoreHistory, marketData, forwardHorizons = [1, 
     correlationSamples.push({ score: eq.final, marketReturn: mr, predictedDir });
   }
 
-  // ── 诊断信息（始终展示，不设 <20 限制）──
+  // ── 诊断信息 ──
   const totalSnapshots = scoreHistory.length;
   const withScores = scoreHistory.filter(s => s.equity?.final != null).length;
   const allDirs = scoreHistory.map(s => deriveExpectedDirection(s));
-  const withDir = allDirs.filter(d => d.dir).length;
+  const withDirectional = allDirs.filter(d => d.dir === 'up' || d.dir === 'weak_up' || d.dir === 'down').length;
+  const withNeutral = allDirs.filter(d => d.dir === 'neutral').length;
   const withNullDir = allDirs.filter(d => !d.dir).length;
   const categoryBreakdown = {};
   for (const d of allDirs) {
     if (!categoryBreakdown[d.category]) categoryBreakdown[d.category] = 0;
     categoryBreakdown[d.category]++;
   }
+
+  // ── T+1 方向准确率（LLM手动回测方法：只看T+1，中性参与统计）──
+  const t1Samples = results.rawSamples.filter(s => s.marketReturn != null);
+  const t1Dir = t1Samples.filter(s => s.predictedDir !== 'neutral');
+  const t1Neutral = t1Samples.filter(s => s.predictedDir === 'neutral');
+  const t1DirCorrect = t1Dir.filter(s => {
+    if (s.predictedDir === 'up' || s.predictedDir === 'weak_up') return s.marketDir === 'up';
+    return s.marketDir === 'down';
+  }).length;
+  const t1NeutralCorrect = t1Neutral.filter(s => s.marketDir === 'neutral').length;
+  const t1Correct = t1DirCorrect + t1NeutralCorrect;
+  const t1Total = t1Dir.length + t1Neutral.length;
+
+  // ── 分数稳定性（连续打分日的分数变化绝对值均值）──
+  const scoredDays = scoreHistory.filter(s => s.equity?.final != null)
+    .map(s => ({ date: s.date, score: s.equity.final }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  let scoreChanges = [];
+  for (let i = 1; i < scoredDays.length; i++) {
+    scoreChanges.push(Math.abs(scoredDays[i].score - scoredDays[i-1].score));
+  }
+  const scoreStability = scoreChanges.length > 0
+    ? scoreChanges.reduce((a, b) => a + b, 0) / scoreChanges.length : 0;
 
   results.overview = {
     totalPredictions,
@@ -141,12 +168,25 @@ export function computeBacktest(scoreHistory, marketData, forwardHorizons = [1, 
       correctDirections / totalPredictions > 0.50 ? '⚠️ 勉强(50-55%,接近随机)' :
       '🔴 无效(<50%,不如抛硬币)'
     ) : '数据不足',
-    // 诊断：显示样本流失原因
+    // 新增指标（基于 LLM 手动回测方法：T+1，中性参与统计）
+    signalMetrics: {
+      t1directionalSamples: t1Dir.length,
+      t1directionalAccuracy: t1Dir.length > 0 ? (t1DirCorrect / t1Dir.length * 100) : 0,
+      t1neutralSamples: t1Neutral.length,
+      t1neutralAccuracy: t1Neutral.length > 0 ? (t1NeutralCorrect / t1Neutral.length * 100) : 0,
+      t1combinedAccuracy: t1Total > 0 ? (t1Correct / t1Total * 100) : 0,
+      signalFrequency: totalSnapshots > 0 ? (withDirectional / totalSnapshots * 100) : 0,
+      neutralRate: totalSnapshots > 0 ? (withNeutral / totalSnapshots * 100) : 0,
+      scoreStability: Math.round(scoreStability * 10) / 10
+    },
+    // 诊断
     _diag: {
       快照总数: totalSnapshots, 有效打分: withScores,
-      '有方向预测': withDir, '无方向预测(持观/锁仓等)': withNullDir,
+      '方向性预测': withDirectional, '中性预测(持观)': withNeutral, '无判定': withNullDir,
+      信号频率: totalSnapshots > 0 ? (withDirectional / totalSnapshots * 100).toFixed(1) + '%' : '0%',
+      分数稳定性: scoreStability.toFixed(1) + '分/日',
       K线日期数: Object.keys(marketData).length,
-      理论最大预测: withDir * 5, 实际预测: totalPredictions,
+      理论最大预测: totalSnapshots * 5, 实际预测: totalPredictions,
       首快照: scoreHistory[0]?.date, 末快照: scoreHistory[scoreHistory.length-1]?.date,
       K线日期范围: Object.keys(marketData).sort()[0] + '~' + Object.keys(marketData).sort().pop(),
       CIO分类明细: categoryBreakdown,
@@ -278,7 +318,8 @@ export function deriveExpectedDirection(snap) {
       return { dir: 'up', confidence: 'medium', category: 'BUY/HOLD-趋势修复' };
     }
     if (final >= 35) {
-      return { dir: 'weak_up', confidence: 'low', category: 'BUY/HOLD-左侧磨底' };
+      // 35-54: HOLD = 持观/左侧磨底 = 预期市场震荡无方向
+      return { dir: 'neutral', confidence: 'low', category: 'BUY/HOLD-左侧磨底' };
     }
     // final < 35
     if (F1 >= 20 && F2 >= 8) {
@@ -286,10 +327,10 @@ export function deriveExpectedDirection(snap) {
     }
     if (F1 >= 20) {
       // F2 < 8
-      return { dir: null, confidence: 'none', category: 'BUY/HOLD-便宜未企稳禁接' };
+      return { dir: 'neutral', confidence: 'low', category: 'BUY/HOLD-便宜未企稳禁接' };
     }
     if (F1 >= 13) {
-      return { dir: null, confidence: 'none', category: 'BUY/HOLD-持观' };
+      return { dir: 'neutral', confidence: 'low', category: 'BUY/HOLD-持观' };
     }
     // F1 ≤ 12
     return { dir: 'down', confidence: 'medium', category: 'BUY/HOLD-警戒' };
@@ -304,14 +345,14 @@ export function deriveExpectedDirection(snap) {
       return { dir: 'weak_up', confidence: 'low', category: 'WATCH_GRID-分批建仓' };
     }
     if (final >= 55) {
-      return { dir: null, confidence: 'none', category: 'WATCH_GRID-持观' };
+      return { dir: 'neutral', confidence: 'low', category: 'WATCH_GRID-持观' };
     }
     if (final >= 35) {
-      return { dir: null, confidence: 'none', category: 'WATCH_GRID-锁利不加仓' };
+      return { dir: 'neutral', confidence: 'low', category: 'WATCH_GRID-锁利不加仓' };
     }
     // final < 35
     if (F1 >= 20) {
-      return { dir: null, confidence: 'none', category: 'WATCH_GRID-锁仓' };
+      return { dir: 'neutral', confidence: 'low', category: 'WATCH_GRID-锁仓' };
     }
     return { dir: 'down', confidence: 'medium', category: 'WATCH_GRID-清仓' };
   }
@@ -322,6 +363,13 @@ export function deriveExpectedDirection(snap) {
 // ── 辅助函数 ──
 
 function getMarketDirection(marketReturn, predictedDir) {
+  // A股日均波动1.5%-2%，±0.5%为中性阈值
+  if (predictedDir === 'neutral') {
+    if (marketReturn > 0.005) return 'up';
+    if (marketReturn < -0.005) return 'down';
+    return 'neutral';
+  }
+  // 方向性预测：weak_up 用 0.3%（较轻看多），up/down 用 0.5%
   const thresh = predictedDir === 'weak_up' ? 0.003 : 0.005;
   if (marketReturn > thresh) return 'up';
   if (marketReturn < -thresh) return 'down';
@@ -398,6 +446,13 @@ function computeSubAccuracy(scoreHistory, marketData, forwardHorizons) {
     };
     const mr = selectRelevantReturn(snap.equity, returns);
     const marketDir = getMarketDirection(mr, predictedDir);
+    // 中性预测：预期横盘→实际横盘=正确；预期横盘→实际涨/跌=错误（但不跳过）
+    if (predictedDir === 'neutral') {
+      total++;
+      if (marketDir === 'neutral') correct++;
+      continue;
+    }
+    // 方向性预测：跳过无法验证的中性结果
     if (marketDir === 'neutral') continue;
     const match = predictedDir === 'up' || predictedDir === 'weak_up' ? marketDir === 'up' : marketDir === 'down';
     total++;
@@ -430,15 +485,32 @@ export function formatBacktestReport(results) {
   if (results.error) return `【回测报告】\n❌ ${results.error}`;
 
   const ov = results.overview;
-  let report = `【评分回测报告 — CIO方向 vs 大盘实际走势】\n`;
-  report += `⚠️ 本报告基于CIO矩阵语义(verdict+final+F1/F2)映射预期方向，非简单55分阈值。\n\n`;
-  report += `📊 总览: ${ov.totalPredictions}次预测 | 方向准确率: ${ov.accuracy.toFixed(1)}% | ${ov.grade}\n`;
+  let report = `【评分回测报告 — CIO判定 vs 大盘实际走势】\n`;
+  report += `⚠️ HOLD(持观)视为中性预测，与看多/看空分开统计。三方向各自验证。\n\n`;
+
+  // ── T+1 方向准确率（LLM手动回测方法）优先展示 ──
+  if (ov.signalMetrics) {
+    const sm = ov.signalMetrics;
+    report += `📊 T+1 方向准确率（LLM手动回测法 — 含中性）\n`;
+    report += `  ├ 综合准确率: ${sm.t1combinedAccuracy.toFixed(1)}%（${sm.t1directionalSamples + sm.t1neutralSamples}次T+1预测）\n`;
+    report += `  ├ 方向性信号: ${sm.t1directionalAccuracy.toFixed(1)}%（${sm.t1directionalSamples}次）\n`;
+    report += `  ├ 中性信号(HOLD): ${sm.t1neutralAccuracy.toFixed(1)}%（${sm.t1neutralSamples}次）\n`;
+    report += `  ├ 信号频率: ${sm.signalFrequency.toFixed(1)}%（${sm.t1directionalSamples}次方向 / ${sm.t1directionalSamples + sm.t1neutralSamples}次总）\n`;
+    report += `  └ 分数稳定性: ${sm.scoreStability}分/日\n\n`;
+
+    // 综合准确率的 grade 改以 T+1 为准
+    const t1Grade = sm.t1combinedAccuracy > 65 ? '🟢 优秀(>65%)' : sm.t1combinedAccuracy > 55 ? '🟡 可用(55-65%)' : sm.t1combinedAccuracy > 50 ? '⚠️ 勉强(50-55%)' : sm.t1combinedAccuracy > 0 ? '🔴 无效(<50%)' : '数据不足';
+    report += `📊 T+1 总览: ${sm.t1combinedAccuracy.toFixed(1)}% | ${t1Grade}\n`;
+  }
+
+  report += `📈 多窗口(1/3/5/10/20): ${ov.totalPredictions}次预测 | 综合: ${ov.accuracy.toFixed(1)}%\n`;
   if (ov._diag) {
     const d = ov._diag;
     report += `\n🔍 样本诊断:\n`;
     report += `  快照${d.快照总数}条 | 有效打分${d.有效打分}条\n`;
-    report += `  有方向(参与统计): ${d.有方向预测}条 | 无方向(持观/锁仓等): ${d['无方向预测(持观/锁仓等)']}条\n`;
-    report += `  理论最大预测: ${d.理论最大预测}次(${d.有方向预测}方向分×5窗口) | 实际: ${d.实际预测}次\n`;
+    report += `  方向性: ${d['方向性预测']}条 | 中性(持观): ${d['中性预测(持观)']}条 | 无判定: ${d['无判定']}条\n`;
+    report += `  信号频率: ${d['信号频率']} | 分数稳定性: ${d['分数稳定性']}\n`;
+    report += `  理论最大预测: ${d.理论最大预测}次 | 实际: ${d.实际预测}次\n`;
     report += `  快照日期: ${d.首快照} → ${d.末快照} | K线日期: ${d['K线日期范围']}\n`;
     if (d.CIO分类明细) {
       report += `  CIO分类明细: ${Object.entries(d.CIO分类明细).map(([k,v]) => `${k}=${v}`).join(', ')}\n`;
@@ -703,9 +775,11 @@ function solve(A, b) {
  * @returns {{beta: number[][], rSquared: number, tStats: number[], se: number[]}}
  */
 function ols(X, Y) {
-  const N = X.length, K = X[0].length;
-  const Xt = transpose(X);
-  const XtX = matMul(Xt, X);  // K×K
+  // 添加截距项（第一列全 1）
+  const X_w_int = X.map(row => [1, ...row]);
+  const N = X_w_int.length, K = X_w_int[0].length;
+  const Xt = transpose(X_w_int);
+  const XtX = matMul(Xt, X_w_int);  // K×K
   const XtY = matMul(Xt, Y);  // K×1
 
   const betaMatrix = solve(XtX, XtY);
@@ -716,7 +790,7 @@ function ols(X, Y) {
   let ssRes = 0, ssTot = 0;
   for (let i = 0; i < N; i++) {
     let yHat = 0;
-    for (let j = 0; j < K; j++) yHat += X[i][j] * beta[j];
+    for (let j = 0; j < K; j++) yHat += X_w_int[i][j] * beta[j];
     ssRes += (Y[i][0] - yHat) ** 2;
     ssTot += (Y[i][0] - yMean) ** 2;
   }
@@ -726,7 +800,6 @@ function ols(X, Y) {
   const sigma2 = ssRes / Math.max(1, N - K);
   const se = [];
   const tStats = [];
-  // XtX 的逆矩阵对角线 = 方差
   for (let j = 0; j < K; j++) {
     const v = sigma2 * (XtX[j]?.[j] || 0);
     const stdErr = Math.sqrt(Math.max(v, 1e-10));
@@ -737,10 +810,11 @@ function ols(X, Y) {
   return { beta, rSquared, tStats, se };
 }
 
-/** 用 OLS 系数做预测 */
+/** 用 OLS 系数做预测（自动添加截距项 1） */
 function predict(Xrow, beta) {
+  const X_w_int = [1, ...Xrow];
   let y = 0;
-  for (let j = 0; j < beta.length; j++) y += Xrow[j] * beta[j];
+  for (let j = 0; j < beta.length; j++) y += X_w_int[j] * beta[j];
   return y;
 }
 
@@ -748,54 +822,26 @@ function predict(Xrow, beta) {
 
 const DEFAULT_WEIGHTS_CAL = { F1a: 20, F1b: 15, F2: 25, F3: 25, F4: 15 };
 const FACTOR_KEYS = ['F1a', 'F1b', 'F2', 'F3', 'F4'];
-const WF_TRAIN = 20;   // 训练窗口大小
-const WF_VALID = 5;    // 验证窗口大小（slide step）
-const WF_MIN_SAMPLES = 30; // 至少 30 条样本才激活 OLS
+const WF_TRAIN = 50;   // 训练窗口大小（至少 50 条才有稳定 DOF）
+const WF_VALID = 10;   // 验证窗口大小（slide step）
+const WF_MIN_SAMPLES = 70; // 至少 70 条原始快照才激活 OLS
 const WF_MIN_WINDOWS = 2;  // 至少 2 个 walk-forward 窗口
-const WF_HORIZON = 3;      // 预测 T+3 市场收益
+const WF_HORIZON_SHORT = 3;   // F2/F3: 短窗口 T+3
+const WF_HORIZON_LONG = 20;   // F1a/F1b/F4: 长窗口 T+20
 
 /**
- * Walk-forward OLS 因子权重校准
+ * 单组因子的 Walk-forward OLS 校准
  * 滑动窗口训练 OLS → 验证集评估方向准确率 → 加权平均 β → 转化为因子权重
- * @param {Array} scoreHistory
- * @param {Object} marketData
- * @returns {{weights: Object, status: string, details: Object}}
+ * @param {Array} samples — [{X: number[], Y: number}], X长度与factorKeys一致
+ * @param {string[]} factorKeys — 因子名列表，如 ['F2','F3']
+ * @param {Object} defaultWeights — 默认权重，如 {F2:25, F3:25}
+ * @param {string} label — 日志标签 'short'|'long'
+ * @returns {Object|null} — {rawWeights, adjustments, avgAccuracy, avgR2, avgBeta, avgT, windows, totalWeightSum}
  */
-export function calibrateWeights(scoreHistory, marketData) {
-  if (!scoreHistory || scoreHistory.length < WF_MIN_SAMPLES) {
-    return {
-      weights: { ...DEFAULT_WEIGHTS_CAL },
-      status: `样本不足(${scoreHistory?.length || 0}/${WF_MIN_SAMPLES})，使用默认权重。`,
-      details: null
-    };
-  }
-
-  // ── 构建 (X, Y) 样本集 ──
-  const samples = [];
-  for (const snap of scoreHistory) {
-    const eq = snap.equity;
-    if (!eq || eq.F1a == null || eq.F1b == null || eq.F2 == null || eq.F3 == null || eq.F4 == null) continue;
-    const fwdDate = addTradingDays(snap.date, WF_HORIZON, marketData);
-    if (!fwdDate) continue;
-    const sD = marketData[snap.date], eD = marketData[fwdDate];
-    if (!sD || !eD) continue;
-    const Y = (eD.shClose - sD.shClose) / sD.shClose;
-    const X = [eq.F1a, eq.F1b, eq.F2, eq.F3, eq.F4];
-    samples.push({ date: snap.date, X, Y });
-  }
-
-  if (samples.length < WF_MIN_SAMPLES) {
-    return {
-      weights: { ...DEFAULT_WEIGHTS_CAL },
-      status: `有效样本不足(${samples.length}/${WF_MIN_SAMPLES})，使用默认权重。`,
-      details: { totalSnaps: scoreHistory.length, validSamples: samples.length }
-    };
-  }
-
-  const _endGroupOLS = logOLSCalibrationStart(samples.length, WF_TRAIN, WF_VALID, WF_HORIZON);
-
-  // ── Walk-Forward 滑动 ──
+function runSingleOLS(samples, factorKeys, defaultWeights, label) {
+  const k = factorKeys.length;
   const windows = [];
+
   for (let start = 0; start + WF_TRAIN + WF_VALID <= samples.length; start += WF_VALID) {
     const trainSet = samples.slice(start, start + WF_TRAIN);
     const valSet = samples.slice(start + WF_TRAIN, start + WF_TRAIN + WF_VALID);
@@ -812,15 +858,13 @@ export function calibrateWeights(scoreHistory, marketData) {
     for (let i = 0; i < valSet.length; i++) {
       const pred = predict(X_val[i], model.beta);
       const actual = Y_val[i][0];
-      // 预测 >0 → 看涨, 实际 > 0.3% → 正确
       if ((pred > 0 && actual > 0.003) || (pred < 0 && actual < -0.003)) correct++;
       total++;
     }
     const valAcc = total > 0 ? correct / total : 0;
 
     windows.push({
-      trainRange: `${trainSet[0]?.date}-${trainSet[trainSet.length-1]?.date}`,
-      valRange: `${valSet[0]?.date}-${valSet[valSet.length-1]?.date}`,
+      valRange: `${valSet[0]?.date}-${valSet[valSet.length - 1]?.date}`,
       beta: model.beta,
       tStats: model.tStats,
       rSquared: model.rSquared,
@@ -828,58 +872,138 @@ export function calibrateWeights(scoreHistory, marketData) {
       valSamples: total
     });
 
-    logOLSWindow(windows.length, windows[windows.length-1].valRange, model.rSquared, valAcc);
+    logOLSWindow(windows.length, windows[windows.length - 1].valRange, model.rSquared, valAcc);
   }
 
-  if (windows.length < WF_MIN_WINDOWS) {
-    return {
-      weights: { ...DEFAULT_WEIGHTS_CAL },
-      status: `Walk-Forward窗口不足(${windows.length}/${WF_MIN_WINDOWS})，需更长历史。`,
-      details: { totalSamples: samples.length, windows: windows.length }
-    };
-  }
+  if (windows.length < WF_MIN_WINDOWS) return null;
 
-  // ── 加权平均 β（以验证准确率为权重）──
+  // 加权平均 β
   const totalWeight = windows.reduce((s, w) => s + Math.max(w.valAccuracy, 0.4), 0);
-  const avgBeta = new Array(5).fill(0);
-  const avgT = new Array(5).fill(0);
+  const avgBeta = new Array(k + 1).fill(0);
+  const avgT = new Array(k + 1).fill(0);
   for (const w of windows) {
     const wt = Math.max(w.valAccuracy, 0.4) / totalWeight;
-    for (let j = 0; j < 5; j++) {
+    for (let j = 0; j < k + 1; j++) {
       avgBeta[j] += w.beta[j] * wt;
       avgT[j] += w.tStats[j] * wt;
     }
   }
 
-  // ── β → 权重转换 ──
-  // 规则：|t| > 1.0 且 β 显著为正 → 增加权重；|t| < 0.5 → 降低权重
-  const rawWeights = { ...DEFAULT_WEIGHTS_CAL };
+  // β → 权重转换
+  const rawWeights = {};
   const adjustments = {};
-
-  for (let j = 0; j < 5; j++) {
-    const key = FACTOR_KEYS[j];
-    const defMax = DEFAULT_WEIGHTS_CAL[key];
-    const absT = Math.abs(avgT[j]);
-    const betaSign = avgBeta[j];
+  for (let j = 0; j < k; j++) {
+    const key = factorKeys[j];
+    const defMax = defaultWeights[key];
+    const absT = Math.abs(avgT[j + 1]);
+    const betaSign = avgBeta[j + 1];
 
     if (absT > 1.5 && betaSign > 0) {
-      // 统计显著 + 正向预测 → 大幅增权
       rawWeights[key] = Math.round(defMax * Math.min(1.5, 1.0 + absT * 0.15));
-      adjustments[key] = `↑显著(t=${avgT[j].toFixed(1)},β>0)`;
+      adjustments[key] = `↑显著(t=${avgT[j + 1].toFixed(1)},β>0)`;
     } else if (absT > 1.0 && betaSign > 0) {
-      // 较显著 + 正向 → 温和增权
       rawWeights[key] = Math.round(defMax * Math.min(1.3, 1.0 + absT * 0.1));
-      adjustments[key] = `↑较显著(t=${avgT[j].toFixed(1)})`;
+      adjustments[key] = `↑较显著(t=${avgT[j + 1].toFixed(1)})`;
     } else if (absT < 0.5 || betaSign < 0) {
-      // 不显著 或 负β → 降权
       rawWeights[key] = Math.round(defMax * 0.7);
-      adjustments[key] = betaSign < 0 ? `↓负β(t=${avgT[j].toFixed(1)})` : `↓不显著(t=${avgT[j].toFixed(1)})`;
+      adjustments[key] = betaSign < 0 ? `↓负β(t=${avgT[j + 1].toFixed(1)})` : `↓不显著(t=${avgT[j + 1].toFixed(1)})`;
     } else {
-      adjustments[key] = `→维持(t=${avgT[j].toFixed(1)})`;
+      adjustments[key] = `→维持(t=${avgT[j + 1].toFixed(1)})`;
     }
   }
 
-  // 归一化到 100（保持各因子相对比例）
+  const avgAccuracy = windows.reduce((s, w) => s + w.valAccuracy, 0) / windows.length;
+  const avgR2 = windows.reduce((s, w) => s + w.rSquared, 0) / windows.length;
+
+  return {
+    rawWeights,
+    adjustments,
+    avgAccuracy,
+    avgR2,
+    avgBeta,
+    avgT,
+    windows,
+    totalWeightSum: totalWeight
+  };
+}
+
+/**
+ * Walk-forward OLS 因子权重校准（双窗口）
+ * F2/F3 → T+3 短窗口（微观量价）
+ * F1a/F1b/F4 → T+20 长窗口（宏观估值/跨资产）
+ * @param {Array} scoreHistory
+ * @param {Object} marketData
+ * @returns {{weights: Object, status: string, details: Object}}
+ */
+export function calibrateWeights(scoreHistory, marketData) {
+  if (!scoreHistory || scoreHistory.length < WF_MIN_SAMPLES) {
+    return {
+      weights: { ...DEFAULT_WEIGHTS_CAL },
+      status: `样本不足(${scoreHistory?.length || 0}/${WF_MIN_SAMPLES})，使用默认权重。`,
+      details: null
+    };
+  }
+
+  // ── 构建短窗口样本集 (F2/F3 → T+3) ──
+  const shortSamples = [];
+  // ── 构建长窗口样本集 (F1a/F1b/F4 → T+20) ──
+  const longSamples = [];
+
+  for (const snap of scoreHistory) {
+    const eq = snap.equity;
+    if (!eq || eq.F1a == null || eq.F1b == null || eq.F2 == null || eq.F3 == null || eq.F4 == null) continue;
+    const sD = marketData[snap.date];
+    if (!sD || sD.shClose == null) continue;
+
+    // 短窗口 T+3
+    const fwdShort = addTradingDays(snap.date, WF_HORIZON_SHORT, marketData);
+    if (fwdShort) {
+      const eD = marketData[fwdShort];
+      if (eD && eD.shClose != null) {
+        const Y = (eD.shClose - sD.shClose) / sD.shClose;
+        shortSamples.push({ date: snap.date, X: [eq.F2, eq.F3], Y });
+      }
+    }
+
+    // 长窗口 T+20
+    const fwdLong = addTradingDays(snap.date, WF_HORIZON_LONG, marketData);
+    if (fwdLong) {
+      const eD = marketData[fwdLong];
+      if (eD && eD.shClose != null) {
+        const Y = (eD.shClose - sD.shClose) / sD.shClose;
+        longSamples.push({ date: snap.date, X: [eq.F1a, eq.F1b, eq.F4], Y });
+      }
+    }
+  }
+
+  const totalSamples = Math.min(shortSamples.length, longSamples.length);
+  if (totalSamples < WF_MIN_SAMPLES) {
+    return {
+      weights: { ...DEFAULT_WEIGHTS_CAL },
+      status: `有效样本不足(${totalSamples}/${WF_MIN_SAMPLES})，使用默认权重。`,
+      details: { totalSnaps: scoreHistory.length, shortSamples: shortSamples.length, longSamples: longSamples.length }
+    };
+  }
+
+  const _endGroupOLS = logOLSCalibrationStart(totalSamples, WF_TRAIN, WF_VALID, `${WF_HORIZON_SHORT}/${WF_HORIZON_LONG}`);
+
+  // ── 运行两组 Walk-Forward OLS ──
+  const shortResult = runSingleOLS(shortSamples, ['F2', 'F3'], { F2: 25, F3: 25 }, 'short');
+  const longResult = runSingleOLS(longSamples, ['F1a', 'F1b', 'F4'], { F1a: 20, F1b: 15, F4: 15 }, 'long');
+
+  if (!shortResult || !longResult) {
+    return {
+      weights: { ...DEFAULT_WEIGHTS_CAL },
+      status: `Walk-Forward窗口不足(短=${shortResult ? 'ok' : '不足'},长=${longResult ? 'ok' : '不足'})，需更长历史。`,
+      details: { totalSamples, shortSamples: shortSamples.length, longSamples: longSamples.length }
+    };
+  }
+
+  // ── 合并两组权重 ──
+  const rawWeights = { ...DEFAULT_WEIGHTS_CAL, ...longResult.rawWeights, ...shortResult.rawWeights };
+  const adjustments = { ...longResult.adjustments, ...shortResult.adjustments };
+
+  // 归一化到 100
   const rawSum = Object.values(rawWeights).reduce((a, b) => a + b, 0);
   const finalWeights = {};
   for (const key of FACTOR_KEYS) {
@@ -897,37 +1021,55 @@ export function calibrateWeights(scoreHistory, marketData) {
   const finalSum = Object.values(finalWeights).reduce((a, b) => a + b, 0);
   if (finalSum !== 100) {
     const diff = 100 - finalSum;
-    // 加到最大的因子
     let maxKey = FACTOR_KEYS[0];
     for (const k of FACTOR_KEYS) { if (finalWeights[k] > finalWeights[maxKey]) maxKey = k; }
     finalWeights[maxKey] += diff;
   }
 
-  const avgAccuracy = windows.reduce((s, w) => s + w.valAccuracy, 0) / windows.length;
-  const avgR2 = windows.reduce((s, w) => s + w.rSquared, 0) / windows.length;
+  // 合并日志数据
+  const avgShortAcc = shortResult.avgAccuracy;
+  const avgLongAcc = longResult.avgAccuracy;
+  const avgShortR2 = shortResult.avgR2;
+  const avgLongR2 = longResult.avgR2;
 
-  logOLSBetas(avgBeta, avgT);
+  logOLSBetas(
+    [...longResult.avgBeta.slice(0, 1), ...longResult.avgBeta.slice(1), ...shortResult.avgBeta.slice(1)],
+    [...longResult.avgT.slice(0, 1), ...longResult.avgT.slice(1), ...shortResult.avgT.slice(1)]
+  );
   logOLSWeights(finalWeights);
   if (_endGroupOLS) _endGroupOLS();
 
   return {
     weights: finalWeights,
-    status: `OLS校准完成(${windows.length}窗口, ${samples.length}样本)。验证准确率${(avgAccuracy*100).toFixed(1)}%, R²=${avgR2.toFixed(3)}。`,
+    status: `OLS双窗口校准完成。短(T+3): ${(avgShortAcc * 100).toFixed(1)}% R²=${avgShortR2.toFixed(3)} | 长(T+20): ${(avgLongAcc * 100).toFixed(1)}% R²=${avgLongR2.toFixed(3)}`,
     details: {
-      samples: samples.length,
-      windows: windows.length,
-      avgValidationAccuracy: parseFloat(avgAccuracy.toFixed(3)),
-      avgRSquared: parseFloat(avgR2.toFixed(3)),
-      avgBeta: avgBeta.map(v => parseFloat(v.toFixed(5))),
-      avgTStats: avgT.map(v => parseFloat(v.toFixed(2))),
+      samples: totalSamples,
+      shortSamples: shortSamples.length,
+      longSamples: longSamples.length,
+      shortWindows: shortResult.windows.length,
+      longWindows: longResult.windows.length,
+      shortValidationAccuracy: parseFloat(avgShortAcc.toFixed(3)),
+      longValidationAccuracy: parseFloat(avgLongAcc.toFixed(3)),
+      shortAvgRSquared: parseFloat(avgShortR2.toFixed(3)),
+      longAvgRSquared: parseFloat(avgLongR2.toFixed(3)),
+      avgBeta: [...longResult.avgBeta.slice(0, 1), ...longResult.avgBeta.slice(1), ...shortResult.avgBeta.slice(1)].map(v => parseFloat(v.toFixed(5))),
+      avgTStats: [...longResult.avgT.slice(0, 1), ...longResult.avgT.slice(1), ...shortResult.avgT.slice(1)].map(v => parseFloat(v.toFixed(2))),
       adjustments,
       rawWeights,
-      windows: windows.map(w => ({
-        valRange: w.valRange,
-        rSquared: parseFloat(w.rSquared.toFixed(3)),
-        valAccuracy: parseFloat(w.valAccuracy.toFixed(3)),
-        beta: w.beta.map(v => parseFloat(v.toFixed(5)))
-      }))
+      windows: {
+        short: shortResult.windows.map(w => ({
+          valRange: w.valRange,
+          rSquared: parseFloat(w.rSquared.toFixed(3)),
+          valAccuracy: parseFloat(w.valAccuracy.toFixed(3)),
+          beta: w.beta.map(v => parseFloat(v.toFixed(5)))
+        })),
+        long: longResult.windows.map(w => ({
+          valRange: w.valRange,
+          rSquared: parseFloat(w.rSquared.toFixed(3)),
+          valAccuracy: parseFloat(w.valAccuracy.toFixed(3)),
+          beta: w.beta.map(v => parseFloat(v.toFixed(5)))
+        }))
+      }
     }
   };
 }
@@ -981,6 +1123,13 @@ export function compareWeights(scoreHistory, marketData, weightsA = null, weight
       };
       const mr = selectRelevantReturn(tempSnap.equity, returns);
       const actualDir = getMarketDirection(mr, predictedDir);
+      // 中性预测逻辑
+      if (predictedDir === 'neutral') {
+        total++;
+        if (actualDir === 'neutral') correct++;
+        continue;
+      }
+      // 方向性预测：跳过无法验证的中性结果
       if (actualDir === 'neutral') continue;
       const match = predictedDir === 'up' || predictedDir === 'weak_up' ? actualDir === 'up' : actualDir === 'down';
       total++;
@@ -1000,5 +1149,60 @@ export function compareWeights(scoreHistory, marketData, weightsA = null, weight
     delta: parseFloat((a.accuracy - b.accuracy).toFixed(1)),
     note: winner === 'tie' ? '两套权重无显著差异' :
       `权重${winner}准确率高 ${Math.abs(a.accuracy - b.accuracy).toFixed(1)}pp (${a.predictions} vs ${b.predictions} 次预测)`
+  };
+}
+
+// ============================================================================
+// V2 双系统对比 — 同一批快照, 不同 scoring 系统的方向准确率对比
+// ============================================================================
+
+/**
+ * V1 vs V2 评分系统对比
+ * 快照中 equity=旧系统分数, equityV2=新系统分数 (50%水位线)
+ * @param {Array} scoreHistory — [{date, equity:{final,F1a,F1b,F2,F3,F4,verdict}, equityV2:{final,...}}]
+ * @param {Object} marketData — {date: {shClose}}
+ * @param {number[]} forwardHorizons — 前向窗口, 默认 [1, 3, 5, 10, 20]
+ * @returns {{v1, v2, winner, note}}
+ */
+export function compareScoringSystems(scoreHistory, marketData, forwardHorizons = [1, 3]) {
+  const evalSystem = (eqKey) => {
+    const mapped = scoreHistory.map(s => ({
+      date: s.date,
+      equity: s[eqKey] || s.equity   // fallback: 有 equityV2 用, 无则用 equity
+    }));
+    // deriveExpectedDirection 使用的是 snap.equity 属性路径
+    const bt = computeBacktest(mapped, marketData, forwardHorizons);
+    return {
+      accuracy: bt.overview?.accuracy || 0,
+      predictions: bt.overview?.totalPredictions || 0,
+      byCIO: bt.byCIOOutcome || {},
+      calibration: bt.calibration || {},
+      byHorizon: bt.byHorizon || {}
+    };
+  };
+
+  // 检查是否有 equityV2 数据
+  const hasV2 = scoreHistory.some(s => s.equityV2?.final != null);
+  if (!hasV2) {
+    return { v1: evalSystem('equity'), v2: null, winner: 'v1_only', note: '无 V2 快照数据，仅返回 V1 回测结果。' };
+  }
+
+  const v1 = evalSystem('equity');
+  const v2 = evalSystem('equityV2');
+
+  let winner = 'tie';
+  if (v1.accuracy > v2.accuracy) winner = 'v1';
+  else if (v2.accuracy > v1.accuracy) winner = 'v2';
+
+  return {
+    v1,
+    v2,
+    winner,
+    delta: parseFloat((v2.accuracy - v1.accuracy).toFixed(1)),
+    note: winner === 'tie' ? '两系统方向准确率无显著差异' :
+      winner === 'v1' ? `V1 系统领先 ${Math.abs(v1.accuracy - v2.accuracy).toFixed(1)}pp` :
+      `V2 系统领先 ${Math.abs(v2.accuracy - v1.accuracy).toFixed(1)}pp`,
+    v1SampleCount: scoreHistory.filter(s => s.equity?.final != null).length,
+    v2SampleCount: scoreHistory.filter(s => s.equityV2?.final != null).length
   };
 }

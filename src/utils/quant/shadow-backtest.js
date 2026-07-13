@@ -20,7 +20,8 @@
 
 import { classifyF1a, classifyF1b, classifyF2, classifyF4,
          classifyBondF1, classifyBondF2, calcVRAndIntercept,
-         classifyF1a_v2, classifyF1b_v2, classifyF2_v2, classifyF4_v2, compositeScore_v2 } from './scoring-tree';
+         classifyF1a_v2, classifyF1b_v2, classifyF2_v2, classifyF4_v2, compositeScore_v2 } from './scoring-tree.js';
+import { assembleF1aContext, assembleF1bContext, assembleF2Context, assembleF4Context, assembleBondF1Context, assembleBondF2Context } from './context-builder.js';
 
 // ============================================================================
 // 动量修正（纯确定性规则，来自 System Prompt 步骤2.5）
@@ -229,7 +230,6 @@ export function simulateEquityScore(dayData, priorState) {
   let f1aRaw = null;
   if (hasDailyBars && weeklyIndicators) {
     try {
-      const { assembleF1aContext } = require('./context-builder');
       const ctx = assembleF1aContext({ dailyBars, weeklyIndicators, monthlyBars, pePercentile });
       const result = classifyF1a(ctx);
       f1aRaw = result;
@@ -251,7 +251,6 @@ export function simulateEquityScore(dayData, priorState) {
       const cybDir = cybCloses[cybCloses.length - 1] > cybCloses[cybCloses.length - 5] ? 'up' : 'down';
       const synchWithSH = shDir === cybDir;
 
-      const { assembleF1bContext } = require('./context-builder');
       const ctx = assembleF1bContext({
         dailyBars: dayData.cybBars,
         weeklyIndicators: dayData.cybWeeklyIndicators,
@@ -272,7 +271,6 @@ export function simulateEquityScore(dayData, priorState) {
   let f2Raw = null;
   if (hasDailyBars) {
     try {
-      const { assembleF2Context } = require('./context-builder');
       const ctx = assembleF2Context({
         dailyBars,
         isChuangYe: false,
@@ -308,7 +306,6 @@ export function simulateEquityScore(dayData, priorState) {
   let f4Raw = null;
   if (crossAsset) {
     try {
-      const { assembleF4Context } = require('./context-builder');
       const ctx = assembleF4Context(crossAsset);
       const result = classifyF4(ctx);
       f4Raw = result;
@@ -497,8 +494,6 @@ function summarizeZones(history) {
 export function simulateBondScore(dayData, priorState) {
   const { price, weeklyMA20, monthlyMA60, weeklyBollinger, yield10Y, yield10YChange,
           monthlyPosition, stockChange, bondETFChange, VR, creditSpreadDirection } = dayData || {};
-
-  const { assembleBondF1Context, assembleBondF2Context } = require('./context-builder');
 
   // F1
   const f1Ctx = assembleBondF1Context({ price, weeklyMA20, monthlyMA60, weeklyBollinger, yield10Y, yield10YChange, monthlyPosition });

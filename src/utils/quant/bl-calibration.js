@@ -2,8 +2,8 @@
 // 防坑2: Ω 从不直接使用 Meta-Vigilance 准确率，必须过三层校准
 // 确认2: B-L 先验权重来自 GLOBAL_CONSTITUTION 备忘录，而非外部指数
 
-import { classifyFundType } from './scoring-tree';
-import { logBLCalibration, logBLViews, logBLCurrentWeights, logBLPosteriorStart, logBLPosteriorResult } from './quantLogger';
+import { classifyFundType } from './scoring-tree.js';
+import { logBLCalibration, logBLViews, logBLCurrentWeights, logBLPosteriorStart, logBLPosteriorResult } from './quantLogger.js';
 
 // ============================================================================
 // 第一层：Sigmoid 缩放 — 准确率映射到 [0.1, 0.9]
