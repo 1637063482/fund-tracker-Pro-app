@@ -45,8 +45,6 @@ export class AIAdapter {
     if (request.headers['anthropic-version']) forwardedHeaders['anthropic-version'] = request.headers['anthropic-version'];
     if (request.headers['anthropic-beta']) forwardedHeaders['anthropic-beta'] = request.headers['anthropic-beta'];
 
-    console.log('[AI-Proxy] target URL:', (request.url || '').substring(0, 100), '| body keys:', Object.keys(request.body || {}));
-    console.trace('[AI-Proxy] stack trace');
 
     const res = await fetch('/api/ai-proxy', {
       method: 'POST',
@@ -61,6 +59,29 @@ export class AIAdapter {
     if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
     if (data.message && !data.choices && !data.candidates) throw new Error(data.message);
     return data;
+  }
+
+  // 单次消息发送（analysis mode 使用）— 从 messages 数组构建请求并执行
+  async sendMessage(messages, opts = {}) {
+    const systemMsg = messages.find(m => m.role === 'system');
+    const userMsgs = messages.filter(m => m.role === 'user');
+    const systemPrompt = systemMsg?.content || '';
+    const stateWrapper = userMsgs.map(m => m.content).join('\n');
+
+    const ctx = {
+      provider: opts.provider || {},
+      systemPrompt,
+      stateWrapper,
+      history: [],
+      settings: opts.settings || {},
+      toolRegistry: opts.toolRegistry || null,
+      portfolioStats: opts.portfolioStats,
+      firestoreContext: opts.firestoreContext,
+      fullDateTimeStr: opts.fullDateTimeStr
+    };
+
+    const request = this.buildRequest(ctx);
+    return this.executeOnce(request);
   }
 
   // 构建完整请求: { url, headers, body }

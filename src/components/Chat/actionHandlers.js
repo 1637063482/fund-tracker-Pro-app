@@ -98,13 +98,14 @@ export async function handleDataConfirmation({ action, formData, setMessages, se
 // ---- 2. 备忘录写入处理器 ----
 export async function handleMemoWrite({ action, user }) {
   const memoRef = doc(db, 'artifacts', appId, 'users', user.uid, 'ai_memos', action.target);
-  await setDoc(memoRef, {
-    target: action.target,
-    targetName: action.targetName,
-    decisionType: action.decisionType,
-    coreLogic: action.coreLogic,
-    updatedAt: new Date().toISOString()
-  }, { merge: true });
+  // 只写入有值的字段，防止 undefined 导致 Firestore 报错
+  const data = {};
+  if (action.target != null) data.target = action.target;
+  if (action.targetName != null) data.targetName = action.targetName;
+  if (action.decisionType != null) data.decisionType = action.decisionType;
+  if (action.coreLogic != null) data.coreLogic = action.coreLogic;
+  data.updatedAt = new Date().toISOString();
+  await setDoc(memoRef, data, { merge: true });
 }
 
 // [FOF字典处理器已删除]

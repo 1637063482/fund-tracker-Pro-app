@@ -31,7 +31,6 @@ export const reportProxyFailure = () => {
   if (_proxyFailCount >= 2) {
     _activeProxyIdx = (_activeProxyIdx + 1) % CORS_PROXIES.length;
     _proxyFailCount = 0;
-    console.warn(`[代理] 切换到备用代理 #${_activeProxyIdx}: ${CORS_PROXIES[_activeProxyIdx]}`);
   }
 };
 
@@ -80,21 +79,12 @@ export const rateLimitedFetch = async (url, options = {}, minGap = 1500, maxWait
 
   // 等待前一个同域请求完成（有最大排队超时保护）
   if (hadPrior) {
-    const startWait = Date.now();
     try {
       await Promise.race([
         _domainQueues[domain],
         new Promise((_, reject) => setTimeout(() => reject(new Error('rate-limit-wait-timeout')), maxWait))
       ]);
-    } catch (e) {
-      if (e.message === 'rate-limit-wait-timeout') {
-        console.warn(`[并发控制] ${domain} 排队超时(${maxWait}ms)，强制执行`);
-      }
-    }
-    const waited = Date.now() - startWait;
-    if (waited > 1000) {
-      console.warn(`[并发控制] ${domain} 等待前序请求完成耗时 ${waited}ms`);
-    }
+    } catch (e) { /* 超时强制执行 */ }
   }
 
   // 仅当有前序请求时才加间隔延迟（首个请求无需等待）

@@ -5,12 +5,15 @@
 import { addTradingDays, compareWeights, calibrateWeights } from './backtest';
 import { logAutoTuneStart, logAutoTuneFactor, logAutoTuneValidation, logAutoTuneFinal, logAutoTuneOLS } from './quantLogger';
 
-const DEFAULT_MAX_SCORES = { F1a: 20, F1b: 15, F2: 25, F3: 25, F4: 15 };
+// V2 锁定满分 — 对应 PREDICTIVE_SCORING_PLAN.md 双极归一化模型
+// 注意: Auto-Tuner 不再调整满分，只调整各因子内部的子权重
+const DEFAULT_MAX_SCORES = { F1a: 25, F1b: 12, F2: 20, F3: 20, F4: 10 };
 const FLOOR_RATIO = 0.5;   // 任何因子不低于原始权重的 50%
 const CEIL_RATIO = 1.5;    // 任何因子不高于原始权重的 150%
-const MAX_STEP = 3;        // 单次调整上限（配合 compareWeights 验证，激进调整会被拒绝）
+const MAX_STEP = 3;        // 单次调整上限
 const ROLLING_WINDOW = 30; // 滚动窗口(交易日)
-const MIN_SAMPLES = 10;    // 最少有效预测次数（默认值）
+const MIN_SAMPLES = 10;    // 因子准确率计算最低样本
+const VALIDATE_SAMPLES = 70; // compareWeights 验证最低样本（等待 OLS 生效）
 
 // 各因子动态最小样本阈值（数据可得性差异）
 const MIN_SAMPLES_BY_FACTOR = {
@@ -99,16 +102,32 @@ export function buildFactorSamples(scoreHistory, marketData) {
     const sD = marketData[snap.date];
     if (!sD || sD.shClose == null) continue;
 
+    // F2/F3: 短窗口 T+3（微观量价，影响短线）
     for (let h = 1; h <= 3; h++) {
       const fwdDate = addTradingDays(snap.date, h, marketData);
       if (!fwdDate) continue;
       const eD = marketData[fwdDate];
       if (!eD || eD.shClose == null) continue;
 
-      for (const key of Object.keys(factors)) {
+      for (const key of ['F2', 'F3']) {
         if (eq[key] != null) {
           const marketReturn = getMarketReturn(sD, eD, key);
           factors[key].push({ factorScore: eq[key], marketReturn, horizon: h, date: snap.date });
+        }
+      }
+    }
+
+    // F1a/F1b/F4: 长窗口 T+20（宏观/估值/跨资产，影响中长期赔率）
+    const hLong = 20;
+    const fwdDateLong = addTradingDays(snap.date, hLong, marketData);
+    if (fwdDateLong) {
+      const eDLong = marketData[fwdDateLong];
+      if (eDLong && eDLong.shClose != null) {
+        for (const key of ['F1a', 'F1b', 'F4']) {
+          if (eq[key] != null) {
+            const marketReturn = getMarketReturn(sD, eDLong, key);
+            factors[key].push({ factorScore: eq[key], marketReturn, horizon: hLong, date: snap.date });
+          }
         }
       }
     }
@@ -224,9 +243,9 @@ export function autoTune(scoreHistory, marketData, currentMaxScores = null) {
     : changedFactors.map(([k, v]) => `${k}${v > 0 ? '+' : ''}${v}分`).join(', ') +
       ` (基于近${ROLLING_WINDOW}日${scoreHistory.length}条样本)`;
 
-  // ── 升级路径: 样本 ≥30 时尝试 OLS 校准 ──
+  // ── 升级路径: 样本 ≥70 时尝试 OLS 校准 ──
   let olsResult = null;
-  if (scoreHistory.length >= 30) {
+  if (scoreHistory.length >= 70) {
     try {
       olsResult = calibrateWeights(scoreHistory, marketData);
       logAutoTuneOLS(olsResult);  // 🟢 OLS 探针输出
@@ -245,7 +264,7 @@ export function autoTune(scoreHistory, marketData, currentMaxScores = null) {
     candidates.push({ name: 'OLS', scores: olsResult.weights, olsStatus: olsResult.status });
   }
 
-  if (scoreHistory.length >= MIN_SAMPLES) {
+  if (scoreHistory.length >= VALIDATE_SAMPLES) {
     // 对每个候选方案 vs 当前权重做 compareWeights
     let bestCandidate = null, bestAccuracy = -1;
     for (const cand of candidates) {
@@ -265,18 +284,19 @@ export function autoTune(scoreHistory, marketData, currentMaxScores = null) {
       } catch (e) { console.warn(`[AutoTune] ${cand.name}验证失败:`, e.message); }
     }
 
-    if (bestCandidate && bestCandidate.comparison.winner === 'B' && bestCandidate.comparison.delta > 0) {
+    if (bestCandidate && bestCandidate.comparison.winner === 'B') {
       // 新权重更准 → 采纳
       finalScores = { ...bestCandidate.scores };
       acceptedMethod = bestCandidate.name;
       validation = bestCandidate.comparison;
 
+      const improvement = (bestCandidate.comparison.b.accuracy - bestCandidate.comparison.a.accuracy).toFixed(1);
       if (bestCandidate.name === 'OLS') {
         finalSummary = `OLS校准采纳 ✅ ${bestCandidate.olsStatus || ''}\n`;
-        finalSummary += `  验证: 新权重准确率${bestCandidate.comparison.b.accuracy.toFixed(1)}% > 旧权重${bestCandidate.comparison.a.accuracy.toFixed(1)}%，提升${bestCandidate.comparison.delta.toFixed(1)}pp`;
+        finalSummary += `  验证: 新权重准确率${bestCandidate.comparison.b.accuracy.toFixed(1)}% > 旧权重${bestCandidate.comparison.a.accuracy.toFixed(1)}%，提升${improvement}pp`;
       } else {
         finalSummary = weightChangesSummary +
-          ` ✅ 验证通过(新权重准确率${bestCandidate.comparison.b.accuracy.toFixed(1)}% > 旧权重${bestCandidate.comparison.a.accuracy.toFixed(1)}%，提升${bestCandidate.comparison.delta.toFixed(1)}pp)`;
+          ` ✅ 验证通过(新权重准确率${bestCandidate.comparison.b.accuracy.toFixed(1)}% > 旧权重${bestCandidate.comparison.a.accuracy.toFixed(1)}%，提升${improvement}pp)`;
       }
     } else if (bestCandidate) {
       // 新权重不如旧权重 → 维持

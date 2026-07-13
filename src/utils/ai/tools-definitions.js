@@ -377,10 +377,10 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_recent_scores",
-      description: "查询最近N个交易日的双核打分快照(权益F1-F4+动量修正+最终得分+固收分+上次CIO判定)，用于动量修正和滞回锁定。跨对话共享。",
+      description: "查询最近N条双核打分快照(权益F1-F4+动量修正+最终得分+固收分+上次CIO判定)，用于动量修正和滞回锁定。跨对话共享。",
       parameters: {
         type: "object",
-        properties: { days: { type: "number", description: "查询最近几天，默认10天" } },
+        properties: { count: { type: "number", description: "返回最近N条打分记录，默认15条" } },
         required: []
       }
     }
@@ -434,6 +434,21 @@ export const defineTools = (settings) => {
               szNet: { type: "number", description: "深股通日净流入(亿)" },
               totalNet: { type: "number", description: "合计日净流入(亿)" }
             }
+          },
+          equityV2: {
+            type: "object",
+            description: "🚨 V2预测系统打分(必须传!50分水位线,中性=各因子50%即12/6/10/10/5=总分50)",
+            properties: {
+              final: { type: "number", description: "归一化总分(rawScore/87*100) 0-100" },
+              F1a: { type: "number", description: "估值锚定(0-25, 中性12)" },
+              F1b: { type: "number", description: "背离检测(0-12, 中性6)" },
+              F2: { type: "number", description: "反转判定(0-20, 中性10)" },
+              F3: { type: "number", description: "量能极端(0-20, 中性10)" },
+              F4: { type: "number", description: "风险切换(0-10, 中性5)" },
+              maxF1a: { type: "number" }, maxF1b: { type: "number" },
+              maxF2: { type: "number" }, maxF3: { type: "number" }, maxF4: { type: "number" }
+            },
+            required: ["final", "F1a", "F1b", "F2", "F3", "F4"]
           },
           verdict: {
             type: "object",

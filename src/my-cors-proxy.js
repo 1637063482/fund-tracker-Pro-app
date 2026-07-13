@@ -304,9 +304,9 @@ export default {
     // LLM 告诉 Worker 搜什么，Worker 搜索→取URL→提取正文→处理→返回
     if (request.method === 'POST' && url.pathname === '/api/worker/search') {
       try {
-        const { query, numResults = 3 } = await request.json();
+        const { query, numResults = 3, serperApiKey = '' } = await request.json();
         if (!query) throw new Error('Missing query');
-        const results = await this.workerSearch(query, numResults);
+        const results = await this.workerSearch(query, numResults, serperApiKey);
         return new Response(JSON.stringify({ query, results }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=600' }
         });
@@ -1300,6 +1300,7 @@ export default {
     try {
       const url = `https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=56&po=1&np=1&fltt=2&invt=2&fid=f62&fs=m:90+t:2&fields=f12,f14,f2,f3,f62,f184,f66,f69,f72,f75,f78,f81,f84,f87`;
       const res = await fetch(url, {
+        signal: AbortSignal.timeout(8000),
         headers: {
           'Referer': 'https://quote.eastmoney.com/',
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
@@ -1381,12 +1382,12 @@ export default {
   },
 
   // ── Worker 自主搜索+内容提取 ──
-  async workerSearch(query, numResults = 3) {
+  async workerSearch(query, numResults = 3, serperApiKey = '') {
     const results = [];
 
     // 步骤1: 搜索 (Serper → Google 结果)
     let searchResults = [];
-    const serperKey = (typeof SERPER_API_KEY !== 'undefined' ? SERPER_API_KEY : null);
+    const serperKey = serperApiKey || (typeof SERPER_API_KEY !== 'undefined' ? SERPER_API_KEY : null);
     if (serperKey) {
       try {
         const sRes = await fetch('https://google.serper.dev/search', {
@@ -1402,34 +1403,42 @@ export default {
       } catch (e) { /* search failed, results stays empty */ }
     }
 
-    // 步骤2: 对每个搜索结果URL提取正文（串行+间隔, 避免Jina 429限流）
+    // 步骤2: 对每个搜索结果URL提取正文（串行+间隔+429退避）
     const urlsToFetch = searchResults.map(r => r.link).filter(Boolean).slice(0, numResults);
-    const fetched = [];
     for (let idx = 0; idx < urlsToFetch.length; idx++) {
       const url = urlsToFetch[idx];
-      if (idx > 0) await new Promise(r => setTimeout(r, 800)); // Jina 免费版限流间隔
-      try {
-        const jinaUrl = `https://r.jina.ai/${url}`;
-        const res = await fetch(jinaUrl, {
-          signal: AbortSignal.timeout(12000),
-          headers: { 'Accept': 'text/markdown' }
-        });
-        if (!res.ok) return null;
-        const text = await res.text();
-        const clean = text.replace(/^\[.*?\]\(.*?\)\s*/gm, '').replace(/\n{3,}/g, '\n\n').trim();
-        return {
-          url,
-          title: searchResults[idx]?.title || '',
-          content: clean.substring(0, 3000),
-          length: clean.length
-        };
-      } catch { fetched.push(null); }
+      if (idx > 0) await new Promise(r => setTimeout(r, 1200));
+
+      // Jina 全文提取（带 429 指数退避重试）
+      let item = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const jinaUrl = `https://r.jina.ai/${url}`;
+          const res = await fetch(jinaUrl, {
+            signal: AbortSignal.timeout(12000),
+            headers: { 'Accept': 'text/markdown' }
+          });
+          if (res.ok) {
+            const text = await res.text();
+            const clean = text.replace(/^\[.*?\]\(.*?\)\s*/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+            if (clean.length > 200) {
+              item = { url, title: searchResults[idx]?.title || '', content: clean.substring(0, 3000), length: clean.length };
+            }
+            break; // 成功则跳出重试循环
+          }
+          if (res.status === 429 && attempt < 2) {
+            await new Promise(r => setTimeout(r, 2000 * Math.pow(2, attempt)));
+            continue; // 重试
+          }
+          break; // 非429错误→不重试
+        } catch {
+          if (attempt >= 2) break; // 网络错误重试用尽
+          await new Promise(r => setTimeout(r, 1000));
+        }
+      }
+      if (item) results.push(item);
     }
 
-    // 步骤3: 过滤+排序（有内容的优先）
-    for (const item of fetched) {
-      if (item && item.content.length > 200) results.push(item);
-    }
     results.sort((a, b) => b.length - a.length);
     return results;
   },

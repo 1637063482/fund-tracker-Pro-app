@@ -104,11 +104,35 @@ export function logVRCalc(ctx, result) {
   const end = group('🔬 [决策树] F3 量价验证 — VR计算 + 拦截检测', STYLES.scoring);
 
   log('📥', 'VR 计算', null, STYLES.input);
+
+  // 分红季判定（与 calcVRAndIntercept 一致：6月=5, 7月=6）
+  const now = new Date();
+  const isDividendSeason = now.getMonth() === 5 || now.getMonth() === 6;
+  const upDownRatio = ctx.upCount / Math.max(ctx.downCount, 1);
+  const shChange = ctx.indexChanges?.sh || 0;
+  const isTrueCrash = (shChange <= -0.02) && (upDownRatio < 0.3);
+  const canExempt = isDividendSeason && !isTrueCrash && upDownRatio > 0.5;
+  const exemptionLabel = isDividendSeason
+    ? (canExempt ? '✅ 豁免(分红季+广度正常,跳过微观结构熔断)' : '⚠️ 未豁免(' + (isTrueCrash ? '真崩盘' : '涨跌比' + upDownRatio.toFixed(2) + '≤0.5') + ')')
+    : '否(非分红季)';
+
+  // VR 实际使用的均量基线（与 calcVRAndIntercept 一致：优先20日，兜底5日）
+  const validRecent = (ctx.recentTurnovers || []).filter(v => v > 0).slice(0, 20);
+  let volumeBaselineDays, volumeBaselineYi;
+  if (validRecent.length >= 10) {
+    volumeBaselineDays = validRecent.length;
+    volumeBaselineYi = (validRecent.reduce((a, b) => a + b, 0) / validRecent.length).toFixed(2);
+  } else if (validRecent.length >= 3) {
+    volumeBaselineDays = validRecent.length;
+    volumeBaselineYi = (validRecent.reduce((a, b) => a + b, 0) / validRecent.length).toFixed(2);
+  } else {
+    volumeBaselineDays = 0;
+    volumeBaselineYi = '无数据(定性兜底)';
+  }
+
   console.table({
     todayTurnoverYi: ctx.todayTurnoverYi + '亿',
-    avg5d: ctx.recentTurnovers?.length > 0
-      ? (ctx.recentTurnovers.slice(0, 5).reduce((a, b) => a + b, 0) / Math.min(ctx.recentTurnovers.length, 5)).toFixed(2) + '亿'
-      : '无数据(定性兜底)',
+    ['均量基线(' + volumeBaselineDays + '日)']: volumeBaselineYi + (volumeBaselineDays > 0 ? '亿' : ''),
     VR: result.VR.toFixed(2),
     vrSource: result.vrSource,
     upCount: ctx.upCount,
@@ -117,7 +141,7 @@ export function logVRCalc(ctx, result) {
     shChange: (ctx.indexChanges?.sh != null ? (ctx.indexChanges.sh * 100).toFixed(2) + '%' : '?'),
     cybChange: (ctx.indexChanges?.cyb != null ? (ctx.indexChanges.cyb * 100).toFixed(2) + '%' : '?'),
     microstructureSignal: ctx.microstructureSignal || '⚪ neutral',
-    分红季豁免: ctx.microstructureSignal === '🚨 fatal' ? '(检查中...)' : '不适用'
+    分红季豁免: exemptionLabel
   });
 
   if (result.intercepted) {
@@ -275,15 +299,15 @@ export function logAutoTuneOLS(olsResult) {
     log('📐', '验证准确率', `${(d.avgValidationAccuracy*100).toFixed(1)}%`, STYLES.matrix);
     log('📐', '平均R²', d.avgRSquared.toFixed(3), STYLES.matrix);
 
-    // β系数 + t统计量 + 调整决策
+    // β系数 + t统计量 + 调整决策（avgBeta[0]/avgTStats[0]=截距，因子从索引1开始）
     console.log('%c📐 β系数 & t统计量:', STYLES.matrix);
     const betaRows = {};
     const FACTOR_KEYS = ['F1a','F1b','F2','F3','F4'];
     for (let j = 0; j < FACTOR_KEYS.length; j++) {
       betaRows[FACTOR_KEYS[j]] = {
-        'β系数': d.avgBeta[j].toFixed(5),
-        't统计量': d.avgTStats[j].toFixed(2),
-        '|t|': Math.abs(d.avgTStats[j]).toFixed(2),
+        'β系数': d.avgBeta[j + 1].toFixed(5),
+        't统计量': d.avgTStats[j + 1].toFixed(2),
+        '|t|': Math.abs(d.avgTStats[j + 1]).toFixed(2),
         '判定': d.adjustments[FACTOR_KEYS[j]] || '→维持'
       };
     }

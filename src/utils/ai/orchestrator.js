@@ -26,6 +26,7 @@ export async function orchestratorChat(input) {
     ];
     try {
       const response = await adapter.sendMessage(messages, {
+        provider,
         settings,
         systemPrompt: analysisSystem,
         toolRegistry: null,
@@ -33,11 +34,10 @@ export async function orchestratorChat(input) {
         firestoreContext,
         fullDateTimeStr: fullDateTimeStr()
       });
-      if (typeof response === 'string') return response;
-      if (response?.data?.choices?.[0]?.message?.content) return response.data.choices[0].message.content;
-      if (response?.data?.candidates?.[0]?.content?.parts) {
-        return response.data.candidates[0].content.parts.filter(p => p.text).map(p => p.text).join('\n');
-      }
+      // 优先用 adapter.parseText 解析（适配各供应商）
+      const parsed = adapter.parseText(response);
+      if (parsed) return parsed;
+      // fallback：原始对象兜底
       return String(response?.text || response || '');
     } catch (e) {
       console.error('Analysis mode error:', e);

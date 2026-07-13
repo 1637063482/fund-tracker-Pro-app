@@ -1,9 +1,9 @@
 // 行情数据抓取模块：腾讯分时图、多周期 K 线数据、东方财富市场情绪指标聚合拉取
 import { buildProxyUrl, buildAllOriginsUrl, rateLimitedFetch } from './proxy';
 import { debugLog } from '../debugLog';
-import { calcVRAndIntercept } from '../quant/scoring-tree';
+import { calcVRAndIntercept, calcVRAndIntercept_v2 } from '../quant/scoring-tree';
 import { logVRCalc } from '../quant/quantLogger';
-import { calcVolumePriceAnalysis, compareStyle } from '../quant/volume-price-analysis';
+import { compareStyle } from '../quant/volume-price-analysis';
 import { fetchNorthboundData, fetchBondYields, fetchMacroData, fetchMarketConcentration } from './data-fetcher';
 import { collection, query, where, orderBy, limit, getDocs } from 'firebase/firestore';
 
@@ -508,6 +508,17 @@ export const fetchAdvancedMarketData = async (settings, depth = 'full', microstr
           }
           marketDataStr += `\n原因: ${f3Result.reason}`;
           marketDataStr += `\nVR: ${f3Result.VR.toFixed(2)} (${f3Result.vrSource})`;
+
+          // V2 双极归一化 F3（并行预判）
+          try {
+            const f3v2 = calcVRAndIntercept_v2({
+              todayTurnoverYi: totalTurnoverYi, recentTurnovers, upCount, downCount,
+              indexChanges, microstructureSignal
+            });
+            marketDataStr += `\n\n【F3_v2 量价预判(双极归一)】`;
+            marketDataStr += `\n档位: ${f3v2.category} | 基础分: ${f3v2.score}/${f3v2.maxScore} (可调范围 ${f3v2.scoreRange?.[0] || 0}-${f3v2.scoreRange?.[1] || f3v2.maxScore}) | 贡献: ${(f3v2.baseRatio != null ? f3v2.baseRatio : (f3v2.score||10)/f3v2.maxScore) * 20}`;
+            if (f3v2.overrides) marketDataStr += ` | 🚨覆盖: ${JSON.stringify(f3v2.overrides)}`;
+          } catch(e2) {}
         } catch (e) { /* F3引擎异常不影响行情输出 */ }
       }
 
@@ -521,20 +532,7 @@ export const fetchAdvancedMarketData = async (settings, depth = 'full', microstr
         marketDataStr += `\n\n${styleStr}`;
       }
 
-      // ── 量价分析（基于总成交额） ──
-      try {
-        const vpBars = parsedAssets.map(a => ({
-          close: a.cur,
-          volume: a.amountWan * 10000, // 万元转元
-          date: ''
-        }));
-        if (vpBars.length > 0) {
-          const vpResult = calcVolumePriceAnalysis(vpBars, vpBars[0]?.volume || 0, totalTurnoverYi);
-          if (vpResult.detail) {
-            marketDataStr += `\n\n【量价分析】\n${vpResult.detail}`;
-          }
-        }
-      } catch (e) { /* 量价分析异常不影响主流程 */ }
+      // ── 量价分析（已移除：F3量价预判块已提供完整VR/量能/档位信息，此模块使用错误数据计算产生矛盾）──
     }
   } catch (e) {
     console.error(`❌ [量价探针] 腾讯接口致命崩溃:`, e);
@@ -630,16 +628,15 @@ export const fetchAdvancedMarketData = async (settings, depth = 'full', microstr
             northboundStr += `\n历史统计(近${Math.min(nbHistory.length, 20)}日): 近5日均 ${avg5 >= 0 ? '+' : ''}${avg5.toFixed(1)}亿 | 近20日均 ${avg20 >= 0 ? '+' : ''}${avg20.toFixed(1)}亿 | 当前偏离 ${deviationSigma >= 0 ? '+' : ''}${deviationSigma.toFixed(2)}σ`;
             if (Math.abs(deviationSigma) > 2) {
               northboundStr += ` ⚠️偏离超2σ`;
+            } else if (Math.abs(deviationSigma) > 1.5) {
+              const nbDir = nb.totalNetInflow >= 0 ? '流入' : '流出';
+              northboundStr += `\n📌 北向单日净${nbDir}偏离均值${Math.abs(deviationSigma).toFixed(1)}σ。`;
             }
           } else {
             northboundStr += `\n历史统计: 数据积累中(已有${nbHistory.length}天)`;
           }
         }
       } catch (e) { /* 北向历史不影响主流程 */ }
-
-      if (Math.abs(nb.totalNetInflow) > 50) {
-        northboundStr += `\n📌 北向单日净${nb.totalNetInflow > 0 ? '流入' : '流出'}超50亿（绝对值较大）。`;
-      }
     }
   } catch (e) { /* 北向数据获取失败不影响主流程 */ }
 

@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 
-export const AppleSelect = ({ value, onChange, options = [], className = '', placeholder, triggerClassName = '' }) => {
+export const AppleSelect = ({ value, onChange, options = [], className = '', placeholder, triggerClassName = '', dropdownUp = false }) => {
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const triggerRef = useRef(null);
@@ -23,11 +23,13 @@ export const AppleSelect = ({ value, onChange, options = [], className = '', pla
     setPanelStyle({
       position: 'fixed',
       left: `${rect.left}px`,
-      top: `${rect.bottom + 4}px`,
+      ...(dropdownUp
+        ? { bottom: `${window.innerHeight - rect.top + 4}px` }
+        : { top: `${rect.bottom + 4}px` }),
       width: `${rect.width}px`,
       zIndex: 99999,
     });
-  }, []);
+  }, [dropdownUp]);
 
   const handleOpen = useCallback(() => {
     updatePosition();

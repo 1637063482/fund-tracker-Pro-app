@@ -14,7 +14,7 @@ import { ImageModal } from '../UI/ImageModal';
 import { AppleSelect } from '../UI/AppleSelect';
 import { Tooltip } from '../UI/Tooltip';
 import { AnimatedModal } from '../UI/AnimatedModal';
-import { doc, setDoc, getDoc, getDocs, onSnapshot, collection, query, orderBy, limit, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, getDocFromServer, getDocs, onSnapshot, collection, query, orderBy, limit, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db, appId } from '../../config/firebase';
 
 // 渲染AI备忘录核心逻辑：复用对话框的 Markdown 解析器，AI 可自由选择颜色/格式
@@ -52,15 +52,54 @@ const persistConversation = (convId, msgs, user, conversations) => {
   const ref = doc(db, 'artifacts', appId, 'users', user.uid, 'chat_convs', convId);
   const existing = conversations[convId]?.createdAt;
   const payload = { messages: msgs, updatedAt: new Date().toISOString() };
+  // ⚠️ title/createdAt 不在此处管理——参见 ensureConversationTitle
+  // createdAt 仅首次写入
   if (!existing) {
-    const lastUserMsg = [...msgs].reverse().find(m => m.role === 'user');
-    payload.title = lastUserMsg ? lastUserMsg.content.substring(0, 30) + (lastUserMsg.content.length > 30 ? '...' : '') : '新对话';
     payload.createdAt = new Date().toISOString();
   } else {
     payload.createdAt = existing;
   }
   return setDoc(ref, payload, { merge: true });
 };
+
+// 从 Firestore 直接读取 titleLocked 决定是否自动设定标题（读服务器，避开本地缓存陈旧问题）
+const ensureConversationTitle = async (convId, messages, user) => {
+  if (!user || !db) return;
+  const ref = doc(db, 'artifacts', appId, 'users', user.uid, 'chat_convs', convId);
+  try {
+    // 强制读服务器，确保 titleLocked 是最新状态（本地缓存可能有延迟）
+    let snap;
+    try {
+      snap = await getDocFromServer(ref);
+    } catch {
+      snap = await getDoc(ref); // 离线时降级到缓存
+    }
+    if (!snap.exists()) {
+      const firstUserMsg = messages.find(m => m.role === 'user');
+      if (firstUserMsg) {
+        const title = firstUserMsg.content.substring(0, 30) + (firstUserMsg.content.length > 30 ? '...' : '');
+        await setDoc(ref, { title }, { merge: true });
+      }
+      return;
+    }
+    const data = snap.data();
+    // titleLocked=true → 手动编辑过，永久保留
+    if (data.titleLocked) return;
+    // 已有非自动生成的标题 → 不动
+    if (data.title && !data.title.startsWith('新对话') && data.title !== '默认对话') return;
+    // 自动生成标题 → 用第一条用户消息替换
+    const firstUserMsg = messages.find(m => m.role === 'user');
+    if (firstUserMsg) {
+      const title = firstUserMsg.content.substring(0, 30) + (firstUserMsg.content.length > 30 ? '...' : '');
+      await setDoc(ref, { title }, { merge: true });
+    }
+  } catch (e) {
+    console.warn('标题自动更新失败:', e);
+  }
+};
+
+// V2 预测系统上线日期（用于打分历史时间线分隔标记）
+const V2_LAUNCH_DATE = "2026-07-03";
 
 export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAddTodo, onUpdateTodo, onDeleteTodo, onSaveSettings, todos }) => {
   // 🌟 核心修复：状态声明正确移入组件内部
@@ -88,19 +127,19 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
     setChatTriggerRect(e.currentTarget.getBoundingClientRect());
     setShowButton(false);
     setIsChatClosing(false);
-    // 打开面板时如果仍在 default 或当前对话已不存在，立即切换到最近对话（不依赖 onSnapshot 异步时序）
+    // 打开面板时切换到最近活跃对话（default 也参与排序）
     const curId = activeConvIdRef.current;
-    if (curId === 'default' || !conversationsRef.current[curId]) {
-      const entries = Object.entries(conversationsRef.current)
-        .filter(([id]) => id !== 'default')
-        .sort(([,a], [,b]) => {
-          const ta = new Date(a.updatedAt || a.createdAt || 0).getTime();
-          const tb = new Date(b.updatedAt || b.createdAt || 0).getTime();
-          return tb - ta;
-        });
-      if (entries.length > 0) {
-        activeConvIdRef.current = entries[0][0];
-        setActiveConvId(entries[0][0]);
+    const sorted = Object.entries(conversationsRef.current)
+      .sort(([,a], [,b]) => {
+        const ta = new Date(a.updatedAt || a.createdAt || 0).getTime();
+        const tb = new Date(b.updatedAt || b.createdAt || 0).getTime();
+        return tb - ta;
+      });
+    if (sorted.length > 0) {
+      const newestId = sorted[0][0];
+      if (newestId !== curId) {
+        activeConvIdRef.current = newestId;
+        setActiveConvId(newestId);
       }
     }
     open();
@@ -298,7 +337,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
   const handleSaveTitle = useCallback(async (convId) => {
     const newTitle = editTitleValue.trim();
     if (newTitle && user && db) {
-      await updateDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'chat_convs', convId), { title: newTitle }).catch(err => console.warn('更新对话标题失败:', err));
+      await updateDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'chat_convs', convId), { title: newTitle, titleLocked: true }).catch(err => console.warn('更新对话标题失败:', err));
     }
     setEditingConvId(null);
   }, [editTitleValue, user, db]);
@@ -413,13 +452,14 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
             title: d.title || (lastUserMsg ? lastUserMsg.content.substring(0, 30) : '新对话'),
             createdAt: d.createdAt || '',
             updatedAt: d.updatedAt || '', // 🌟 读取 updatedAt 用于排序
+            titleLocked: d.titleLocked || false, // 🌟 手动编辑后锁定，防止被自动覆盖
             lastMessage: d.title || ''
           };
         }
       });
       // 确保 default 始终存在
       if (!list.default) {
-        list.default = { title: '默认对话', createdAt: '', updatedAt: '', lastMessage: '' };
+        list.default = { title: '默认对话', createdAt: '', updatedAt: '', titleLocked: false, lastMessage: '' };
       }
       setConversations(list);
     }, (err) => {
@@ -582,6 +622,8 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
 
     // 保存用户消息
     persistConversation(requestConvId, newMessages, user, conversationsRef.current).catch(err => console.error('❌ 保存用户消息失败:', err));
+    // 从 Firestore 直接判断标题是否需要更新（独立读写，不依赖本地 state）
+    ensureConversationTitle(requestConvId, newMessages, user);
 
     // 🌟 核心拦截层：如果有附件，先走 OCR/解析，不调用 AI
     if (attachment) {
@@ -785,7 +827,9 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
         setMessages(prev => {
           const updated = prev.filter((_, i) => i !== index);
           if (user && db) {
-            persistConversation(activeConvIdRef.current, updated, user, conversationsRef.current)
+            // 直接写 messages+updatedAt，绕过 persistConversation 的标题逻辑（防止时序问题导致 titleLocked 未生效）
+            const ref = doc(db, 'artifacts', appId, 'users', user.uid, 'chat_convs', activeConvIdRef.current);
+            setDoc(ref, { messages: updated, updatedAt: new Date().toISOString() }, { merge: true })
               .catch(err => console.error('删除消息同步失败:', err));
           }
           return updated;
@@ -1404,7 +1448,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
               <AppleSelect value={String(settings.maxHistoryMessages || 20)} onChange={(val) => onSaveSettings({ maxHistoryMessages: parseInt(val) })}
                 triggerClassName="px-2.5 py-2 text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[0.75rem] text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500"
                 options={[
-                  { value: '5', label: '5 条' },
+                  { value: '6', label: '6 条' },
                   { value: '10', label: '10 条' },
                   { value: '20', label: '20 条 (默认)' },
                   { value: '30', label: '30 条' },
@@ -1416,6 +1460,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
               <label className="text-[11px] font-medium text-slate-600 dark:text-slate-300 block mb-1">工具调用最大轮次</label>
               <AppleSelect value={String(settings.maxToolLoops || 12)} onChange={(val) => onSaveSettings({ maxToolLoops: parseInt(val) })}
                 triggerClassName="px-2.5 py-2 text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[0.75rem] text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500"
+                dropdownUp
                 options={[
                   { value: '4', label: '4 轮' },
                   { value: '8', label: '8 轮' },
@@ -1460,11 +1505,34 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                 <div className="text-center text-slate-400 py-12 text-sm min-h-[200px] flex flex-col items-center justify-center"><RefreshCw size={20} className="animate-spin mx-auto mb-2 text-indigo-500" />加载中...</div>
               ) : scoringHistory.length === 0 ? (
                 <div className="text-center text-slate-400 py-8 text-sm">暂无打分记录</div>
-              ) : (
-                scoringHistory.map((s, i) => (
-                  <div key={s.id} className="bg-slate-50 dark:bg-slate-800/50 rounded-[0.875rem] p-3.5 border border-slate-100 dark:border-slate-700/30">
+              ) : (scoringHistory.map((s, i) => (
+                  <div key={s.id}>
+                    {/* V2上线时间线分隔符：上一张是V1时代，当前是V2时代 */}
+                    {s.date >= V2_LAUNCH_DATE && i > 0 && scoringHistory[i-1]?.date < V2_LAUNCH_DATE && (
+                      <div className="flex items-center gap-2 my-3">
+                        <div className="flex-1 h-px bg-gradient-to-r from-transparent via-indigo-300 dark:via-indigo-500/50 to-transparent"></div>
+                        <div className="text-[10px] font-bold text-indigo-500 dark:text-indigo-400 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/20 whitespace-nowrap flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
+                          V2 预测系统上线
+                        </div>
+                        <div className="flex-1 h-px bg-gradient-to-r from-indigo-300 dark:from-indigo-500/50 via-transparent to-transparent"></div>
+                      </div>
+                    )}
+                    {/* V1时代标签（如果是V1时代的第一条） */}
+                    {s.date < V2_LAUNCH_DATE && i === 0 && (
+                      <div className="flex items-center gap-2 my-2 mb-3">
+                        <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700"></div>
+                        <div className="text-[10px] font-medium text-slate-400 dark:text-slate-500 px-2">V1 描述系统</div>
+                        <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700"></div>
+                      </div>
+                    )}
+
+                  <div className="bg-slate-50 dark:bg-slate-800/50 rounded-[0.875rem] p-3.5 border border-slate-100 dark:border-slate-700/30">
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400">{s.date}{s.createdAt ? ` · ${new Date(s.createdAt).toLocaleString("zh-CN", {month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"})}` : ""}</span>
+                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                        {s.date}{s.createdAt ? ` · ${new Date(s.createdAt).toLocaleString("zh-CN", {month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"})}` : ""}
+                        {s.date >= V2_LAUNCH_DATE && <span className="ml-1.5 text-[9px] text-indigo-400 font-normal">V2</span>}
+                      </span>
                       <div className="flex items-center gap-1.5">
                         {s.equity && (
                           <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full"
@@ -1473,6 +1541,16 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                               color: s.equity.final >= 50 ? '#34C759' : s.equity.final >= 35 ? '#007AFF' : s.equity.final >= 20 ? '#FF9500' : '#FF3B30'
                             }}>
                             权益{s.equity.final}分
+                          </span>
+                        )}
+                        {/* V2 分数徽章 */}
+                        {s.equityV2?.final != null && (
+                          <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full"
+                            style={{
+                              backgroundColor: s.equityV2.final >= 55 ? 'rgba(52,199,89,0.15)' : s.equityV2.final >= 45 ? 'rgba(90,60,200,0.12)' : s.equityV2.final >= 25 ? 'rgba(255,149,0,0.15)' : 'rgba(255,59,48,0.15)',
+                              color: s.equityV2.final >= 55 ? '#34C759' : s.equityV2.final >= 45 ? '#5C3CC8' : s.equityV2.final >= 25 ? '#FF9500' : '#FF3B30'
+                            }}>
+                            V2 {s.equityV2.final}
                           </span>
                         )}
                         {s.bond && (
@@ -1488,7 +1566,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                     </div>
                     {s.equity && (
                       <>
-                        <div className="text-[10px] text-slate-400 mb-1 font-medium tracking-wide">📈 权益打分</div>
+                        <div className="text-[10px] text-slate-400 mb-1 font-medium tracking-wide">📈 权益打分 <span className="text-[9px] font-normal text-slate-300 dark:text-slate-500">V1</span></div>
                         <div className="grid grid-cols-2 gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mb-1.5">
                           <span>F1a 上证赔率: <b className="text-slate-700 dark:text-slate-300">{s.equity.F1a != null ? s.equity.F1a : s.equity.F1 != null ? Math.round(s.equity.F1 * 20/35) : '?'}</b></span>
                           <span>F1b 双创校验: <b className="text-slate-700 dark:text-slate-300">{s.equity.F1b != null ? s.equity.F1b : s.equity.F1 != null ? Math.round(s.equity.F1 * 15/35) : '?'}</b></span>
@@ -1498,6 +1576,20 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                           <span>因子总分: <b className="text-slate-700 dark:text-slate-300">{s.equity.totalRaw}</b></span>
                           <span>动量修正: <b className={s.equity.momentum > 0 ? 'text-green-500' : s.equity.momentum < 0 ? 'text-red-500' : 'text-slate-500'}>{s.equity.momentum >= 0 ? '+' : ''}{s.equity.momentum ?? 0}</b></span>
                         </div>
+                        {/* V2 双极归一化因子分解 */}
+                        {s.equityV2?.final != null && (
+                          <div className="mt-2 pt-2 border-t border-dashed border-indigo-200/50 dark:border-indigo-500/20">
+                            <div className="text-[10px] text-indigo-400 mb-1 font-medium tracking-wide">🔮 V2 预测系统 <span className="text-[9px] font-normal text-indigo-300/60">双极归一化·50水位线</span></div>
+                            <div className="grid grid-cols-2 gap-1.5 text-[11px] text-indigo-500/70 dark:text-indigo-400/70">
+                              <span>F1a 估值锚定: <b className="text-indigo-700 dark:text-indigo-300">{s.equityV2.F1a}/{s.equityV2.maxF1a || 25}</b></span>
+                              <span>F1b 背离检测: <b className="text-indigo-700 dark:text-indigo-300">{s.equityV2.F1b}/{s.equityV2.maxF1b || 12}</b></span>
+                              <span>F2 反转判定: <b className="text-indigo-700 dark:text-indigo-300">{s.equityV2.F2}/{s.equityV2.maxF2 || 20}</b></span>
+                              <span>F3 量能极端: <b className="text-indigo-700 dark:text-indigo-300">{s.equityV2.F3}/{s.equityV2.maxF3 || 20}</b></span>
+                              <span>F4 风险切换: <b className="text-indigo-700 dark:text-indigo-300">{s.equityV2.F4}/{s.equityV2.maxF4 || 10}</b></span>
+                              <span>归一化总分: <b className="text-indigo-700 dark:text-indigo-300">{s.equityV2.final}/100</b></span>
+                            </div>
+                          </div>
+                        )}
                         {(s.equity.turnoverYi || s.equity.f3Flags) && (
                           <div className="text-[10px] text-slate-400 mt-1 leading-relaxed">
                             {s.equity.turnoverYi && <span>📊 成交{s.equity.turnoverYi}亿 ↑{s.equity.upCount ?? '?'}/↓{s.equity.downCount ?? '?'}</span>}
@@ -1563,8 +1655,9 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                       </div>
                     )}
                   </div>
-                ))
-              )}
+                </div>
+                )))
+              }
             </div>
           </div>
         </div>

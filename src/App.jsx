@@ -327,7 +327,7 @@ export default function App() {
       events.forEach(e => window.removeEventListener(e, handleActivity));
       if (logoutTimerRef.current) clearTimeout(logoutTimerRef.current);
     };
-  }, [user]);
+  }, [user, INACTIVITY_LIMIT]);
 
   useEffect(() => {
     const fallbackTimer = setTimeout(() => {
