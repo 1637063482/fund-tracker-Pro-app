@@ -31,8 +31,9 @@ function formatWeightedContribution(baseScore, factorKey, settings) {
     contribution
   };
 }
-import { classifyF1a, classifyF1b, classifyF2, classifyF4, classifyBondF1, classifyBondF2, classifyFundScore, classifyFundType, allocateByScore } from '../../quant/scoring-tree';
+import { classifyF1a, classifyF1b, classifyF2, classifyF4, classifyBondF1, classifyBondF2, classifyFundScore, classifyFundType, allocateByScore, classifyF1a_v2, classifyF1b_v2, classifyF2_v2, classifyF4_v2, compositeScore_v2 } from '../../quant/scoring-tree';
 import { parseConstitutionToPrior, buildBLViews, blackLittermanPosterior, calcCurrentWeights } from '../../quant/bl-calibration';
+import { assembleF1aContext, assembleF1bContext, assembleF2Context, assembleF4Context, assembleBondF1Context, assembleBondF2Context, assembleF3Context } from '../../quant/context-builder';
 import { fetchDanjuanIndexValuation, fetchBondSpread, fetchTencentQuotes } from '../data-fetcher';
 import { computeBacktest, formatBacktestReport, metaVigilanceCheck } from '../../quant/backtest';
 import { logDecisionTree, logVRCalc, logFundScore } from '../../quant/quantLogger';
@@ -448,7 +449,7 @@ const handleWorkerWebSearch = async (ctx) => {
     if (ctx.settings.workerSecret) headers['Authorization'] = `Bearer ${ctx.settings.workerSecret}`;
     const res = await fetch(`${base}/api/worker/search`, {
       method: 'POST', headers,
-      body: JSON.stringify({ query, numResults: Math.min(numResults, 5) }),
+      body: JSON.stringify({ query, numResults: Math.min(numResults, 5), serperApiKey: ctx.settings.serperApiKey || '' }),
       signal: AbortSignal.timeout(30000)
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -739,6 +740,7 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
 
           // 内联拉取月K位置
           let monthlyPosition = undefined, monthlyTopDivergence = false;
+          let savedMonthlyBars = []; // 保存月K原始数据供 context-builder 使用
           try {
             const mUrl = `https://ifzq.gtimg.cn/appstock/app/kline/kline?param=sh000001,month,,,12,`;
             const mFUrl = ctx.settings.proxyMode === 'custom' && ctx.settings.customProxyUrl
@@ -748,6 +750,7 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
             const mBars = (mData?.data?.['sh000001']?.month || []).map(k => ({
               open: parseFloat(k[1]), close: parseFloat(k[2]), high: parseFloat(k[3]), low: parseFloat(k[4])
             })).filter(b => !isNaN(b.close));
+            savedMonthlyBars = mBars;
             if (mBars.length >= 6) {
               const mCloses = mBars.map(b => b.close);
               const mSMA = mCloses.reduce((a,b)=>a+b,0)/mCloses.length;
@@ -761,35 +764,48 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
             }
           } catch (e) { /* 保持 undefined */ }
 
-          const hasWeeklyBollingerSqueeze = bbInfo?.squeeze?.includes("极窄") || (bbInfo?.bandwidth && parseFloat(bbInfo.bandwidth) < 2.5);
-          // 周K高位滞涨：价格在布林上轨85%以上 + MACD柱缩量（当前柱 < 近5根均值的30%）
-          let weeklyHighStall = false;
-          if (bbInfo && lp >= parseFloat(bbInfo.upper) * 0.85 && macdInfo?.macdBarHistory?.length >= 5) {
-            const recentBars = macdInfo.macdBarHistory.slice(-5);
-            const avgRecentBar = recentBars.reduce((a, b) => a + Math.abs(b), 0) / recentBars.length;
-            weeklyHighStall = avgRecentBar > 0.001 && Math.abs(parseFloat(macdInfo.macdBar)) < avgRecentBar * 0.3;
-          }
+          // 内联拉取日K线（用于 context-builder 计算 dailyCenterUp/Down 和 dailyMA20Turning）
+          let savedDailyBars = [];
+          try {
+            const dUrl = `https://ifzq.gtimg.cn/appstock/app/kline/kline?param=sh000001,day,,,30,`;
+            const dFUrl = ctx.settings.proxyMode === 'custom' && ctx.settings.customProxyUrl
+              ? buildProxyUrl(ctx.settings, dUrl) : buildAllOriginsUrl(dUrl);
+            const dRes = await fetch(dFUrl, { signal: AbortSignal.timeout(8000) });
+            const dData = await dRes.json();
+            savedDailyBars = (dData?.data?.['sh000001']?.day || []).map(k => ({
+              open: parseFloat(k[1]), close: parseFloat(k[2]), high: parseFloat(k[3]), low: parseFloat(k[4]), volume: parseFloat(k[5]) || 0
+            })).filter(b => !isNaN(b.close));
+          } catch (e) { /* 日K拉取失败，assembleF1aContext 会用周K近似 */ }
 
-          const r = classifyF1a({
-            price: lp, dailyMA20: wMA20, dailyMA60: wMA20,
-            weeklyMA20: wMA20,
-            weeklyMACDGoldenCross: macdInfo?.dif > macdInfo?.dea && macdInfo?.dea > 0,
-            weeklyMACDDeadCross: macdInfo?.dif < macdInfo?.dea && macdInfo?.dea < 0,
-            weeklyTopDivergence: macdInfo?.topDivergence || false,
-            weeklyBottomDivergence: macdInfo?.bottomDivergence || rsiInfo?.divergence?.includes("底背离") || false,
-            weeklyBollinger: bbInfo ? { upper: bbInfo.upper, middle: bbInfo.middle, lower: bbInfo.lower,
-              bandwidth: bbInfo.bandwidth, bwPercentile: bbInfo.bwPercentile, squeeze: hasWeeklyBollingerSqueeze } : null,
-            pePercentile,
-            monthlyPosition,
-            monthlyTopDivergence,
-            dailyCenterUp: false, dailyCenterDown: false,
-            weeklyHighStall,
-            dailyMA20Turning: false
+          // 使用 context-builder 装配完整 ctx（消除硬编码 false/null）
+          const f1aCtx = assembleF1aContext({
+            dailyBars: savedDailyBars.length >= 20 ? savedDailyBars : null,
+            weeklyIndicators: {
+              macd: macdInfo,
+              bollinger: bbInfo,
+              rsi: rsiInfo,
+              weeklyMA20: wMA20
+            },
+            monthlyBars: savedMonthlyBars.length >= 6 ? savedMonthlyBars : null,
+            pePercentile
           });
+          const r = classifyF1a(f1aCtx);
           logDecisionTree('F1a 上证宏观赔率 [周线·正版]', { price: lp, pePercentile, monthlyPosition, weeklyTopDivergence: macdInfo?.topDivergence }, r);
           const f1aWkCtx = formatWeightedContribution(r.baseScore, 'F1a', ctx.settings);
           output += `\n\n【上证 F1a 周线预判(真实周线MACD)】\n档位: ${r.category}\n基础分: ${r.baseScore}/20 (可调范围 ${r.scoreRange[0]}-${r.scoreRange[1]})${f1aWkCtx.text}\n置信度: ${r.confidence}\n关键信号: ${r.keySignals.join(" / ")}`;
           if (r.overrides) output += `\n⚠️ 覆盖标记: ${JSON.stringify(r.overrides)}`;
+
+          // V2 双极归一化系统（并行预判）
+          try {
+            const r2 = classifyF1a_v2({
+              price: lp, pePercentile, monthlyPosition, monthlyTopDivergence, weeklyTopDivergence: macdInfo?.topDivergence,
+              weeklyBottomDivergence: macdInfo?.bottomDivergence || rsiInfo?.divergence?.includes("底背离") || false,
+              weeklyBollinger: bbInfo ? { squeeze: bbInfo.squeeze?.includes("极窄") || (bbInfo.bandwidth && parseFloat(bbInfo.bandwidth) < 2.5) } : null,
+              weeklyMACD: macdInfo || {}
+            });
+            const v2Contribution = (r2.baseRatio != null ? r2.baseRatio : (r2.baseScore / r2.maxScore)) * 25;
+            output += `\n【上证 F1a_v2 预测(双极归一)】\n档位: ${r2.category}\n基础分: ${r2.baseScore}/${r2.maxScore} (可调范围 ${r2.scoreRange[0]}-${r2.scoreRange[1]}) | 贡献: ${v2Contribution.toFixed(1)} | 置信度: ${r2.confidence}`;
+          } catch(e2) {}
         } catch(e) {}
       }
 
@@ -803,26 +819,17 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
           const isSH = code === "sh000001";
 
           if (isSH) {
-            const r5 = closes2.slice(-5);
-            const o5 = closes2.slice(-10, -5).length > 0 ? closes2.slice(-10, -5) : closes2.slice(-5, -1);
-            const dUp = r5.reduce((a,b)=>a+b,0)/r5.length > o5.reduce((a,b)=>a+b,0)/o5.length;
-            let dTurn = false;
-            if (closes2.length >= 25) {
-              const ms = [];
-              for (let i=19;i<closes2.length;i++) ms.push(closes2.slice(i-19,i+1).reduce((a,b)=>a+b,0)/20);
-              if (ms.length>=3) dTurn = ms[ms.length-1] >= ms[ms.length-2] && ms[ms.length-2] <= ms[ms.length-3];
-            }
-            const r = classifyF1a({
-              price:lp, dailyMA20:dMA20, dailyMA60:dMA60, weeklyMA20: null,
-              weeklyMACDGoldenCross: macdInfo?.dif > macdInfo?.dea && macdInfo?.dea > 0,
-              weeklyMACDDeadCross: macdInfo?.dif < macdInfo?.dea,
-              weeklyTopDivergence: macdInfo?.topDivergence || false, weeklyBottomDivergence: macdInfo?.bottomDivergence || rsiInfo?.divergence?.includes("底背离") || false,
-              weeklyBollinger: bbInfo ? { upper: bbInfo.upper, middle: bbInfo.middle, lower: bbInfo.lower,
-                bandwidth: bbInfo.bandwidth, bwPercentile: bbInfo.bwPercentile,
-                squeeze: bbInfo.squeeze?.includes("极窄") || (bbInfo.bandwidth && parseFloat(bbInfo.bandwidth) < 2.5) } : null,
-              pePercentile: null, monthlyPosition: undefined, monthlyTopDivergence: false,
-              dailyCenterUp:dUp, dailyCenterDown:!dUp, weeklyHighStall: false, dailyMA20Turning:dTurn
+            // 使用 context-builder 装配完整 ctx（日线MACD作周线代理）
+            const f1aCtx = assembleF1aContext({
+              dailyBars: bars.length >= 20 ? bars : null,
+              weeklyIndicators: {
+                macd: macdInfo,  // 日线MACD作周线代理
+                bollinger: bbInfo,
+                rsi: rsiInfo
+              },
+              pePercentile: null
             });
+            const r = classifyF1a(f1aCtx);
             logDecisionTree('F1a 上证宏观赔率 [日线·近似]', { price:lp, dailyMA20:dMA20, dailyMA60:dMA60 }, r);
             const f1aDayCtx = formatWeightedContribution(r.baseScore, 'F1a', ctx.settings);
             output += `\n\n【上证 F1a 日线近似(以周线为准)】\n档位: ${r.category}\n基础分: ${r.baseScore}/20 (可调范围 ${r.scoreRange[0]}-${r.scoreRange[1]})${f1aDayCtx.text}\n置信度: ${r.confidence}\n关键信号: ${r.keySignals.join(" / ")} | 日线MACD作周线代理\n📋 多周期一致性: 日线与周线方向矛盾(日≥12+周<8 或 日<9+周≥14)→标注多周期背离`;
@@ -870,20 +877,61 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
               }
             } catch (e) {}
 
+            // 内联拉取 399006 周K → 真实周线 MACD（替代日线近似）
+            let weeklyMacdForF1b = { dif: null, dea: null, goldenCross: false, topDivergence: false, bottomDivergence: false };
+            try {
+              const cybWkUrl = 'https://ifzq.gtimg.cn/appstock/app/kline/kline?param=sz399006,week,,,60,';
+              const cybWkFUrl = ctx.settings.proxyMode === 'custom' && ctx.settings.customProxyUrl
+                ? buildProxyUrl(ctx.settings, cybWkUrl) : buildAllOriginsUrl(cybWkUrl);
+              const wkRes = await fetch(cybWkFUrl, { signal: AbortSignal.timeout(8000) });
+              const wkData = await wkRes.json();
+              const wkRaw = wkData?.data?.['sz399006']?.week || wkData?.data?.['sz399006']?.qfqweek || [];
+              const wkBars = wkRaw.map(k => ({ close: parseFloat(k[2]) })).filter(b => !isNaN(b.close));
+              if (wkBars.length >= 26) {
+                const wkMacd = calcMACD(wkBars);
+                if (wkMacd.dif) {
+                  weeklyMacdForF1b = {
+                    dif: wkMacd.dif, dea: wkMacd.dea,
+                    goldenCross: parseFloat(wkMacd.dif) > parseFloat(wkMacd.dea),
+                    topDivergence: wkMacd.topDivergence || false,
+                    bottomDivergence: wkMacd.bottomDivergence || false
+                  };
+                }
+              }
+            } catch (e) { /* 周K拉取失败，使用日线近似兜底 */ }
+
             // 日K MACD 顶背离实时检测（来自 calcMACD 30日背离检测）
             const dailyTopDiv = macdInfo?.topDivergence || false;
             const dailyBotDiv = macdInfo?.bottomDivergence || false;
-            const r = classifyF1b({
-              price:lp, dailyMA60:dMA60, weeklyMA20: null,
-              weeklyMACD:{dif:macdInfo?.dif||0,dea:macdInfo?.dea||0,goldenCross:macdInfo?.dif>macdInfo?.dea&&macdInfo?.dea>0,topDivergence:false,bottomDivergence:rsiInfo?.divergence?.includes("底背离")||dailyBotDiv},
-              bollinger: bbInfo?{...bbInfo,squeeze:bbInfo.squeeze?.includes("极窄")}:null,
-              dailyTopDivergence:dailyTopDiv, synchWithSH,
+
+            // 若周线 MACD 获取成功则用真实值，否则用日线近似
+            const f1bMACD = weeklyMacdForF1b.dif != null ? weeklyMacdForF1b : {
+              dif: macdInfo?.dif||0, dea: macdInfo?.dea||0,
+              goldenCross: macdInfo?.dif>macdInfo?.dea,
+              topDivergence: false,
+              bottomDivergence: rsiInfo?.divergence?.includes("底背离")||dailyBotDiv
+            };
+            const r = classifyF1b(assembleF1bContext({
+              dailyBars: bars,
+              weeklyIndicators: { macd: f1bMACD, bollinger: bbInfo, rsi: rsiInfo },
+              dailyTopDivergence: dailyTopDiv, synchWithSH,
               correlationWithSH
-            });
+            }));
             logDecisionTree('F1b 双创风格校验', { price:lp, dailyMA60:dMA60, synchWithSH, correlationWithSH, dailyTopDivergence:dailyTopDiv }, r);
             const f1bCtx = formatWeightedContribution(r.baseScore, 'F1b', ctx.settings);
-            output += `\n\n【创业板 F1b 决策树计算】\n档位: ${r.category}\n基础分: ${r.baseScore}/15 (可调范围 ${r.scoreRange[0]}-${r.scoreRange[1]})${f1bCtx.text}\n置信度: ${r.confidence}\n关键信号: ${r.keySignals.join(" / ")}`;
+            // 若周线MACD可用则标注"周线级别",否则"日线近似"
+            const timeLevel = weeklyMacdForF1b.dif != null ? '周线' : '日线';
+            output += `\n\n【创业板 F1b 决策树计算 — ${timeLevel}级别】\n档位: ${r.category}\n基础分: ${r.baseScore}/15 (可调范围 ${r.scoreRange[0]}-${r.scoreRange[1]})${f1bCtx.text}\n置信度: ${r.confidence}\n关键信号: ${r.keySignals.join(" / ")}`;
             if (r.overrides) output += `\n⚠️ 覆盖标记: ${JSON.stringify(r.overrides)}`;
+
+            // V2 双极归一化 F1b
+            try {
+              const r2 = classifyF1b_v2({ weeklyMACD: f1bMACD, dailyTopDivergence: dailyTopDiv });
+              const v2b = r2.baseScore || 6;
+              output += `\n【创业板 F1b_v2 预测(双极归一)】\n档位: ${r2.category}\n基础分: ${r2.baseScore}/${r2.maxScore} (可调范围 ${r2.scoreRange[0]}-${r2.scoreRange[1]}) | 贡献: ${(r2.baseRatio != null ? r2.baseRatio : v2b/r2.maxScore) * 12} | 置信度: ${r2.confidence}`;
+            } catch(e2) {}
+
+            // F2 (V1)
           }
 
           // F2
@@ -910,11 +958,26 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
             let declineNarrowing;
             if (dd >= 3) { const l3=bars.slice(-3); const dr=l3.map(b=>b.open>0?(b.close-b.open)/b.open*100:0); declineNarrowing=dr[2]>dr[1]&&dr[1]>dr[0]&&dr[0]<0; }
 
-            const r=classifyF2({deviation20d:dv20,deviation60d:dv60,isChuangYe:!isSH,touchBollLower:tb,consecutiveDownDays:dd,deepV,volumeUp:vUp,intradayStable:intraStable,declineNarrowing,amplitude:amp,topPattern:tp,rsiBottomDivergence:rsiInfo?.divergence?.includes("底背离"),bollLowerRSILow:tb&&(rsiInfo?.rsi||50)<30});
+            const r=classifyF2(assembleF2Context({
+              dailyBars: bars,
+              deviation20d: dv20, deviation60d: dv60,
+              isChuangYe: !isSH, touchBollLower: tb,
+              consecutiveDownDays: dd, deepV, volumeUp: vUp,
+              intradayStable: intraStable, declineNarrowing,
+              amplitude: amp, topPattern: tp,
+              rsiBottomDivergence: rsiInfo?.divergence?.includes("底背离")||false,
+              bollLowerRSILow: !!(tb&&(rsiInfo?.rsi||50)<30)
+            }));
             logDecisionTree(`F2 微观反转 [${isSH?"上证":"创业板"}]`, {deviation20d:dv20,deviation60d:dv60,isChuangYe:!isSH,deepV,volumeUp:vUp,consecutiveDownDays:dd}, r);
             const f2Ctx = formatWeightedContribution(r.baseScore, 'F2', ctx.settings);
             output += `\n\n【${isSH?"上证":"创业板"} F2 决策树计算】\n档位: ${r.category}\n基础分: ${r.baseScore}/25 (可调范围 ${r.scoreRange[0]}-${r.scoreRange[1]})${f2Ctx.text}\n置信度: ${r.confidence}\n关键信号: ${r.keySignals.join(" / ")}`;
             if (r.overrides) output += `\n⚠️ 覆盖标记: ${JSON.stringify(r.overrides)}`;
+
+            // V2 双极归一化 F2
+            try {
+              const r2 = classifyF2_v2({deviation20d:dv20,deviation60d:dv60,isChuangYe:!isSH,touchBollLower:tb,consecutiveDownDays:dd,deepV,volumeUp:vUp,intradayStable:intraStable,declineNarrowing,amplitude:amp,topPattern:tp,rsiBottomDivergence:rsiInfo?.divergence?.includes("底背离"),bollLowerRSILow:tb&&(rsiInfo?.rsi||50)<30});
+              output += `\n【${isSH?"上证":"创业板"} F2_v2 预测(双极归一)】\n档位: ${r2.category}\n基础分: ${r2.baseScore}/${r2.maxScore} (可调范围 ${r2.scoreRange[0]}-${r2.scoreRange[1]}) | 贡献: ${(r2.baseRatio != null ? r2.baseRatio : (r2.baseScore||10)/r2.maxScore) * 20} | 置信度: ${r2.confidence}`;
+            } catch(e2) {}
           }
 
           // Markov (上证>=60)
@@ -1348,8 +1411,12 @@ const handleGetCrossAssetData = async (ctx) => {
     const parts = [];
     (text||'').split(';').filter(l=>l.includes('v_')).forEach(line => {
       const dataArr = line.substring(line.indexOf('="')+2,line.length-1).split('~');
-      if (dataArr.length<5) return;
-      const name = dataArr[1], price = parseFloat(dataArr[3]), prevClose = parseFloat(dataArr[4])||0, pct = prevClose>0 ? (price-prevClose)/prevClose*100 : 0;
+      if (dataArr.length<7) return;
+      const name = dataArr[1], price = parseFloat(dataArr[3]);
+      // 外汇(fx)昨收在arr[6]，黄金/其他在arr[4]
+      const isForex = line.includes('v_fx');
+      const prevClose = parseFloat(dataArr[isForex ? 6 : 4])||0;
+      const pct = prevClose>0 ? (price-prevClose)/prevClose*100 : 0;
       if (name && !isNaN(price)) parts.push(`${name}: ${(name.includes('黄金')?price.toFixed(2):price.toFixed(4))} (${pct>0?'+':''}${pct.toFixed(2)}%)`);
     });
     // 期货
@@ -1363,10 +1430,10 @@ const handleGetCrossAssetData = async (ctx) => {
       else { const w=await futRes.json(); const r=w.contents||''; futText=r.includes('�') ? (()=>{ try{ return new TextDecoder('gbk').decode(new Uint8Array(r.split('').map(c=>c.charCodeAt(0)))); }catch(e){ return r; } })() : r; }
       (futText||'').split(';').filter(l=>l.includes('hq_str_nf_')).forEach(line => {
         const arr = line.substring(line.indexOf('="')+2,line.length-1).split(',');
-        if (arr.length<7) return;
+        if (arr.length<11) return;
         const name = (arr[0]||'').replace('连续','主力');
-        let price = parseFloat(arr[5]); if (!price) price = parseFloat(arr[2]); if (!price) price = parseFloat(arr[6]);
-        const prevClose = parseFloat(arr[6])||0, pct = prevClose>0 ? (price-prevClose)/prevClose*100 : 0;
+        let price = parseFloat(arr[5]); if (!price) price = parseFloat(arr[2]); if (!price) price = parseFloat(arr[10]);
+        const prevSettlement = parseFloat(arr[10])||0, pct = prevSettlement>0 ? (price-prevSettlement)/prevSettlement*100 : 0;
         if (name && !isNaN(price) && price>0) parts.push(`${name}: ${price.toFixed(2)} (${pct>0?'+':''}${pct.toFixed(2)}%)`);
       });
     } catch(e) { parts.push('期货数据暂时获取失败'); }
@@ -1395,6 +1462,12 @@ const handleGetCrossAssetData = async (ctx) => {
       const f4Ctx = formatWeightedContribution(fr.baseScore, 'F4', ctx.settings);
       f4Out = `\n\n【F4 跨资产决策树计算】\n档位: ${fr.category}\n基础分: ${fr.baseScore}/15 (可调范围 ${fr.scoreRange[0]}-${fr.scoreRange[1]})${f4Ctx.text}\n信号: RMB=${rmb} 铜=${cu} 油=${oil} 金=${gold} 利差=${creditSpread}`;
       if (fr.overrides) f4Out += `\n⚠️ 覆盖标记: ${JSON.stringify(fr.overrides)}`;
+
+      // V2 双极归一化 F4
+      try {
+        const fr2 = classifyF4_v2({ rmb, copper: cu, oil, gold, creditSpread });
+        f4Out += `\n【F4_v2 预测(双极归一)】\n档位: ${fr2.category}\n基础分: ${fr2.baseScore}/${fr2.maxScore} (可调范围 ${fr2.scoreRange[0]}-${fr2.scoreRange[1]}) | 贡献: ${(fr2.baseRatio != null ? fr2.baseRatio : (fr2.baseScore||5)/fr2.maxScore) * 10} | 置信度: ${fr2.confidence}`;
+      } catch(e2){}
     } catch(e){}
     return {
       output: `【国内跨资产宏观快照】\n${parts.join('\n')}\n\n📌 USD/CNY↑=人民币贬值 | 铜↑=复苏 | 原油↑=通胀 | 黄金↑=避险\n👉 隔夜外盘(美股/VIX)数据已在上下文中注入,直接读取即可,无需重复调用。${f4Out}`,
@@ -1484,18 +1557,18 @@ const handleGetMacroData = async (ctx) => {
 // 工具 20-21: 打分快照相关
 // ============================================================================
 const handleGetRecentScores = async (ctx) => {
-  const days = ctx.args.days || 5;
+  const count = ctx.args.count || 15;
   if (!ctx.firestoreContext?.db || !ctx.firestoreContext?.userId || !ctx.firestoreContext?.appId) {
     return { output: '【系统提示】打分快照存储未就绪，跳过动量修正。', pendingActions: [] };
   }
   try {
     const { db, userId, appId } = ctx.firestoreContext;
-    const sinceDate = new Date(); sinceDate.setDate(sinceDate.getDate() - Math.max(days, 30));
+    const sinceDate = new Date(); sinceDate.setDate(sinceDate.getDate() - 90); // 宽窗口确保取够 count 条
     const snapshotsRef = collection(db, 'artifacts', appId, 'users', userId, 'scoring_snapshots');
-    const q = query(snapshotsRef, where('date', '>=', sinceDate.toISOString().split('T')[0]), orderBy('date', 'desc'), limit(10));
+    const q = query(snapshotsRef, where('date', '>=', sinceDate.toISOString().split('T')[0]), orderBy('date', 'desc'), limit(count));
     const snapshot = await getDocs(q);
-    if (snapshot.empty) return { output: `近 ${days} 天内无历史打分记录。动量修正=0，滞回锁定不触发。`, pendingActions: [] };
-    let output = `【打分快照查询结果 — 近 ${days} 天历史】\n`;
+    if (snapshot.empty) return { output: `近 90 天内无历史打分记录。动量修正=0，滞回锁定不触发。`, pendingActions: [] };
+    let output = `【打分快照查询结果 — 最近 ${count} 条记录】\n`;
     output += `格式: 日期 | 权益分(F1a/F1b/F2/F3/F4→最终) | 固收分 | CIO | 量价 | P&L\n`;
     snapshot.forEach(doc => {
       const s = doc.data();
@@ -1506,7 +1579,12 @@ const handleGetRecentScores = async (ctx) => {
         const f1b = s.equity.F1b ?? (s.equity.F1 != null ? Math.round(s.equity.F1 * 15/35) : '?');
         line += `权益 F1a=${f1a}/20 F1b=${f1b}/15 F2=${s.equity.F2} F3=${s.equity.F3} F4=${s.equity.F4}→${s.equity.final}`;
         if (s.equity.f3Flags) line += `(${s.equity.f3Flags})`;
-        if (s.equity.turnoverYi) line += ` | 成交${s.equity.turnoverYi}亿 ↑${s.equity.upCount??'?'}/↓${s.equity.downCount??'?'}`;
+        if (s.equity.turnoverYi) line += ` | 成交${s.equity.turnoverYi}亿`;
+      }
+      // V2 双极归一化系统（如有）
+      if (s.equityV2?.final != null) {
+        line += ` | V2:${s.equityV2.final}(F1a=${s.equityV2.F1a}/25 F1b=${s.equityV2.F1b}/12 F2=${s.equityV2.F2}/20 F3=${s.equityV2.F3}/20 F4=${s.equityV2.F4}/10)`;
+        if (s.equityV2._generated) line += `[基线]`;
       }
       if (s.bond) line += ` | 固收 F1=${s.bond.F1} F2=${s.bond.F2}→${s.bond.final}`;
       if (s.verdict) {
@@ -1553,10 +1631,20 @@ const handleStoreScoringSnapshot = async (ctx) => {
           F1: f1total
         };
       }
+      // 自动补全 equityV2：当 LLM 未传入时使用固定中性基线（50分水位线）
+      let equityV2 = ctx.args.equityV2 || null;
+      if (!equityV2 && equity) {
+        equityV2 = {
+          final: 50, F1a: 12, F1b: 6, F2: 10, F3: 10, F4: 5,
+          maxF1a: 25, maxF1b: 12, maxF2: 20, maxF3: 20, maxF4: 10,
+          _generated: true
+        };
+      }
       await setDoc(snapRef, {
         date: safeDate,
         createdAt: new Date().toISOString(),
         equity,
+        equityV2,  // V2 双极归一化系统分数
         bond: ctx.args.bond || null,
         verdict: ctx.args.verdict || null,
         totalValue: ctx.args.totalValue ?? null,
@@ -1574,17 +1662,17 @@ const handleStoreScoringSnapshot = async (ctx) => {
     // Track B: 自适应引擎 — 静默执行，不干扰 LLM 的 run_backtest
     try {
       const sinceDate = new Date();
-      sinceDate.setDate(sinceDate.getDate() - 90);  // 90天 ≈ 60交易日, 确保 OLS 能积累 ≥30 条样本
+      sinceDate.setDate(sinceDate.getDate() - 180);  // 180天 ≈ 120交易日, 确保 OLS 能积累 ≥70 条样本
       const snapshotsRef = collection(db, 'artifacts', appId, 'users', userId, 'scoring_snapshots');
       const q = query(snapshotsRef,
         where('date', '>=', sinceDate.toISOString().split('T')[0]),
         orderBy('date', 'asc'),
-        limit(60));
+        limit(100));
       const snapshot = await getDocs(q);
       const scoreHistory = [];
       snapshot.forEach(doc => {
         const s = doc.data();
-        if (s.equity) scoreHistory.push({ date: s.date, equity: s.equity, bond: s.bond || null });
+        if (s.equity) scoreHistory.push({ date: s.date, equity: s.equity, equityV2: s.equityV2 || null, bond: s.bond || null });
       });
 
       if (scoreHistory.length >= 10) {
@@ -2115,7 +2203,12 @@ const handleRunBacktest = async (ctx) => {
     const snapshot = await getDocs(q);
     if (snapshot.empty) return { output: `近${days}天内无历史打分记录。先积累至少5次打分。`, pendingActions: [] };
     const scoreHistory = [];
-    snapshot.forEach(doc => { const s = doc.data(); if (s.equity?.final != null) scoreHistory.push({ date: s.date, equity: s.equity, bond: s.bond || null }); });
+    snapshot.forEach(doc => {
+      const s = doc.data();
+      if (s.equity?.final != null) {
+        scoreHistory.push({ date: s.date, equity: s.equity, equityV2: s.equityV2 || null, bond: s.bond || null });
+      }
+    });
     if (scoreHistory.length < 5) return { output: `仅${scoreHistory.length}条打分记录,需≥5条。继续积累。`, pendingActions: [] };
     const klineDays = 320;
     const [shRes, cybRes, szRes] = await Promise.allSettled([
@@ -2152,7 +2245,7 @@ const handleRunBacktest = async (ctx) => {
         marketData[date].szPct = open > 0 ? (close - open) / open : 0;
       }
     }
-    const result = computeBacktest(scoreHistory, marketData, [1, 3, 5, 10, 20]);
+    const result = computeBacktest(scoreHistory, marketData, [1, 3]);
     let report = formatBacktestReport(result);
 
     // 保存 Ω 到 Firestore（双写：独立文档 + settings/general 随设置加载）
@@ -2172,6 +2265,34 @@ const handleRunBacktest = async (ctx) => {
         ]);
         report += '\n\n✅ Ω已保存,后续对话自动注入+B-L自动使用。';
       } catch(e) { report += '\n\n⚠️ Ω保存失败,但回测结果仍有效。'; }
+    }
+
+    // ── V1 vs V2 双系统对比（如有 V2 数据）──
+    const hasV2 = scoreHistory.some(s => s.equityV2?.final != null);
+    if (hasV2 && scoreHistory.length >= 5) {
+      try {
+        const { compareScoringSystems } = await import('../../quant/backtest');
+        const cmp = compareScoringSystems(scoreHistory, marketData, [1, 3, 5, 10, 20]);
+        report += '\n\n═══════════════════════════════════════';
+        report += '\n📊 V1 vs V2 双系统对比';
+        report += `\n  V1 方向准确率: ${cmp.v1.accuracy.toFixed(1)}% (${cmp.v1.predictions}次预测)`;
+        if (cmp.v2) {
+          report += `\n  V2 方向准确率: ${cmp.v2.accuracy.toFixed(1)}% (${cmp.v2.predictions}次预测)`;
+          report += `\n  差值(V2-V1): ${cmp.delta > 0 ? '+' : ''}${cmp.delta}pp → ${cmp.note}`;
+          report += `\n  V1样本: ${cmp.v1SampleCount}条 | V2样本: ${cmp.v2SampleCount}条`;
+          // 前向窗口逐窗口对比
+          report += '\n  前向窗口对比:';
+          for (const h of [1, 3, 5, 10, 20]) {
+            const v1h = cmp.v1.byHorizon?.[h];
+            const v2h = cmp.v2.byHorizon?.[h];
+            if (v1h && v2h) {
+              report += `\n    T+${h}: V1 ${v1h.accuracy.toFixed(1)}% vs V2 ${v2h.accuracy.toFixed(1)}%`;
+            }
+          }
+        } else {
+          report += `\n  ⚠️ ${cmp.note}`;
+        }
+      } catch(e) { report += `\n\n⚠️ V1/V2对比异常: ${e.message}`; }
     }
 
     return { output: report, pendingActions: [] };
