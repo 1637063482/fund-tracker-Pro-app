@@ -56,12 +56,12 @@ def fetch_index_futures_basis():
                 df['date'] = pd.to_datetime(df['date']).dt.strftime('%Y-%m-%d')
                 df = df.sort_values('date')
                 records = df.to_dict('records')
-                print(f"  ✓ {contract}: {len(records)} 条 ({records[0]['date']} ~ {records[-1]['date']})")
+                print(f"  [OK] {contract}: {len(records)} 条 ({records[0]['date']} ~ {records[-1]['date']})")
                 results[contract] = records
             else:
-                print(f"  ⚠️ {contract} 数据为空")
+                print(f"  [WARN] {contract} 数据为空")
         except Exception as e:
-            print(f"  ✗ {contract} 抓取失败: {e}")
+            print(f"  [FAIL] {contract} 抓取失败: {e}")
 
     return results
 
@@ -72,12 +72,12 @@ def fetch_repo_rate():
         # 尝试从货币市场利率接口获取
         df = ak.rate_interbank(market="上海银行间同业拆放利率", symbol="Shibor", indicator="隔夜")
         if df is not None and not df.empty:
-            print(f"  ✓ Shibor 隔夜: {len(df)} 条")
+            print(f"  [OK] Shibor 隔夜: {len(df)} 条")
             return df.to_dict('records')
     except Exception as e:
-        print(f"  ✗ Shibor 抓取失败: {e}")
+        print(f"  [FAIL] Shibor 抓取失败: {e}")
 
-    print("  ⚠️ GC001/GC007 历史数据无法从公开免费渠道获取完整序列")
+    print("  [WARN] GC001/GC007 历史数据无法从公开免费渠道获取完整序列")
     print("    推荐替代数据源：Wind / 同花顺 iFinD / 东方财富Choice")
     return []
 
@@ -118,9 +118,9 @@ def main():
     futures = fetch_index_futures_basis()
     repo = fetch_repo_rate()
     save_microstructure(futures, repo)
-    print("\n✅ 微观结构数据抓取完成")
-    print("  ⚠️ IM基差 2022-07-22 前不可用")
-    print("  ⚠️ GC001/GC007 完整序列需专业数据源")
+    print("\n[OK] 微观结构数据抓取完成")
+    print("  [WARN] IM基差 2022-07-22 前不可用")
+    print("  [WARN] GC001/GC007 完整序列需专业数据源")
 
 if __name__ == '__main__':
     main()

@@ -26,23 +26,24 @@ def fetch_currency_history():
     """获取人民币汇率历史（美元/人民币中间价）"""
     print("正在抓取人民币汇率历史...")
     try:
-        # 尝试从国家外汇管理局获取历史数据
-        df = ak.currency_boc_sina(symbol="美元")  # 中行外汇牌价
+        # 中行外汇牌价（akshare 1.18.x 列名：日期/中行汇买价/中行钞买价/中行钞卖价/央行中间价/中行折算价）
+        df = ak.currency_boc_sina(symbol="美元")
         if df is not None and not df.empty:
-            df['date'] = pd.to_datetime(df['发布日期']).dt.strftime('%Y-%m-%d')
+            df['date'] = pd.to_datetime(df['日期']).dt.strftime('%Y-%m-%d')
             df = df.sort_values('date')
             records = df.rename(columns={
-                '现汇买入价': 'buy_price',
-                '现汇卖出价': 'sell_price',
-                '发布日期': 'date'
+                '央行中间价': 'central_parity',
+                '中行汇买价': 'buy_price',
+                '中行钞卖价/汇卖价': 'sell_price',
+                '中行折算价': 'conversion_price'
             }).to_dict('records')
-            print(f"  ✓ 汇率: {len(records)} 条 ({records[0]['date']} ~ {records[-1]['date']})")
+            print(f"  [OK] 汇率: {len(records)} 条 ({records[0]['date']} ~ {records[-1]['date']})")
             return records
     except Exception as e:
-        print(f"  ✗ 汇率抓取失败: {e}")
+        print(f"  [FAIL] 汇率抓取失败: {e}")
 
     # 兜底：从其他汇率接口获取
-    print("  ⚠️ 汇率历史数据需补充，尝试实时汇率")
+    print("  [WARN] 汇率历史数据需补充，尝试实时汇率")
     return []
 
 def fetch_futures_history(symbol_map):
@@ -61,12 +62,12 @@ def fetch_futures_history(symbol_map):
                 df['date'] = pd.to_datetime(df['date']).dt.strftime('%Y-%m-%d')
                 df = df.sort_values('date')
                 records = df.to_dict('records')
-                print(f"  ✓ {name}: {len(records)} 条 ({records[0]['date']} ~ {records[-1]['date']})")
+                print(f"  [OK] {name}: {len(records)} 条 ({records[0]['date']} ~ {records[-1]['date']})")
                 results[name] = records
             else:
-                print(f"  ⚠️ {name} 数据为空")
+                print(f"  [WARN] {name} 数据为空")
         except Exception as e:
-            print(f"  ✗ {name} 抓取失败: {e}")
+            print(f"  [FAIL] {name} 抓取失败: {e}")
 
     return results
 
@@ -107,7 +108,7 @@ def main():
     currency = fetch_currency_history()
     futures_data = fetch_futures_history(futures)
     save_cross_asset(currency, futures_data)
-    print("\n✅ 跨资产数据抓取完成")
+    print("\n[OK] 跨资产数据抓取完成")
 
 if __name__ == '__main__':
     main()

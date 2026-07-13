@@ -48,7 +48,7 @@ def fetch_daily_breadth():
                 'date': datetime.now().strftime('%Y-%m-%d')
             }
     except Exception as e:
-        print(f"  ✗ 实时概况抓取失败: {e}")
+        print(f"  [FAIL] 实时概况抓取失败: {e}")
 
     return None
 
@@ -72,10 +72,10 @@ def estimate_market_turnover_from_index():
             )
 
             records = sh[['date', 'close', 'estimated_turnover_yi']].to_dict('records')
-            print(f"  ✓ 估算 {len(records)} 日成交额 ({records[0]['date']} ~ {records[-1]['date']})")
+            print(f"  [OK] 估算 {len(records)} 日成交额 ({records[0]['date']} ~ {records[-1]['date']})")
             return records
     except Exception as e:
-        print(f"  ✗ 估算失败: {e}")
+        print(f"  [FAIL] 估算失败: {e}")
     return []
 
 def save_breadth(records, turnover_records):
@@ -107,8 +107,8 @@ def main():
     breadth = fetch_daily_breadth()
     turnover = estimate_market_turnover_from_index()
     save_breadth(breadth, turnover)
-    print("\n✅ 市场宽度数据抓取完成")
-    print("  ⚠️ 注意：涨跌家数的完整历史序列需要专业数据源补充")
+    print("\n[OK] 市场宽度数据抓取完成")
+    print("  [WARN] 注意：涨跌家数的完整历史序列需要专业数据源补充")
 
 if __name__ == '__main__':
     main()

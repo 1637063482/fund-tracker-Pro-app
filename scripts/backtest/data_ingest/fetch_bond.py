@@ -39,10 +39,10 @@ def fetch_china_bond_yield():
             if 'yield_10y' in df.columns and 'yield_2y' in df.columns:
                 df['spread_10_2'] = df['yield_10y'] - df['yield_2y']
             records = df.to_dict('records')
-            print(f"  ✓ 国债收益率: {len(records)} 条 ({records[0]['date']} ~ {records[-1]['date']})")
+            print(f"  [OK] 国债收益率: {len(records)} 条 ({records[0]['date']} ~ {records[-1]['date']})")
             return records
     except Exception as e:
-        print(f"  ✗ 国债收益率抓取失败: {e}")
+        print(f"  [FAIL] 国债收益率抓取失败: {e}")
     return []
 
 def fetch_bond_index_history():
@@ -57,12 +57,12 @@ def fetch_bond_index_history():
                 df = df.sort_values('date')
                 df = df[df['date'] >= '2015-01-01']
                 records = df.to_dict('records')
-                print(f"  ✓ {name}: {len(records)} 条 ({records[0]['date']} ~ {records[-1]['date']})")
+                print(f"  [OK] {name}: {len(records)} 条 ({records[0]['date']} ~ {records[-1]['date']})")
                 results[name] = records
             else:
-                print(f"  ⚠️ {name} 数据为空")
+                print(f"  [WARN] {name} 数据为空")
         except Exception as e:
-            print(f"  ✗ {name} 抓取失败: {e}")
+            print(f"  [FAIL] {name} 抓取失败: {e}")
     return results
 
 def fetch_bond_etf_history():
@@ -81,15 +81,15 @@ def fetch_bond_etf_history():
                 df['date'] = pd.to_datetime(df['date']).dt.strftime('%Y-%m-%d')
                 df = df.sort_values('date')
                 records = df.to_dict('records')
-                print(f"  ✓ ETF {name}: {len(records)} 条 ({records[0]['date']} ~ {records[-1]['date']})")
+                print(f"  [OK] ETF {name}: {len(records)} 条 ({records[0]['date']} ~ {records[-1]['date']})")
                 gap = []
                 if name == '511090' and records[0]['date'] > '2023-01-01':
                     gap.append(f"511090 从 {records[0]['date']} 起可用（2023年之前不存在）")
                 results[name] = {'records': records, 'gaps': gap}
             else:
-                print(f"  ⚠️ ETF {name} 数据为空")
+                print(f"  [WARN] ETF {name} 数据为空")
         except Exception as e:
-            print(f"  ✗ ETF {name} 抓取失败: {e}")
+            print(f"  [FAIL] ETF {name} 抓取失败: {e}")
     return results
 
 def save_bond_data(yield_records, index_records, etf_records):
@@ -132,7 +132,7 @@ def main():
     indices = fetch_bond_index_history()
     etfs = fetch_bond_etf_history()
     save_bond_data(yields, indices, etfs)
-    print("\n✅ 债券数据抓取完成")
+    print("\n[OK] 债券数据抓取完成")
 
 if __name__ == '__main__':
     main()

@@ -53,7 +53,7 @@ def run_all():
     for script, desc in SCRIPTS:
         script_path = os.path.join(SCRIPTS_DIR, script)
         if not os.path.exists(script_path):
-            print(f"\n⚠️  脚本不存在: {script_path}，跳过")
+            print(f"\n[WARN]  脚本不存在: {script_path}，跳过")
             continue
 
         print_header(f"{desc} ({script})")
@@ -72,9 +72,9 @@ def run_all():
                     print(f"  {line}")
 
             if result.returncode == 0:
-                status = '✓ 完成'
+                status = '[OK] 完成'
             else:
-                status = '✗ 失败'
+                status = '[FAIL] 失败'
                 if result.stderr.strip():
                     print(f"  错误: {result.stderr.strip()[:500]}")
 
@@ -84,20 +84,21 @@ def run_all():
         except subprocess.TimeoutExpired:
             elapsed = time.time() - start
             print(f"  超时(>{600}s)")
-            results.append({'script': script, 'status': '⚠️ 超时', 'elapsed': elapsed})
+            results.append({'script': script, 'status': '[WARN] 超时', 'elapsed': elapsed})
         except Exception as e:
             elapsed = time.time() - start
             print(f"  异常: {e}")
-            results.append({'script': script, 'status': '✗ 异常', 'elapsed': elapsed})
+            results.append({'script': script, 'status': '[FAIL] 异常', 'elapsed': elapsed})
 
     # 汇总
     total_elapsed = time.time() - total_start
     print_header("数据抓取汇总")
+    W = 60
     success = 0
     for r in results:
-        marker = '✅' if r['status'] == '✓ 完成' else '❌'
+        marker = '[OK]' if r['status'] == '[OK] 完成' else '[FAIL]'
         print(f"  {marker} {r['script']:30s} {r['status']:10s} {r['elapsed']:.1f}s")
-        if r['status'] == '✓ 完成':
+        if r['status'] == '[OK] 完成':
             success += 1
 
     print(f"\n总计: {success}/{len(results)} 成功 | 总耗时: {total_elapsed:.1f}s")
@@ -109,12 +110,12 @@ def run_all():
         for f in files:
             fpath = os.path.join(OUTPUT_DIR, f)
             size = os.path.getsize(fpath)
-            print(f"  📄 {f:40s} {size:>8,} bytes")
+            print(f"  [FILE] {f:40s} {size:>8,} bytes")
 
-    print(f"\n{'=' * width}")
+    print(f"\n{'=' * W}")
     print("  数据抓取完成。请查看输出目录检查数据完整性。")
     print("  已知数据缺口详见北极星计划第4节。")
-    print(f"{'=' * width}")
+    print(f"{'=' * W}")
 
 if __name__ == '__main__':
     run_all()

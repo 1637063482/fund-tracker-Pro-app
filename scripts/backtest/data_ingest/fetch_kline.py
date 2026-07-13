@@ -12,11 +12,22 @@ import os, sys, json, argparse
 from datetime import datetime, timedelta
 sys.path.insert(0, os.path.dirname(__file__))
 
+# Windows GBK 控制台兼容
+_USE_ASCII = sys.stdout.encoding and sys.stdout.encoding.upper() in ('GBK', 'CP936', 'GB2312')
+
+def _print(msg):
+    """安全打印（兼容 Windows GBK 控制台）"""
+    try:
+        print(msg)
+    except UnicodeEncodeError:
+        safe = msg.replace('[OK]', '[OK]').replace('[FAIL]', '[FAIL]').replace('[X]', '[X]')
+        print(safe)
+
 try:
     import akshare as ak
     import pandas as pd
 except ImportError:
-    print(json.dumps({"error": "请先安装 akshare: pip install akshare pandas"}))
+    _print(json.dumps({"error": "请先安装 akshare: pip install akshare pandas"}))
     sys.exit(1)
 
 OUTPUT_DIR = os.path.join(os.path.dirname(__file__), '..', 'output')
@@ -67,7 +78,7 @@ def fetch_index_kline(code, name, start_date='2015-01-01'):
     try:
         df = ak.stock_zh_index_daily(symbol=code)
         if df is None or df.empty:
-            print(f"  ⚠️ {code} 返回空数据")
+            print(f"  [WARN] {code} 返回空数据")
             return None
 
         # 列名标准化
@@ -79,10 +90,10 @@ def fetch_index_kline(code, name, start_date='2015-01-01'):
         df = df[df['date'] >= start_date].sort_values('date')
 
         records = df.to_dict('records')
-        print(f"  ✓ {code}: {len(records)} 根日K线 ({records[0]['date']} ~ {records[-1]['date']})")
+        print(f"  [OK] {code}: {len(records)} 根日K线 ({records[0]['date']} ~ {records[-1]['date']})")
         return df
     except Exception as e:
-        print(f"  ✗ {code} 抓取失败: {e}")
+        print(f"  [FAIL] {code} 抓取失败: {e}")
         return None
 
 def save_records(code, period, records, gaps=None):
@@ -98,7 +109,7 @@ def save_records(code, period, records, gaps=None):
         for r in records:
             f.write(json.dumps(r, ensure_ascii=False) + '\n')
 
-    print(f"  💾 已保存 {len(records)} 条到 {filename}")
+    print(f"  [SAVE] 已保存 {len(records)} 条到 {filename}")
 
 def main():
     parser = argparse.ArgumentParser(description='抓取指数历史K线数据')
@@ -111,7 +122,7 @@ def main():
 
     for code in args.codes:
         if code not in INDEX_MAP:
-            print(f"⚠️ 未知指数: {code}，跳过")
+            print(f"[WARN] 未知指数: {code}，跳过")
             continue
 
         info = INDEX_MAP[code]
@@ -140,7 +151,7 @@ def main():
             mo = aggregate_to_monthly(df)
             save_records(code, 'month', mo.to_dict('records'), gaps)
 
-    print("\n✅ 指数K线数据抓取完成")
+    print("\n[OK] 指数K线数据抓取完成")
 
 if __name__ == '__main__':
     main()
