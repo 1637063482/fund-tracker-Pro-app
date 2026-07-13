@@ -267,26 +267,36 @@ export function simulateEquityScore(dayData, priorState) {
   }
 
   // ── F2 评分（微观反转） ──
+    // ── F2 评分（微观反转 — 使用 data-loader 预计算信号）──
   let F2 = NEUTRAL_SCORES.F2;
   let f2Raw = null;
   if (hasDailyBars) {
     try {
       const ctx = assembleF2Context({
         dailyBars,
-        isChuangYe: false,
-        topPattern: false,
-        rsiBottomDivergence: false,
-        bollLowerRSILow: false
+        deviation20d: dayData.deviation20d,
+        deviation60d: dayData.deviation60d,
+        isChuangYe: dayData.isChuangYe || false,
+        touchBollLower: dayData.touchBollLower || false,
+        consecutiveDownDays: dayData.consecutiveDownDays || 0,
+        deepV: dayData.deepV || false,
+        volumeUp: dayData.volumeUp || false,
+        intradayStable: dayData.intradayStable || false,
+        declineNarrowing: dayData.declineNarrowing,
+        amplitude: dayData.amplitude || 0,
+        topPattern: dayData.topPattern || false,
+        rsiBottomDivergence: dayData.rsiBottomDivergence || false,
+        bollLowerRSILow: dayData.bollLowerRSILow || false
       });
       const result = classifyF2(ctx);
       f2Raw = result;
       F2 = result.baseScore;
     } catch(e) {
-      // 回退到 neutral
+      // fallback to neutral
     }
   }
 
-  // ── F3 量价验证 ──
+// ── F3 量价验证 ──
   let F3 = NEUTRAL_SCORES.F3;
   let f3Raw = null;
   if (hasDailyBars && dayData.priorTurnovers) {

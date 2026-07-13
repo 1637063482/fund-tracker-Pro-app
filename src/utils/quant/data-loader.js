@@ -25,7 +25,9 @@ export function parseJsonl(text) {
     .map(line => line.trim())
     .filter(line => line && !line.startsWith('//'))
     .map(line => {
-      try { return JSON.parse(line); }
+      // Fix Python NaN/Infinity which are invalid JSON
+      const sanitized = line.replace(/\bNaN\b/g, 'null').replace(/\bInfinity\b/g, 'null').replace(/\b-Infinity\b/g, 'null');
+      try { return JSON.parse(sanitized); }
       catch { return null; }
     })
     .filter(Boolean);
@@ -227,6 +229,8 @@ export function indexDataSources(sources) {
     turnover: toMap(sources.turnover),
     _dailySorted: (sources.daily || []).sort((a, b) => a.date.localeCompare(b.date)),
     _weeklySorted: (sources.weekly || []).sort((a, b) => a.date.localeCompare(b.date)),
+    _cybDailySorted: (sources.cybDaily || []).sort((a, b) => a.date.localeCompare(b.date)),
+    _cybWeeklySorted: (sources.cybWeekly || []).sort((a, b) => a.date.localeCompare(b.date)),
   };
 }
 
@@ -247,36 +251,91 @@ export function indexDataSources(sources) {
 export function assembleDayData(date, sources, options = {}) {
   const { minDailyBars = 30, minWeeklyBars = 30 } = options;
 
-  // 1. 构建截至该日的日K线滑动窗口
+  // ── 1. 上证日K线 ──
   const allDaily = sources._dailySorted;
   const dateIdx = allDaily.findIndex(d => d.date === date);
-  if (dateIdx < 0) return null; // 非交易日
+  if (dateIdx < 0) return null;
 
   const dailyBars = allDaily.slice(Math.max(0, dateIdx - minDailyBars + 1), dateIdx + 1);
-  if (dailyBars.length < 20) return null; // 预热不足
+  if (dailyBars.length < 20) return null;
 
-  // 2. 构建截至该日的周K线滑动窗口
+  // ── 2. 上证周K线 ──
   const allWeekly = sources._weeklySorted;
   const weekIdx = allWeekly.findIndex(w => w.date === date || w.date > date);
   const windowEnd = weekIdx >= 0 ? weekIdx : allWeekly.length;
   const weeklyBars = allWeekly.slice(Math.max(0, windowEnd - minWeeklyBars), windowEnd);
   const weeklyBars2 = weeklyBars.length >= 2 ? weeklyBars : allWeekly.slice(-Math.min(30, allWeekly.length));
 
-  // 3. 计算周线技术指标
+  // ── 3. 周线技术指标（上证）──
   const weeklyMacd = calcWeeklyMACD(weeklyBars2);
   const weeklyBollinger = calcWeeklyBollinger(weeklyBars2);
   const weeklyRsi = calcWeeklyRSI(weeklyBars2);
-
-  // 4. 周K均线
   const wCloses = weeklyBars2.map(b => b.close);
   const weeklyMA20 = wCloses.length >= 20
     ? wCloses.slice(-20).reduce((a, b) => a + b, 0) / 20
     : wCloses.length > 0 ? wCloses.reduce((a, b) => a + b, 0) / wCloses.length : 0;
 
-  // 5. PE 分位（最近≤该日）
-  const pePercentile = _findClosest(sources.valuation, date)?.pe_percentile ?? null;
+  // ── 4. 创业板日K + 周K + 技术指标 ──
+  let cybDailyBars = [];
+  let cybWeeklyIndicators = null;
+  let correlationWithSH = null;
 
-  // 6. 月K线
+  const allCybDaily = sources._cybDailySorted || [];
+  const cybDateIdx = allCybDaily.findIndex(d => d.date === date);
+  if (cybDateIdx >= 0) {
+    cybDailyBars = allCybDaily.slice(Math.max(0, cybDateIdx - minDailyBars + 1), cybDateIdx + 1);
+  }
+  const allCybWeekly = sources._cybWeeklySorted || [];
+  const cybWkIdx = allCybWeekly.findIndex(w => w.date === date || w.date > date);
+  const cybWkEnd = cybWkIdx >= 0 ? cybWkIdx : allCybWeekly.length;
+  const cybWeeklyBars = allCybWeekly.slice(Math.max(0, cybWkEnd - minWeeklyBars), cybWkEnd);
+  const cybWeekly2 = cybWeeklyBars.length >= 2 ? cybWeeklyBars : allCybWeekly.slice(-Math.min(30, allCybWeekly.length));
+  if (cybWeekly2.length >= 14) {
+    const cybWkCloses = cybWeekly2.map(b => b.close);
+    cybWeeklyIndicators = {
+      macd: calcWeeklyMACD(cybWeekly2),
+      bollinger: calcWeeklyBollinger(cybWeekly2),
+      rsi: calcWeeklyRSI(cybWeekly2),
+      weeklyMA20: cybWkCloses.length >= 20
+        ? cybWkCloses.slice(-20).reduce((a, b) => a + b, 0) / 20
+        : cybWkCloses.reduce((a, b) => a + b, 0) / cybWkCloses.length
+    };
+  }
+
+  // Pearson 相关系数（创业板 vs 上证近20日日收益率）
+  if (cybDailyBars.length >= 10 && dailyBars.length >= 10) {
+    try {
+      const n = Math.min(cybDailyBars.length, dailyBars.length, 21);
+      const shClose = dailyBars.slice(-n).map(b => b.close);
+      const cybClose = cybDailyBars.slice(-n).map(b => b.close);
+      const shRet = [], cybRet = [];
+      for (let i = 1; i < n; i++) {
+        if (shClose[i - 1] > 0) shRet.push((shClose[i] - shClose[i - 1]) / shClose[i - 1]);
+        if (cybClose[i - 1] > 0) cybRet.push((cybClose[i] - cybClose[i - 1]) / cybClose[i - 1]);
+      }
+      const m = Math.min(shRet.length, cybRet.length);
+      if (m > 5) {
+        const meanSh = shRet.reduce((a, b) => a + b, 0) / m;
+        const meanCyb = cybRet.reduce((a, b) => a + b, 0) / m;
+        let num = 0, denomSh = 0, denomCyb = 0;
+        for (let i = 0; i < m; i++) {
+          const dSh = shRet[i] - meanSh, dCyb = cybRet[i] - meanCyb;
+          num += dSh * dCyb;
+          denomSh += dSh * dSh;
+          denomCyb += dCyb * dCyb;
+        }
+        const denom = Math.sqrt(denomSh * denomCyb);
+        correlationWithSH = denom > 0 ? Math.round(num / denom * 100) / 100 : 0;
+      }
+    } catch (e) { /* 兜底 */ }
+  }
+
+  // ── 5. PE分位 ──
+  const peRecord = _findClosest(sources.valuation, date);
+  const pePercentile = peRecord?.pe_percentile !== null && peRecord?.pe_percentile !== undefined
+    ? peRecord.pe_percentile : null;
+
+  // ── 6. 月K线 ──
   const monthlyData = sources.monthly || {};
   const monthlyDates = Object.keys(monthlyData).sort();
   const monthIdx = monthlyDates.findIndex(m => m >= date);
@@ -284,24 +343,31 @@ export function assembleDayData(date, sources, options = {}) {
     ? monthlyDates.slice(Math.max(0, monthIdx - 12), monthIdx).map(m => monthlyData[m])
     : [];
 
-  // 7. F4 跨资产数据（目前仅债券收益率可用）
+  // ── 7. F4 跨资产数据 + 债券数据 ──
+  // 优先用中国国债收益率，NaN时回退到美国国债收益率
   const yieldData = _findClosest(sources.bondYields, date);
-  let crossAsset = null;
+  let crossAsset = null, bondData = null;
   if (yieldData) {
-    const y10 = parseFloat(yieldData.yield_10y);
-    const y2 = parseFloat(yieldData.yield_2y);
-    crossAsset = {
-      rmb: 'stable',
-      copper: 'stable',
-      oil: 'stable',
-      gold: 'stable',
-      creditSpread: yieldData.spread_10_2 > 0.5 ? 'widen' : (yieldData.spread_10_2 < 0.2 ? 'narrow' : 'stable')
-    };
+    let y10 = parseFloat(yieldData.yield_10y);
+    let y2 = parseFloat(yieldData.yield_2y);
+    // 用美国国债收益率兜底（全历史可用）
+    if (isNaN(y10)) y10 = parseFloat(yieldData['美国国债收益率10年']);
+    if (isNaN(y2)) y2 = parseFloat(yieldData['美国国债收益率2年']);
+    if (!isNaN(y10)) {
+      const spread = !isNaN(y2) ? (y10 - y2) : (y10 > 3 ? 0.6 : 0.3); // crude estimate
+      crossAsset = {
+        rmb: 'stable', copper: 'stable', oil: 'stable', gold: 'stable',
+        creditSpread: spread > 0.5 ? 'widen' : (spread < 0.2 ? 'narrow' : 'stable')
+      };
+      bondData = { yield10Y: y10, yield10YChange: null, creditSpread: crossAsset.creditSpread };
+    }
+  }
+  // 兜底：即使无收益率数据也给 F4 一个 neutral 估值
+  if (!crossAsset) {
+    crossAsset = { rmb: 'stable', copper: 'stable', oil: 'stable', gold: 'stable', creditSpread: 'stable' };
   }
 
-  // 8. 成交额估算（用于 F3）
-  const turnoverData = _findClosest(sources.turnover, date);
-  const todayTurnover = turnoverData?.estimated_turnover_yi || 0;
+  // ── 8. 成交额估计 ──
   const allTurnovers = sources.turnover || {};
   const turnoverDates = Object.keys(allTurnovers).sort();
   const priorTurnovers = [];
@@ -311,31 +377,89 @@ export function assembleDayData(date, sources, options = {}) {
       if (t?.estimated_turnover_yi > 0) priorTurnovers.push(t.estimated_turnover_yi);
     }
   }
-
-  // 9. 缩量检测（今日量 < 5日均量 * 0.8）
+  const todayTurnover = priorTurnovers.length > 0 ? priorTurnovers[0] : 0;
   const volumeContracting = priorTurnovers.length >= 5 &&
     todayTurnover > 0 &&
     todayTurnover < (priorTurnovers.slice(0, 5).reduce((a, b) => a + b, 0) / 5) * 0.8;
 
+  // ── 9. F2 微观反转信号（从日K线计算）──
+  const bars = dailyBars.map(b => ({ open: b.open, close: b.close, high: b.high, low: b.low, volume: b.volume }));
+  const closes = bars.map(b => b.close);
+  const lp = closes[closes.length - 1];
+  const dMA20 = closes.length >= 20 ? _calcSMA(closes, 20) : _calcSMA(closes, closes.length);
+  const dMA60 = closes.length >= 60 ? _calcSMA(closes, 60) : dMA20;
+  const dv20 = dMA20 > 0 ? ((lp - dMA20) / dMA20 * 100) : 0;
+  const dv60 = dMA60 > 0 ? ((lp - dMA60) / dMA60 * 100) : 0;
+
+  // 布林下轨触碰（用日线简单的20日标准差）
+  let touchBollLower = false, bollLowerRSILow = false;
+  if (bars.length >= 20) {
+    const barCloses = bars.slice(-20).map(b => b.close);
+    const sma = barCloses.reduce((a, b) => a + b, 0) / 20;
+    const variance = barCloses.reduce((s, c) => s + (c - sma) ** 2, 0) / 20;
+    const std = Math.sqrt(variance);
+    const lower = sma - 2 * std;
+    touchBollLower = lp <= lower * 1.01;
+    bollLowerRSILow = touchBollLower && (weeklyRsi?.rsi || 50) < 30;
+  }
+
+  // 连阴天数
+  let consecutiveDownDays = 0;
+  for (let i = bars.length - 1; i >= 0 && bars[i].close < bars[i].open; i--) {
+    consecutiveDownDays++;
+  }
+
+  // 深V、量价、振幅、顶形态
+  const lb = bars[bars.length - 1];
+  const prevBar = bars.length >= 2 ? bars[bars.length - 2] : null;
+  const amp = lb.open > 0 ? ((lb.high - lb.low) / lb.open * 100) : 0;
+  const todayLowerShadow = lb.open > 0 ? (Math.min(lb.open, lb.close) - lb.low) / lb.open * 100 : 0;
+  const todayEntity = lb.open > 0 ? Math.abs((lb.close - lb.open) / lb.open * 100) : 0;
+  const deepV = lb.close >= lb.open && todayLowerShadow > Math.max(todayEntity * 1.5, 0.8)
+    && prevBar && prevBar.close < prevBar.open;
+  const intraStable = amp < 1.5 || (lb.close >= lb.open && todayLowerShadow > amp * 0.6);
+  const topPattern = lb.close < lb.open && (lb.close - lb.low) < (lb.high - lb.open) * 0.3;
+
+  // 量能
+  const vols = bars.slice(-5).map(b => b.volume).filter(v => v > 0);
+  const volumeUp = vols.length >= 2 && vols[vols.length - 1] > vols.slice(0, -1).reduce((a, b) => a + b, 0) / (vols.length - 1);
+
+  // 跌幅收窄
+  let declineNarrowing;
+  if (consecutiveDownDays >= 3) {
+    const l3 = bars.slice(-3);
+    const dr = l3.map(b => b.open > 0 ? (b.close - b.open) / b.open * 100 : 0);
+    declineNarrowing = dr[2] > dr[1] && dr[1] > dr[0] && dr[0] < 0;
+  }
+
   return {
     date,
-    dailyBars: dailyBars.map(b => ({ open: b.open, close: b.close, high: b.high, low: b.low, volume: b.volume })),
-    weeklyIndicators: {
-      macd: weeklyMacd,
-      bollinger: weeklyBollinger,
-      rsi: weeklyRsi,
-      weeklyMA20
-    },
+    // F1a 所需
+    dailyBars: bars,
+    weeklyIndicators: { macd: weeklyMacd, bollinger: weeklyBollinger, rsi: weeklyRsi, weeklyMA20 },
     monthlyBars: monthlyBars.map(b => ({ open: b.open, close: b.close, high: b.high, low: b.low })),
     pePercentile,
-    volumeContracting,
-    crossAsset,
-    bondData: yieldData ? {
-      yield10Y: parseFloat(yieldData.yield_10y) || null,
-      yield10YChange: null,
-      creditSpread: crossAsset?.creditSpread || 'stable'
-    } : null,
-    priorTurnovers
+
+    // F1b 所需（创业板）
+    cybBars: cybDailyBars.length >= 10 ? cybDailyBars : null,
+    cybWeeklyIndicators,
+    correlationWithSH,
+
+    // F2 所需
+    deviation20d: Math.round(dv20 * 100) / 100,
+    deviation60d: Math.round(dv60 * 100) / 100,
+    isChuangYe: false,
+    touchBollLower, bollLowerRSILow,
+    consecutiveDownDays, deepV, volumeUp, intradayStable: intraStable,
+    declineNarrowing, amplitude: Math.round(amp * 100) / 100,
+    topPattern,
+    rsiBottomDivergence: (weeklyRsi?.divergence || '').includes('底背离') || false,
+
+    // F3 所需
+    volumeContracting, priorTurnovers,
+
+    // F4 所需
+    crossAsset, bondData
   };
 }
 

@@ -37,7 +37,9 @@ function loadJsonl(filename) {
   for (const line of text.split('\n')) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('//')) continue;
-    try { records.push(JSON.parse(trimmed)); }
+    // Fix Python NaN/Infinity which is invalid JSON
+    const sanitized = trimmed.replace(/\bNaN\b/g, 'null').replace(/\bInfinity\b/g, 'null').replace(/\b-Infinity\b/g, 'null');
+    try { records.push(JSON.parse(sanitized)); }
     catch { /* skip invalid JSON */ }
   }
   return records;
