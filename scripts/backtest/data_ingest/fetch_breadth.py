@@ -93,15 +93,15 @@ def save_breadth(records, turnover_records):
             f.write(f"// {gap_note}\n")
             for r in turnover_records:
                 f.write(json.dumps(r, ensure_ascii=False) + '\n')
-        print(f"  💾 已保存 {len(turnover_records)} 条到 {filename}")
+        print(f"  [SAVE] 已保存 {len(turnover_records)} 条到 {filename}")
 
     # 当日涨跌家数
-    if breadth:
+    if records:
         filename = "breadth_daily.jsonl"
         filepath = os.path.join(OUTPUT_DIR, filename)
         with open(filepath, 'a', encoding='utf-8') as f:
-            f.write(json.dumps(breadth, ensure_ascii=False) + '\n')
-        print(f"  💾 已追加今日涨跌家数到 {filename}")
+            f.write(json.dumps(records, ensure_ascii=False) + '\n')
+        print(f"  [SAVE] 已追加今日涨跌家数到 {filename}")
 
 def main():
     breadth = fetch_daily_breadth()

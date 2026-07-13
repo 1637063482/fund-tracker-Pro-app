@@ -79,7 +79,7 @@ def save_cross_asset(currency_records, futures_records):
         with open(fp, 'w', encoding='utf-8') as f:
             for r in currency_records:
                 f.write(json.dumps(r, ensure_ascii=False) + '\n')
-        print(f"  💾 已保存 {len(currency_records)} 条汇率记录")
+        print(f"  [SAVE] 已保存 {len(currency_records)} 条汇率记录")
 
     # 期货
     for name, records in futures_records.items():
@@ -95,7 +95,7 @@ def save_cross_asset(currency_records, futures_records):
                 f.write(f"// {gap_note}\n")
                 for r in records:
                     f.write(json.dumps(r, ensure_ascii=False) + '\n')
-            print(f"  💾 已保存 {len(records)} 条 {name} 数据")
+            print(f"  [SAVE] 已保存 {len(records)} 条 {name} 数据")
 
 def main():
     # 期货主力代码映射
@@ -106,9 +106,13 @@ def main():
     }
 
     currency = fetch_currency_history()
-    futures_data = fetch_futures_history(futures)
+    futures_data = {}
+    try:
+        futures_data = fetch_futures_history(futures)
+    except Exception as e:
+        print(f"  [FAIL] 期货数据抓取异常: {e}")
     save_cross_asset(currency, futures_data)
-    print("\n[OK] 跨资产数据抓取完成")
+    print("\n[OK] 跨资产数据抓取完成（部分数据可能缺失，详见已知缺口）")
 
 if __name__ == '__main__':
     main()

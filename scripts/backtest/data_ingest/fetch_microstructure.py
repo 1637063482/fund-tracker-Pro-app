@@ -98,7 +98,7 @@ def save_microstructure(futures_data, repo_data):
             f.write(f"// {gap_note}\n")
             for r in records:
                 f.write(json.dumps(r, ensure_ascii=False) + '\n')
-        print(f"  💾 已保存 {len(records)} 条 {contract} 数据")
+        print(f"  [SAVE] 已保存 {len(records)} 条 {contract} 数据")
 
     # 回购利率
     if repo_data:
@@ -112,7 +112,7 @@ def save_microstructure(futures_data, repo_data):
             f.write(f"// {gap_note}\n")
             for r in repo_data:
                 f.write(json.dumps(r, ensure_ascii=False) + '\n')
-        print(f"  💾 已保存 {len(repo_data)} 条回购利率数据")
+        print(f"  [SAVE] 已保存 {len(repo_data)} 条回购利率数据")
 
 def main():
     futures = fetch_index_futures_basis()
