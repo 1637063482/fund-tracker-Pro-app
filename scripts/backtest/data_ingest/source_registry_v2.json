@@ -1,0 +1,84 @@
+{
+  "registryVersion": "2026-07-15.1",
+  "researchOnly": true,
+  "productionV1Modified": false,
+  "sources": [
+    {
+      "dataset": "commodity_main_continuous_daily",
+      "symbols": ["CU0", "SC0", "AU0"],
+      "provider": "AKShare / Sina Futures",
+      "interface": "futures_main_sina",
+      "url": "https://github.com/akfamily/akshare/blob/main/docs/data/futures/futures.md",
+      "status": "network_verified",
+      "pointInTimeRisk": "daily bar session boundary and provider roll method must be treated conservatively",
+      "defaultFeatureLagDays": 1,
+      "licenseNote": "Research use; retain provider attribution and recheck upstream terms before redistribution."
+    },
+    {
+      "dataset": "shanghai_gold_spot_daily",
+      "symbols": ["Au99.99"],
+      "provider": "AKShare / Shanghai Gold Exchange",
+      "interface": "spot_hist_sge",
+      "url": "https://akshare.akfamily.xyz/data/spot/spot.html",
+      "status": "network_verified",
+      "pointInTimeRisk": "same-day use requires a decision timestamp after the official close and publication",
+      "defaultFeatureLagDays": 1,
+      "licenseNote": "Research use; authoritative source is Shanghai Gold Exchange."
+    },
+    {
+      "dataset": "full_a_share_point_in_time_daily",
+      "symbols": ["SH", "SZ", "BJ", "delisted"],
+      "provider": "TongDaXin official hsjday.zip",
+      "interface": "parse_tdx_full_a_v2.py direct 32-byte day-record parser",
+      "url": "https://github.com/xbfighting/tdx2db",
+      "status": "official_archive_downloaded_and_parsed",
+      "pointInTimeRisk": "official archive includes delisted files; exact ex-right previous close still requires corporate-action data",
+      "defaultFeatureLagDays": 0,
+      "licenseNote": "Local personal research data; do not redistribute vendor files."
+    },
+    {
+      "dataset": "full_a_share_point_in_time_daily_fallback",
+      "symbols": ["SH", "SZ", "BJ"],
+      "provider": "BaoStock or AKShare",
+      "interface": "query_all_stock/query_history_k_data_plus or stock_zh_a_hist",
+      "url": "http://baostock.com/baostock/index.php/Python_API文档",
+      "status": "requires_point_in_time_validation",
+      "pointInTimeRisk": "must prove historical universe includes delisted/suspended securities before use for breadth",
+      "defaultFeatureLagDays": 0,
+      "licenseNote": "Research use; validate provider terms and rate limits."
+    },
+    {
+      "dataset": "market_breadth_crosscheck",
+      "symbols": ["A_SHARE"],
+      "provider": "slingshot / THS Wencai",
+      "interface": "breadth_live, breadth_intraday",
+      "url": "https://github.com/Zhu-Aemon/slingshot",
+      "status": "crosscheck_only",
+      "pointInTimeRisk": "do not assume complete pre-2023 daily coverage without empirical verification",
+      "defaultFeatureLagDays": 0,
+      "licenseNote": "Research cross-check only; upstream website terms apply."
+    },
+    {
+      "dataset": "credit_spread_daily",
+      "symbols": ["ChinaBond AAA MTN minus government 1Y/3Y/5Y"],
+      "provider": "AKShare / ChinaBond",
+      "interface": "bond_china_yield",
+      "url": "https://yield.chinabond.com.cn/",
+      "status": "downloaded_and_normalized_2015_present",
+      "pointInTimeRisk": "uses a one-source-day conservative lag; do not backfill revised curves into the same-day signal",
+      "defaultFeatureLagDays": 1,
+      "licenseNote": "Research use only; ChinaBond licensing restrictions apply to derived products and redistribution."
+    },
+    {
+      "dataset": "index_intraday_5m",
+      "symbols": ["000001", "399006", "000688"],
+      "provider": "Eastmoney / BaoStock / mootdx evaluated",
+      "interface": "index_zh_a_hist_min_em, query_history_k_data_plus, StdQuotes.index",
+      "url": "https://github.com/mootdx/mootdx",
+      "status": "full_history_not_acquired",
+      "pointInTimeRisk": "Eastmoney failed in the current network, BaoStock returned zero index minute rows, and mootdx public servers are intermittent and commonly expose only recent windows",
+      "defaultFeatureLagDays": 0,
+      "licenseNote": "Do not fabricate historical intraday features; keep F2 intraday fields missing/proxy until a licensed archive is acquired."
+    }
+  ]
+}
