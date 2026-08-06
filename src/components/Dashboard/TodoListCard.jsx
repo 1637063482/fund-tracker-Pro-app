@@ -11,6 +11,8 @@ export const TodoListCard = ({ todos, onAddTodo, onToggleTodo, onDeleteTodo, set
   const [showForm, setShowForm] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null);
   const [triggerRect, setTriggerRect] = useState(null);
+  const [formOpenRequest, setFormOpenRequest] = useState(0);
+  const [confirmOpenRequest, setConfirmOpenRequest] = useState(0);
   const [formType, setFormType] = useState('buy');
   const [formCode, setFormCode] = useState('');
   const [formName, setFormName] = useState('');
@@ -98,7 +100,7 @@ export const TodoListCard = ({ todos, onAddTodo, onToggleTodo, onDeleteTodo, set
       {/* 🌟 视觉强化：高优先级左侧给个醒目的红色小边栏 */}
       {!todo.isCompleted && todo.priority === 'high' && <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-red-500"></div>}
 
-      <button onClick={(e) => { setTriggerRect(e.currentTarget.getBoundingClientRect()); setConfirmAction({ type: 'toggle', todo }); }} className="mt-0.5 mr-3 shrink-0 text-slate-400 hover:text-indigo-500 transition-colors">
+      <button onClick={(e) => { setTriggerRect(e.currentTarget.getBoundingClientRect()); setConfirmOpenRequest(request => request + 1); setConfirmAction({ type: 'toggle', todo }); }} aria-label={todo.isCompleted ? `标记待办未完成 ${todo.fundName}` : `标记待办完成 ${todo.fundName}`} className="mt-0.5 mr-3 shrink-0 text-slate-400 hover:text-indigo-500 transition-colors">
         {todo.isCompleted ? <CheckCircle2 className="text-green-500" size={20} /> : <Circle size={20} />}
       </button>
 
@@ -126,7 +128,7 @@ export const TodoListCard = ({ todos, onAddTodo, onToggleTodo, onDeleteTodo, set
           </div>
         )}
       </div>
-      <button onClick={(e) => { setTriggerRect(e.currentTarget.getBoundingClientRect()); setConfirmAction({ type: 'delete', todo }); }} className="opacity-100 md:opacity-0 md:group-hover:opacity-100 ml-2 p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-[0.625rem] transition-all touch-target shrink-0">
+      <button onClick={(e) => { setTriggerRect(e.currentTarget.getBoundingClientRect()); setConfirmOpenRequest(request => request + 1); setConfirmAction({ type: 'delete', todo }); }} aria-label={`删除待办 ${todo.fundName}`} className="opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 ml-2 p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-[0.625rem] transition-all touch-target shrink-0">
         <Trash2 size={16} />
       </button>
     </div>
@@ -139,13 +141,13 @@ export const TodoListCard = ({ todos, onAddTodo, onToggleTodo, onDeleteTodo, set
           <h3 className="text-base sm:text-lg font-bold flex items-center text-slate-800 dark:text-white">
             <Clock className="mr-2 text-indigo-500" /> 交易计划与待办事项
           </h3>
-          <button onClick={(e) => { setTriggerRect(e.currentTarget.getBoundingClientRect()); setShowForm(true); }} className="px-3 py-1.5 text-xs font-medium bg-blue-500 hover:bg-blue-600 text-white rounded-full flex items-center transition-colors active:scale-[0.97]">
+          <button onClick={(e) => { setTriggerRect(e.currentTarget.getBoundingClientRect()); setFormOpenRequest(request => request + 1); setShowForm(true); }} className="px-3 py-1.5 text-xs font-medium bg-blue-500 hover:bg-blue-600 text-white rounded-full flex items-center transition-colors active:scale-[0.97]">
             <Plus size={14} className="mr-1" /> 添加
           </button>
         </div>
 
         {showForm && (
-          <AnimatedModal onClose={closeForm} triggerRect={triggerRect} speed={settings.animationSpeed || 1.0}>
+          <AnimatedModal onClose={closeForm} triggerRect={triggerRect} speed={settings.animationSpeed || 1.0} openRequest={formOpenRequest}>
             {(close) => (
             <form onSubmit={(e) => { if (handleManualAdd(e)) close(); }} className={`bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl p-6 mx-4 max-w-lg w-full border border-slate-200/60 dark:border-slate-700/40 space-y-3 ${Object.keys(formErrors).length > 0 ? 'animate-shake' : ''}`} onClick={e => e.stopPropagation()} key={shakeKey}>
               <h3 className="text-base font-bold text-slate-800 dark:text-white">新建交易计划</h3>
@@ -184,7 +186,7 @@ export const TodoListCard = ({ todos, onAddTodo, onToggleTodo, onDeleteTodo, set
         )}
 
         {confirmAction && (
-          <AnimatedModal onClose={() => setConfirmAction(null)} triggerRect={triggerRect} speed={settings.animationSpeed || 1.0}>
+          <AnimatedModal onClose={() => setConfirmAction(null)} triggerRect={triggerRect} speed={settings.animationSpeed || 1.0} openRequest={confirmOpenRequest}>
             {(close) => (
             <div className="bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl p-5 mx-4 max-w-md w-full border border-slate-200/60 dark:border-slate-700/40" onClick={e => e.stopPropagation()}>
               <p className="text-sm text-slate-700 dark:text-slate-300 mb-4">

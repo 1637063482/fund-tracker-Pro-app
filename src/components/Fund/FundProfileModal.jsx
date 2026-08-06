@@ -7,8 +7,8 @@ import { toFeishuMarkdown } from '../../utils/feishuMarkdown';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useModalAnimation } from '../../hooks/useModalAnimation';
 
-export const FundProfileModal = ({ fund, profile, marketData, settings, onClose, triggerRect }) => {
-  const { isOpen, open, close, overlayStyle, panelStyle } = useModalAnimation(onClose, triggerRect, settings.animationSpeed || 1.0, undefined, undefined, true);
+export const FundProfileModal = ({ fund, profile, marketData, settings, onClose, triggerRect, openRequest = 0 }) => {
+  const { isOpen, close, overlayStyle, backdropStyle, panelStyle } = useModalAnimation(onClose, triggerRect, settings.animationSpeed || 1.0, undefined, undefined, true, openRequest);
   const focusRef = useFocusTrap(isOpen);
   const[aiReport, setAiReport] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
@@ -99,8 +99,9 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, onClose,
 
   if (!profile) {
     return (
-      <div style={overlayStyle}>
-        <div style={panelStyle} className="bg-white dark:bg-slate-900 p-8 rounded-[1.25rem] flex flex-col items-center shadow-apple-2xl">
+      <div style={overlayStyle} onClick={close}>
+        <div data-modal-backdrop aria-hidden="true" style={backdropStyle} />
+        <div style={panelStyle} className="bg-white dark:bg-slate-900 p-8 rounded-[1.25rem] flex flex-col items-center shadow-apple-2xl" onClick={e => e.stopPropagation()}>
           <RefreshCw size={32} className="animate-spin text-blue-500 mb-4" />
           <p className="text-slate-500 dark:text-slate-400 font-medium">正在深度解析底层配置...</p>
         </div>
@@ -134,6 +135,7 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, onClose,
 
   return (
     <div style={overlayStyle} onClick={close}>
+      <div data-modal-backdrop aria-hidden="true" style={backdropStyle} />
       <div ref={focusRef} style={panelStyle} className="bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col border border-slate-200/60 dark:border-slate-700/40" onClick={e => e.stopPropagation()}>
         
         <div className="shrink-0 bg-gradient-to-r from-blue-600 to-indigo-600 p-5 sm:p-6 text-white relative overflow-hidden">

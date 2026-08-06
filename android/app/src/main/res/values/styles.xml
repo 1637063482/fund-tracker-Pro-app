@@ -26,7 +26,7 @@
 
         <!-- 与 SplashScreen 同色，切换时无闪烁 -->
 
-        <item name="android:windowBackground">#f8fafc</item>
+        <item name="android:windowBackground">@color/splash_background</item>
 
     </style>
 
@@ -35,7 +35,7 @@
     <!-- 3. 经典开屏主题：弃用 Theme.SplashScreen（其视图层遮罩导致全屏图不可见），
          直接用 android:windowBackground 渲染全屏高清开屏图 -->
     <style name="AppTheme.Splash" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="android:windowBackground">@drawable/splash</item>
+        <item name="android:windowBackground">@color/splash_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>

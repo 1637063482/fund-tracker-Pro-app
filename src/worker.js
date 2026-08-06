@@ -54,6 +54,7 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
+    // 数据归档暂时只允许前端手动获取并确认保存；Worker 定时归档待前端链路验收后再恢复。
     ctx.waitUntil(this.runInspection(env, false, null));
   },
 
@@ -713,7 +714,7 @@ export default {
       }
     }
 
-    // ── 4. 综合信号 — 纯机器旗标，系统提示做F3熔断匹配（涨跌家数由大盘雷达注入，此处不判定）──
+    // ── 4. 综合信号 — 仅作当前时点机器旗标，供人工复核；不触发自动许可或交易。──
     const warnings = [];
 
     // 4a. 流动性极端判定

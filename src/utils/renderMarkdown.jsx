@@ -21,11 +21,14 @@ const sanitizeHtml = (html) => DOMPurify.sanitize(html, SANITIZE_CONFIG);
 // ========================
 const applyInline = (text) => {
   let html = text;
-  // 图片
+  // 先保护图片 Markdown：后续数字着色不能扫描 URL 中的日期或百分号编码。
+  const protectedImages = [];
   html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, url) => {
     const safeUrl = url.trim();
+    const token = `@@IMAGE_${protectedImages.length}@@`;
     if (/^https?:\/\//i.test(safeUrl)) {
-      return '<img src="' + safeUrl + '" alt="' + alt + '" class="max-w-full h-auto object-contain rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 my-3 bg-white cursor-pointer hover:shadow-md transition-shadow" loading="lazy" data-zoomable="true" />';
+      protectedImages.push([token, '<img src="' + safeUrl + '" alt="' + alt + '" class="max-w-full h-auto object-contain rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 my-3 bg-white cursor-pointer hover:shadow-md transition-shadow" loading="lazy" data-zoomable="true" />']);
+      return token;
     }
     return '[图片已屏蔽]';
   });
@@ -45,6 +48,9 @@ const applyInline = (text) => {
   html = html.replace(/([\s(（])(\+[\d.]+)([\s,，。)）]|$)/g, '$1<span class="text-red-500 font-semibold">$2</span>$3');
   html = html.replace(/([\s(（])(-[\d.]+)([\s,，。)）]|$)/g, '$1<span class="text-green-500 font-semibold">$2</span>$3');
 
+  protectedImages.forEach(([token, imageHtml]) => {
+    html = html.replace(token, imageHtml);
+  });
   return html;
 };
 

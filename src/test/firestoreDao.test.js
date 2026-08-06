@@ -9,7 +9,7 @@ vi.mock('firebase/firestore', () => ({
   deleteDoc: vi.fn(() => Promise.resolve()),
   onSnapshot: vi.fn((q, cb) => {
     cb({
-      forEach: (fn) => {
+      forEach: () => {
         // simulate no docs
       }
     });
@@ -68,6 +68,28 @@ describe('firestoreDao', () => {
       const cb = vi.fn();
       const unsub = fundsDao.getAll('user1', cb);
       expect(unsub).toBeInstanceOf(Function);
+    });
+
+    it('getAll should keep the Firestore document ID as the fund identity', async () => {
+      const { fundsDao } = await import('../services/firestoreDao');
+      const { onSnapshot } = await import('firebase/firestore');
+      const onData = vi.fn();
+
+      onSnapshot.mockImplementationOnce((_query, onNext) => {
+        onNext({
+          forEach: (visit) => visit({
+            id: 'fund-doc-2',
+            data: () => ({ id: 'stale-legacy-id', name: '排序后的资产' })
+          })
+        });
+        return vi.fn();
+      });
+
+      fundsDao.getAll('user1', onData);
+
+      expect(onData).toHaveBeenCalledWith([
+        { id: 'fund-doc-2', name: '排序后的资产' }
+      ]);
     });
   });
 

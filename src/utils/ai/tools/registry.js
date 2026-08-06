@@ -22,7 +22,7 @@ export class ToolRegistry {
   async executeOne(toolName, args, toolCallId, ctx, channel) {
     const handler = this._handlers.get(toolName);
     if (!handler) {
-      channel.record(toolCallId || toolName, `未知工具: ${toolName}`);
+      channel.record(toolCallId || toolName, `未知工具: ${toolName}`, [], toolName);
       return;
     }
 
@@ -37,11 +37,12 @@ export class ToolRegistry {
       channel.record(
         toolCallId || toolName,
         result.output || '',
-        result.pendingActions || []
+        result.pendingActions || [],
+        toolName
       );
     } catch (e) {
       console.error(`❌ [工具执行失败] ${toolName}:`, e);
-      channel.record(toolCallId || toolName, `工具执行异常: ${e.message}`);
+      channel.record(toolCallId || toolName, `工具执行异常: ${e.message}`, [], toolName);
     }
   }
 
@@ -52,7 +53,7 @@ export class ToolRegistry {
       let args = {};
       try {
         args = JSON.parse(tc.function?.arguments || tc.args || '{}');
-      } catch (e) { /* 忽略解析错误 */ }
+      } catch { /* 忽略解析错误 */ }
       return this.executeOne(name, args, tc.id || name, ctx, channel);
     });
     await Promise.all(promises);

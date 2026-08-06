@@ -1,6 +1,73 @@
 // 行情数据抓取模块：腾讯分时图、多周期 K 线数据、东方财富市场情绪指标聚合拉取
-import { buildProxyUrl } from './proxy';
+import { buildAllOriginsUrl, buildProxyUrl } from './proxy';
 import { debugLog } from '../debugLog';
+import { RESULT_PROVENANCE, formatResultProvenance } from './result-provenance';
+
+const DEFAULT_MARKET_ASSETS = Object.freeze([
+  { code: 'sh000001', name: '上证指数' },
+  { code: 'sz399001', name: '深证成指' },
+  { code: 'sz399006', name: '创业板指' },
+  { code: 'sh511260', name: '10年期国债ETF' },
+  { code: 'sh511090', name: '30年期国债ETF' },
+]);
+
+const EASTMONEY_LIMIT_EVENT_URL = 'https://push2ex.eastmoney.com/getStockCountChanges?type=4,8,16,32,64,128,8193,8194,8201,8202,8203,8204,8207,8208,8209,8210,8211,8212,8213,8214,8215,8216&ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wzchanges';
+
+export const buildMarketQuoteQuery = (assets = DEFAULT_MARKET_ASSETS) => {
+  const selectedAssets = Array.isArray(assets) && assets.length > 0 ? assets : DEFAULT_MARKET_ASSETS;
+  return selectedAssets
+    .map(asset => typeof asset === 'string' ? asset : asset?.code)
+    .filter(Boolean)
+    .join(',');
+};
+
+const getMarketAssetCode = (asset = {}) => String(typeof asset === 'string' ? asset : asset.code || '')
+  .replace(/^(sh|sz|bj)/i, '')
+  .toLowerCase();
+
+const unwrapLlmJson = (raw) => {
+  if (raw && typeof raw === 'object') {
+    if (raw.contents !== undefined) return unwrapLlmJson(raw.contents);
+    return raw;
+  }
+  const parsed = JSON.parse(raw);
+  return parsed?.contents !== undefined ? unwrapLlmJson(parsed.contents) : parsed;
+};
+
+export const parseLlmLimitEventCounts = (payload) => {
+  const rows = payload?.data?.ydlist || payload?.data?.data?.ydlist || [];
+  const byType = new Map(rows.map(row => [Number(row?.t), Number(row?.ct)]));
+  const toCount = value => Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
+  const limitUpCount = toCount(byType.get(4));
+  const limitDownCount = toCount(byType.get(8));
+  if (limitUpCount === null && limitDownCount === null) {
+    throw new Error('涨跌停接口未返回封涨停或封跌停家数');
+  }
+  return { limitUpCount, limitDownCount };
+};
+
+const fetchLlmLimitEventCounts = async (settings = {}) => {
+  const sourceUrl = `${EASTMONEY_LIMIT_EVENT_URL}&_=${Date.now()}`;
+  const candidates = [];
+  if (settings.proxyMode === 'custom' && settings.customProxyUrl) {
+    candidates.push({ source: 'custom-proxy', url: buildProxyUrl(settings, sourceUrl) });
+  }
+  candidates.push({ source: 'direct', url: sourceUrl });
+  candidates.push({ source: 'allorigins', url: buildAllOriginsUrl(sourceUrl) });
+
+  const errors = [];
+  for (const candidate of candidates) {
+    try {
+      const response = await fetch(candidate.url, { cache: 'no-store' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const counts = parseLlmLimitEventCounts(unwrapLlmJson(await response.text()));
+      return { ...counts, source: candidate.source, sourceUrl: EASTMONEY_LIMIT_EVENT_URL };
+    } catch (error) {
+      errors.push(`${candidate.source}: ${error.message}`);
+    }
+  }
+  throw new Error(errors.join(' | '));
+};
 
 // 格式化现金流数据
 export const formatCashFlows = (transactions) => {
@@ -18,7 +85,7 @@ export const formatCashFlows = (transactions) => {
 };
 
 // 分时路径压缩器：M15 采样 + 自适应波动阈值
-export const fetchIntradayTrend = async (code, settings) => {
+export const fetchIntradayTrend = async (code, settings, options = {}) => {
   try {
     const url = `https://ifzq.gtimg.cn/appstock/app/minute/query?code=${code}`;
     const fetchUrl = buildProxyUrl(settings, url);
@@ -31,30 +98,31 @@ export const fetchIntradayTrend = async (code, settings) => {
     const minuteData = resData?.data?.[code]?.data?.data;
     if (!minuteData || !Array.isArray(minuteData) || minuteData.length === 0) return "分时暂无";
 
-    const keyPoints = [];
+    const points = [];
     let lastAddedTime = "";
 
     minuteData.forEach((item, index) => {
-      const [timeStr, priceStr] = item.split(' ');
-      const minute = parseInt(timeStr.substring(2, 4));
+      const [timeStr, priceStr] = String(item).trim().split(/\s+/);
       const price = parseFloat(priceStr);
+      if (!/^\d{4}$/.test(timeStr) || !Number.isFinite(price)) return;
+      const minute = parseInt(timeStr.substring(2, 4));
 
       if (minute % 15 === 0) {
-        keyPoints.push({ time: `${timeStr.substring(0, 2)}:${timeStr.substring(2)}`, price });
+        points.push({ time: `${timeStr.substring(0, 2)}:${timeStr.substring(2)}`, price });
         lastAddedTime = timeStr;
       }
       if (index === minuteData.length - 1 && timeStr !== lastAddedTime) {
-        keyPoints.push({ time: `${timeStr.substring(0, 2)}:${timeStr.substring(2)}(最新)`, price });
+        points.push({ time: `${timeStr.substring(0, 2)}:${timeStr.substring(2)}(最新)`, price });
       }
     });
 
     let trendString = "";
-    for (let i = 0; i < keyPoints.length; i++) {
-      const current = keyPoints[i];
+    for (let i = 0; i < points.length; i++) {
+      const current = points[i];
       if (i === 0) {
         trendString += `${current.time}[${current.price}]`;
       } else {
-        const prev = keyPoints[i - 1];
+        const prev = points[i - 1];
         const diff = current.price - prev.price;
         const threshold = current.price > 1000 ? 0.5 : 0.02;
         let icon = '→';
@@ -65,16 +133,28 @@ export const fetchIntradayTrend = async (code, settings) => {
       }
     }
 
-    return trendString;
+    const result = {
+      text: trendString,
+      data: {
+        code,
+        granularity: 'minute',
+        sample: 'M15',
+        points,
+        sourceUrl: url,
+      },
+    };
+    return options.includeStructured ? result : result.text;
   } catch (e) {
     console.warn(`[分时探针] 获取 ${code} 分时失败:`, e);
-    return "分时数据抓取失败";
+    return options.includeStructured
+      ? { text: '分时数据抓取失败', data: null, reason: e.message }
+      : "分时数据抓取失败";
   }
 };
 
 // 多周期 K 线轨迹提取器：收盘价序列+极值区间+预计算均线，注入 AI 上下文
 // 均线配置: { period: 均线周期, label: 标签 }，如 [{period:20, label:'20MA'}, {period:60, label:'60MA'}]
-export const fetchMultiPeriodKLines = async (code, period = 'day', count = 20, settings, maConfig = null) => {
+export const fetchMultiPeriodKLines = async (code, period = 'day', count = 20, settings, maConfig = null, options = {}) => {
   try {
     const url = `https://ifzq.gtimg.cn/appstock/app/kline/kline?param=${code},${period},,,${count},`;
     const fetchUrl = buildProxyUrl(settings, url);
@@ -93,17 +173,23 @@ export const fetchMultiPeriodKLines = async (code, period = 'day', count = 20, s
     let minVal = Infinity;
     const keyPoints = [];
     const closePrices = [];
+    const rows = [];
 
     dayData.forEach(day => {
+      const open = parseFloat(day[1]);
+      const close = parseFloat(day[2]);
       const high = parseFloat(day[3]);
       const low = parseFloat(day[4]);
       if (high > maxVal) maxVal = high;
       if (low < minVal) minVal = low;
 
       const dateStr = day[0].substring(5);
-      const closePrice = parseFloat(day[2]);
+      const closePrice = close;
       keyPoints.push({ date: dateStr, price: closePrice });
       closePrices.push(closePrice);
+      if ([open, close, high, low].every(Number.isFinite)) {
+        rows.push({ date: day[0], open, close, high, low, volume: parseFloat(day[5]) || 0 });
+      }
     });
 
     // 预计算均线
@@ -145,20 +231,49 @@ export const fetchMultiPeriodKLines = async (code, period = 'day', count = 20, s
     }
 
     const labelMap = { 'day': '日K线(季波动)', 'week': '周K线(中线中枢)', 'month': '月K线(牛熊大周期)' };
-    return `\n   📅 ${labelMap[period]}: 区间[${minVal.toFixed(2)} ~ ${maxVal.toFixed(2)}]${maString} | 完整走势: ${trendString}`;
+    const text = `\n   📅 ${labelMap[period]}: 区间[${minVal.toFixed(2)} ~ ${maxVal.toFixed(2)}]${maString} | 完整走势: ${trendString}`;
+    const result = {
+      text,
+      data: {
+        code,
+        period,
+        count,
+        rows,
+        sourceUrl: url,
+      },
+    };
+    return options.includeStructured ? result : result.text;
   } catch (e) {
     console.warn(`[多周期探针] 获取 ${code} 的 ${period} K线失败:`, e);
-    return "";
+    return options.includeStructured
+      ? { text: '', data: null, reason: e.message }
+      : "";
   }
 };
 
 // 全息盘口探针：腾讯量价 + 多周期共振 + 东财情绪
 // depth='full' → 完整探针(含分时/多周期K线), depth='summary' → 仅核心行情摘要(零额外fetch)
-export const fetchAdvancedMarketData = async (settings, depth = 'full') => {
+export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full') => {
+  const fetchedAt = new Date().toISOString();
+  const marketAssets = DEFAULT_MARKET_ASSETS;
+  const marketQuery = buildMarketQuoteQuery(marketAssets);
+  const marketAssetByCode = new Map(marketAssets.map(asset => [getMarketAssetCode(asset), asset]));
+  let breadthAvailable = false;
+  let marketStatus = 'MISSING';
+  let marketReason = '行情报价未获取';
+  let structuredAssets = [];
   let marketDataStr = "核心宽基走势: 未知";
   let totalTurnoverYi = 0;
   let upCount = 0;
   let downCount = 0;
+  let limitUpCount = null;
+  let limitDownCount = null;
+  let limitCountsStatus = 'MISSING';
+  let limitCountsReason = '涨跌停接口尚未获取';
+  let limitCountsSourceUrl = EASTMONEY_LIMIT_EVENT_URL;
+  const structuredIntraday = [];
+  const structuredKlines = { day: [], week: [], month: [] };
+  const missingAssetCodes = [];
 
   // =========================================================================
   // 动作 1：获取全市场涨跌家数 (东财) — 二级简洁策略
@@ -230,7 +345,7 @@ export const fetchAdvancedMarketData = async (settings, depth = 'full') => {
         if (!rawText) throw new Error('空响应');
 
         let emData;
-        try { emData = JSON.parse(rawText); } catch (e) {
+        try { emData = JSON.parse(rawText); } catch {
           throw new Error('非有效 JSON');
         }
 
@@ -239,7 +354,7 @@ export const fetchAdvancedMarketData = async (settings, depth = 'full') => {
         } else if (emData.contents) {
           try {
             actualEmData = typeof emData.contents === 'string' ? JSON.parse(emData.contents) : emData.contents;
-          } catch (e) { /* ignore */ }
+          } catch { /* ignore */ }
         }
 
         if (actualEmData?.data?.diff) {
@@ -256,6 +371,7 @@ export const fetchAdvancedMarketData = async (settings, depth = 'full') => {
         upCount += market.f104 || 0;
         downCount += market.f105 || 0;
       });
+      breadthAvailable = true;
       debugLog(`📊 [情绪探针] 涨跌家数获取成功: ↑${upCount} / ↓${downCount}`);
     } else if (!actualEmData) {
       console.warn('❌ [情绪探针] 全部策略均失败，涨跌比数据暂不可用。请检查网络或代理配置。');
@@ -264,10 +380,24 @@ export const fetchAdvancedMarketData = async (settings, depth = 'full') => {
     }
   }
 
+  // LLM 专用涨跌停采集：独立请求和解析，不读取数据归档中心记录或代码。
+  try {
+    const limitCounts = await fetchLlmLimitEventCounts(settings);
+    limitUpCount = limitCounts.limitUpCount;
+    limitDownCount = limitCounts.limitDownCount;
+    limitCountsSourceUrl = limitCounts.sourceUrl;
+    limitCountsStatus = limitUpCount !== null && limitDownCount !== null ? 'READY' : 'DEGRADED';
+    limitCountsReason = limitCountsStatus === 'READY' ? null : '涨停或跌停家数只有部分字段可用';
+    debugLog(`📊 [LLM涨跌停探针] 涨停 ${limitUpCount ?? 'MISSING'} / 跌停 ${limitDownCount ?? 'MISSING'}`);
+  } catch (error) {
+    limitCountsStatus = 'MISSING';
+    limitCountsReason = `涨跌停家数获取失败：${error.message}`;
+    console.warn('⚠️ [LLM涨跌停探针] 获取失败:', error.message);
+  }
+
   // 动作 2：抓取核心宽基量价形态 + 异步多周期探针
   try {
-    const queryStr = 'sh000001,sz399001,sz399006,sh511260,sh511090';
-    const tencentUrl = `https://qt.gtimg.cn/q=${queryStr}`;
+    const tencentUrl = `https://qt.gtimg.cn/q=${marketQuery}`;
 
     const res = await fetch(tencentUrl, { cache: 'no-store' });
     if (!res.ok) throw new Error(`腾讯接口 HTTP ${res.status}`);
@@ -297,13 +427,65 @@ export const fetchAdvancedMarketData = async (settings, depth = 'full') => {
         if (code === '000001' || code === '399001') {
           totalTurnoverYi += (amountWan / 10000);
         }
-        parsedAssets.push({ name, code, cur, prevClose, open, high, low, pct, amountWan });
+        const marketAsset = marketAssetByCode.get(String(code).toLowerCase());
+        parsedAssets.push({
+          name: marketAsset?.name || name,
+          code,
+          marketCode: marketAsset?.code || `${code === '000001' || code.startsWith('5') ? 'sh' : 'sz'}${code}`,
+          cur,
+          prevClose,
+          open,
+          high,
+          low,
+          change: cur - prevClose,
+          pct,
+          amountWan,
+          status: 'READY',
+        });
       });
 
+      marketAssets.forEach((marketAsset) => {
+        const numericCode = getMarketAssetCode(marketAsset);
+        if (parsedAssets.some(asset => String(asset.code).toLowerCase() === numericCode)) return;
+        missingAssetCodes.push(marketAsset.code);
+        parsedAssets.push({
+          name: marketAsset.name || marketAsset.code,
+          code: numericCode,
+          marketCode: marketAsset.code,
+          cur: null,
+          prevClose: null,
+          open: null,
+          high: null,
+          low: null,
+          change: null,
+          pct: null,
+          amountWan: null,
+          status: 'MISSING',
+          reason: '行情报价接口未返回该指数',
+        });
+      });
+      structuredAssets = parsedAssets;
+      marketStatus = breadthAvailable && limitCountsStatus === 'READY' && missingAssetCodes.length === 0 ? 'READY' : 'DEGRADED';
+      marketReason = [
+        breadthAvailable ? null : '核心行情可用，但上涨/下跌家数不可用',
+        limitCountsStatus === 'READY' ? null : limitCountsReason,
+        missingAssetCodes.length > 0 ? `以下指数报价缺失：${missingAssetCodes.join('、')}` : null,
+      ].filter(Boolean).join('；') || null;
+
       const infos = [];
+      const targetCodes = new Set(marketAssets.map(getMarketAssetCode));
 
       for (const asset of parsedAssets) {
-        const { name, code, cur, prevClose, open, high, low, pct } = asset;
+        const { name, code, marketCode, cur, prevClose, open, high, low, pct } = asset;
+        if (![cur, prevClose, open, high, low, pct].every(Number.isFinite)) {
+          infos.push(`- ${name}: 数据缺失（报价接口未返回）`);
+          const missingCode = marketCode || `${code}`;
+          structuredIntraday.push({ code: missingCode, granularity: 'minute', sample: 'M15', points: [], status: 'MISSING', reason: '行情报价缺失，无法获取分时数据' });
+          ['day', 'week', 'month'].forEach(period => {
+            structuredKlines[period].push({ code: missingCode, period, rows: [], status: 'MISSING', reason: '行情报价缺失，无法获取K线数据' });
+          });
+          continue;
+        }
         const amp = prevClose > 0 ? ((high - low) / prevClose * 100) : 0;
         // 定量K线解剖：实体+影线占比，AI自行判定形态
         const barType = cur >= open ? '阳' : '阴';
@@ -324,25 +506,51 @@ export const fetchAdvancedMarketData = async (settings, depth = 'full') => {
           // radar / full 模式：注入分时路径 + K 线
           let intradayPathDesc = '';
           let dailyKLineDesc = '';
-          const targetCodes = ['000001', '399001', '399006', '511260', '511090'];
-
-          if (targetCodes.includes(code)) {
+          if (targetCodes.has(String(code).toLowerCase())) {
+            const marketAsset = marketAssetByCode.get(String(code).toLowerCase());
             const prefix = (code === '000001' || code.startsWith('5')) ? 'sh' : 'sz';
-            const ifzqCode = prefix + code;
+            const ifzqCode = marketAsset?.code || prefix + code;
 
             // 分时路径：所有非 summary 模式都必须拉取
-            const pathStr = await fetchIntradayTrend(ifzqCode, settings);
+            const intradayResult = await fetchIntradayTrend(ifzqCode, settings, { includeStructured: true });
+            const pathStr = intradayResult.text;
+            structuredIntraday.push({
+              ...(intradayResult.data || { code: ifzqCode, points: [] }),
+              code: ifzqCode,
+              status: intradayResult.data ? 'READY' : 'MISSING',
+              reason: intradayResult.reason || null,
+            });
             if (pathStr) intradayPathDesc = `\n   📍 日内分时: ${pathStr}`;
 
             // 日K（60根含 20MA/60MA）：radar 和 full 都拉
-            const dailyStr = await fetchMultiPeriodKLines(ifzqCode, 'day', 60, settings, [{period:20, label:'20MA'}, {period:60, label:'60MA'}]);
-            dailyKLineDesc = dailyStr || '';
+            const dailyResult = await fetchMultiPeriodKLines(ifzqCode, 'day', 60, settings, [{period:20, label:'20MA'}, {period:60, label:'60MA'}], { includeStructured: true });
+            dailyKLineDesc = dailyResult.text || '';
+            structuredKlines.day.push({
+              ...(dailyResult.data || { code: ifzqCode, period: 'day', rows: [] }),
+              code: ifzqCode,
+              status: dailyResult.data ? 'READY' : 'MISSING',
+              reason: dailyResult.reason || null,
+            });
 
             // 周K + 月K：仅 full 模式拉取（radar 跳过以节省 ~10 次 HTTP）
             if (depth === 'full') {
-              const weeklyStr = await fetchMultiPeriodKLines(ifzqCode, 'week', 20, settings, [{period:20, label:'20周MA'}]);
-              const monthlyStr = await fetchMultiPeriodKLines(ifzqCode, 'month', 12, settings);
+              const weeklyResult = await fetchMultiPeriodKLines(ifzqCode, 'week', 20, settings, [{period:20, label:'20周MA'}], { includeStructured: true });
+              const monthlyResult = await fetchMultiPeriodKLines(ifzqCode, 'month', 12, settings, null, { includeStructured: true });
+              const weeklyStr = weeklyResult.text || '';
+              const monthlyStr = monthlyResult.text || '';
               if (weeklyStr || monthlyStr) dailyKLineDesc += `${weeklyStr}${monthlyStr}`;
+              structuredKlines.week.push({
+                ...(weeklyResult.data || { code: ifzqCode, period: 'week', rows: [] }),
+                code: ifzqCode,
+                status: weeklyResult.data ? 'READY' : 'MISSING',
+                reason: weeklyResult.reason || null,
+              });
+              structuredKlines.month.push({
+                ...(monthlyResult.data || { code: ifzqCode, period: 'month', rows: [] }),
+                code: ifzqCode,
+                status: monthlyResult.data ? 'READY' : 'MISSING',
+                reason: monthlyResult.reason || null,
+              });
             }
           }
 
@@ -354,14 +562,15 @@ export const fetchAdvancedMarketData = async (settings, depth = 'full') => {
       if (upCount > downCount * 2) breadthStatus = "情绪高昂/普涨";
       else if (downCount > upCount * 2) breadthStatus = "情绪冰点/普跌";
 
+      const limitCountsStr = `涨停 ${limitUpCount ?? 'MISSING'} 家 / 跌停 ${limitDownCount ?? 'MISSING'} 家`;
       const breadthStr = (upCount > 0 || downCount > 0)
-        ? `\n👉 【市场真实情绪】两市上涨 ${upCount} 家 / 下跌 ${downCount} 家 (${breadthStatus})`
-        : `\n👉 【市场真实情绪】暂无盘口数据 (休市或数据获取中)`;
+        ? `\n👉 【市场真实情绪】两市上涨 ${upCount} 家 / 下跌 ${downCount} 家 / ${limitCountsStr} (${breadthStatus})${limitCountsStatus === 'READY' ? '' : ` [DATA_GAP: ${limitCountsReason}]`}`
+        : `\n👉 【市场真实情绪】上涨 MISSING / 下跌 MISSING / ${limitCountsStr} [DATA_GAP: ${limitCountsReason || '涨跌家数不可用'}]`;
 
       if (depth === 'summary') {
         const header = '【今日大盘行情摘要】';
         const turnover = `沪深成交: ${totalTurnoverYi.toFixed(2)}亿`;
-        const breadth = `上涨: ${upCount}家 / 下跌: ${downCount}家`;
+        const breadth = `上涨: ${upCount}家 / 下跌: ${downCount}家 / ${limitCountsStr}`;
         marketDataStr = `${header}\n${turnover} | ${breadth}\n${infos.join(' | ')}`;
       } else {
         marketDataStr = `👉 【沪深两市总成交额】约 ${totalTurnoverYi.toFixed(2)} 亿元${breadthStr}\n【核心资产多因子量价走势验证】\n${infos.join('\n')}`;
@@ -371,6 +580,59 @@ export const fetchAdvancedMarketData = async (settings, depth = 'full') => {
     console.error(`❌ [量价探针] 腾讯接口致命崩溃:`, e);
   }
 
+  if (structuredAssets.length === 0) {
+    marketAssets.forEach((marketAsset) => {
+      const code = marketAsset.code;
+      structuredAssets.push({
+        name: marketAsset.name || code,
+        code: getMarketAssetCode(marketAsset),
+        marketCode: code,
+        cur: null,
+        prevClose: null,
+        open: null,
+        high: null,
+        low: null,
+        change: null,
+        pct: null,
+        amountWan: null,
+        status: 'MISSING',
+        reason: marketReason,
+      });
+      structuredIntraday.push({ code, granularity: 'minute', sample: 'M15', points: [], status: 'MISSING', reason: '行情报价缺失，无法获取分时数据' });
+      ['day', 'week', 'month'].forEach(period => {
+        structuredKlines[period].push({ code, period, rows: [], status: 'MISSING', reason: '行情报价缺失，无法获取K线数据' });
+      });
+    });
+  }
+
   const dHeader = depth === 'summary' ? `\n【今日大盘行情摘要】\n` : `\n【今日大盘全息盘口与资金面 (已过滤噪音)】\n`;
-  return `${dHeader}${marketDataStr}\n`;
+  const text = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}${dHeader}${marketDataStr}\n`;
+  return {
+    text,
+      snapshot: {
+      status: marketStatus,
+      source: 'Tencent quote + Eastmoney breadth',
+      asOf: fetchedAt,
+      fetchedAt,
+      reason: marketReason,
+      todayTurnoverYi: totalTurnoverYi > 0 ? Number(totalTurnoverYi.toFixed(2)) : null,
+      upCount: breadthAvailable ? upCount : null,
+      downCount: breadthAvailable ? downCount : null,
+      limitUpCount,
+      limitDownCount,
+      limitCountsStatus,
+      limitCountsReason,
+      assets: structuredAssets,
+      intraday: structuredIntraday,
+      klines: structuredKlines,
+      sourceUrl: `https://qt.gtimg.cn/q=${marketQuery}`,
+      limitCountsSourceUrl,
+      assetCodes: marketAssets.map(asset => asset.code),
+    },
+  };
+};
+
+export const fetchAdvancedMarketData = async (settings, depth = 'full') => {
+  const result = await fetchAdvancedMarketSnapshot(settings, depth);
+  return result.text;
 };

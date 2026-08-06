@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo, useRef, Fragment, useCallback, use
 import {
   Activity, Download, CloudOff, RefreshCw, Sun, Moon, LogOut, Settings, Pause, Play,
   AlertCircle, PieChart, ArrowUpDown, ArrowUp, ArrowDown,
-  Plus, Edit3, Award, Target, CheckCircle2, Sparkles, X, Cloud, Eye, EyeOff
+  Plus, Edit3, Award, Target, CheckCircle2, Sparkles, X, Cloud, Eye, EyeOff, Database
 } from 'lucide-react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 // 注意检查 firebase/firestore 导入中是否有 addDoc (如果没有请补上)
@@ -14,7 +14,6 @@ import { auth, db, appId } from './config/firebase';
 import { PROXY_NODES } from './config/constants';
 import { evaluateExpression, formatMoney, formatPercent, checkIsTradingTime } from './utils/helpers';
 import { fetchFundNavService } from './services/navFetcher';
-import { fetchMarketService } from './services/marketFetcher';
 import { AnimatedNumber } from './components/UI/AnimatedNumber';
 import { DonutChart } from './components/UI/DonutChart';
 import { MarketTimeIndicator } from './components/Dashboard/MarketTimeIndicator';
@@ -24,11 +23,14 @@ import { FundProfileModal } from './components/Fund/FundProfileModal';
 import { FundEditor } from './components/Fund/FundEditor';
 import { PortfolioAnalysisModal } from './components/Portfolio/PortfolioAnalysisModal';
 import { TodoListCard } from './components/Dashboard/TodoListCard';
+import { DataArchiveModal } from './components/DataArchive/DataArchiveModal';
+import { ArchiveTrendModal } from './components/DataArchive/ArchiveTrendModal';
 
 import { FundTable } from './components/Dashboard/FundTable';
 import { useFundMetrics } from './hooks/useFundMetrics';
 import { useModalAnimation } from './hooks/useModalAnimation';
 import { useThemeSettings } from './hooks/useThemeSettings';
+import { useAutoLogout } from './hooks/useAutoLogout';
 import { useMarketPolling } from './hooks/useMarketPolling';
 import { useFirestoreFunds } from './hooks/useFirestoreFunds';
 import { useTodoManager } from './hooks/useTodoManager';
@@ -38,6 +40,22 @@ import { SmartInput } from './components/UI/SmartInput';
 import { Tooltip } from './components/UI/Tooltip';
 import { toast, ToastContainer } from './components/UI/Toast';
 import { PrivacyModeContext } from './contexts/PrivacyModeContext';
+import {
+  archiveBundleToMarkdown,
+  buildArchiveManifest,
+  deleteArchiveDay,
+  getArchiveDayKey,
+  getArchiveDisplayRecordCount,
+  listenArchiveDays,
+  listenArchiveRecords,
+  mapArchiveSnapshotToRecords,
+  mergeArchiveDaysState,
+  normalizeArchiveRecord,
+  saveArchiveBundle,
+} from './services/dataArchive';
+import { ARCHIVE_MARKET_ASSETS } from './services/archiveMarketConfig';
+import { fetchArchiveSnapshot } from './services/archiveDataFetcher';
+import { loadArchiveTrendEntries } from './services/archiveTrend';
 
 // 金额隐私开关按钮
 const PrivacyEyeButton = () => {
@@ -166,6 +184,7 @@ export default function App() {
 
   // ── Hooks: extracted state management ──
   const { settings, setSettings, settingsReady, theme, setTheme, toggleTheme, showAmounts, togglePrivacy, handleSaveSettings, fmt } = useThemeSettings(user);
+  const archivePreviewBundleRef = useRef(null);
   const { marketData, marketError, isAutoRefresh, setIsAutoRefresh, manualFetch, manualFetchCount, activeProxyIndex } = useMarketPolling(user, settings, settingsReady);
   const { funds, fundNavs, setFundNavs, fetchingNavCodes, setFetchingNavCodes, handleDeleteFund, deleteConfirm, setDeleteConfirm, confirmDeleteFund } = useFirestoreFunds(user);
   const { todos, handleAddTodo, handleUpdateTodo, handleDeleteTodo, handleToggleTodo } = useTodoManager(user);
@@ -215,10 +234,47 @@ export default function App() {
   // [isFetchingRef kept once above]
 
   const[editingFundId, setEditingFundId] = useState(null);
+  const [editingFundOpenRequest, setEditingFundOpenRequest] = useState(0);
   const[isProxyModalOpen, setProxyModalOpen] = useState(false);
+  const [proxyModalOpenRequest, setProxyModalOpenRequest] = useState(0);
   const [modalTriggerRect, setModalTriggerRect] = useState(null);
   // [deleteConfirm now managed by useFirestoreFunds hook]
   const[isPortfolioModalOpen, setPortfolioModalOpen] = useState(false);
+  const [portfolioModalOpenRequest, setPortfolioModalOpenRequest] = useState(0);
+  const [isArchiveModalOpen, setArchiveModalOpen] = useState(false);
+  const [archiveModalOpenRequest, setArchiveModalOpenRequest] = useState(0);
+  const [archiveTriggerRect, setArchiveTriggerRect] = useState(null);
+  const [archiveAnimationReady, setArchiveAnimationReady] = useState(false);
+  const [archiveState, setArchiveState] = useState(() => ({
+    dayKey: getArchiveDayKey(),
+    selectedDayKey: getArchiveDayKey(),
+    days: [],
+    records: [],
+    previewRecords: [],
+    archiveViewMode: 'history',
+    archiveLoadRequest: 0,
+    manifest: null,
+    previewManifest: null,
+    loading: false,
+    refreshing: false,
+    fetching: false,
+    saving: false,
+    exporting: false,
+    error: '',
+    notice: '',
+  }));
+  const [isArchiveTrendOpen, setArchiveTrendOpen] = useState(false);
+  const [archiveTrendOpenRequest, setArchiveTrendOpenRequest] = useState(0);
+  const [archiveTrendTriggerRect, setArchiveTrendTriggerRect] = useState(null);
+  const [archiveTrendState, setArchiveTrendState] = useState(() => ({
+    entries: [],
+    days: [],
+    dataset: 'northbound',
+    selectedCode: '',
+    loading: false,
+    error: '',
+  }));
+  const archiveTrendLoadIdRef = useRef(0);
   // [dbError/isDbConnected now declared above via hook block]
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' }); 
   const[fundTab, setFundTab] = useState('active'); 
@@ -228,16 +284,13 @@ export default function App() {
   
   const[fundProfiles, setFundProfiles] = useState({});
   const[viewingProfileCode, setViewingProfileCode] = useState(null);
+  const [profileOpenRequest, setProfileOpenRequest] = useState(0);
+  const [deleteModalOpenRequest, setDeleteModalOpenRequest] = useState(0);
 
   // [showAmounts/togglePrivacy/fmt now managed by useThemeSettings hook]
   // [togglePrivacy now in useThemeSettings]
   // [fmt now managed by useThemeSettings hook]
 
-  const INACTIVITY_LIMIT = useMemo(
-    () => (settings.autoLogoutMinutes ?? 15) * 60 * 1000,
-    [settings.autoLogoutMinutes]
-  );
-  const logoutTimerRef = useRef(null);
   const targetAmountTimeoutRef = useRef(null);
   const targetDateTimeoutRef = useRef(null);
   const targetRateTimeoutRef = useRef(null);
@@ -277,6 +330,8 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           syncSecret: settings.cfWorkerSecret,
+          userId: user.uid,
+          appId,
           funds: funds,
           settings: settings,
           // 🌟 核心升级：把前端算好的绝对精确的统计数据和真实 XIRR 一起发给云大脑！
@@ -302,32 +357,17 @@ export default function App() {
     }
   },[]);
 
-  // 自动登出：通过 ref 保证事件监听器只挂载一次，回调始终读取最新 INACTIVITY_LIMIT
-  const resetLogoutTimerRef = useRef(() => {});
-  resetLogoutTimerRef.current = () => {
-    if (logoutTimerRef.current) clearTimeout(logoutTimerRef.current);
-    if (user && INACTIVITY_LIMIT > 0) {
-      logoutTimerRef.current = setTimeout(() => {
-        debugLog('长时间未操作，自动登出。');
-        handleSignOut();
-      }, INACTIVITY_LIMIT);
-    }
-  };
+  const handleAutoLogout = useCallback(() => {
+    debugLog('长时间未操作，自动登出。');
+    handleSignOut();
+  }, [handleSignOut]);
 
-  useEffect(() => {
-    const events = ['mousedown', 'mousemove', 'keydown', 'scroll', 'touchstart'];
-    const handleActivity = () => resetLogoutTimerRef.current();
-
-    if (user) {
-      events.forEach(e => window.addEventListener(e, handleActivity));
-      resetLogoutTimerRef.current();
-    }
-
-    return () => {
-      events.forEach(e => window.removeEventListener(e, handleActivity));
-      if (logoutTimerRef.current) clearTimeout(logoutTimerRef.current);
-    };
-  }, [user]);
+  useAutoLogout({
+    user,
+    settingsReady,
+    timeoutMinutes: settings.autoLogoutMinutes,
+    onLogout: handleAutoLogout,
+  });
 
   useEffect(() => {
     const fallbackTimer = setTimeout(() => {
@@ -418,6 +458,7 @@ export default function App() {
 
   const handleViewProfile = async (code) => {
       if (!code) return;
+      setProfileOpenRequest(request => request + 1);
       setViewingProfileCode(code);
       if (!fundProfiles[code]) {
           const data = await fetchDanjuanProfile(code);
@@ -428,7 +469,7 @@ export default function App() {
   const fetchFundNavManually = async (codeToFetch = null) => {
     return fetchFundNavService({
       codeToFetch, funds, fundNavs, settings,
-      setFundNavs, setFetchingNavCodes
+      setFundNavs, setFetchingNavCodes,
     });
   };
 
@@ -443,6 +484,16 @@ export default function App() {
 
   const handleCloseEditor = () => {
     setEditingFundId(null);
+  };
+
+  const handleOpenEditor = (fundId) => {
+    setEditingFundOpenRequest(request => request + 1);
+    setEditingFundId(fundId);
+  };
+
+  const handleRequestDeleteFund = (fundId) => {
+    setDeleteModalOpenRequest(request => request + 1);
+    handleDeleteFund(fundId);
   };
 
   const handleSaveFund = async (fund) => {
@@ -555,6 +606,274 @@ export default function App() {
 
   const { baseFundsData, portfolioStats } = useFundMetrics(funds, fundNavs, settings, fundProfiles);
 
+  useEffect(() => {
+    if (!isArchiveModalOpen || !archiveAnimationReady || !user || !db) return undefined;
+    let active = true;
+    setArchiveState(prev => ({ ...prev, loading: true, error: '' }));
+    const unsubscribe = listenArchiveDays({
+      db,
+      appId,
+      userId: user.uid,
+      onData: (days) => {
+        if (!active) return;
+        setArchiveState(prev => mergeArchiveDaysState(prev, days));
+      },
+      onError: (error) => {
+        if (!active) return;
+        setArchiveState(prev => ({ ...prev, loading: false, refreshing: false, error: `实时读取归档失败：${error.message}` }));
+      },
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [archiveAnimationReady, isArchiveModalOpen, user]);
+
+  const loadArchiveDayList = useCallback((selectedDayKey = getArchiveDayKey()) => {
+    setArchiveState(prev => ({
+      ...prev,
+      selectedDayKey,
+      records: [],
+      previewRecords: [],
+      previewManifest: null,
+      archiveViewMode: 'history',
+      archiveLoadRequest: prev.archiveLoadRequest + 1,
+      manifest: prev.days.find(day => (day.id || day.dayKey) === selectedDayKey) || null,
+      loading: true,
+      refreshing: false,
+      error: '',
+    }));
+  }, []);
+
+  useEffect(() => {
+    if (!isArchiveModalOpen || !archiveAnimationReady || !user || !db || !archiveState.selectedDayKey) return undefined;
+    let active = true;
+    const selectedDayKey = archiveState.selectedDayKey;
+    const unsubscribe = listenArchiveRecords({
+      db,
+      appId,
+      userId: user.uid,
+      dayKey: selectedDayKey,
+      onData: (records) => {
+        if (!active) return;
+        const displayRecordCount = getArchiveDisplayRecordCount(records);
+        setArchiveState(prev => ({
+          ...prev,
+          days: prev.days.map(day => (day.id || day.dayKey) === selectedDayKey
+            ? { ...day, recordCount: displayRecordCount, displayRecordCount }
+            : day),
+          records,
+          manifest: prev.days.find(day => (day.id || day.dayKey) === selectedDayKey)
+            ? { ...prev.days.find(day => (day.id || day.dayKey) === selectedDayKey), recordCount: displayRecordCount, displayRecordCount }
+            : prev.manifest,
+          loading: false,
+          refreshing: false,
+          error: '',
+        }));
+      },
+      onError: (error) => {
+        if (!active) return;
+        setArchiveState(prev => ({ ...prev, loading: false, refreshing: false, error: `实时读取归档记录失败：${error.message}` }));
+      },
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [archiveAnimationReady, isArchiveModalOpen, user, archiveState.selectedDayKey, archiveState.archiveLoadRequest]);
+
+  const handleDeleteArchiveDay = useCallback(async (dayKey) => {
+    if (!user || !db) throw new Error('云端数据库尚未连接');
+    setArchiveState(prev => ({ ...prev, loading: true, error: '', notice: '' }));
+    try {
+      await deleteArchiveDay({ db, appId, userId: user.uid, dayKey });
+      setArchiveState(prev => ({
+        ...prev,
+        loading: false,
+        refreshing: false,
+        error: '',
+        notice: `已删除归档日 ${dayKey} 及其全部数据记录。`,
+      }));
+      toast(`已删除归档日 ${dayKey}`, 'success');
+    } catch (error) {
+      setArchiveState(prev => ({ ...prev, loading: false, error: `删除归档失败：${error.message}` }));
+      toast('删除归档失败，请检查网络或数据库权限', 'error');
+      throw error;
+    }
+  }, [user]);
+
+  const buildCurrentArchiveRecords = useCallback(async () => {
+    const capturedAt = new Date().toISOString();
+    const dayKey = getArchiveDayKey(capturedAt);
+    // 归档中心只有人工触发的当日市场时效数据，不接收行情轮询、净值刷新或组合状态。
+    const currentRecords = [];
+
+    let archiveSnapshot = null;
+    try {
+      archiveSnapshot = await fetchArchiveSnapshot(settings, { assets: ARCHIVE_MARKET_ASSETS, db, appId, userId: user?.uid });
+      const archiveRecords = mapArchiveSnapshotToRecords({ dayKey, capturedAt, snapshot: archiveSnapshot });
+      currentRecords.push(...archiveRecords);
+    } catch (error) {
+      const errorReason = `量化快照获取失败：${error.message}`;
+      ['market', 'breadth', 'turnover', 'northbound', 'macro', 'sectorflow'].forEach(kind => {
+        currentRecords.push(normalizeArchiveRecord({
+          dayKey,
+          kind: `archive-${kind}`,
+          source: 'Fund Tracker Pro 手动市场数据采集',
+          capturedAt,
+          status: 'ERROR',
+          data: null,
+          missingReason: errorReason,
+        }));
+      });
+    }
+
+    return {
+      dayKey,
+      capturedAt,
+      archiveSnapshot,
+      records: Array.from(new Map(currentRecords.map(record => [record.recordId, record])).values()),
+    };
+  }, [settings, user]);
+
+  const handleFetchArchive = useCallback(async () => {
+    if (!user) {
+      setArchiveState(prev => ({ ...prev, error: '用户尚未登录，无法获取当前归档上下文。' }));
+      return;
+    }
+    setArchiveState(prev => ({ ...prev, fetching: true, error: '', notice: '' }));
+    try {
+      const bundle = await buildCurrentArchiveRecords();
+      archivePreviewBundleRef.current = bundle;
+      setArchiveState(prev => ({
+        ...prev,
+        dayKey: bundle.dayKey,
+        selectedDayKey: bundle.dayKey,
+        previewRecords: bundle.records,
+        previewManifest: buildArchiveManifest(bundle),
+        archiveViewMode: 'preview',
+        fetching: false,
+        error: '',
+        notice: '已获取本轮预览数据；尚未写入云端数据库，请逐条查看后确认保存。',
+      }));
+      toast('本轮数据已获取，可人工复核', 'success');
+    } catch (error) {
+      archivePreviewBundleRef.current = null;
+      setArchiveState(prev => ({ ...prev, fetching: false, error: `获取数据失败：${error.message}` }));
+      toast('数据获取失败，请检查网络或数据源', 'error');
+    }
+  }, [buildCurrentArchiveRecords, user]);
+
+  const handleSaveArchive = useCallback(async () => {
+    const bundle = archivePreviewBundleRef.current;
+    if (!bundle || bundle.records.length === 0) {
+      setArchiveState(prev => ({ ...prev, error: '请先点击“获取数据”，确认预览后再保存。' }));
+      return;
+    }
+    if (!user || !db) {
+      setArchiveState(prev => ({ ...prev, error: '云端数据库尚未连接，当前预览数据没有保存。' }));
+      return;
+    }
+    setArchiveState(prev => ({ ...prev, saving: true, error: '', notice: '' }));
+    try {
+      const result = await saveArchiveBundle({ db, appId, userId: user.uid, ...bundle });
+      archivePreviewBundleRef.current = null;
+      setArchiveState(prev => ({
+        ...prev,
+        dayKey: bundle.dayKey,
+        selectedDayKey: bundle.dayKey,
+        records: bundle.records,
+        previewRecords: [],
+        manifest: result.manifest,
+        previewManifest: null,
+        archiveViewMode: 'history',
+        saving: false,
+        error: '',
+        notice: '已确认保存本轮归档数据；缺失和降级状态已按原样保留。',
+      }));
+      toast('本轮数据已归档到云端数据库', 'success');
+    } catch (error) {
+      setArchiveState(prev => ({ ...prev, saving: false, error: `保存归档失败：${error.message}` }));
+      toast('数据归档失败，请检查云端数据库权限或网络', 'error');
+    }
+  }, [user]);
+
+  const handleArchiveAnimationComplete = useCallback(() => {
+    setArchiveAnimationReady(true);
+  }, []);
+
+  const handleArchiveCloseStart = useCallback(() => {
+    setArchiveAnimationReady(false);
+  }, []);
+
+  const handleCloseArchive = useCallback(() => {
+    setArchiveAnimationReady(false);
+    setArchiveModalOpen(false);
+  }, []);
+
+  const handleOpenArchive = useCallback((event) => {
+    setArchiveTriggerRect(event.currentTarget.getBoundingClientRect());
+    setArchiveAnimationReady(false);
+    setArchiveModalOpenRequest(request => request + 1);
+    setArchiveModalOpen(true);
+    void loadArchiveDayList(getArchiveDayKey());
+  }, [loadArchiveDayList]);
+
+  const loadArchiveTrend = useCallback(async (dataset = 'northbound') => {
+    const loadId = archiveTrendLoadIdRef.current + 1;
+    archiveTrendLoadIdRef.current = loadId;
+    if (!user || !db) {
+      setArchiveTrendState(prev => ({ ...prev, dataset, loading: false, error: '用户尚未登录或云端数据库尚未连接，无法读取历史趋势。' }));
+      return;
+    }
+    setArchiveTrendState(prev => ({ ...prev, dataset, loading: true, error: '' }));
+    try {
+      const result = await loadArchiveTrendEntries({ db, appId, userId: user.uid, limitCount: 60 });
+      if (archiveTrendLoadIdRef.current !== loadId) return;
+      setArchiveTrendState(prev => ({ ...prev, dataset, days: result.days || [], entries: result.entries || [], loading: false, error: '' }));
+    } catch (error) {
+      if (archiveTrendLoadIdRef.current !== loadId) return;
+      setArchiveTrendState(prev => ({ ...prev, dataset, loading: false, error: `历史趋势读取失败：${error.message}` }));
+    }
+  }, [user]);
+
+  const handleOpenArchiveTrend = useCallback((event, dataset = 'northbound') => {
+    const rect = event?.currentTarget?.getBoundingClientRect?.();
+    if (rect) setArchiveTrendTriggerRect(rect);
+    setArchiveTrendOpenRequest(request => request + 1);
+    setArchiveTrendOpen(true);
+    void loadArchiveTrend(dataset);
+  }, [loadArchiveTrend]);
+
+  const handleCloseArchiveTrend = useCallback(() => {
+    setArchiveTrendOpen(false);
+  }, []);
+
+  const handleExportArchive = useCallback(() => {
+    const dayKey = archiveState.selectedDayKey || archiveState.dayKey || getArchiveDayKey();
+    const records = archiveState.archiveViewMode === 'preview'
+      ? (archiveState.previewRecords || [])
+      : (archiveState.records || []);
+    if (records.length === 0) {
+      toast('当前归档日没有可导出的记录', 'info');
+      return;
+    }
+    setArchiveState(prev => ({ ...prev, exporting: true }));
+    try {
+      const markdown = archiveBundleToMarkdown({ dayKey, records });
+      const blob = new Blob([`\uFEFF${markdown}`], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const linkElement = document.createElement('a');
+      linkElement.href = url;
+      linkElement.download = `fund-tracker-data-archive-${dayKey}.md`;
+      linkElement.click();
+      URL.revokeObjectURL(url);
+      setArchiveState(prev => ({ ...prev, exporting: false, notice: `已导出 ${records.length} 条记录，可用编辑器打开。` }));
+    } catch (error) {
+      setArchiveState(prev => ({ ...prev, exporting: false, error: `文件导出失败：${error.message}` }));
+    }
+  }, [archiveState.archiveViewMode, archiveState.dayKey, archiveState.previewRecords, archiveState.records, archiveState.selectedDayKey]);
+
   const sortedFunds = useMemo(() => {
     if (!portfolioStats.computedFundsWithMetrics) return[];
     let list = portfolioStats.computedFundsWithMetrics.filter(f => fundTab === 'active' ? !f.isArchived : f.isArchived);
@@ -616,6 +935,7 @@ export default function App() {
            settings={settings}
            onClose={() => setViewingProfileCode(null)}
            triggerRect={modalTriggerRect}
+           openRequest={profileOpenRequest}
         />
       )}
 
@@ -627,6 +947,7 @@ export default function App() {
            fundProfiles={fundProfiles}
            onClose={() => setPortfolioModalOpen(false)}
            triggerRect={modalTriggerRect}
+           openRequest={portfolioModalOpenRequest}
         />
       )}
 
@@ -707,7 +1028,13 @@ export default function App() {
                 </div>
                 
                 <div className="flex flex-wrap items-center gap-2.5 text-sm w-full xl:w-auto">
-                  <button type="button" onClick={(e) => { setModalTriggerRect(e.currentTarget.getBoundingClientRect()); setProxyModalOpen(true); }} className="text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 flex items-center transition-colors bg-slate-50 hover:bg-slate-100 dark:bg-slate-900/50 dark:hover:bg-slate-800 px-3 py-1.5 rounded-full border border-slate-200 dark:border-slate-700 font-medium active:scale-[0.97]">
+                  <Tooltip content="保存行情、量化快照和数据可达性" className="h-[33.47px] items-center">
+                    <button type="button" onClick={handleOpenArchive} aria-label="打开数据归档中心" className="inline-flex h-[33.47px] min-h-[33.47px] items-center gap-1.5 rounded-full border border-blue-200/70 bg-blue-50 px-3 py-1.5 font-semibold text-blue-700 shadow-sm transition-all hover:bg-blue-100 active:scale-[0.97] dark:border-blue-800/50 dark:bg-blue-900/20 dark:text-blue-300 dark:hover:bg-blue-900/40">
+                      <Database size={15} /> <span className="hidden sm:inline">数据归档</span>
+                    </button>
+                  </Tooltip>
+                  <div className="flex flex-wrap items-center gap-2.5 text-sm">
+                  <button type="button" onClick={(e) => { setModalTriggerRect(e.currentTarget.getBoundingClientRect()); setProxyModalOpenRequest(request => request + 1); setProxyModalOpen(true); }} className="text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 flex items-center transition-colors bg-slate-50 hover:bg-slate-100 dark:bg-slate-900/50 dark:hover:bg-slate-800 px-3 py-1.5 rounded-full border border-slate-200 dark:border-slate-700 font-medium active:scale-[0.97]">
                     <Settings size={14} className="mr-1" /> 系统设置中心
                   </button>
 
@@ -719,6 +1046,7 @@ export default function App() {
                   </button>
 
                   <RefreshButton onClick={manualFetch} />
+                  </div>
                 </div>
               </div>
               
@@ -736,11 +1064,11 @@ export default function App() {
                   sortedFunds={sortedFunds}
                   fundTab={fundTab}
                   setFundTab={setFundTab}
-                  setEditingFundId={setEditingFundId}
+                  setEditingFundId={handleOpenEditor}
                   requestSort={requestSort}
                   getSortIcon={getSortIcon}
                   handleViewProfile={handleViewProfile}
-                  handleDeleteFund={handleDeleteFund}
+                  handleDeleteFund={handleRequestDeleteFund}
                   fundProfiles={fundProfiles}
                   fundNavs={fundNavs}
                   fetchingNavCodes={fetchingNavCodes}
@@ -767,7 +1095,7 @@ export default function App() {
               <section className="lg:col-span-4 xl:col-span-3 space-y-6">
                 
                 {/* 【新增入口】一键开启全盘资产体检 */}
-                <button onClick={(e) => { setModalTriggerRect(e.currentTarget.getBoundingClientRect()); setPortfolioModalOpen(true); }} className="w-full py-4 bg-blue-500 hover:bg-blue-600 text-white rounded-full shadow-apple-md flex justify-center items-center font-bold text-base transition-all active:scale-[0.97] group">
+                <button onClick={(e) => { setModalTriggerRect(e.currentTarget.getBoundingClientRect()); setPortfolioModalOpenRequest(request => request + 1); setPortfolioModalOpen(true); }} className="w-full py-4 bg-blue-500 hover:bg-blue-600 text-white rounded-full shadow-apple-md flex justify-center items-center font-bold text-base transition-all active:scale-[0.97] group">
                    <Sparkles className="mr-2 group-hover:rotate-12 transition-transform" size={20}/>
                    一键开启全盘资产 AI 深度体检
                 </button>
@@ -899,12 +1227,43 @@ export default function App() {
             </div>
           </main>
 
+          {isArchiveModalOpen && (
+            <DataArchiveModal
+              archiveState={archiveState}
+              onFetch={handleFetchArchive}
+              onSave={handleSaveArchive}
+              onLoadDay={loadArchiveDayList}
+              onDeleteDay={handleDeleteArchiveDay}
+              onExport={handleExportArchive}
+              onOpenTrend={handleOpenArchiveTrend}
+              onClose={handleCloseArchive}
+              onCloseStart={handleArchiveCloseStart}
+              onOpenComplete={handleArchiveAnimationComplete}
+              triggerRect={archiveTriggerRect}
+              speed={settings.animationSpeed || 1.0}
+              openRequest={archiveModalOpenRequest}
+            />
+          )}
+
+          {isArchiveTrendOpen && (
+            <ArchiveTrendModal
+              trendState={archiveTrendState}
+              onDatasetChange={(dataset) => setArchiveTrendState(prev => ({ ...prev, dataset }))}
+              onRefresh={() => loadArchiveTrend(archiveTrendState.dataset)}
+              onClose={handleCloseArchiveTrend}
+              triggerRect={archiveTrendTriggerRect}
+              speed={settings.animationSpeed || 1.0}
+              openRequest={archiveTrendOpenRequest}
+            />
+          )}
+
           {isProxyModalOpen && (
             <ProxySettingsModal
               settings={settings}
               onSave={(newSet) => handleSaveSettings(newSet)}
               onClose={() => setProxyModalOpen(false)}
               triggerRect={modalTriggerRect}
+              openRequest={proxyModalOpenRequest}
             />
           )}
 
@@ -913,6 +1272,7 @@ export default function App() {
               onClose={() => setEditingFundId(null)}
               triggerRect={modalTriggerRect}
               speed={settings.animationSpeed || 1.0}
+              openRequest={editingFundOpenRequest}
               className="bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh] sm:max-h-[85vh] border border-slate-200/60 dark:border-slate-700/40"
             >
               {(close) => (
@@ -933,13 +1293,13 @@ export default function App() {
           )}
                      {/* 删除确认弹窗 */}
           {deleteConfirm && (
-            <AnimatedModal onClose={() => setDeleteConfirm(null)} triggerRect={modalTriggerRect} speed={settings.animationSpeed || 1.0}>
+            <AnimatedModal onClose={() => setDeleteConfirm(null)} triggerRect={modalTriggerRect} speed={settings.animationSpeed || 1.0} openRequest={deleteModalOpenRequest}>
               {(close) => (
                 <div className="bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl p-6 mx-4 max-w-sm w-full border border-slate-200/60 dark:border-slate-700/40" onClick={e => e.stopPropagation()}>
                   <p className="text-sm text-slate-700 dark:text-slate-300 mb-4">确认删除该记录吗？此操作无法恢复。<br/>建议使用"归档"功能保留历史收益。</p>
                   <div className="flex justify-end space-x-2">
                     <button onClick={close} className="px-4 py-2 rounded-full text-sm text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">取消</button>
-                    <button onClick={() => { confirmDeleteFund(); close(); }} className="px-4 py-2 rounded-full text-sm font-medium text-white bg-red-500 hover:bg-red-600 active:scale-[0.97] transition-all">确认删除</button>
+                    <button onClick={async () => { const deleted = await confirmDeleteFund(); if (deleted) close(); else toast('删除失败，请检查网络或数据库权限', 'error'); }} className="px-4 py-2 rounded-full text-sm font-medium text-white bg-red-500 hover:bg-red-600 active:scale-[0.97] transition-all">确认删除</button>
                   </div>
                 </div>
               )}

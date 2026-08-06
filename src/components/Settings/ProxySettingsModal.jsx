@@ -1,11 +1,11 @@
 // 设置面板组件：全局配置中心，管理 AI 供应商、API 密钥、代理模式、数据源、行情刷新等参数
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Settings, X, Database, PieChart, Cloud, Sparkles, Bell, Plus } from 'lucide-react';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { AppleSelect } from '../UI/AppleSelect';
 import { useModalAnimation } from '../../hooks/useModalAnimation';
 
-export const ProxySettingsModal = ({ settings, onSave, onClose, triggerRect }) => {
+export const ProxySettingsModal = ({ settings, onSave, onClose, triggerRect, openRequest = 0 }) => {
   const [mode, setMode] = useState(settings.proxyMode || 'builtin');
   const [customUrl, setCustomUrl] = useState(settings.customProxyUrl || '');
   const [dataSource, setDataSource] = useState(settings.dataSource || 'tencent');
@@ -28,10 +28,9 @@ export const ProxySettingsModal = ({ settings, onSave, onClose, triggerRect }) =
   const [cfWorkerUrl, setCfWorkerUrl] = useState(settings.cfWorkerUrl || '');
   const [cfWorkerSecret, setCfWorkerSecret] = useState(settings.cfWorkerSecret || '');
   const [animSpeed, setAnimSpeed] = useState(settings.animationSpeed || 1.0);
-  const { isOpen, open, close: animClose, overlayStyle, panelStyle } = useModalAnimation(onClose, triggerRect, animSpeed);
-  const focusRef = useFocusTrap(isOpen);
-
-  useEffect(() => { open(); }, []);
+  const [saveError, setSaveError] = useState('');
+  const { isOpen, phase, close: animClose, overlayStyle, backdropStyle, panelStyle } = useModalAnimation(onClose, triggerRect, animSpeed, undefined, undefined, true, openRequest);
+  const focusRef = useFocusTrap(phase === 'open');
 
   // 自定义 AI 提供商
   const [customProviders, setCustomProviders] = useState(settings.customAiProviders || []);
@@ -42,7 +41,8 @@ export const ProxySettingsModal = ({ settings, onSave, onClose, triggerRect }) =
     animClose();
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    setSaveError('');
     // 构建完整 settings 对象时，剔除敏感字段的空字符串值，
     // 防止 merge:true 把真实 API Key 覆盖成空字符串导致数据丢失
     const raw = {
@@ -82,18 +82,27 @@ export const ProxySettingsModal = ({ settings, onSave, onClose, triggerRect }) =
       cleaned[key] = val;
     }
 
-    onSave(cleaned);
+    const saved = await onSave(cleaned);
+    if (saved === false) {
+      setSaveError('保存失败，请检查网络或数据库权限后重试。');
+      return;
+    }
     animClose();
   };
 
+  if (!isOpen) return null;
+
   return (
-    <div style={overlayStyle}>
-      <div ref={focusRef} style={panelStyle} className="bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl w-full max-w-4xl overflow-hidden border border-slate-200/60 dark:border-slate-700/40">
+    <div style={overlayStyle} onClick={handleClose}>
+      <div data-modal-backdrop aria-hidden="true" style={backdropStyle} />
+      <div ref={focusRef} style={panelStyle} className="bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl w-full max-w-4xl overflow-hidden border border-slate-200/60 dark:border-slate-700/40" onClick={e => e.stopPropagation()}>
         
         <div className="flex justify-between items-center p-6 border-b border-slate-200/60 dark:border-slate-700/40 bg-white/80 dark:bg-slate-900/80 backdrop-blur-glass">
           <h3 className="text-lg font-bold flex items-center text-slate-800 dark:text-white tracking-tight"><Settings className="mr-2 text-blue-500 transition-transform hover:rotate-90 duration-500" size={20} /> 系统全局设置</h3>
-          <button type="button" onClick={handleClose} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full p-1.5 active:scale-[0.92]"><X size={20} /></button>
+          <button type="button" onClick={handleClose} aria-label="关闭系统设置" className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full p-1.5 active:scale-[0.92]"><X size={20} /></button>
         </div>
+
+        {saveError && <div role="alert" className="mx-6 mt-4 rounded-[0.75rem] bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-300">{saveError}</div>}
         
         <div className="p-6 max-h-[75vh] overflow-y-auto custom-scrollbar">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

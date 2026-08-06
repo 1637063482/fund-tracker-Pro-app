@@ -2,6 +2,7 @@
 import { ToolResultChannel } from '../tools/channel';
 import { estimateTokens } from '../providers/shared';
 import { debugLog } from '../../debugLog';
+import { createToolBudget, getEffectiveToolLoopLimit } from '../tool-budget';
 
 const TOOL_LABELS_MAP = {
   'get_realtime_fund_data': '📊 读取实时净值',
@@ -9,6 +10,9 @@ const TOOL_LABELS_MAP = {
   'get_fund_history_data': '📈 回溯历史走势',
   'get_fund_comparison': '⚖️ 多维度对比分析',
   'get_financial_news': '📰 速览财经快讯',
+  'search_fund_products': '🔎 检索候选基金',
+  'get_market_opportunities': '🧭 读取市场机会池',
+  'upsert_market_opportunities': '🧭 更新市场机会池',
   'google_macro_search': '🌐 检索宏观政策',
   'tavily_news_search': '🔍 搜索相关资讯',
   'exa_research': '📚 研读深度研报',
@@ -23,8 +27,8 @@ const TOOL_LABELS_MAP = {
   'get_cross_asset_data': '🌍 加载跨资产全景',
   'get_bond_market_data': '🏦 解析债市数据',
   'get_macro_data': '📡 采集宏观指标',
-  'get_recent_scores': '📋 查询历史打分',
-  'store_scoring_snapshot': '💾 保存打分快照',
+  'get_recent_scores': '📋 读取历史市场复核',
+  'store_scoring_snapshot': '💾 保存市场复核快照',
 };
 
 function _truncate(s, maxLen) {
@@ -35,7 +39,8 @@ function _truncate(s, maxLen) {
 
 export async function runChatPipeline(adapter, ctx, onStatus) {
   const request = adapter.buildRequest(ctx);
-  const maxLoops = ctx.settings.maxToolLoops || 12;
+  const maxLoops = getEffectiveToolLoopLimit(ctx.settings.maxToolLoops);
+  const toolBudget = createToolBudget();
   const allPendingActions = [];
   let accumulatedReasoning = '';
   let accumulatedContent = '';
@@ -90,13 +95,14 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
       debugLog('  ' + label + ' | ' + tc.name + '(' + argsPreview + ')');
     }
 
-    const toolCalls = rawToolCalls.map(tc => ({
+    const budgetResult = toolBudget.filter(rawToolCalls);
+    const toolCalls = budgetResult.allowed.map(tc => ({
       id: tc.id,
       function: { name: tc.name, arguments: JSON.stringify(tc.args) }
     }));
 
     // UI 状态通知
-    for (const tc of rawToolCalls) {
+    for (const tc of budgetResult.allowed) {
       const label = TOOL_LABELS_MAP[tc.name] || `⚙️ ${tc.name}`;
       onStatus && onStatus({ type: 'tool', label, tool: tc.name, round: roundNum });
     }
@@ -104,6 +110,9 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     // 并行执行所有工具
     const channel = new ToolResultChannel();
     await ctx.toolRegistry.executeAll(toolCalls, handlerCtx, channel);
+    for (const blockedCall of budgetResult.blocked) {
+      channel.record(blockedCall.id, `【工具预算拦截】${blockedCall.reason}`, [], blockedCall.name);
+    }
 
     // 记录工具结果 — 过长时折叠
     for (const tc of rawToolCalls) {

@@ -147,7 +147,7 @@ export function useChatMessages(
             const scoreActs = (reply.payload || []).filter(act => act.toolType === 'score_record');
             const otherActs = (reply.payload || []).filter(act => act.toolType !== 'score_record');
             for (const scoreAct of scoreActs) {
-              handleScoreRecord({ action: scoreAct, user }).catch(err => console.error('打分快照自动存储失败:', err));
+              handleScoreRecord({ action: scoreAct, user }).catch(err => console.error('市场复核快照自动存储失败:', err));
             }
             const archiveActions = otherActs.map((act, idx) => ({ ...act, cardId: 'act_' + Date.now() + '_' + idx, status: 'pending' }));
             replyMessages = [...newMessages, { role: 'assistant', content: reply.text || (otherActs.length > 0 ? '已为您生成操作卡片' : ''), isAction: otherActs.length > 0, ...(otherActs.length > 0 ? { actions: archiveActions } : {}), timestamp: new Date().toISOString() }];
@@ -168,7 +168,7 @@ export function useChatMessages(
         const scoreActions = (reply.payload || []).filter(act => act.toolType === 'score_record');
         const otherActions = (reply.payload || []).filter(act => act.toolType !== 'score_record');
         for (const scoreAct of scoreActions) {
-          handleScoreRecord({ action: scoreAct, user }).catch(err => console.error('打分快照自动存储失败:', err));
+          handleScoreRecord({ action: scoreAct, user }).catch(err => console.error('市场复核快照自动存储失败:', err));
         }
         const actionsWithStatus = otherActions.map((act, idx) => ({
           ...act,

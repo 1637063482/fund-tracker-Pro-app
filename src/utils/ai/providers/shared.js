@@ -16,6 +16,7 @@ export const TOOL_LABELS = {
   'get_fund_history_data': '📈 回溯历史走势…',
   'get_fund_comparison': '⚖️ 多维度对比分析…',
   'get_financial_news': '📰 速览财经快讯…',
+  'search_fund_products': '🔎 检索候选基金…',
   'google_macro_search': '🌐 检索宏观政策…',
   'tavily_news_search': '🔍 搜索相关资讯…',
   'exa_research': '📚 研读深度研报…',
@@ -30,8 +31,8 @@ export const TOOL_LABELS = {
   'get_cross_asset_data': '🌍 加载跨资产全景…',
   'get_bond_market_data': '🏦 解析债市数据…',
   'get_macro_data': '📡 采集宏观指标…',
-  'get_recent_scores': '📋 查询历史打分…',
-  'store_scoring_snapshot': '💾 保存打分快照…',
+  'get_recent_scores': '📋 读取历史市场复核…',
+  'store_scoring_snapshot': '💾 保存市场复核快照…',
 };
 
 // Token 估算工具（中文约1.8字符/token）

@@ -16,6 +16,15 @@ export { analyzeFundWithAI, analyzePortfolioWithAI, chatWithPortfolioAI } from '
 export { analyzeContext, fastPath } from './context-router';
 export { ContextManager } from './context-manager';
 export { getDataCache, clearDataCache } from './precompute';
+export {
+  calculateTurnoverFeatures,
+  createDisabledQuantitativeSnapshot,
+  createDatasetStatus,
+  fetchQuantitativeSnapshot,
+  formatQuantitativeSnapshot,
+  persistQuantitativeSnapshot,
+} from './market-snapshot';
+export { RESULT_PROVENANCE, formatResultProvenance, labelResult } from './result-provenance';
 export { orchestratorChat } from './orchestrator';
 export { getAdapter } from './adapters/index';
 export { ToolRegistry } from './tools/registry';

@@ -3,7 +3,16 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 
-export const AppleSelect = ({ value, onChange, options = [], className = '', placeholder, triggerClassName = '' }) => {
+const estimateFitWidth = options => {
+  const maxLabelWidth = options.reduce((longest, option) => {
+    const label = String(option?.label || '');
+    const width = Array.from(label).reduce((total, character) => total + (/[\u2e80-\u9fff]/u.test(character) ? 1 : 0.58), 0);
+    return Math.max(longest, width);
+  }, 0);
+  return Math.min(240, Math.max(136, Math.ceil(maxLabelWidth * 14 + 52)));
+};
+
+export const AppleSelect = ({ id, value, onChange, options = [], className = '', placeholder, triggerClassName = '', fitContent = false, centerLabel = false }) => {
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const triggerRef = useRef(null);
@@ -11,6 +20,7 @@ export const AppleSelect = ({ value, onChange, options = [], className = '', pla
 
   const selected = options.find(o => o.value == value);
   const display = selected ? selected.label : (placeholder || '请选择');
+  const fitWidth = fitContent ? estimateFitWidth(options) : null;
 
   const close = useCallback(() => {
     setClosing(true);
@@ -55,7 +65,7 @@ export const AppleSelect = ({ value, onChange, options = [], className = '', pla
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [open, updatePosition]);
+  }, [open, updatePosition, close]);
 
   const handleSelect = (optValue) => {
     onChange(optValue);
@@ -63,15 +73,18 @@ export const AppleSelect = ({ value, onChange, options = [], className = '', pla
   };
 
   return (
-    <div className={`relative ${className}`}>
+    <div className={`relative ${fitContent ? 'w-fit' : ''} ${className}`} style={fitContent ? { width: `${fitWidth}px`, maxWidth: '100%' } : undefined}>
       <button
         ref={triggerRef}
         type="button"
+        id={id}
         onClick={() => open ? close() : handleOpen()}
-        className={`w-full flex items-center justify-between text-left outline-none cursor-pointer font-sans ${triggerClassName}`}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        className={`relative w-full flex items-center ${centerLabel ? 'justify-center' : 'justify-between'} ${centerLabel ? 'text-center' : 'text-left'} outline-none cursor-pointer font-sans ${triggerClassName}`}
       >
-        <span className="truncate">{display}</span>
-        <ChevronDown size={14} className={`shrink-0 ml-1.5 text-slate-400 dark:text-slate-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+        <span className={`truncate ${centerLabel ? 'w-full text-center' : ''}`}>{display}</span>
+        <ChevronDown size={14} className={`shrink-0 text-slate-400 dark:text-slate-500 transition-transform duration-200 ${centerLabel ? 'absolute right-4' : 'ml-1.5'} ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && createPortal(

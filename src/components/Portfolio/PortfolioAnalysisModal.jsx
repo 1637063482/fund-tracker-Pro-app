@@ -12,11 +12,11 @@ import { collection, getDocs } from 'firebase/firestore';
 import { db, appId } from '../../config/firebase';
 import { getAuth } from 'firebase/auth'; // 用于获取当前用户
 
-export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, fundProfiles, onClose, triggerRect }) => {
+export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, fundProfiles, onClose, triggerRect, openRequest = 0 }) => {
   const [aiReport, setAiReport] = useState(null);
   const[aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
-  const { isOpen, open, close, overlayStyle, panelStyle } = useModalAnimation(onClose, triggerRect, settings.animationSpeed || 1.0);
+  const { isOpen, open, close, overlayStyle, backdropStyle, panelStyle } = useModalAnimation(onClose, triggerRect, settings.animationSpeed || 1.0, undefined, undefined, false, openRequest);
   const focusRef = useFocusTrap(isOpen);
 
   useEffect(() => { open(); }, []);
@@ -92,6 +92,7 @@ export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, f
 
   return (
     <div style={overlayStyle} onClick={handleClose}>
+      <div data-modal-backdrop aria-hidden="true" style={backdropStyle} />
       <div ref={focusRef} style={panelStyle} className="bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl w-full max-w-3xl max-h-[90vh] overflow-hidden flex flex-col border border-slate-200/60 dark:border-slate-700/40" onClick={e => e.stopPropagation()}>
         
         <div className="flex justify-between items-center p-6 border-b border-slate-200/60 dark:border-slate-700/40 bg-white/80 dark:bg-slate-900/80 backdrop-blur-glass shrink-0">

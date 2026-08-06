@@ -4,16 +4,19 @@
 export class ToolResultChannel {
   constructor() {
     this._results = new Map();
+    this._resultsByName = new Map();
     this._pendingActions = [];
   }
 
   // 记录一次工具调用的结果
-  record(toolCallId, output, pendingActions = []) {
-    this._results.set(toolCallId, {
+  record(toolCallId, output, pendingActions = [], toolName = null) {
+    const result = {
       output,
       pendingActions: pendingActions || [],
       timestamp: Date.now()
-    });
+    };
+    this._results.set(toolCallId, result);
+    if (toolName) this._resultsByName.set(toolName, result);
     if (pendingActions && pendingActions.length > 0) {
       this._pendingActions.push(...pendingActions);
     }
@@ -22,6 +25,10 @@ export class ToolResultChannel {
   // 获取单条结果文本
   get(toolCallId) {
     return this._results.get(toolCallId)?.output || '';
+  }
+
+  getByName(toolName) {
+    return this._resultsByName.get(toolName)?.output || '';
   }
 
   // 获取所有未完成的 pendingActions
@@ -66,6 +73,7 @@ export class ToolResultChannel {
   // 清空（每轮 tool loop 开始时调用）
   clear() {
     this._results.clear();
+    this._resultsByName.clear();
   }
 
   get size() {

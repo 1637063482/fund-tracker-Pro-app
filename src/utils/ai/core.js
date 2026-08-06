@@ -1,16 +1,31 @@
 ﻿// AI core dialog engine - delegates to orchestrator
-import { resolveProvider } from './providers';
-import { fetchAdvancedMarketData } from './market-data';
+import { fetchQuantitativeSnapshot, persistQuantitativeSnapshot } from './market-snapshot';
 import { fetchTavilySearch } from './search-engines';
 import { buildFundAnalysisPrompt, buildPortfolioAnalysisPrompt } from './prompts/index';
 import { orchestratorChat } from './orchestrator';
 import { debugLog } from '../debugLog';
+import { auth, appId, db } from '../../config/firebase';
+
+const getFirestoreContext = () => auth.currentUser?.uid
+  ? { db, appId, userId: auth.currentUser.uid }
+  : null;
+
+const getQuantitativeMarketText = async (settings, depth = 'full') => {
+  const firestoreContext = getFirestoreContext();
+  const snapshot = await fetchQuantitativeSnapshot(settings, { depth, marketEnabled: true, firestoreContext });
+  try {
+    await persistQuantitativeSnapshot(snapshot, firestoreContext);
+  } catch (error) {
+    console.warn('[量化快照] 分析模式历史持久化失败:', error.message);
+  }
+  return [snapshot.marketText, snapshot.text].filter(Boolean).join('\n');
+};
 
 // ============================================================================
 // 1. Single fund analysis - delegates to orchestrator
 // ============================================================================
-export const analyzeFundWithAI = async (settings, fund, profile, marketData) => {
-  const marketEnv = await fetchAdvancedMarketData(settings);
+export const analyzeFundWithAI = async (settings, fund, profile) => {
+  const marketEnv = await getQuantitativeMarketText(settings, 'full');
   let searchContext = '';
   if (settings.tavilyApiKey) {
     const isBondFund = (fund?.name || '').includes('债');
@@ -28,7 +43,8 @@ export const analyzeFundWithAI = async (settings, fund, profile, marketData) => 
     analysisPrompt,
     analysisSystem,
     portfolioStats: {},
-    newMessage: analysisPrompt
+    newMessage: analysisPrompt,
+    firestoreContext: getFirestoreContext()
   });
 };
 
@@ -36,9 +52,11 @@ export const analyzeFundWithAI = async (settings, fund, profile, marketData) => 
 // 2. Full portfolio analysis - delegates to orchestrator
 // ============================================================================
 export const analyzePortfolioWithAI = async (settings, portfolioStats, marketData) => {
-  const marketEnv = marketData && marketData.length > 0
-    ? '\n【今日实时大盘与基准行情】\n' + marketData.map(m => '- ' + m.name + ': ' + m.price + ' (' + (m.change > 0 ? '+' : '') + (m.percent * 100).toFixed(2) + '%)').join('\n')
-    : '\n【今日实时大盘与基准行情】\n大盘数据未获取。';
+  const injectedMarket = await getQuantitativeMarketText(settings, 'full');
+  const legacyMarket = marketData && marketData.length > 0
+    ? '\n【旧版基准行情补充】\n' + marketData.map(m => '- ' + m.name + ': ' + m.price + ' (' + (m.change > 0 ? '+' : '') + (m.percent * 100).toFixed(2) + '%)').join('\n')
+    : '';
+  const marketEnv = injectedMarket + legacyMarket;
   let searchContext = '';
   if (settings.tavilyApiKey) {
     const query = '当前中国央行货币政策 债券市场走势 A股大盘走势 美联储降息预期 宏观经济';
@@ -54,7 +72,8 @@ export const analyzePortfolioWithAI = async (settings, portfolioStats, marketDat
     analysisPrompt,
     analysisSystem,
     portfolioStats,
-    newMessage: analysisPrompt
+    newMessage: analysisPrompt,
+    firestoreContext: getFirestoreContext()
   });
 };
 
@@ -67,7 +86,7 @@ export const chatWithPortfolioAI = async (
 ) => {
   const pipelineResult = await orchestratorChat({
     settings, portfolioStats, chatHistory, newMessage, marketData,
-    todos, memos, onStatus, firestoreContext
+    todos, memos, onStatus, firestoreContext, useWebSearch
   });
 
   let { text: accumulatedContent, reasoning, pendingActions, roundNum } = pipelineResult;

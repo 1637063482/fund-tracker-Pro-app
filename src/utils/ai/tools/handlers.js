@@ -3,6 +3,9 @@ import { buildProxyUrl, buildAllOriginsUrl } from '../proxy';
 import { fetchSerperSearch, fetchTavilySearch, fetchExaSearch } from '../search-engines';
 import { formatCashFlows } from '../market-data';
 import { fetchFinancialNews } from '../financial-news';
+import { calculateMarketReviewOutcomes } from '../market-review-outcomes';
+import { buildMarketReviewDigest, selectLatestMarketReviews } from '../market-policy';
+import { RESULT_PROVENANCE, formatResultProvenance, labelResult } from '../result-provenance';
 import { collection, query, where, orderBy, limit, getDocs, getDoc, setDoc, doc } from 'firebase/firestore';
 import { themeColors, getThemeColor } from './colors';
 
@@ -207,7 +210,7 @@ const handleGetFundComparison = async (ctx) => {
       f.volatility = f.volatility.toFixed(2) + '%';
       f.percentile = f.percentile.toFixed(0) + '%';
     });
-    let output = '【多基金横向对比报告】\n\n';
+    let output = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}\n【多基金横向对比报告】\n\n`;
     const cols = validFunds.map(f => (f.name||'').length > 10 ? f.name.substring(0,9)+'..' : f.name).join(' | ');
     output += `指标 | ${cols}\n---|---|---\n代码 | ${validFunds.map(f=>f.code).join(' | ')}\n`;
     output += `类型 | ${validFunds.map(f=>f.type).join(' | ')}\n基金经理 | ${validFunds.map(f=>f.manager).join(' | ')}\n`;
@@ -252,10 +255,19 @@ const handleGetFundComparison = async (ctx) => {
 const handleGetFinancialNews = async (ctx) => {
   try {
     const topic = ctx.args.topic || 'market';
-    const { source, items } = await fetchFinancialNews(ctx.settings, topic, 12);
+    const { source, items, actionableClusters = [] } = await fetchFinancialNews(ctx.settings, topic, 12);
     if (items.length === 0) return { output: '新浪财经快讯API暂不可用。请改用搜索工具获取资讯。', pendingActions: [] };
-    const formatted = items.map(n => '【' + (n.time||'未知时间') + '】' + n.title + '\n' + (n.content ? '  > ' + n.content.substring(0,200) : '')).join('\n\n');
-    const output = '[系统物理防伪探针] 现在的真实时间是 ' + ctx.fullDateTimeStr + '。以上为' + source + '实时快讯的结构化数据。\n\n' + formatted;
+    const formatted = items.map(n => {
+      const provenance = '  来源=' + (n.source || '未知') + ' | 等级=' + (n.sourceTier || 'context')
+        + ' | URL=' + (n.url || '缺失') + ' | 有效至=' + (n.expiresAt || '未知');
+      const eligibility = '  事件证据=' + (n.evidenceEligible ? '可用于风险许可（仍需说明影响链路）' : '仅背景，不可单独改变许可');
+      return '【' + (n.time || '未知时间') + '】' + n.title + '\n'
+        + (n.content ? '  > ' + n.content.substring(0, 200) + '\n' : '') + provenance + '\n' + eligibility;
+    }).join('\n\n');
+    const clusterText = actionableClusters.length > 0
+      ? '\n可复核事件簇：' + actionableClusters.join(', ')
+      : '\n无满足来源门槛的事件簇；以上仅作背景。';
+    const output = '[系统物理防伪探针] 现在的真实时间是 ' + ctx.fullDateTimeStr + '。以上为' + source + '结构化资讯；新闻不得替代价格、估值或广度数据。\n\n' + formatted + clusterText;
     return { output, pendingActions: [] };
   } catch (e) {
     return { output: '新浪财经快讯接口异常: ' + e.message + '。请改用搜索工具获取资讯。', pendingActions: [] };
@@ -436,7 +448,7 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
     const resData = await res.json();
     const klineData = resData?.data?.[code]?.[period] || resData?.data?.[code]?.[`qfq${period}`];
     const periodLabel = { day: '日K', week: '周K', month: '月K' }[period] || `${period}K`;
-    let output = `【${ctx.args.code} ${periodLabel}，共 ${count} 根】\n`;
+    let output = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}\n【${ctx.args.code} ${periodLabel}，共 ${count} 根】\n`;
     if (klineData && Array.isArray(klineData)) {
       // 解析 K 线
       const bars = [];
@@ -671,15 +683,67 @@ const handleExecuteJavascript = async (ctx) => {
     const workerUrl = URL.createObjectURL(blob);
     const worker = new Worker(workerUrl);
     const finalResult = await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => { worker.terminate(); URL.revokeObjectURL(workerUrl); reject(new Error('超时(5s)')); }, 5000);
-      worker.onmessage = (e) => { clearTimeout(timeout); worker.terminate(); URL.revokeObjectURL(workerUrl); e.data.success ? resolve(e.data.result) : reject(new Error(e.data.error)); };
-      worker.onerror = (err) => { clearTimeout(timeout); worker.terminate(); URL.revokeObjectURL(workerUrl); reject(new Error(err.message)); };
+      const timeout = setTimeout(() => {
+        worker.terminate();
+        URL.revokeObjectURL(workerUrl);
+        reject(new Error('超时(5s)'));
+      }, 5000);
+      worker.onmessage = (event) => {
+        clearTimeout(timeout);
+        worker.terminate();
+        URL.revokeObjectURL(workerUrl);
+        event.data.success ? resolve(event.data.result) : reject(new Error(event.data.error));
+      };
+      worker.onerror = (error) => {
+        clearTimeout(timeout);
+        worker.terminate();
+        URL.revokeObjectURL(workerUrl);
+        reject(new Error(error.message));
+      };
       worker.postMessage({});
     });
-    let output = typeof finalResult === 'object' && finalResult !== null ? JSON.stringify(finalResult, null, 2) : String(finalResult);
-    return { output: `代码执行成功！沙盒返回的绝对精确结果为:\n${output}\n👉 请将此结果无缝融入你的最终分析报告中。`, pendingActions: [] };
+    const output = typeof finalResult === 'object' && finalResult !== null
+      ? JSON.stringify(finalResult, null, 2)
+      : String(finalResult);
+    return {
+      output: labelResult(RESULT_PROVENANCE.LLM_CALCULATION, `代码执行成功，沙盒返回结果：\n${output}`),
+      pendingActions: [],
+    };
+  } catch (error) {
+    return {
+      output: labelResult(RESULT_PROVENANCE.LLM_CALCULATION, `代码执行报错：${error.message}。请检查代码后重新调用。`),
+      pendingActions: [],
+    };
+  }
+};
+
+// ============================================================================
+// 工具 6.1: 基金候选检索（仅提供代码线索，后续必须由基金数据工具核验）
+// ============================================================================
+const handleSearchFundProducts = async (ctx) => {
+  const queryText = (ctx.args.query || '').trim();
+  if (!queryText) return { output: 'DATA_GAP：缺少基金策略或类型，无法检索候选基金。', pendingActions: [] };
+
+  try {
+    const productQuery = `${queryText} 公募基金 基金代码`;
+    let searchRes = '';
+    if (ctx.settings.serperApiKey) {
+      searchRes = await fetchSerperSearch(ctx.settings.serperApiKey, productQuery, 'all', 5, ctx.settings);
+    } else if (ctx.settings.exaApiKey) {
+      searchRes = await fetchExaSearch(ctx.settings.exaApiKey, productQuery, ctx.settings);
+    }
+    if (!searchRes) return { output: 'DATA_GAP：基金候选检索不可用或没有结果；不得凭模型记忆推荐新基金。', pendingActions: [] };
+
+    const candidateCodes = [...new Set(searchRes.match(/(?<!\d)\d{6}(?!\d)/g) || [])].slice(0, 5);
+    if (candidateCodes.length === 0) {
+      return { output: `DATA_GAP：检索到策略资料，但未提取到可核验的6位基金代码。\n来源结果：\n${searchRes}`, pendingActions: [] };
+    }
+    return {
+      output: `【基金候选线索：尚未核验】策略=${queryText}\n候选代码=${candidateCodes.join('、')}\n来源结果：\n${searchRes}\n\n强制下一步：仅可对上述候选调用一次 get_batch_fund_data；再对最多3只有效候选调用历史/风险工具和一次横向对比。代码、名称或类型无法核验时，标记 DATA_GAP，不得推荐、建仓或记账。`,
+      pendingActions: []
+    };
   } catch (e) {
-    return { output: `你写的代码执行报错了: ${e.message}。请检查语法逻辑，修复后重新调用执行！`, pendingActions: [] };
+    return { output: `DATA_GAP：基金候选检索异常：${e.message}。不得凭模型记忆推荐新基金。`, pendingActions: [] };
   }
 };
 
@@ -700,6 +764,12 @@ const handleUpdateLedger = async (ctx) => {
 const handleManagePlanTodo = async (ctx) => {
   const plansList = ctx.args.plans || [];
   for (const plan of plansList) {
+    if (plan.marketOpportunity === true && plan.tradeDirection !== 'observe') {
+      return { output: '【系统拦截】市场机会只能创建观察计划（tradeDirection=observe），不得直接生成买入、卖出或记账动作。', pendingActions: [] };
+    }
+    if (plan.marketOpportunity === true && (!plan.fundCode || !plan.fundName)) {
+      return { output: '【系统拦截】市场机会缺少可核验的基金代码或名称，必须标记 DATA_GAP，不得创建观察计划。', pendingActions: [] };
+    }
     if (plan.condition && RELATIVE_TIME_RE.test(plan.condition)) {
       return { output: `【系统拦截】写入失败："${plan.fundName||'未命名'}" 的 condition 字段中检测到相对时间词。请转换为绝对物理日期（如"5/28"）后重新调用。违规内容："${plan.condition}"`, pendingActions: [] };
     }
@@ -911,7 +981,7 @@ const handleGetMacroData = async (ctx) => {
       const item = d?.result?.data?.[0];
       if (item) { const pmi = parseFloat(item.PMI_GR||item.PMI||item.MAKE_INDEX||item.MANUFACTURING_PMI); if (!isNaN(pmi)) indicators.push(`制造业 PMI: ${pmi} | ${pmi>50?'扩张':pmi<50?'收缩':'荣枯线'} | 日期: ${item.REPORT_DATE||'未知'}`); }
     } catch(e) {}
-    indicators.push('M2 同比: 需联网搜索获取 | 广义货币供应量');
+    indicators.push('M2/社融/LPR：请读取本轮【预计算量化数据快照】；若状态为 MISSING/DEGRADED，必须原样报告 DATA_GAP，不得用搜索结果或心算补齐。');
     return { output: `【宏观经济指标快照】\n\n${indicators.join('\n\n')}\n\n📌 CPI<2%=低通胀 | PMI>50=经济扩张`, pendingActions: [] };
   } catch (e) {
     return { output: '宏观数据获取失败: ' + e.message, pendingActions: [] };
@@ -919,51 +989,174 @@ const handleGetMacroData = async (ctx) => {
 };
 
 // ============================================================================
-// 工具 20-21: 打分快照相关
+// 工具 20-21: 市场复核快照相关
 // ============================================================================
+const fetchShanghaiCompositeDailyCloses = async (settings) => {
+  const code = 'sh000001';
+  const targetUrl = `https://ifzq.gtimg.cn/appstock/app/kline/kline?param=${code},day,,,250,`;
+  const fetchUrl = settings.proxyMode === 'custom' && settings.customProxyUrl
+    ? buildProxyUrl(settings, targetUrl)
+    : buildAllOriginsUrl(targetUrl);
+  const response = await fetch(fetchUrl, { cache: 'no-store' });
+  if (!response.ok) return [];
+  const raw = await response.json();
+  const payload = settings.proxyMode === 'custom' ? raw : JSON.parse(raw.contents);
+  const rows = payload?.data?.[code]?.day || payload?.data?.[code]?.qfqday || [];
+  return rows.map(row => ({ date: row[0], close: Number(row[2]) }))
+    .filter(row => row.date && Number.isFinite(row.close) && row.close > 0);
+};
+
 const handleGetRecentScores = async (ctx) => {
   const days = ctx.args.days || 5;
   if (!ctx.firestoreContext?.db || !ctx.firestoreContext?.userId || !ctx.firestoreContext?.appId) {
-    return { output: '【系统提示】打分快照存储未就绪，跳过动量修正。', pendingActions: [] };
+    return { output: '【系统提示】市场复核快照存储未就绪；本轮不得假定存在历史许可。', pendingActions: [] };
   }
   try {
     const { db, userId, appId } = ctx.firestoreContext;
-    const sinceDate = new Date(); sinceDate.setDate(sinceDate.getDate() - Math.max(days, 30));
-    const snapshotsRef = collection(db, 'artifacts', appId, 'users', userId, 'scoring_snapshots');
-    const q = query(snapshotsRef, where('date', '>=', sinceDate.toISOString().split('T')[0]), orderBy('date', 'desc'), limit(Math.min(days, 30)));
+    const snapshotsRef = collection(db, 'artifacts', appId, 'users', userId, 'market_assessments');
+    const q = query(snapshotsRef, orderBy('createdAt', 'desc'), limit(60));
     const snapshot = await getDocs(q);
-    if (snapshot.empty) return { output: `近 ${days} 天内无历史打分记录。动量修正=0，滞回锁定不触发。`, pendingActions: [] };
-    let output = `【打分快照查询结果 — 近 ${days} 天历史】\n`;
-    output += `格式: 日期 | 权益分(F1/F2/F3/F4→最终) | 固收分 | CIO | 量价 | P&L\n`;
-    snapshot.forEach(doc => {
-      const s = doc.data();
+    const officialReviews = selectLatestMarketReviews(snapshot.docs
+      .filter(item => item.data().reviewType === 'CLOSE_OFFICIAL')
+      .map(item => ({ id: item.id, ref: item.ref, ...item.data() })))
+      .slice(0, Math.min(days, 30));
+    if (officialReviews.length === 0) return { output: `近 ${days} 条内无收盘正式市场复核记录。本轮不得假定存在历史许可。`, pendingActions: [] };
+    let outcomeBars = [];
+    try {
+      outcomeBars = await fetchShanghaiCompositeDailyCloses(ctx.settings);
+    } catch {
+      outcomeBars = [];
+    }
+    const computedOutcomesById = new Map();
+    for (const review of officialReviews) {
+      const outcomes = calculateMarketReviewOutcomes(review, outcomeBars);
+      const hasReadyOutcome = outcomes.t7.status === 'READY' || outcomes.t20.status === 'READY';
+      if (hasReadyOutcome && JSON.stringify(review.outcomes) !== JSON.stringify(outcomes)) {
+        await setDoc(review.ref, { outcomes, outcomeComputedAt: new Date().toISOString() }, { merge: true });
+      }
+      if (hasReadyOutcome) computedOutcomesById.set(review.id, outcomes);
+    }
+    let output = `${formatResultProvenance(RESULT_PROVENANCE.HUMAN_REVIEW)}\n【收盘正式市场复核历史 — 最近 ${officialReviews.length} 条】\n`;
+    output += '旧双核评分已归档，不在此处读取或参与判断。\n';
+    output += '每条仅保留决策摘要：许可、7/20日情景、入场计划、变化原因、关键反证与缺口。\n';
+    officialReviews.forEach(review => {
+      const s = {
+        ...(buildMarketReviewDigest(review) || review),
+        outcomes: computedOutcomesById.get(review.id) || review.outcomes,
+      };
       const timeStr = s.createdAt ? new Date(s.createdAt).toLocaleString('zh-CN', {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
       let line = `\n${s.date}${timeStr ? ' '+timeStr : ''} | `;
-      if (s.equity) {
-        line += `权益 F1=${s.equity.F1} F2=${s.equity.F2} F3=${s.equity.F3} F4=${s.equity.F4}→${s.equity.final}`;
-        if (s.equity.f3Flags) line += `(${s.equity.f3Flags})`;
-        if (s.equity.turnoverYi) line += ` | 成交${s.equity.turnoverYi}亿 ↑${s.equity.upCount??'?'}/↓${s.equity.downCount??'?'}`;
+      if (s.permission) {
+        const assessment = s;
+        line += `上次=${s.previousPermission || 'NONE'}→许可=${assessment.permission || '?'} 上限=${assessment.equityCeilingPct ?? '?'}% 新增风险=${assessment.allowNewRisk ? '允许' : '暂停'}`;
+        if (assessment.currentEquityPct != null) line += ` 当前=${assessment.currentEquityPct}%`;
+        if (assessment.dataAsOf) line += ` 数据截至=${assessment.dataAsOf}`;
+        if (assessment.outlook7d) line += ` | 7日=${assessment.outlook7d.scenario || '?'}(${assessment.outlook7d.confidence || '?'})`;
+        if (assessment.outlook20d) line += ` | 20日=${assessment.outlook20d.scenario || '?'}(${assessment.outlook20d.confidence || '?'})`;
+        if (assessment.entryPlaybook) {
+          const playbook = assessment.entryPlaybook;
+          line += ` | 入场剧本=${playbook.posture || '?'} 不追高=${playbook.noChaseRule || '未记录'} 下次复核=${playbook.nextReviewTrigger || '未记录'}`;
+          if (Array.isArray(playbook.plans) && playbook.plans.length > 0) {
+            line += ` | 计划=${playbook.plans.map(plan => `${plan.target || '?'}:${plan.action || '?'};窗口=${plan.entryWindow || '?'};触发=${plan.trigger || '?'};金额=${plan.amountPlan || '?'};失效=${plan.invalidation || '?'}`).join('；')}`;
+          }
+        }
+        if (Array.isArray(assessment.evidenceSources) && assessment.evidenceSources.length > 0) {
+          line += ` | 来源=${assessment.evidenceSources.map(item => `${item.source || '?'}@${item.asOf || '?'}`).join(', ')}`;
+        }
+        if (s.changeReason) line += ` | 原因:${s.changeReason}`;
+        if (assessment.dataGaps) line += ` | 缺口:${assessment.dataGaps}`;
       }
-      if (s.bond) line += ` | 固收 F1=${s.bond.F1} F2=${s.bond.F2}→${s.bond.final}`;
-      if (s.verdict) line += ` | CIO:${s.verdict.equityAction}${s.verdict.bondAction?' '+s.verdict.bondAction:''}${s.verdict.hysteresisActive?' 🔒滞回':''}`;
-      if (s.totalValue) line += ` | 市值${(s.totalValue/10000).toFixed(1)}万`;
-      if (s.totalProfit != null) {
-        const sign = s.totalProfit >= 0 ? '+' : '';
-        line += ` 盈亏${sign}${Math.round(s.totalProfit).toLocaleString()}`;
+      if (s.outcomes?.t7?.status === 'READY') {
+        line += ` | ${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}T+7实际=${s.outcomes.t7.returnPct >= 0 ? '+' : ''}${s.outcomes.t7.returnPct}% MDD=${s.outcomes.t7.maxDrawdownPct}%`;
       }
-      if (s.overallXirr != null) line += ` XIRR=${(s.overallXirr*100).toFixed(1)}%`;
+      if (s.outcomes?.t20?.status === 'READY') {
+        line += ` | ${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}T+20实际=${s.outcomes.t20.returnPct >= 0 ? '+' : ''}${s.outcomes.t20.returnPct}% MDD=${s.outcomes.t20.maxDrawdownPct}%`;
+      }
       output += line + '\n';
     });
     return { output, pendingActions: [] };
   } catch (e) {
-    return { output: `打分快照查询异常: ${e.message}。跳过动量修正。`, pendingActions: [] };
+    return { output: `市场复核历史查询异常: ${e.message}。本轮不得使用历史许可作修正。`, pendingActions: [] };
   }
 };
 
 const handleStoreScoringSnapshot = async (ctx) => {
   return {
-    output: '【系统提示】打分快照已自动保存到云端存储。',
+    output: '【系统提示】市场复核快照已自动保存到云端存储。',
     pendingActions: [{ ...ctx.args, toolType: 'score_record', createdAt: new Date().toISOString() }]
+  };
+};
+
+const MARKET_OPPORTUNITY_STATUSES = new Set(['WATCHING', 'ARMED', 'ENTERABLE', 'INVALIDATED', 'DISMISSED']);
+
+const getOpportunityStore = (firestoreContext) => {
+  if (!firestoreContext?.db || !firestoreContext?.userId || !firestoreContext?.appId) return null;
+  return collection(
+    firestoreContext.db,
+    'artifacts', firestoreContext.appId, 'users', firestoreContext.userId, 'market_opportunities',
+  );
+};
+
+const handleGetMarketOpportunities = async (ctx) => {
+  const opportunitiesRef = getOpportunityStore(ctx.firestoreContext);
+  if (!opportunitiesRef) {
+    return { output: '【系统提示】市场机会池存储未就绪；本轮不得假定存在历史机会，但仍必须基于当日行情完成“今日新机会扫描”。若发现机会，只能在最终回复列为“未保存候选”，不得伪称已保存。', pendingActions: [] };
+  }
+
+  try {
+    const snapshot = await getDocs(opportunitiesRef);
+    const active = snapshot.docs
+      .map(item => ({ id: item.id, ...item.data() }))
+      .filter(item => ['WATCHING', 'ARMED', 'ENTERABLE'].includes(item.status))
+      .sort((left, right) => String(right.updatedAt || '').localeCompare(String(left.updatedAt || '')));
+
+    if (active.length === 0) {
+      return { output: '【独立市场机会池】当前没有活跃机会。可基于本次市场数据发现并写入新的主题或基金机会。', pendingActions: [] };
+    }
+
+    const lines = active.map(item => [
+      `[${item.opportunityKey || item.id}] ${item.title || '未命名机会'}`,
+      `状态=${item.status}`,
+      item.fundCode ? `基金=${item.fundName || '?'}(${item.fundCode})` : `方向=${item.strategy || item.targetType || 'THEME'}`,
+      `上次触发=${item.entryTrigger || '未记录'}`,
+      `失效=${item.invalidation || '未记录'}`,
+      `数据截至=${item.dataAsOf || '未记录'}`,
+    ].join(' | '));
+    return { output: `【独立市场机会池：${active.length} 条活跃记录】\n${lines.join('\n')}`, pendingActions: [] };
+  } catch (error) {
+    return { output: `市场机会池读取失败：${error.message}。本轮请报告 DATA_GAP，不得假定历史状态；但仍必须基于当日行情完成“今日新机会扫描”，将发现的方向标为“未保存候选”，不得伪称已保存。`, pendingActions: [] };
+  }
+};
+
+const handleUpsertMarketOpportunities = async (ctx) => {
+  const opportunities = Array.isArray(ctx.args.opportunities) ? ctx.args.opportunities : [];
+  if (opportunities.length === 0) {
+    return { output: '【系统拦截】机会写入不能为空；没有需要更新的机会时无需调用此工具。', pendingActions: [] };
+  }
+
+  for (const opportunity of opportunities) {
+    if (!MARKET_OPPORTUNITY_STATUSES.has(opportunity.status)) {
+      return { output: '【系统拦截】市场机会状态不合法。', pendingActions: [] };
+    }
+    if (!/^[A-Za-z0-9_-]{3,100}$/.test(opportunity.opportunityKey || '')) {
+      return { output: '【系统拦截】opportunityKey 必须是稳定的字母、数字、下划线或连字符。', pendingActions: [] };
+    }
+    if (opportunity.targetType === 'FUND' && (!opportunity.fundCode || !opportunity.fundName)) {
+      return { output: '【系统拦截】基金机会必须包含已核验的基金代码和名称；否则只能作为 THEME 观察。', pendingActions: [] };
+    }
+    if (opportunity.status === 'ENTERABLE') {
+      if (['BLOCK', 'DEFENSIVE'].includes(opportunity.permissionAtDecision)) {
+        return { output: '【系统拦截】BLOCK 或 DEFENSIVE 下不得把机会标为 ENTERABLE，只能持续观察或等待确认。', pendingActions: [] };
+      }
+      if (opportunity.targetType !== 'FUND' || !opportunity.fundCode || !opportunity.fundName) {
+        return { output: '【系统拦截】ENTERABLE 必须指向已核验的具体基金，不得只用主题判断。', pendingActions: [] };
+      }
+    }
+  }
+
+  return {
+    output: `【系统提示】已生成 ${opportunities.length} 条独立市场机会复核记录，将自动保存；不会创建待办、记账或下单。`,
+    pendingActions: [{ opportunities, toolType: 'market_opportunity_record', createdAt: new Date().toISOString() }],
   };
 };
 
@@ -1065,7 +1258,7 @@ const handleGetFundRiskMetrics = async (ctx) => {
       ir = trackingError > 0 ? excessReturn / trackingError : 0;
     }
 
-    let output = `【基金 ${fundCode} 风险指标 — ${navList.length}个交易日】\n\n`;
+    let output = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}\n【基金 ${fundCode} 风险指标 — ${navList.length}个交易日】\n\n`;
     output += `📈 收益指标\n`;
     output += `年化收益: ${(annualReturn*100).toFixed(2)}% | 年化波动: ${(annualVol*100).toFixed(2)}% | Sharpe: ${sharpe.toFixed(2)}\n\n`;
     output += `📉 风险指标\n`;
@@ -1110,7 +1303,7 @@ const handleGetMarketMicrostructure = async (ctx) => {
     const data = await res.json();
 
     // 压缩为精炼文本注入 AI — 只提供原始数据，不做定性判断
-    let output = '【深度微观结构探测】\n';
+    let output = `${formatResultProvenance(RESULT_PROVENANCE.HUMAN_REVIEW)}\n【深度微观结构探测】\n`;
     // 银行间流动性
     if (data.liquidity?.ON_level != null) {
       output += `├ 隔夜利率(GC001): ${data.liquidity.ON_rate?.toFixed(3)}% | 水位: ${data.liquidity.ON_level} (日变${data.liquidity.ON_change_bp ?? '?'}bp)\n`;
@@ -1125,11 +1318,11 @@ const handleGetMarketMicrostructure = async (ctx) => {
       }
     }
     output += `└ 旗标: ${data.overall_signal || 'N/A'}`;
-    output += `\n\n📌 以上为原始数据。涨跌家数/涨跌比请从上下文【市场真实情绪】中读取，此处仅提供流动性+期指维度。请自行结合F1-F4全维度做独立判定。`;
+    output += `\n\n📌 使用限制：以上是当前时点的原始线索。涨跌家数/涨跌比请从上下文【市场真实情绪】读取；此处仅提供流动性/期指维度。没有可回放历史、合约口径或时间序列时，必须列为数据缺口，不能单独改变市场风险许可、触发熔断或强制减仓。`;
 
     return { output, pendingActions: [] };
   } catch (e) {
-    return { output: `⚠️ 微观结构数据获取失败: ${e.message}。继续按标准流程分析，不做熔断。`, pendingActions: [] };
+    return { output: `⚠️ 微观结构数据获取失败: ${e.message}。继续按其他可追溯证据做市场复核，并将微观结构列为数据缺口。`, pendingActions: [] };
   }
 };
 
@@ -1139,6 +1332,9 @@ export const HANDLER_MAP = new Map([
   ['get_fund_history_data', handleGetFundHistoryData],
   ['get_fund_comparison', handleGetFundComparison],
   ['get_financial_news', handleGetFinancialNews],
+  ['search_fund_products', handleSearchFundProducts],
+  ['get_market_opportunities', handleGetMarketOpportunities],
+  ['upsert_market_opportunities', handleUpsertMarketOpportunities],
   ['google_macro_search', handleSearchTools],
   ['tavily_news_search', handleSearchTools],
   ['exa_research', handleSearchTools],

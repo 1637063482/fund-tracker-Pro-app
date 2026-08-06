@@ -1,7 +1,8 @@
 // 财经快讯聚合模块：并行拉取新浪财经免费快讯 + 搜索引擎兜底，去重合并后供 AI 引用
 import { buildProxyUrl } from './proxy';
-import { fetchTavilySearch, fetchSerperSearch } from './search-engines';
+import { fetchExaNewsItems, fetchSerperNewsItems, fetchTavilyNewsItems, fetchTavilySearch, fetchSerperSearch } from './search-engines';
 import { debugLog } from '../debugLog';
+import { buildNewsEvidencePacket } from './news-evidence';
 
 // 新浪财经栏目：免费、无需认证、结构化 JSON
 const SINA_LID_MAP = {
@@ -55,6 +56,8 @@ async function fetchSinaFeed(settings, lid, limit) {
       time: item.ctime ? new Date(parseInt(item.ctime) * 1000).toISOString().replace('T', ' ').substring(0, 19) : '',
       ts: item.ctime ? parseInt(item.ctime) * 1000 : 0,
       source: '新浪',
+      url: item.url || item.url_mobile || item.link || '',
+      retrieval: 'syndicated_feed',
     }))
     .filter(item => item.ts > 0);
   // 优先保留 24h 内，不足时放宽到 72h
@@ -142,13 +145,40 @@ async function fetchSearchNews(settings, topic) {
 }
 
 // ========================
+// 保留 URL 与发布时间的证据检索：Tavily 时效搜索 + Exa 语义搜索 + Serper 补缺
+// ========================
+async function fetchEvidenceSearchNews(settings, topic) {
+  const query = SEARCH_TOPIC_MAP[topic] || SEARCH_TOPIC_MAP.market;
+  const primaryResults = await Promise.all([
+    settings.tavilyApiKey
+      ? fetchTavilyNewsItems(settings.tavilyApiKey, query, settings, 'd1', 6)
+      : Promise.resolve([]),
+    settings.exaApiKey
+      ? fetchExaNewsItems(settings.exaApiKey, query, settings, 4)
+      : Promise.resolve([]),
+  ]);
+  const items = primaryResults.flat();
+  if (settings.serperApiKey && items.length < 6) {
+    items.push(...await fetchSerperNewsItems(
+      settings.serperApiKey,
+      query + ' (site:cls.cn OR site:wallstreetcn.com OR site:caixin.com OR site:yicai.com)',
+      'qdr:d',
+      4,
+      settings,
+    ));
+  }
+  // 未配置结构化检索时保留旧路径作为信息展示；证据契约会将其降为 context。
+  return items.length > 0 ? items : fetchSearchNews(settings, topic);
+}
+
+// ========================
 // 主入口：并行聚合
 // ========================
 export async function fetchFinancialNews(settings, topic = 'market', limit = 12) {
   // 新浪 + 搜索 并行
   const [sinaItems, searchItems] = await Promise.all([
     fetchAllSina(settings, topic, limit),
-    fetchSearchNews(settings, topic),
+    fetchEvidenceSearchNews(settings, topic),
   ]);
 
   // 去重合并（标题相似度简单去重）
@@ -165,10 +195,15 @@ export async function fetchFinancialNews(settings, topic = 'market', limit = 12)
 
   allItems.sort((a, b) => (b.time || '').localeCompare(a.time || ''));
   const final = allItems.slice(0, limit);
+  const evidencePacket = buildNewsEvidencePacket(final, topic);
 
-  if (final.length > 0) {
+  if (evidencePacket.items.length > 0) {
     debugLog('[财经快讯] 聚合 ' + final.length + ' 条（新浪 ' + sinaItems.length + ' + 搜索 ' + searchItems.length + '）');
   }
 
-  return { source: '多源聚合', items: final };
+  return {
+    source: '多源聚合（含语义检索）',
+    items: evidencePacket.items,
+    actionableClusters: evidencePacket.actionableClusters,
+  };
 }

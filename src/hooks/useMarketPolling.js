@@ -11,14 +11,20 @@ export function useMarketPolling(user, settings, settingsReady) {
   const [isAutoRefresh, setIsAutoRefresh] = useState(true);
   const [manualFetchCount, setManualFetchCount] = useState(0);
   const isFetchingRef = useRef(false);
+  const dataSource = settings?.dataSource || 'tencent';
+  const proxyMode = settings?.proxyMode || 'default';
+  const customProxyUrl = settings?.customProxyUrl || '';
+  const marketRefreshInterval = settings?.marketRefreshInterval || 5000;
 
   const fetchMarketAPI = useCallback(async () => {
     if (!user) return;
     return fetchMarketService({
-      settings, activeProxyIndex,
-      setMarketData, setMarketError
+      settings: { dataSource, proxyMode, customProxyUrl },
+      activeProxyIndex,
+      setMarketData,
+      setMarketError,
     });
-  }, [user, settings, activeProxyIndex]);
+  }, [activeProxyIndex, customProxyUrl, dataSource, proxyMode, user]);
 
   const manualFetch = useCallback(async () => {
     setManualFetchCount(c => c + 1);
@@ -26,15 +32,15 @@ export function useMarketPolling(user, settings, settingsReady) {
     isFetchingRef.current = true;
     try {
       await fetchMarketAPI();
-    } catch (error) {
-      setMarketError(settings.proxyMode === 'custom' ? 代理/数据源请求失败() : '节点不可用，正在切换...');
-      if (settings.proxyMode !== 'custom') {
+    } catch {
+      setMarketError(proxyMode === 'custom' ? '代理/数据源请求失败' : '节点不可用，正在切换...');
+      if (proxyMode !== 'custom') {
         setActiveProxyIndex(prev => (prev + 1) % PROXY_NODES.length);
       }
     } finally {
       isFetchingRef.current = false;
     }
-  }, [fetchMarketAPI, settings.proxyMode, settings.dataSource]);
+  }, [fetchMarketAPI, proxyMode]);
 
   // Initial fetch + auto refresh interval
   useEffect(() => {
@@ -48,7 +54,7 @@ export function useMarketPolling(user, settings, settingsReady) {
         if (checkIsTradingTime()) {
           manualFetch();
         }
-      }, settings.marketRefreshInterval || 5000);
+      }, marketRefreshInterval);
     };
     const stopRefreshInterval = () => {
       if (intervalId) { clearInterval(intervalId); intervalId = null; }
@@ -63,7 +69,7 @@ export function useMarketPolling(user, settings, settingsReady) {
       document.removeEventListener('visibilitychange', handleVisibility);
       stopRefreshInterval();
     };
-  }, [isAutoRefresh, manualFetch, user, settings.marketRefreshInterval, settingsReady]);
+  }, [isAutoRefresh, manualFetch, marketRefreshInterval, user, settingsReady]);
 
   return { marketData, marketError, isAutoRefresh, setIsAutoRefresh, manualFetch, manualFetchCount, activeProxyIndex };
 }

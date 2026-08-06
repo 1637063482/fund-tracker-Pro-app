@@ -63,8 +63,43 @@ service cloud.firestore {
         allow read, write: if isOwner(userId);
       }
 
-      // ---------- 7. 🌟 打分快照 (scoring_snapshots) 集合的授权 ----------
+      // ---------- 7. 🌟 市场复核快照（沿用 scoring_snapshots 集合名）的授权 ----------
       match /scoring_snapshots/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /market_assessments/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /legacy_scoring_snapshots/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // ---------- 8. 量化数据快照历史（VR 等特征的滚动基线） ----------
+      match /market_quant_snapshots/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // ---------- 9. 每日市场复核维护的独立机会研究记录 ----------
+      match /market_opportunities/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // ---------- 9. 数据归档中心：按日清单、来源记录与大响应分片 ----------
+      match /data_archive_days/{dayId} {
+        allow read, write: if isOwner(userId);
+
+        match /records/{recordId} {
+          allow read, write: if isOwner(userId);
+
+          match /chunks/{chunkId} {
+            allow read, write: if isOwner(userId);
+          }
+        }
+      }
+
+      match /system/{docId} {
         allow read, write: if isOwner(userId);
       }
 

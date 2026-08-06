@@ -2,13 +2,13 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 
-export const Tooltip = ({ children, content }) => {
+export const Tooltip = ({ children, content, className = '' }) => {
   const [show, setShow] = useState(false);
   const [pos, setPos] = useState({ x: 0, y: 0 });
 
   return (
     <span
-      className="inline-flex"
+      className={`inline-flex ${className}`.trim()}
       onMouseEnter={(e) => {
         const r = e.currentTarget.getBoundingClientRect();
         setPos({ x: r.left + r.width / 2, y: r.bottom + 4 });

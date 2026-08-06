@@ -1,0 +1,161 @@
+import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+import {
+  calculateBreadthFeatures,
+  calculateTurnoverFeatures,
+  createDisabledQuantitativeSnapshot,
+  createDatasetStatus,
+  formatQuantitativeSnapshot,
+  parseLprReport,
+  parsePbcMacroReport,
+} from '../utils/ai/market-snapshot';
+import { HANDLER_MAP } from '../utils/ai/tools/handlers';
+
+describe('quantitative market snapshot', () => {
+  it('LLM采集链路不依赖数据归档中心代码或归档集合', () => {
+    for (const path of ['src/utils/ai/market-data.js', 'src/utils/ai/market-snapshot.js']) {
+      const source = readFileSync(resolve('.', path), 'utf8');
+      expect(source).not.toMatch(/services[\\/]archive|components[\\/]DataArchive|archiveDataFetcher|data_archive_days/);
+    }
+  });
+
+  it('precomputes market breadth ratios and limit counts from the LLM-owned breadth input', () => {
+    expect(calculateBreadthFeatures(3000, 1000, 4000, 120, 3)).toEqual({
+      upCount: 3000,
+      downCount: 1000,
+      totalCount: 4000,
+      upRatio: 0.75,
+      downRatio: 0.25,
+      breadthRatio: 0.5,
+      breadthStatus: '上涨占优',
+      limitUpCount: 120,
+      limitDownCount: 3,
+      limitCountsStatus: 'READY',
+    });
+  });
+
+  it('precomputes VR from today turnover and the five prior completed sessions', () => {
+    expect(calculateTurnoverFeatures(1200, [800, 900, 1000, 1100, 1200])).toMatchObject({
+      status: 'DEGRADED',
+      todayTurnoverYi: 1200,
+      average5TurnoverYi: 1000,
+      vr: 1.2,
+      prior20TurnoverYi: [800, 900, 1000, 1100, 1200],
+    });
+  });
+
+  it('also exposes the precomputed 20-day turnover series and average', () => {
+    const history = Array.from({ length: 20 }, (_, index) => 800 + index * 20);
+    const result = calculateTurnoverFeatures(1300, history);
+    expect(result).toMatchObject({
+      status: 'READY',
+      average5TurnoverYi: 840,
+      average20TurnoverYi: 990,
+      prior20TurnoverYi: history,
+    });
+    expect(result.turnoverSeries).toHaveLength(21);
+    expect(result.turnoverSeries[0]).toEqual({ date: '前20日', value: 1180 });
+    expect(result.turnoverSeries.at(-2)).toEqual({ date: '前1日', value: 800 });
+    expect(result.turnoverSeries.at(-1)).toEqual({ date: '当日', value: 1300 });
+  });
+
+  it('does not invent VR when the prior turnover history is incomplete', () => {
+    expect(calculateTurnoverFeatures(1200, [800, 900])).toMatchObject({
+      status: 'MISSING',
+      vr: null,
+      average5TurnoverYi: null,
+    });
+  });
+
+  it('formats missing and degraded datasets as explicit LLM evidence gaps', () => {
+    const snapshot = {
+      schemaVersion: 'quantitative_snapshot.v1',
+      asOf: '2026-08-03T15:00:00+08:00',
+      fetchedAt: '2026-08-03T15:00:03+08:00',
+      datasets: {
+        turnover: createDatasetStatus('READY', {
+          source: 'Tencent',
+          values: { todayTurnoverYi: 1200, average5TurnoverYi: 1000, vr: 1.2 },
+        }),
+        northbound: createDatasetStatus('MISSING', { reason: 'browser CORS or anti-bot rejection' }),
+        macro: createDatasetStatus('DEGRADED', { reason: 'M2 and social financing unavailable' }),
+      },
+    };
+
+    const output = formatQuantitativeSnapshot(snapshot);
+
+    expect(output).toContain('quantitative_snapshot.v1');
+    expect(output).toContain('northbound: MISSING');
+    expect(output).toContain('browser CORS or anti-bot rejection');
+    expect(output).toContain('macro: DEGRADED');
+    expect(output).toContain('M2 and social financing unavailable');
+    expect(output).toContain('【程序预计算】turnover');
+    expect(output).toContain('【程序预计算】vr=1.2');
+  });
+
+  it('parses official PBC macro and LPR reports before model injection', () => {
+    const macro = parsePbcMacroReport(
+      '<p>社会融资规模存量为462.06万亿元，同比增长7.4%。社会融资规模增量累计为20.84万亿元。广义货币(M2)余额356.71万亿元,同比增长8%。</p>',
+      'PBC official',
+      '2026年上半年金融统计数据报告',
+    );
+    const lpr = parseLprReport(
+      '<p>2026年7月20日，1年期LPR为3.0％，5年期以上LPR为3.5％。</p>',
+      'PBC official LPR',
+      '2026年7月20日LPR公告',
+    );
+
+    expect(macro.values).toMatchObject({
+      m2YoY: 8,
+      socialFinancingStockYoY: 7.4,
+      socialFinancingIncrementWanYi: 20.84,
+    });
+    expect(lpr.values).toEqual({ lpr1Y: 3, lpr5Y: 3.5 });
+  });
+
+  it('labels every quantitative domain when the user disables the radar', () => {
+    const snapshot = createDisabledQuantitativeSnapshot();
+    expect(snapshot.text).toContain('market: DISABLED');
+    expect(snapshot.text).toContain('northbound: DISABLED');
+    expect(snapshot.text).toContain('sectorFlow: DISABLED');
+  });
+
+  it('executes model-side JavaScript calculations in the worker', async () => {
+    let workerSource = '';
+
+    vi.stubGlobal('Blob', class FakeBlob {
+      constructor(parts) {
+        workerSource = parts.join('');
+      }
+    });
+    vi.stubGlobal('URL', {
+      createObjectURL: vi.fn(() => 'blob:test'),
+      revokeObjectURL: vi.fn(),
+    });
+    vi.stubGlobal('Worker', class FakeWorker {
+      onmessage = null;
+      onerror = null;
+
+      postMessage() {
+        expect(workerSource).toContain('return 2 + 3');
+        this.onmessage?.({ data: { success: true, result: 5 } });
+      }
+
+      terminate() {}
+    });
+
+    try {
+      const result = await HANDLER_MAP.get('execute_javascript')({
+        args: { code: 'return 2 + 3', reasoning: 'unit test' },
+      });
+
+      expect(result.output).toContain('【LLM计算】');
+      expect(result.output).toContain('5');
+      expect(result.output).not.toContain('计算工具已禁用');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

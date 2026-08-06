@@ -51,9 +51,15 @@ export function useFirestoreFunds(user) {
   };
 
   const confirmDeleteFund = async () => {
-    if (!deleteConfirm || !user || !db) return;
-    await fundsDao.delete(user.uid, deleteConfirm.id);
-    setDeleteConfirm(null);
+    if (!deleteConfirm || !user || !db) return false;
+    try {
+      await fundsDao.delete(user.uid, deleteConfirm.id);
+      setDeleteConfirm(null);
+      return true;
+    } catch (error) {
+      console.error('删除资产失败:', error);
+      return false;
+    }
   };
 
   return { funds, fundNavs, setFundNavs, fetchingNavCodes, setFetchingNavCodes, handleSaveFund, handleDeleteFund, deleteConfirm, setDeleteConfirm, confirmDeleteFund };

@@ -1,0 +1,659 @@
+// 量化交易数据快照：统一状态、来源、时间和预计算特征，供 LLM 只读判断
+import { collection, doc, getDocs, limit, orderBy, query, setDoc } from 'firebase/firestore';
+import { buildAllOriginsUrl, buildProxyUrl } from './proxy';
+import { buildMarketQuoteQuery, fetchAdvancedMarketSnapshot } from './market-data';
+import { RESULT_PROVENANCE, formatResultProvenance } from './result-provenance';
+
+const EASTMONEY_CPI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_CPI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
+const EASTMONEY_PMI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
+const NORTHBOUND_URL = 'https://push2delay.eastmoney.com/api/qt/stock/get?secid=1.000001&fields=f136,f137,f138,f139,f140';
+const SECTOR_FLOW_URL = 'https://push2delay.eastmoney.com/api/qt/clist/get?pn=1&pz=100&po=1&np=1&ut=b2884a393a59ad64002292a3e90d46a5&fltt=2&invt=2&fid0=f62&fs=m%3A90%2Bt%3A2&stat=1&fields=f12%2Cf14%2Cf2%2Cf3%2Cf62%2Cf184%2Cf204%2Cf205%2Cf206';
+const PBC_DATA_INDEX_URL = 'https://www.pbc.gov.cn/diaochatongjisi/116219/116225/index.html';
+const PBC_LPR_INDEX_URL = 'https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125440/3876551/index.html';
+
+const STATUS_VALUES = new Set(['READY', 'MISSING', 'STALE', 'DEGRADED', 'DISABLED']);
+
+const requestOptions = () => {
+  const options = { cache: 'no-store' };
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    options.signal = AbortSignal.timeout(10000);
+  }
+  return options;
+};
+
+export const createDatasetStatus = (status, fields = {}) => ({
+  status: STATUS_VALUES.has(status) ? status : 'MISSING',
+  source: fields.source || null,
+  sourceUrl: fields.sourceUrl || null,
+  sourceUrls: fields.sourceUrls || [],
+  asOf: fields.asOf || null,
+  fetchedAt: fields.fetchedAt || null,
+  reason: fields.reason || null,
+  provenance: fields.provenance || RESULT_PROVENANCE.PROGRAM_PRECOMPUTED,
+  values: fields.values || {},
+});
+
+const finiteNumber = (value) => {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
+
+const shanghaiDate = (value) => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Shanghai',
+}).format(new Date(value));
+
+const round = (value, digits = 4) => {
+  if (!Number.isFinite(value)) return null;
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+};
+
+export const calculateBreadthFeatures = (
+  upCount,
+  downCount,
+  totalCount = null,
+  limitUpCount = null,
+  limitDownCount = null,
+) => {
+  const up = finiteNumber(upCount);
+  const down = finiteNumber(downCount);
+  const explicitTotal = finiteNumber(totalCount);
+  const limitUp = finiteNumber(limitUpCount);
+  const limitDown = finiteNumber(limitDownCount);
+  const limitCountsStatus = limitUp != null && limitDown != null
+    ? 'READY'
+    : (limitUp != null || limitDown != null ? 'DEGRADED' : 'MISSING');
+  const total = explicitTotal != null ? explicitTotal : (up != null && down != null ? up + down : null);
+  if (up == null || down == null || total == null || total <= 0) {
+    return {
+      upCount: up,
+      downCount: down,
+      totalCount: total,
+      upRatio: null,
+      downRatio: null,
+      breadthRatio: null,
+      breadthStatus: null,
+      limitUpCount: limitUp,
+      limitDownCount: limitDown,
+      limitCountsStatus,
+    };
+  }
+  const breadthRatio = (up - down) / total;
+  return {
+    upCount: up,
+    downCount: down,
+    totalCount: total,
+    upRatio: round(up / total, 4),
+    downRatio: round(down / total, 4),
+    breadthRatio: round(breadthRatio, 4),
+    breadthStatus: breadthRatio > 0.2 ? '上涨占优' : breadthRatio < -0.2 ? '下跌占优' : '多空平衡',
+    limitUpCount: limitUp,
+    limitDownCount: limitDown,
+    limitCountsStatus,
+  };
+};
+
+export const calculateTurnoverFeatures = (todayTurnoverYi, priorTurnoverYi = []) => {
+  const today = finiteNumber(todayTurnoverYi);
+  const prior = priorTurnoverYi.map(finiteNumber).filter(value => value != null).slice(0, 20);
+  const prior5 = prior.slice(0, 5);
+  const average5 = prior5.length === 5 ? prior5.reduce((sum, value) => sum + value, 0) / prior5.length : null;
+  const average20 = prior.length === 20 ? prior.reduce((sum, value) => sum + value, 0) / prior.length : null;
+  const turnoverSeries = [
+    ...prior.slice().reverse().map((value, index) => ({ date: `前${prior.length - index}日`, value: round(value, 2) })),
+    ...(today == null ? [] : [{ date: '当日', value: round(today, 2) }]),
+  ];
+
+  if (today == null) {
+    return {
+      status: 'MISSING',
+      todayTurnoverYi: null,
+      prior5TurnoverYi: prior5,
+      prior20TurnoverYi: prior,
+      average5TurnoverYi: null,
+      fiveDayAverageTurnoverYi: null,
+      average20TurnoverYi: null,
+      turnoverSeries,
+      vr: null,
+      volumeRatio: null,
+      reason: '今日全市场成交额不可用，无法预计算 VR。',
+    };
+  }
+
+  if (prior5.length < 5) {
+    return {
+      status: 'MISSING',
+      todayTurnoverYi: round(today, 2),
+      prior5TurnoverYi: prior5.map(value => round(value, 2)),
+      prior20TurnoverYi: prior.map(value => round(value, 2)),
+      average5TurnoverYi: null,
+      fiveDayAverageTurnoverYi: null,
+      average20TurnoverYi: average20 != null && average20 > 0 ? round(average20, 2) : null,
+      turnoverSeries,
+      vr: null,
+      volumeRatio: null,
+      reason: `前5个完整交易日成交额仅有 ${prior5.length}/5 条，禁止猜测 VR。`,
+    };
+  }
+
+  const average = average5;
+  return {
+    status: average > 0 ? (average20 != null ? 'READY' : 'DEGRADED') : 'MISSING',
+    todayTurnoverYi: round(today, 2),
+    prior5TurnoverYi: prior5.map(value => round(value, 2)),
+    prior20TurnoverYi: prior.map(value => round(value, 2)),
+    average5TurnoverYi: average > 0 ? round(average, 2) : null,
+    fiveDayAverageTurnoverYi: average > 0 ? round(average, 2) : null,
+    average20TurnoverYi: average20 != null && average20 > 0 ? round(average20, 2) : null,
+    turnoverSeries,
+    vr: average > 0 ? round(today / average, 4) : null,
+    volumeRatio: average > 0 ? round(today / average, 4) : null,
+    reason: average > 0
+      ? (average20 != null ? null : `近20日完整成交额仅有 ${prior.length}/20 条，近20日均额暂不可用。`)
+      : '前5日成交额均值为零，禁止计算 VR。',
+  };
+};
+
+const unwrapJson = (raw) => {
+  if (raw && typeof raw === 'object') {
+    if (raw.contents != null) return unwrapJson(raw.contents);
+    return raw;
+  }
+  const parsed = JSON.parse(raw);
+  return parsed?.contents != null ? unwrapJson(parsed.contents) : parsed;
+};
+
+const fetchJsonWithFallback = async (settings, targetUrl) => {
+  const candidates = [];
+  if (settings.proxyMode === 'custom' && settings.customProxyUrl) {
+    candidates.push({ source: 'custom-proxy', url: buildProxyUrl(settings, targetUrl) });
+  }
+  candidates.push({ source: 'direct', url: targetUrl });
+  candidates.push({ source: 'allorigins', url: buildAllOriginsUrl(targetUrl) });
+
+  const errors = [];
+  for (const candidate of candidates) {
+    try {
+      const response = await fetch(candidate.url, requestOptions());
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const raw = await response.text();
+      return { data: unwrapJson(raw), source: candidate.source };
+    } catch (error) {
+      errors.push(`${candidate.source}: ${error.message}`);
+    }
+  }
+  throw new Error(errors.join(' | '));
+};
+
+const unwrapText = (raw) => {
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.contents === 'string') return parsed.contents;
+    return typeof parsed === 'string' ? parsed : raw;
+  } catch {
+    return raw;
+  }
+};
+
+const fetchTextWithFallback = async (settings, targetUrl) => {
+  const candidates = [];
+  if (settings.proxyMode === 'custom' && settings.customProxyUrl) {
+    candidates.push({ source: 'custom-proxy', url: buildProxyUrl(settings, targetUrl) });
+  }
+  candidates.push({ source: 'direct', url: targetUrl });
+  candidates.push({ source: 'allorigins', url: buildAllOriginsUrl(targetUrl) });
+
+  const errors = [];
+  for (const candidate of candidates) {
+    try {
+      const response = await fetch(candidate.url, requestOptions());
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return { text: unwrapText(await response.text()), source: candidate.source };
+    } catch (error) {
+      errors.push(`${candidate.source}: ${error.message}`);
+    }
+  }
+  throw new Error(errors.join(' | '));
+};
+
+const stripHtml = (html) => String(html || '')
+  .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+  .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/&nbsp;|&#160;/gi, ' ')
+  .replace(/&amp;/gi, '&')
+  .replace(/&quot;/gi, '"')
+  .replace(/&#39;|&apos;/gi, "'")
+  .replace(/\s+/g, ' ')
+  .trim();
+
+const findLatestPbcArticle = (html, baseUrl, titlePredicate) => {
+  const links = [];
+  const pattern = /<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let match;
+  while ((match = pattern.exec(html || '')) !== null) {
+    const title = stripHtml(match[2]);
+    if (/20\d{2}年/.test(title) && titlePredicate(title)) {
+      links.push({ title, url: new URL(match[1], baseUrl).href });
+    }
+  }
+  return links[0] || null;
+};
+
+const asYi = (value) => {
+  const number = finiteNumber(value);
+  return number == null ? null : round(number / 1e8, 4);
+};
+
+const parseNorthbound = (payload, source, fetchedAt) => {
+  const data = payload?.data || payload;
+  const fields = ['f136', 'f137', 'f138', 'f139', 'f140'];
+  if (!data || fields.some(field => finiteNumber(data[field]) == null)) {
+    throw new Error('北向接口缺少 f136-f140 完整字段');
+  }
+
+  // 该映射沿用仓库历史采集脚本；原始字段同时保留，便于后续校验字段语义。
+  return createDatasetStatus('READY', {
+    source: `Eastmoney push2delay (${source})`,
+    sourceUrl: NORTHBOUND_URL,
+    fetchedAt,
+    values: {
+      totalCumulativeYi: asYi(data.f136),
+      shNetFlowYi: asYi(data.f137),
+      shCumulativeYi: asYi(data.f138),
+      szCumulativeYi: asYi(data.f139),
+      szNetFlowYi: asYi(data.f140),
+      rawF136Yi: asYi(data.f136),
+      rawF137Yi: asYi(data.f137),
+      rawF138Yi: asYi(data.f138),
+      rawF139Yi: asYi(data.f139),
+      rawF140Yi: asYi(data.f140),
+      mappingVersion: 'workspace_northbound_v1',
+    },
+  });
+};
+
+const parseMacroReport = (payload, source, fieldCandidates, valueLabel) => {
+  const item = payload?.result?.data?.[0];
+  if (!item) throw new Error(`${valueLabel} 返回空记录`);
+  const key = fieldCandidates.find(candidate => finiteNumber(item[candidate]) != null);
+  if (!key) throw new Error(`${valueLabel} 缺少数值字段`);
+  return {
+    value: finiteNumber(item[key]),
+    label: valueLabel,
+    reportDate: item.REPORT_DATE || item.DATE || item.STAT_DATE || null,
+    field: key,
+    source,
+  };
+};
+
+export const parsePbcMacroReport = (html, source, title) => {
+  const text = stripHtml(html);
+  const number = '([0-9]+(?:\\.[0-9]+)?)';
+  const percent = '[%％]';
+  const values = {};
+  const m2Match = text.match(new RegExp(`广义货币\\s*[（(]\\s*M2\\s*[）)]\\s*余额\\s*${number}\\s*万亿元\\s*[,，]?\\s*同比增长\\s*${number}${percent}`));
+  const stockMatch = text.match(new RegExp(`社会融资规模存量(?:为|是)?\\s*${number}\\s*万亿元\\s*[,，]?\\s*同比增长\\s*${number}${percent}`));
+  const incrementMatch = text.match(new RegExp(`社会融资规模增量(?:累计)?(?:为|是)\\s*${number}\\s*(万亿元|亿元)`));
+
+  if (m2Match) {
+    values.m2BalanceWanYi = Number(m2Match[1]);
+    values.m2YoY = Number(m2Match[2]);
+  }
+  if (stockMatch) {
+    values.socialFinancingStockWanYi = Number(stockMatch[1]);
+    values.socialFinancingStockYoY = Number(stockMatch[2]);
+  }
+  if (incrementMatch) {
+    values.socialFinancingIncrementWanYi = incrementMatch[2] === '亿元'
+      ? Number(incrementMatch[1]) / 10000
+      : Number(incrementMatch[1]);
+  }
+
+  return {
+    source,
+    reportTitle: title,
+    reportDate: (title.match(/20\d{2}年[^ ]{0,12}/) || [])[0] || null,
+    values,
+  };
+};
+
+const fetchPbcMacroReport = async (settings) => {
+  const index = await fetchTextWithFallback(settings, PBC_DATA_INDEX_URL);
+  const article = findLatestPbcArticle(index.text, PBC_DATA_INDEX_URL, title => title.includes('金融统计数据报告'));
+  if (!article) throw new Error('央行数据解读页未找到最新金融统计数据报告');
+  const report = await fetchTextWithFallback(settings, article.url);
+  return {
+    ...parsePbcMacroReport(report.text, `PBC official report (${report.source})`, article.title),
+    reportUrl: article.url,
+  };
+};
+
+export const parseLprReport = (html, source, title) => {
+  const text = stripHtml(html);
+  const oneYear = text.match(/1年期LPR为\s*([0-9]+(?:\.[0-9]+)?)[%％]/);
+  const fiveYear = text.match(/5年期以上LPR为\s*([0-9]+(?:\.[0-9]+)?)[%％]/);
+  if (!oneYear || !fiveYear) throw new Error('央行LPR公告缺少1年期或5年期以上数值');
+  return {
+    source,
+    reportTitle: title,
+    reportDate: (title.match(/20\d{2}年[^ ]{0,12}/) || [])[0] || null,
+    values: { lpr1Y: Number(oneYear[1]), lpr5Y: Number(fiveYear[1]) },
+  };
+};
+
+const fetchPbcLprReport = async (settings) => {
+  const index = await fetchTextWithFallback(settings, PBC_LPR_INDEX_URL);
+  const article = findLatestPbcArticle(index.text, PBC_LPR_INDEX_URL, title => title.includes('贷款市场报价利率'));
+  if (!article) throw new Error('央行LPR页面未找到最新公告');
+  const report = await fetchTextWithFallback(settings, article.url);
+  return {
+    ...parseLprReport(report.text, `PBC official LPR (${report.source})`, article.title),
+    reportUrl: article.url,
+  };
+};
+
+const fetchMacroSnapshot = async (settings, fetchedAt) => {
+  const values = {};
+  const errors = [];
+  const requests = [
+    ['cpiYoY', EASTMONEY_CPI_URL, ['NATIONAL_SAME', 'CPI_GR', 'CPI_SAME'], 'CPI同比'],
+    ['pmi', EASTMONEY_PMI_URL, ['PMI_GR', 'PMI', 'MAKE_INDEX', 'MANUFACTURING_PMI'], '制造业PMI'],
+  ];
+
+  const eastmoneyResults = await Promise.all(requests.map(async ([key, url, candidates, label]) => {
+    try {
+      const result = await fetchJsonWithFallback(settings, url);
+      const report = parseMacroReport(result.data, `Eastmoney ${result.source}`, candidates, label);
+      return { key, report };
+    } catch (error) {
+      return { label, error };
+    }
+  }));
+  for (const item of eastmoneyResults) {
+    if (item.error) {
+      errors.push(`${item.label}: ${item.error.message}`);
+      continue;
+    }
+    values[item.key] = item.report.value;
+    values[`${item.key}ReportDate`] = item.report.reportDate;
+    values[`${item.key}Field`] = item.report.field;
+  }
+
+  const [pbcResult, lprResult] = await Promise.allSettled([
+    fetchPbcMacroReport(settings),
+    fetchPbcLprReport(settings),
+  ]);
+  if (pbcResult.status === 'fulfilled') {
+    const pbc = pbcResult.value;
+    Object.assign(values, pbc.values);
+    values.pbcReportTitle = pbc.reportTitle;
+    values.pbcReportDate = pbc.reportDate;
+    values.pbcReportUrl = pbc.reportUrl;
+  } else {
+    errors.push(`央行M2/社融: ${pbcResult.reason?.message || pbcResult.reason}`);
+  }
+  if (lprResult.status === 'fulfilled') {
+    const lpr = lprResult.value;
+    Object.assign(values, lpr.values);
+    values.lprReportTitle = lpr.reportTitle;
+    values.lprReportDate = lpr.reportDate;
+    values.lprReportUrl = lpr.reportUrl;
+  } else {
+    errors.push(`央行LPR: ${lprResult.reason?.message || lprResult.reason}`);
+  }
+
+  const required = ['m2YoY', 'socialFinancingStockYoY', 'socialFinancingIncrementWanYi', 'lpr1Y', 'lpr5Y'];
+  const missing = required.filter(key => values[key] == null);
+  const reason = [
+    ...errors,
+    missing.length > 0 ? `官方报告仍缺少：${missing.join('、')}。搜索结果不能作为数值替代。` : null,
+  ].join('；');
+
+  return createDatasetStatus(missing.length === 0 ? 'READY' : (Object.keys(values).some(key => values[key] != null) ? 'DEGRADED' : 'MISSING'), {
+    source: 'Eastmoney CPI/PMI + PBC official reports',
+    sourceUrls: [EASTMONEY_CPI_URL, EASTMONEY_PMI_URL, PBC_DATA_INDEX_URL, PBC_LPR_INDEX_URL],
+    fetchedAt,
+    reason,
+    values,
+  });
+};
+
+const loadPriorTurnover = async (firestoreContext, excludeDate) => {
+  if (!firestoreContext?.db || !firestoreContext.userId || !firestoreContext.appId) return [];
+
+  const collections = ['market_quant_snapshots', 'market_assessments', 'legacy_scoring_snapshots', 'scoring_snapshots'];
+  const rows = [];
+  for (const collectionName of collections) {
+    try {
+      const ref = collection(firestoreContext.db, 'artifacts', firestoreContext.appId, 'users', firestoreContext.userId, collectionName);
+      let snapshot;
+      try {
+        snapshot = await getDocs(query(ref, orderBy('fetchedAt', 'desc'), limit(30)));
+      } catch {
+        // Old collections may not have fetchedAt or a usable index. A bounded
+        // unordered read still lets the snapshot explain whether VR is ready.
+        snapshot = await getDocs(query(ref, limit(30)));
+      }
+      snapshot.forEach(docSnap => {
+        const data = docSnap.data();
+        const value = data?.features?.turnover?.todayTurnoverYi
+          ?? data?.quantitative?.turnover?.todayTurnoverYi
+          ?? data?.equity?.turnoverYi
+          ?? data?.turnoverYi;
+        if (finiteNumber(value) != null) rows.push({ date: data.date || docSnap.id, value: finiteNumber(value) });
+      });
+    } catch {
+      // 某些旧集合没有 fetchedAt 索引或权限时，继续检查下一个集合并保留缺失状态。
+    }
+  }
+  return [...new Map(rows
+    .filter(row => !excludeDate || String(row.date) !== String(excludeDate))
+    .map(row => [row.date, row])).values()]
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    .map(row => row.value);
+};
+
+export const persistQuantitativeSnapshot = async (snapshot, firestoreContext) => {
+  if (!snapshot || !firestoreContext?.db || !firestoreContext.userId || !firestoreContext.appId) {
+    return { persisted: false, reason: 'missing_firestore_context' };
+  }
+
+  const date = shanghaiDate(snapshot.asOf || snapshot.fetchedAt || new Date().toISOString());
+  const path = ['artifacts', firestoreContext.appId, 'users', firestoreContext.userId, 'market_quant_snapshots', date];
+  const persistedSnapshot = { ...snapshot };
+  delete persistedSnapshot.text;
+  delete persistedSnapshot.marketText;
+  await setDoc(doc(firestoreContext.db, ...path), {
+    ...persistedSnapshot,
+    date,
+    persistedAt: new Date().toISOString(),
+  }, { merge: true });
+  return { persisted: true, date };
+};
+
+export const formatQuantitativeSnapshot = (snapshot) => {
+  const lines = [
+    `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}【预计算量化数据快照】schema=${snapshot.schemaVersion || 'quantitative_snapshot.v1'}`,
+    `数据截至=${snapshot.asOf || '未知'} | 抓取时间=${snapshot.fetchedAt || '未知'}`,
+    '规则：以下数值已经由程序预计算；LLM可在此基础上进行探索性计算，但不得伪造缺失数据或覆盖原始/预计算结果。',
+  ];
+
+  for (const [name, dataset] of Object.entries(snapshot.datasets || {})) {
+    const status = dataset?.status || 'MISSING';
+    const provenance = dataset?.provenance || RESULT_PROVENANCE.PROGRAM_PRECOMPUTED;
+    const provenanceLabel = formatResultProvenance(provenance);
+    const source = dataset?.source ? ` | source=${dataset.source}` : '';
+    const sourcePath = dataset?.sourceUrl
+      ? ` | sourcePath=${dataset.sourceUrl}`
+      : dataset?.sourceUrls?.length > 0 ? ` | sourcePaths=${dataset.sourceUrls.join(',')}` : '';
+    const asOf = dataset?.asOf ? ` | asOf=${dataset.asOf}` : '';
+    lines.push(`${provenanceLabel}${name}: ${status}${source}${sourcePath}${asOf}`);
+    const values = dataset?.values || {};
+    for (const [key, value] of Object.entries(values)) {
+      if (value !== null && value !== undefined && value !== '') {
+        const rendered = value && typeof value === 'object' ? JSON.stringify(value) : String(value);
+        lines.push(`  ${provenanceLabel}${key}=${rendered}`);
+      }
+    }
+    if (dataset?.reason) lines.push(`  ${provenanceLabel}DATA_GAP=${dataset.reason}`);
+    if (['MISSING', 'STALE', 'DEGRADED', 'DISABLED'].includes(status)) {
+      lines.push(`  LLM_ACTION=${status === 'DISABLED' ? '不要读取该数据域' : '明确声明缺失或降级，不得猜测或补齐'}`);
+    }
+  }
+
+  return lines.join('\n');
+};
+
+export const createDisabledQuantitativeSnapshot = (reason = '本轮未开启大盘雷达') => {
+  const now = new Date().toISOString();
+  const datasets = Object.fromEntries(
+    ['market', 'turnover', 'northbound', 'macro', 'sectorFlow'].map(name => [name, createDatasetStatus('DISABLED', {
+      source: 'user-controlled radar switch',
+      fetchedAt: now,
+      reason,
+    })]),
+  );
+  const snapshot = { schemaVersion: 'quantitative_snapshot.v1', asOf: now, fetchedAt: now, datasets };
+  return { ...snapshot, text: formatQuantitativeSnapshot(snapshot) };
+};
+
+const fetchSectorFlowSnapshot = async (settings, fetchedAt) => {
+  try {
+    const result = await fetchJsonWithFallback(settings, SECTOR_FLOW_URL);
+    const rows = result.data?.data?.diff || [];
+    const parsed = rows.map(row => ({
+      code: row.f12 || null,
+      name: row.f14 || null,
+      changePct: finiteNumber(row.f3),
+      mainNetInflowYi: asYi(row.f62),
+      mainNetInflowPct: finiteNumber(row.f184),
+      leaderName: row.f204 || null,
+      leaderCode: row.f205 || null,
+    })).filter(row => row.name && row.mainNetInflowYi != null);
+    if (parsed.length === 0) throw new Error('行业资金流返回空列表');
+
+    const descending = [...parsed].sort((a, b) => b.mainNetInflowYi - a.mainNetInflowYi);
+    const ascending = [...parsed].sort((a, b) => a.mainNetInflowYi - b.mainNetInflowYi);
+    return createDatasetStatus('READY', {
+      source: `Eastmoney push2delay sector flow (${result.source})`,
+      sourceUrl: SECTOR_FLOW_URL,
+      fetchedAt,
+      values: {
+        indicator: '今日',
+        sectorType: '行业资金流',
+        totalSectors: result.data?.data?.total || parsed.length,
+        topInflow: descending.slice(0, 10),
+        topOutflow: ascending.slice(0, 10),
+      },
+    });
+  } catch (error) {
+    return createDatasetStatus('MISSING', {
+      source: 'Eastmoney push2delay sector flow + custom proxy + AllOrigins',
+      sourceUrl: SECTOR_FLOW_URL,
+      fetchedAt,
+      reason: `行业资金流获取失败：${error.message}`,
+    });
+  }
+};
+
+export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => {
+  const fetchedAt = new Date().toISOString();
+  const marketEnabled = options.marketEnabled !== false;
+  const marketQuoteUrl = `https://qt.gtimg.cn/q=${buildMarketQuoteQuery()}`;
+  const emptyMarket = createDatasetStatus(marketEnabled ? 'MISSING' : 'DISABLED', {
+    source: 'Tencent/Eastmoney market radar',
+    sourceUrls: [
+      marketQuoteUrl,
+      'https://push2.eastmoney.com/api/qt/ulist.np/get?secids=1.000001,0.399001&fields=f104,f105,f106',
+    ],
+    fetchedAt,
+    reason: marketEnabled ? '行情快照尚未获取' : '用户关闭大盘雷达，本轮不抓取大盘数据',
+  });
+
+  let marketResult = null;
+  try {
+    if (marketEnabled) {
+      marketResult = await fetchAdvancedMarketSnapshot(settings, options.depth || 'full');
+    }
+  } catch (error) {
+    emptyMarket.reason = `行情雷达失败：${error.message}`;
+  }
+
+  const market = marketResult?.snapshot;
+  const breadthFeatures = calculateBreadthFeatures(
+    market?.upCount,
+    market?.downCount,
+    market?.totalCount,
+    market?.limitUpCount,
+    market?.limitDownCount,
+  );
+  const todayTurnover = market?.todayTurnoverYi ?? null;
+  const priorTurnover = await loadPriorTurnover(options.firestoreContext, shanghaiDate(fetchedAt));
+  const turnoverFeatures = calculateTurnoverFeatures(todayTurnover, priorTurnover);
+  const turnover = createDatasetStatus(turnoverFeatures.status, {
+    source: 'Tencent index quote + persisted market snapshots',
+    sourceUrls: [
+      marketQuoteUrl,
+      'Firestore:artifacts/{appId}/users/{userId}/market_quant_snapshots',
+    ],
+    asOf: market?.asOf || fetchedAt,
+    fetchedAt,
+    reason: turnoverFeatures.reason,
+    values: turnoverFeatures,
+  });
+
+  let northbound;
+  try {
+    const result = await fetchJsonWithFallback(settings, NORTHBOUND_URL);
+    northbound = parseNorthbound(result.data, result.source, fetchedAt);
+  } catch (error) {
+    northbound = createDatasetStatus('MISSING', {
+      source: 'Eastmoney push2delay + custom proxy + AllOrigins',
+      sourceUrl: NORTHBOUND_URL,
+      fetchedAt,
+      reason: `浏览器跨域、东财反爬或代理失败：${error.message}`,
+    });
+  }
+
+  const macro = await fetchMacroSnapshot(settings, fetchedAt);
+  const sectorFlow = await fetchSectorFlowSnapshot(settings, fetchedAt);
+
+  const marketDataset = marketResult
+    ? createDatasetStatus(market.status || 'READY', {
+      source: market.source || 'Tencent + Eastmoney',
+      sourceUrls: [
+        market.sourceUrl || marketQuoteUrl,
+        'https://push2.eastmoney.com/api/qt/ulist.np/get?secids=1.000001,0.399001&fields=f104,f105,f106',
+        ...(market.limitCountsSourceUrl ? [market.limitCountsSourceUrl] : []),
+      ],
+      asOf: market.asOf || fetchedAt,
+      fetchedAt,
+      reason: market.reason,
+      values: {
+        todayTurnoverYi: market.todayTurnoverYi,
+        ...breadthFeatures,
+        assets: market.assets,
+        intraday: market.intraday,
+        klines: market.klines,
+      },
+    })
+    : emptyMarket;
+
+  const snapshot = {
+    schemaVersion: 'quantitative_snapshot.v1',
+    asOf: market?.asOf || fetchedAt,
+    fetchedAt,
+    datasets: {
+      market: marketDataset,
+      turnover,
+      northbound,
+      macro,
+      sectorFlow,
+    },
+    marketText: marketResult?.text || '',
+  };
+  snapshot.text = formatQuantitativeSnapshot(snapshot);
+  return snapshot;
+};

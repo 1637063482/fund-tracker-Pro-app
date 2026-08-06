@@ -7,6 +7,81 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* 不支持 View Transitions 的浏览器使用单一合成层淡出旧主题 */
+html.theme-transitioning::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 99998;
+  pointer-events: none;
+  opacity: 1;
+}
+
+html.theme-transitioning.theme-transition-from-light::before {
+  background-color: #f8fafc;
+}
+
+html.theme-transitioning.theme-transition-from-dark::before {
+  background-color: #0f172a;
+}
+
+html.theme-transitioning.theme-transition-ready::before {
+  animation: theme-crossfade 320ms ease-out forwards;
+}
+
+/* 原生整页过渡接管时长，关闭组件自身不同步的颜色动画 */
+html.theme-native-transitioning,
+html.theme-native-transitioning #root,
+html.theme-native-transitioning #root *,
+html.theme-native-transitioning #root *::before,
+html.theme-native-transitioning #root *::after {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(root) {
+    animation-duration: 320ms;
+    animation-timing-function: ease-out;
+  }
+
+  ::view-transition-old(root) {
+    animation: theme-fade-out 320ms ease-in-out both;
+    z-index: 1;
+  }
+
+  ::view-transition-new(root) {
+    animation: theme-fade-in 320ms ease-in-out both;
+    z-index: 2;
+  }
+}
+
+@keyframes theme-crossfade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes theme-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes theme-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-transitioning::before {
+    display: none;
+  }
+
+  ::view-transition-group(root),
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+}
+
 /* ==========================================
    Design Tokens
    ========================================== */

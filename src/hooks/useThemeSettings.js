@@ -1,5 +1,6 @@
 // Hook: Theme and settings management extracted from App.jsx
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { settingsDao } from '../services/firestoreDao';
 import { db } from '../config/firebase';
 
@@ -14,27 +15,83 @@ const DEFAULT_SETTINGS = {
   autoLogoutMinutes: 15, searchResultCount: 6
 };
 
+export const THEME_TRANSITION_DURATION_MS = 320;
+
 export function useThemeSettings(user) {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [theme, setTheme] = useState('light');
   const [showAmounts, setShowAmounts] = useState(true);
   const [settingsReady, setSettingsReady] = useState(false);
+  const themeTransitionFrameRef = useRef(null);
+  const themeTransitionTimerRef = useRef(null);
 
   const togglePrivacy = useCallback(() => setShowAmounts(prev => !prev), []);
+  const clearThemeTransition = useCallback(() => {
+    const root = document.documentElement;
+    if (themeTransitionFrameRef.current !== null) {
+      window.cancelAnimationFrame(themeTransitionFrameRef.current);
+      themeTransitionFrameRef.current = null;
+    }
+    if (themeTransitionTimerRef.current !== null) {
+      window.clearTimeout(themeTransitionTimerRef.current);
+      themeTransitionTimerRef.current = null;
+    }
+    root.classList.remove('theme-transitioning', 'theme-transition-ready', 'theme-transition-from-light', 'theme-transition-from-dark', 'theme-native-transitioning');
+  }, []);
+
+  const startThemeTransition = useCallback((fromTheme) => {
+    const root = document.documentElement;
+    clearThemeTransition();
+    root.classList.add('theme-transitioning');
+    root.classList.add(`theme-transition-from-${fromTheme}`);
+
+    themeTransitionFrameRef.current = window.requestAnimationFrame(() => {
+      root.classList.add('theme-transition-ready');
+      themeTransitionFrameRef.current = null;
+      themeTransitionTimerRef.current = window.setTimeout(() => {
+        root.classList.remove('theme-transitioning', 'theme-transition-ready', 'theme-transition-from-light', 'theme-transition-from-dark');
+        themeTransitionTimerRef.current = null;
+      }, THEME_TRANSITION_DURATION_MS);
+    });
+  }, [clearThemeTransition]);
+
   const toggleTheme = useCallback(() => {
     const newTheme = theme === 'dark' ? 'light' : 'dark';
-    setTheme(newTheme);
+    const root = document.documentElement;
+    const prefersReducedMotion = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (typeof document.startViewTransition === 'function' && !prefersReducedMotion) {
+      try {
+        root.classList.add('theme-native-transitioning');
+        const viewTransition = document.startViewTransition(() => {
+          flushSync(() => setTheme(newTheme));
+        });
+        viewTransition.finished.then(clearThemeTransition, clearThemeTransition);
+      } catch (error) {
+        console.warn('原生主题过渡不可用，使用兼容过渡:', error);
+        startThemeTransition(theme);
+        setTheme(newTheme);
+      }
+    } else {
+      startThemeTransition(theme);
+      setTheme(newTheme);
+    }
     // 持久化主题偏好到 Firestore，确保 F5 刷新不丢失
     if (user && db) {
       settingsDao.set(user.uid, { theme: newTheme }).catch(err =>
         console.error('主题设置保存失败:', err)
       );
     }
-  }, [user, theme]);
+  }, [user, theme, clearThemeTransition, startThemeTransition]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
   }, [theme]);
+
+  useEffect(() => () => {
+    clearThemeTransition();
+  }, [clearThemeTransition]);
 
   // Load settings via realtime DAO listener
   useEffect(() => {
@@ -50,14 +107,19 @@ export function useThemeSettings(user) {
   }, [user]);
 
   const handleSaveSettings = async (newSettings) => {
-    if (!user || !db) return;
+    if (!user || !db) return false;
+    const previousSettings = Object.fromEntries(
+      Object.keys(newSettings).map(key => [key, settings[key]])
+    );
     setSettings(prev => ({ ...prev, ...newSettings }));
     try {
       await settingsDao.set(user.uid, newSettings);
+      return true;
     } catch (error) {
       console.error('保存云端设置失败:', error);
       // Rollback local state on failure
-      setSettings(prev => ({ ...prev }));
+      setSettings(prev => ({ ...prev, ...previousSettings }));
+      return false;
     }
   };
 

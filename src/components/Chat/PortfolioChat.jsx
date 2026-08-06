@@ -1,6 +1,6 @@
 // AI 投资对话组件：资产 Copilot 聊天面板，支持联网搜索、大盘雷达、文件上传解析、AI 参数调节与战略记忆库
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { MessageSquare, X, Send, RefreshCw, Trash2, Bot, User, Sparkles, Globe, Target, Brain, Activity, Paperclip, Edit, Check, SlidersHorizontal, Plus, ChevronDown, Share2, MessageCircle } from 'lucide-react';
+import { MessageSquare, X, Send, RefreshCw, Trash2, Bot, User, Sparkles, Globe, Target, Brain, Activity, Paperclip, Edit, Check, SlidersHorizontal, Plus, ChevronDown, Share2, MessageCircle, Radar } from 'lucide-react';
 import { chatWithPortfolioAI } from '../../utils/ai';
 import { extractDataFromImage } from '../../services/fileParser';
 import { debugLog } from '../../utils/debugLog';
@@ -9,13 +9,17 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useModalAnimation } from '../../hooks/useModalAnimation';
 import { useFileUpload } from '../../hooks/useFileUpload';
 import { ActionCard } from './ActionCard';
-import { dispatchAction, handleScoreRecord } from './actionHandlers';
+import { MarketOpportunityPool, getActiveMarketOpportunities } from './MarketOpportunityPool';
+import { dispatchAction, handleMarketOpportunityRecord, handleScoreRecord, migrateLegacySnapshots } from './actionHandlers';
 import { ImageModal } from '../UI/ImageModal';
 import { AppleSelect } from '../UI/AppleSelect';
 import { Tooltip } from '../UI/Tooltip';
 import { AnimatedModal } from '../UI/AnimatedModal';
 import { doc, setDoc, getDoc, getDocs, onSnapshot, collection, query, orderBy, limit, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db, appId } from '../../config/firebase';
+import { buildConversationPatch, formatNewConversationTitle, getConversationTitle, isConversationTitleLocked, selectLastActiveConversation, sortConversationEntries } from '../../utils/conversationMeta';
+import { buildMarketReviewDigest, selectLatestMarketReviews } from '../../utils/ai/market-policy';
+import { marketOpportunitiesDao } from '../../services/firestoreDao';
 
 // 渲染AI备忘录核心逻辑：复用对话框的 Markdown 解析器，AI 可自由选择颜色/格式
 const renderMemoText = (text) => {
@@ -46,25 +50,18 @@ const formatMessageTime = (timestamp) => {
   }
 };
 
-// === Firestore 持久化工具：消除 5 处重复的 setDoc 模板 ===
-const persistConversation = (convId, msgs, user, conversations) => {
-  if (!user) return Promise.resolve();
-  const ref = doc(db, 'artifacts', appId, 'users', user.uid, 'chat_convs', convId);
-  const existing = conversations[convId]?.createdAt;
-  const payload = { messages: msgs };
-  if (!existing) {
-    const lastUserMsg = [...msgs].reverse().find(m => m.role === 'user');
-    payload.title = lastUserMsg ? lastUserMsg.content.substring(0, 30) + (lastUserMsg.content.length > 30 ? '...' : '') : '新对话';
-    payload.createdAt = new Date().toISOString();
-  } else {
-    payload.createdAt = existing;
-  }
-  return setDoc(ref, payload, { merge: true });
+const persistAutomaticMarketRecords = async (actions, user) => {
+  const scoreRecords = actions.filter(action => action.toolType === 'score_record');
+  const opportunityRecords = actions.filter(action => action.toolType === 'market_opportunity_record');
+
+  for (const action of scoreRecords) await handleScoreRecord({ action, user });
+  for (const action of opportunityRecords) await handleMarketOpportunityRecord({ action, user });
 };
 
 export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAddTodo, onUpdateTodo, onDeleteTodo, onSaveSettings, todos }) => {
   // 🌟 核心修复：状态声明正确移入组件内部
   const [memos, setMemos] = useState([]);
+  const [marketOpportunities, setMarketOpportunities] = useState([]);
   const sendBtnRef = useRef(null); 
 
   // 🌟 核心修复：Effect 监听器正确移入组件内部
@@ -82,13 +79,15 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
   const [chatTriggerRect, setChatTriggerRect] = useState(null);
   const [memoTriggerRect, setMemoTriggerRect] = useState(null);
   const [showButton, setShowButton] = useState(true);
-  const { isOpen, open, close: animClose, overlayStyle, panelStyle } = useModalAnimation(null, chatTriggerRect, settings.animationSpeed || 1.0);
+  const { isOpen, phase, open, close: animClose, overlayStyle, backdropStyle, panelStyle } = useModalAnimation(null, chatTriggerRect, settings.animationSpeed || 1.0);
 
   const handleOpen = useCallback((e) => {
-    setChatTriggerRect(e.currentTarget.getBoundingClientRect());
+    const triggerRect = e.currentTarget.getBoundingClientRect();
+    setChatTriggerRect(triggerRect);
     setShowButton(false);
     setIsChatClosing(false);
-    open();
+    // 将本次点击捕获的按钮位置直接交给 Hook，避免父子状态批处理时先以居中初始值提交一帧。
+    open(triggerRect);
   }, [open]);
 
   const handleClose = useCallback(() => {
@@ -101,6 +100,12 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
   const [useWebSearch, setUseWebSearch] = useState(true);
   const [enableMacroRadar, setEnableMacroRadar] = useState(false);
   const [isMemoModalOpen, setIsMemoModalOpen] = useState(false);
+  const [isMarketOpportunityPoolOpen, setIsMarketOpportunityPoolOpen] = useState(false);
+  const [marketOpportunityTriggerRect, setMarketOpportunityTriggerRect] = useState(null);
+  const [isMarketOpportunityPoolOpening, setIsMarketOpportunityPoolOpening] = useState(true);
+  const [isMarketOpportunityPoolClosing, setIsMarketOpportunityPoolClosing] = useState(false);
+  const marketOpportunityPoolCloseTimeoutRef = useRef(null);
+  const marketOpportunityPoolTransitionRef = useRef(0);
   const [zoomedImage, setZoomedImage] = useState(null);
   // [attachment/previewUrl/fileInputRef/ocrEngine now provided by useFileUpload hook]
   const { attachment, setAttachment, previewUrl, setPreviewUrl, ocrEngine, setOcrEngine, fileInputRef, handleFileChange, removeAttachment: removeAttachmentHook } = useFileUpload();
@@ -109,17 +114,37 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
   const [isChatClosing, setIsChatClosing] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null);
   const [confirmTriggerRect, setConfirmTriggerRect] = useState(null);
+  const [confirmOpenRequest, setConfirmOpenRequest] = useState(0);
   const [isMemoClosing, setIsMemoClosing] = useState(false);
   const [isMemoOpening, setIsMemoOpening] = useState(true);
-  const [scoringHistory, setScoringHistory] = useState(null); // 当前展示的打分历史（null=面板关闭）
+  const memoCloseTimeoutRef = useRef(null);
+  const memoTransitionRef = useRef(0);
+  const [scoringHistory, setScoringHistory] = useState(null); // 当前展示的市场复核历史（null=面板关闭）
   const [isScoringClosing, setIsScoringClosing] = useState(false);
   const [isScoringOpening, setIsScoringOpening] = useState(true);
   const [scoringTriggerRect, setScoringTriggerRect] = useState(null);
+  const scoringCloseTimeoutRef = useRef(null);
+  const scoringTransitionRef = useRef(0);
   const [isScoringLoading, setIsScoringLoading] = useState(false);   // 硬加载（无缓存时显示 spinner）
   const [isScoringRefreshing, setIsScoringRefreshing] = useState(false); // 后台刷新中（有缓存时显示小指示器）
   const scoringCacheRef = useRef({ data: null, fetchedAt: 0 });     // 内存缓存
 
-  // 带缓存的打分快照拉取（stale-while-revalidate）
+  const requestConfirmAction = useCallback((action) => {
+    setConfirmOpenRequest(request => request + 1);
+    setConfirmAction(action);
+  }, []);
+
+  useEffect(() => {
+    if (!user || !db) return;
+    migrateLegacySnapshots({ user }).catch(err => console.error('迁移旧版打分快照失败:', err));
+  }, [user]);
+
+  useEffect(() => {
+    if (!user || !db) return;
+    return marketOpportunitiesDao.getAll(user.uid, setMarketOpportunities);
+  }, [user]);
+
+  // 带缓存的市场复核快照拉取（stale-while-revalidate）
   const loadScoringHistory = useCallback(async ({ forceRefresh = false } = {}) => {
     if (!user || !db) return;
     const CACHE_TTL = 5 * 60 * 1000;       // 5分钟内视为新鲜
@@ -143,15 +168,19 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
       setIsScoringLoading(false);
       setIsScoringRefreshing(true);
       try {
-        const snapRef = collection(db, 'artifacts', appId, 'users', user.uid, 'scoring_snapshots');
-        const q = query(snapRef, orderBy('date', 'desc'), limit(30));
+        const snapRef = collection(db, 'artifacts', appId, 'users', user.uid, 'market_assessments');
+        const q = query(snapRef, orderBy('createdAt', 'desc'), limit(30));
         const snapshot = await getDocs(q);
-        const data = [];
-        snapshot.forEach(doc => data.push({ id: doc.id, ...doc.data() }));
+        const records = [];
+        snapshot.forEach(doc => records.push({ id: doc.id, ...doc.data() }));
+        const data = selectLatestMarketReviews(records).map(review => ({
+          ...review,
+          decisionSummary: buildMarketReviewDigest(review),
+        }));
         scoringCacheRef.current = { data, fetchedAt: Date.now() };
         setScoringHistory(data);
       } catch (err) {
-        console.error('后台刷新打分快照失败:', err);
+        console.error('后台刷新市场复核快照失败:', err);
       } finally {
         setIsScoringRefreshing(false);
       }
@@ -162,15 +191,19 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
     setIsScoringLoading(true);
     setIsScoringRefreshing(false);
     try {
-      const snapRef = collection(db, 'artifacts', appId, 'users', user.uid, 'scoring_snapshots');
-      const q = query(snapRef, orderBy('date', 'desc'), limit(30));
+      const snapRef = collection(db, 'artifacts', appId, 'users', user.uid, 'market_assessments');
+      const q = query(snapRef, orderBy('createdAt', 'desc'), limit(30));
       const snapshot = await getDocs(q);
-      const data = [];
-      snapshot.forEach(doc => data.push({ id: doc.id, ...doc.data() }));
+      const records = [];
+      snapshot.forEach(doc => records.push({ id: doc.id, ...doc.data() }));
+      const data = selectLatestMarketReviews(records).map(review => ({
+        ...review,
+        decisionSummary: buildMarketReviewDigest(review),
+      }));
       scoringCacheRef.current = { data, fetchedAt: Date.now() };
       setScoringHistory(data);
     } catch (err) {
-      console.error('拉取打分快照失败:', err);
+      console.error('拉取市场复核快照失败:', err);
       setScoringHistory([]);
     } finally {
       setIsScoringLoading(false);
@@ -227,7 +260,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
 
   // 🌟 新增：物理抹除 AI 记忆的函数
   const handleDeleteMemo = async (memoId) => {
-      setConfirmAction({
+      requestConfirmAction({
         message: '确定要抹除 AI 的这条战略记忆吗？',
         onConfirm: async () => {
           try {
@@ -276,7 +309,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
       
       // 3. 填入最高级系统指令
       const inspectionPrompt = "执行例行巡检。\n\n请严格按照第五层批量巡检步骤执行：\n1. 量化重算：get_market_historical_intraday(sh000001,day,120)取ATR/RSI/年筹码 → 遍历权益标的调get_fund_risk_metrics取MDD+IR → 基于ATR×1.5重算网格步长+筹码验证+斐波那契\n2. 执行第四层完整打分\n3. 战术拦截：逐只按标签+得分矩阵分发指令\n4. 防污染墙：禁止单日战术分篡改长线战略备忘\n5. 输出巡检报告：每只标注得分|CIO判定|击球区(ATR步长)|MDD约束|筹码支撑。过时净值/快照数据直接覆写，战略定调仅在基本面逻辑破裂时修改。";
-      setInput(inspectionPrompt);
+      setInput(inspectionPrompt.replace('CIO判定', '市场许可'));
       
       // 4. 延迟 200ms 等待 React 状态更新后触发发送
       setTimeout(() => {
@@ -287,25 +320,134 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
   // 多对话状态
   const [conversations, setConversations] = useState({}); // { convId: { title, createdAt, lastMessage } }
   const [activeConvId, setActiveConvId] = useState('default');
+  const [conversationListReady, setConversationListReady] = useState(false);
   const [showConvList, setShowConvList] = useState(false);
   const [convListTriggerRect, setConvListTriggerRect] = useState(null);
   const [isConvListOpening, setIsConvListOpening] = useState(true);
   const [isConvListClosing, setIsConvListClosing] = useState(false);
+  const convListCloseTimeoutRef = useRef(null);
+  const convListTransitionRef = useRef(0);
   const [editingConvId, setEditingConvId] = useState(null);
   const [editTitleValue, setEditTitleValue] = useState('');
 
-  const handleStartEditTitle = useCallback((convId, currentTitle) => {
-    setEditingConvId(convId);
-    setEditTitleValue(currentTitle || '');
+  const nestedFlipCloseDuration = Math.round(780 * (settings.animationSpeed || 1) * 2.0);
+
+  const openMemoModal = useCallback((e) => {
+    const transition = ++memoTransitionRef.current;
+    if (memoCloseTimeoutRef.current !== null) {
+      clearTimeout(memoCloseTimeoutRef.current);
+      memoCloseTimeoutRef.current = null;
+    }
+    setMemoTriggerRect(e.currentTarget.getBoundingClientRect());
+    setIsMemoModalOpen(true);
+    setIsMemoClosing(false);
+    setIsMemoOpening(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (memoTransitionRef.current === transition) setIsMemoOpening(false);
+    }));
   }, []);
 
-  const handleSaveTitle = useCallback(async (convId) => {
-    const newTitle = editTitleValue.trim();
-    if (newTitle && user && db) {
-      await updateDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'chat_convs', convId), { title: newTitle }).catch(err => console.warn('更新对话标题失败:', err));
+  const closeMemoModal = useCallback(() => {
+    const transition = ++memoTransitionRef.current;
+    if (memoCloseTimeoutRef.current !== null) clearTimeout(memoCloseTimeoutRef.current);
+    setIsMemoClosing(true);
+    memoCloseTimeoutRef.current = setTimeout(() => {
+      memoCloseTimeoutRef.current = null;
+      if (memoTransitionRef.current !== transition) return;
+      setIsMemoModalOpen(false);
+      setIsMemoClosing(false);
+    }, nestedFlipCloseDuration);
+  }, [nestedFlipCloseDuration]);
+
+  const openMarketOpportunityPool = useCallback((e) => {
+    const transition = ++marketOpportunityPoolTransitionRef.current;
+    if (marketOpportunityPoolCloseTimeoutRef.current !== null) {
+      clearTimeout(marketOpportunityPoolCloseTimeoutRef.current);
+      marketOpportunityPoolCloseTimeoutRef.current = null;
     }
-    setEditingConvId(null);
-  }, [editTitleValue, user, db]);
+    setMarketOpportunityTriggerRect(e.currentTarget.getBoundingClientRect());
+    setIsMarketOpportunityPoolOpen(true);
+    setIsMarketOpportunityPoolClosing(false);
+    setIsMarketOpportunityPoolOpening(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (marketOpportunityPoolTransitionRef.current === transition) setIsMarketOpportunityPoolOpening(false);
+    }));
+  }, []);
+
+  const closeMarketOpportunityPool = useCallback(() => {
+    const transition = ++marketOpportunityPoolTransitionRef.current;
+    if (marketOpportunityPoolCloseTimeoutRef.current !== null) clearTimeout(marketOpportunityPoolCloseTimeoutRef.current);
+    setIsMarketOpportunityPoolOpening(false);
+    setIsMarketOpportunityPoolClosing(true);
+    marketOpportunityPoolCloseTimeoutRef.current = setTimeout(() => {
+      marketOpportunityPoolCloseTimeoutRef.current = null;
+      if (marketOpportunityPoolTransitionRef.current !== transition) return;
+      setIsMarketOpportunityPoolOpen(false);
+      setIsMarketOpportunityPoolClosing(false);
+    }, nestedFlipCloseDuration);
+  }, [nestedFlipCloseDuration]);
+
+  const openConvList = useCallback((e) => {
+    const transition = ++convListTransitionRef.current;
+    if (convListCloseTimeoutRef.current !== null) {
+      clearTimeout(convListCloseTimeoutRef.current);
+      convListCloseTimeoutRef.current = null;
+    }
+    setConvListTriggerRect(e.currentTarget.getBoundingClientRect());
+    setShowConvList(true);
+    setIsConvListClosing(false);
+    setIsConvListOpening(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (convListTransitionRef.current === transition) setIsConvListOpening(false);
+    }));
+  }, []);
+
+  const closeConvList = useCallback(() => {
+    const transition = ++convListTransitionRef.current;
+    if (convListCloseTimeoutRef.current !== null) clearTimeout(convListCloseTimeoutRef.current);
+    setIsConvListClosing(true);
+    convListCloseTimeoutRef.current = setTimeout(() => {
+      convListCloseTimeoutRef.current = null;
+      if (convListTransitionRef.current !== transition) return;
+      setShowConvList(false);
+      setIsConvListClosing(false);
+    }, nestedFlipCloseDuration);
+  }, [nestedFlipCloseDuration]);
+
+  const openScoringHistory = useCallback((e) => {
+    const transition = ++scoringTransitionRef.current;
+    if (scoringCloseTimeoutRef.current !== null) {
+      clearTimeout(scoringCloseTimeoutRef.current);
+      scoringCloseTimeoutRef.current = null;
+    }
+    setScoringTriggerRect(e.currentTarget.getBoundingClientRect());
+    setIsScoringClosing(false);
+    setIsScoringOpening(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (scoringTransitionRef.current === transition) setIsScoringOpening(false);
+    }));
+  }, []);
+
+  const closeScoringHistory = useCallback(() => {
+    const transition = ++scoringTransitionRef.current;
+    if (scoringCloseTimeoutRef.current !== null) clearTimeout(scoringCloseTimeoutRef.current);
+    setIsScoringClosing(true);
+    scoringCloseTimeoutRef.current = setTimeout(() => {
+      scoringCloseTimeoutRef.current = null;
+      if (scoringTransitionRef.current !== transition) return;
+      setScoringHistory(null);
+      setIsScoringClosing(false);
+    }, nestedFlipCloseDuration);
+  }, [nestedFlipCloseDuration]);
+
+  useEffect(() => {
+    return () => {
+      if (memoCloseTimeoutRef.current !== null) clearTimeout(memoCloseTimeoutRef.current);
+      if (marketOpportunityPoolCloseTimeoutRef.current !== null) clearTimeout(marketOpportunityPoolCloseTimeoutRef.current);
+      if (convListCloseTimeoutRef.current !== null) clearTimeout(convListCloseTimeoutRef.current);
+      if (scoringCloseTimeoutRef.current !== null) clearTimeout(scoringCloseTimeoutRef.current);
+    };
+  }, []);
 
   const convListFlip = useMemo(() => {
     if (!convListTriggerRect) return null;
@@ -336,6 +478,68 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
   messagesRef.current = messages;
   const conversationsRef = useRef(conversations);
   conversationsRef.current = conversations;
+  const conversationsHydratedRef = useRef(false);
+
+  const persistConversation = useCallback(async (convId, msgs) => {
+    if (!user || !db) return;
+
+    const metadata = conversationsRef.current[convId] || {};
+    const payload = buildConversationPatch(msgs, metadata);
+    const nextMetadata = {
+      ...metadata,
+      title: payload.title,
+      titleLocked: payload.titleLocked,
+      createdAt: payload.createdAt,
+      lastActiveAt: payload.lastActiveAt,
+      lastMessage: payload.title,
+    };
+
+    conversationsRef.current = { ...conversationsRef.current, [convId]: nextMetadata };
+    setConversations(prev => ({ ...prev, [convId]: { ...(prev[convId] || {}), ...nextMetadata } }));
+
+    const ref = doc(db, 'artifacts', appId, 'users', user.uid, 'chat_convs', convId);
+    return setDoc(ref, payload, { merge: true });
+  }, [user]);
+
+  const markConversationActive = useCallback((convId, timestamp = new Date().toISOString()) => {
+    const metadata = conversationsRef.current[convId] || {};
+    const nextMetadata = { ...metadata, lastActiveAt: timestamp };
+    conversationsRef.current = { ...conversationsRef.current, [convId]: nextMetadata };
+    setConversations(prev => ({ ...prev, [convId]: { ...(prev[convId] || {}), ...nextMetadata } }));
+
+    if (!user || !db) return Promise.resolve();
+    return setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'chat_convs', convId), {
+      lastActiveAt: timestamp
+    }, { merge: true });
+  }, [user]);
+
+  const handleStartEditTitle = useCallback((convId, currentTitle) => {
+    setEditingConvId(convId);
+    setEditTitleValue(currentTitle || '');
+  }, []);
+
+  const handleSaveTitle = useCallback(async (convId) => {
+    const newTitle = editTitleValue.trim();
+    if (newTitle && user && db) {
+      const timestamp = new Date().toISOString();
+      const metadata = conversationsRef.current[convId] || {};
+      const nextMetadata = {
+        ...metadata,
+        title: newTitle,
+        titleLocked: true,
+        lastActiveAt: timestamp,
+        lastMessage: newTitle,
+      };
+      conversationsRef.current = { ...conversationsRef.current, [convId]: nextMetadata };
+      setConversations(prev => ({ ...prev, [convId]: { ...(prev[convId] || {}), ...nextMetadata } }));
+      await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'chat_convs', convId), {
+        title: newTitle,
+        titleLocked: true,
+        lastActiveAt: timestamp
+      }, { merge: true }).catch(err => console.warn('更新对话标题失败:', err));
+    }
+    setEditingConvId(null);
+  }, [editTitleValue, user]);
 
   // 🌟 按对话设置加载状态
   const setConvLoading = useCallback((convId, loading) => {
@@ -353,83 +557,127 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
   const prevIsLoadingRef = useRef(isLoading);
   const prevMsgLengthRef = useRef(messages.length);
   const prevScrollMsgLenRef = useRef(messages.length);
-  const prevIsOpenRef = useRef(isOpen);
+  const prevPhaseRef = useRef(phase);
+  const phaseRef = useRef(phase);
   const scrollTimerRef = useRef(null);
+  const scrollGenerationRef = useRef(0);
+  const flipScrollPendingRef = useRef(false);
+  phaseRef.current = phase;
 
   const scrollToBottom = useCallback((behavior = 'smooth') => {
     messagesEndRef.current?.scrollIntoView({ behavior });
   }, []);
 
-  useEffect(() => {
-    // 场景 1：聊天框刚刚被打开 → 等 FLIP 动画播完再滚动
-    if (isOpen && !prevIsOpenRef.current) {
-      const openDelay = Math.round(800 * (settings.animationSpeed || 1));
-      scrollTimerRef.current = setTimeout(() => scrollToBottom('smooth'), openDelay);
+  const clearScrollTimer = useCallback(() => {
+    scrollGenerationRef.current += 1;
+    if (scrollTimerRef.current !== null) {
+      clearTimeout(scrollTimerRef.current);
+      scrollTimerRef.current = null;
     }
-    // 场景 2：新消息到达 → 立即滚 + 延迟补滚（等 markdown/卡片渲染完）
-    else if (isOpen && messages.length > prevMsgLengthRef.current) {
-      scrollToBottom('auto'); // 先瞬间跳底
-      scrollTimerRef.current = setTimeout(() => scrollToBottom('smooth'), 200);
+  }, []);
+
+  const scheduleScroll = useCallback((behavior, delay) => {
+    clearScrollTimer();
+    const generation = scrollGenerationRef.current;
+    scrollTimerRef.current = setTimeout(() => {
+      scrollTimerRef.current = null;
+      if (generation !== scrollGenerationRef.current || phaseRef.current !== 'open') return;
+      flipScrollPendingRef.current = false;
+      scrollToBottom(behavior);
+    }, delay);
+  }, [clearScrollTimer, scrollToBottom]);
+
+  useEffect(() => {
+    const previousPhase = prevPhaseRef.current;
+    const justOpened = phase === 'open' && previousPhase !== 'open';
+    const hasNewMessages = messages.length > prevMsgLengthRef.current;
+    const replyFinished = phase === 'open'
+      && !isLoading
+      && prevIsLoadingRef.current
+      && messages.length > prevScrollMsgLenRef.current;
+
+    // phase==='opening' 时只允许 FLIP 自己推进，禁止滚动副作用抢占布局时序。
+    if (phase !== 'open') {
+      flipScrollPendingRef.current = false;
+      clearScrollTimer();
+    } else if (justOpened) {
+      // phase 进入 open 只代表已提交最终样式，CSS transition 仍需完整跑完。
+      flipScrollPendingRef.current = true;
+      const openDelay = Math.round(800 * (settings.animationSpeed || 1));
+      scheduleScroll('smooth', openDelay);
+    } else if (!flipScrollPendingRef.current && hasNewMessages) {
+      // 新消息到达 → 立即滚 + 延迟补滚（等 Markdown/卡片渲染完）
+      scrollToBottom('auto');
+      scheduleScroll('smooth', 200);
+    } else if (!flipScrollPendingRef.current && replyFinished) {
+      // AI 回复完成 → 补一次滚底
+      scheduleScroll('smooth', 250);
     }
 
     prevMsgLengthRef.current = messages.length;
-    prevIsOpenRef.current = isOpen;
-
-    return () => {
-      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
-    };
-  }, [messages.length, isOpen, settings.animationSpeed, scrollToBottom]);
-
-  // 场景 3：AI 回复完成 → 补一次滚底。仅当有新消息加入时才滚，卡片状态变更不触发
-  useEffect(() => {
-    if (isOpen && !isLoading && prevIsLoadingRef.current && messages.length > prevScrollMsgLenRef.current) {
-      scrollTimerRef.current = setTimeout(() => scrollToBottom('smooth'), 250);
-    }
+    prevPhaseRef.current = phase;
     prevIsLoadingRef.current = isLoading;
     prevScrollMsgLenRef.current = messages.length;
-    return () => {
-      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
-    };
-  }, [isLoading, isOpen, messages.length, scrollToBottom]);
+  }, [phase, isLoading, messages.length, settings.animationSpeed, scrollToBottom, clearScrollTimer, scheduleScroll]);
+
+  useEffect(() => () => clearScrollTimer(), [clearScrollTimer]);
 
   // 从 chat_convs 集合直接加载对话列表（每个文档自带 title+createdAt）
   useEffect(() => {
     if (!user || !db) return;
+    conversationsHydratedRef.current = false;
+    setConversationListReady(false);
     const convsRef = collection(db, 'artifacts', appId, 'users', user.uid, 'chat_convs');
     const unsub = onSnapshot(query(convsRef), (snapshot) => {
       const list = {};
       snapshot.forEach(docSnap => {
         const d = docSnap.data();
-        if (d.messages?.length > 0) {
-          const lastUserMsg = [...d.messages].reverse().find(m => m.role === 'user');
+        if (d.messages?.length > 0 || d.title || d.createdAt) {
+          const messages = d.messages || [];
+          const lastUserMsg = [...messages].reverse().find(m => m.role === 'user');
           list[docSnap.id] = {
-            title: d.title || (lastUserMsg ? lastUserMsg.content.substring(0, 30) : '新对话'),
+            title: docSnap.id === 'default' ? '默认对话' : getConversationTitle(messages, d),
+            titleLocked: isConversationTitleLocked(d),
             createdAt: d.createdAt || '',
-            lastMessage: d.title || ''
+            lastActiveAt: d.lastActiveAt || [...messages].reverse().find(message => message?.timestamp)?.timestamp || d.updatedAt || d.createdAt || '',
+            lastMessage: lastUserMsg?.content || ''
           };
         }
       });
       // 确保 default 始终存在
       if (!list.default) {
-        list.default = { title: '默认对话', createdAt: '', lastMessage: '' };
+        list.default = { title: '默认对话', titleLocked: true, createdAt: '', lastActiveAt: '', lastMessage: '' };
+      }
+      if (!conversationsHydratedRef.current) {
+        const restoredConvId = selectLastActiveConversation(list);
+        activeConvIdRef.current = restoredConvId;
+        setActiveConvId(restoredConvId);
+        conversationsHydratedRef.current = true;
       }
       setConversations(list);
+      setConversationListReady(true);
     }, (err) => {
       console.error('❌ 加载对话列表失败，请检查 Firestore 规则是否包含 chat_convs:', err);
       // 即使云端加载失败，也确保 default 对话在本地可用
       setConversations(prev => {
         if (Object.keys(prev).length === 0) {
-          return { default: { title: '默认对话', createdAt: '', lastMessage: '' } };
+          return { default: { title: '默认对话', titleLocked: true, createdAt: '', lastActiveAt: '', lastMessage: '' } };
         }
         return prev;
       });
+      if (!conversationsHydratedRef.current) {
+        activeConvIdRef.current = 'default';
+        setActiveConvId('default');
+        conversationsHydratedRef.current = true;
+      }
+      setConversationListReady(true);
     });
     return () => unsub();
   }, [user]);
 
   // 加载当前对话的消息 + 旧版迁移
   useEffect(() => {
-    if (!user || !db) return;
+    if (!user || !db || !conversationListReady) return;
     let cancelled = false;
     const msgRef = doc(db, 'artifacts', appId, 'users', user.uid, 'chat_convs', activeConvId);
     getDoc(msgRef).then(snap => {
@@ -460,9 +708,11 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
             const currentLen = currentSnap.exists() ? (currentSnap.data().messages?.length || 0) : 0;
             if (legacyMsgs.length > currentLen) {
               // 旧数据更长 → 执行迁移
-              const lastUserMsg = [...legacyMsgs].reverse().find(m => m.role === 'user');
-              const title = lastUserMsg ? lastUserMsg.content.substring(0, 30) : '默认对话';
-              setDoc(msgRef, { messages: legacyMsgs, title, createdAt: new Date().toISOString() }, { merge: true }).then(() => {
+              const migrationPayload = buildConversationPatch(legacyMsgs, {
+                title: formatNewConversationTitle(),
+                titleLocked: false,
+              });
+              setDoc(msgRef, migrationPayload, { merge: true }).then(() => {
                 debugLog('✅ 旧版 chat/history 已迁移到 chat_convs/default');
                 deleteDoc(legacyRef).catch(err => console.warn('清理旧版chat/history失败:', err));
               }).catch(err => console.warn('迁移写入chat_convs失败:', err));
@@ -476,33 +726,43 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
     }
 
     return () => { cancelled = true; };
-  }, [user, activeConvId]);
+  }, [user, activeConvId, conversationListReady]);
 
   // 保存消息 + 同步更新 title 到消息文档自身
   const saveMessages = useCallback(async (msgs) => {
-    persistConversation(activeConvId, msgs, user, conversationsRef.current).catch(err => console.error('❌ 保存对话失败:', err));
-  }, [user, activeConvId]);
+    persistConversation(activeConvId, msgs).catch(err => console.error('❌ 保存对话失败:', err));
+  }, [activeConvId, persistConversation]);
 
   const handleNewConversation = useCallback(() => {
     const newId = `conv_${Date.now()}`;
     const createdAt = new Date().toISOString();
     // 🌟 用时间生成可区分的默认标题，如 "新对话 14:30"
-    const now = new Date();
-    const timeLabel = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
-    const dateLabel = `${now.getMonth()+1}月${now.getDate()}日`;
-    const defaultTitle = `新对话 ${dateLabel} ${timeLabel}`;
-    activeConvIdRef.current = newId; // 🌟 同步更新 ref
+    const defaultTitle = formatNewConversationTitle(new Date(createdAt));
+    const newMetadata = {
+      title: defaultTitle,
+      titleLocked: false,
+      createdAt,
+      lastActiveAt: createdAt,
+      lastMessage: ''
+    };
+    conversationsRef.current = { ...conversationsRef.current, [newId]: newMetadata };
+    setConversations(prev => ({ ...prev, [newId]: newMetadata }));
+    activeConvIdRef.current = newId;
     setActiveConvId(newId);
     const welcomeMsg = [{ role: 'assistant', content: '新对话已开启。我已加载您的最新持仓数据，请问有什么可以帮您？', timestamp: createdAt }];
     setMessages(welcomeMsg);
     // 立即写入 Firestore 确保对话出现在列表中
     if (user && db) {
       setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'chat_convs', newId), {
-        messages: welcomeMsg, title: defaultTitle, createdAt
+        messages: welcomeMsg,
+        title: defaultTitle,
+        titleLocked: false,
+        createdAt,
+        lastActiveAt: createdAt
       }, { merge: true }).catch(err => console.error('❌ 新建对话写入失败:', err));
     }
     setShowConvList(false);
-  }, [user, db]);
+  }, [user]);
 
   const handleSwitchConversation = useCallback((convId) => {
     if (convId === activeConvId) { setShowConvList(false); return; }
@@ -511,14 +771,15 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
     // 🌟 不再无条件清除 loading：如果切回有在途请求的对话，loading 指示器会恢复
     // loading 的显示由 pendingConvIdRef === activeConvId 控制
     setActiveConvId(convId);
+    markConversationActive(convId).catch(err => console.warn('更新对话活跃时间失败:', err));
     setShowConvList(false);
-  }, [activeConvId]);
+  }, [activeConvId, markConversationActive]);
 
   // 🌟 删除历史对话（含确认弹窗，复用全局 AnimatedModal 动效）
   const handleDeleteConversation = useCallback((convId, e) => {
     e.stopPropagation(); // 阻止冒泡触发切换对话
     setConfirmTriggerRect(e.currentTarget.getBoundingClientRect());
-    setConfirmAction({
+    requestConfirmAction({
       message: '确定要删除这条对话记录吗？此操作无法恢复。',
       onConfirm: async () => {
         try {
@@ -532,7 +793,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
         }
       }
     });
-  }, [user, db, activeConvId]);
+  }, [user, activeConvId, requestConfirmAction]);
 
   // 🌟 将 AI 回复转换为可直接打印/保存为 PDF 的 HTML，使用 renderMarkdownForPrint 生成内联样式 HTML
   const handleShareAsPDF = useCallback((msg) => {
@@ -573,7 +834,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
     setConvLoading(requestConvId, true);
 
     // 保存用户消息
-    persistConversation(requestConvId, newMessages, user, conversations).catch(err => console.error('❌ 保存用户消息失败:', err));
+    persistConversation(requestConvId, newMessages).catch(err => console.error('❌ 保存用户消息失败:', err));
 
     // 🌟 核心拦截层：如果有附件，先走 OCR/解析，不调用 AI
     if (attachment) {
@@ -609,7 +870,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
             setMessages(finalMessages);
             removeAttachment(); // 发送后清空附件
 
-            persistConversation(requestConvId, finalMessages, user, conversations).catch(err => console.warn('保存OCR回复失败:', err));
+            persistConversation(requestConvId, finalMessages).catch(err => console.warn('保存OCR回复失败:', err));
         } catch (e) {
             console.error(`❌ 文件解析失败 [${requestConvId}]:`, e);
             if (activeConvIdRef.current === requestConvId) {
@@ -641,18 +902,16 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
         try {
           let replyMessages;
           if (typeof reply === 'object' && reply !== null && reply.type === 'ACTION_REQUIRED') {
-            // 自动处理 score_record（打分快照无需用户确认，即使已切走也要存储）
-            const scoreActs = (reply.payload || []).filter(act => act.toolType === 'score_record');
-            const otherActs = (reply.payload || []).filter(act => act.toolType !== 'score_record');
-            for (const scoreAct of scoreActs) {
-              handleScoreRecord({ action: scoreAct, user }).catch(err => console.error('打分快照自动存储失败:', err));
-            }
+            // 自动处理 score_record（市场复核快照无需用户确认，即使已切走也要存储）
+            const automaticActs = (reply.payload || []).filter(act => ['score_record', 'market_opportunity_record'].includes(act.toolType));
+            const otherActs = (reply.payload || []).filter(act => !['score_record', 'market_opportunity_record'].includes(act.toolType));
+            await persistAutomaticMarketRecords(automaticActs, user).catch(err => console.error('市场复核自动记录存储失败:', err));
             const archiveActions = otherActs.map((act, idx) => ({ ...act, cardId: `act_${Date.now()}_${idx}`, status: 'pending' }));
           replyMessages = [...newMessages, { role: 'assistant', content: reply.text || (otherActs.length > 0 ? '已为您生成操作卡片' : ''), isAction: otherActs.length > 0, ...(otherActs.length > 0 ? { actions: archiveActions } : {}), timestamp: new Date().toISOString() }];
           } else {
             replyMessages = [...newMessages, { role: 'assistant', content: typeof reply === 'string' ? reply : String(reply || ''), timestamp: new Date().toISOString() }];
           }
-          persistConversation(requestConvId, replyMessages, user, conversations).catch(err => console.error('❌ 归档AI回复失败:', err));
+          persistConversation(requestConvId, replyMessages).catch(err => console.error('❌ 归档AI回复失败:', err));
         } catch (archiveErr) {
           console.error('❌ 归档AI回复时异常:', archiveErr);
         }
@@ -664,12 +923,10 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
       // 🔒 到此说明用户仍在原对话中，正常渲染 AI 回复
       let finalMessages;
       if (typeof reply === 'object' && reply !== null && reply.type === 'ACTION_REQUIRED') {
-          // 自动处理 score_record 类型（打分快照无需用户确认）
-          const scoreActions = (reply.payload || []).filter(act => act.toolType === 'score_record');
-          const otherActions = (reply.payload || []).filter(act => act.toolType !== 'score_record');
-          for (const scoreAct of scoreActions) {
-            handleScoreRecord({ action: scoreAct, user }).catch(err => console.error('打分快照自动存储失败:', err));
-          }
+          // 自动处理 score_record 类型（市场复核快照无需用户确认）
+          const automaticActions = (reply.payload || []).filter(act => ['score_record', 'market_opportunity_record'].includes(act.toolType));
+          const otherActions = (reply.payload || []).filter(act => !['score_record', 'market_opportunity_record'].includes(act.toolType));
+          await persistAutomaticMarketRecords(automaticActions, user).catch(err => console.error('市场复核自动记录存储失败:', err));
           const actionsWithStatus = otherActions.map((act, idx) => ({
               ...act,
               cardId: `act_${Date.now()}_${idx}`,
@@ -688,14 +945,14 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
       setMessages(finalMessages);
 
       // 保存 AI 回复到 Firestore
-      persistConversation(requestConvId, finalMessages, user, conversations).catch(err => console.error('❌ 保存AI回复失败:', err));
+      persistConversation(requestConvId, finalMessages).catch(err => console.error('❌ 保存AI回复失败:', err));
     } catch (e) {
       console.error(`❌ AI 对话异常 [${requestConvId}]:`, e);
       // 🌟 始终在当前对话显示错误（仅当用户未切走时）
       if (activeConvIdRef.current === requestConvId) {
         const errorMessages = [...newMessages, { role: 'assistant', content: `❌ 抱歉，连接大脑失败：${e.message}`, timestamp: new Date().toISOString() }];
         setMessages(errorMessages);
-        persistConversation(requestConvId, errorMessages, user, conversations).catch(err => console.warn('保存错误消息失败:', err));
+        persistConversation(requestConvId, errorMessages).catch(err => console.warn('保存错误消息失败:', err));
       }
     } finally {
       // 🌟 无论成功、失败、归档，始终清除该对话的 loading 状态
@@ -747,11 +1004,11 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
           saveMessages(newMsgs);
           return newMsgs;
       });
-  }, [user, saveMessages]);
+  }, [saveMessages]);
 
   // 一键清空记忆，防止幻觉
   const handleClear = () => {
-    setConfirmAction({
+    requestConfirmAction({
       message: '确定要清空记忆吗？这会清空之前的聊天上下文。',
       onConfirm: () => {
         const resetMsg = [{ role: 'assistant', content: '记忆已清空。我已经重新加载了您的最新账本底表，我们重新开始吧！', timestamp: new Date().toISOString() }];
@@ -771,20 +1028,20 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
     const targetMsg = messages[index];
     const roleLabel = targetMsg?.role === 'user' ? '你的提问' : 'AI 的回复';
     const preview = (targetMsg?.content || '').substring(0, 40).replace(/\n/g, ' ');
-    setConfirmAction({
+    requestConfirmAction({
       message: `确定要删除这条${roleLabel}吗？\n\n"${preview}${(targetMsg?.content || '').length > 40 ? '…' : ''}"\n\n删除后该内容将不再注入 AI 上下文。`,
       onConfirm: () => {
         setMessages(prev => {
           const updated = prev.filter((_, i) => i !== index);
           if (user && db) {
-            persistConversation(activeConvIdRef.current, updated, user, conversationsRef.current)
+            persistConversation(activeConvIdRef.current, updated)
               .catch(err => console.error('删除消息同步失败:', err));
           }
           return updated;
         });
       }
     });
-  }, [messages, user, db]);
+  }, [messages, user, requestConfirmAction, persistConversation]);
 
   // 【核心性能修复】使用 useMemo 阻断打字时触发的无效历史消息渲染
   const renderedMessages = useMemo(() => {
@@ -825,6 +1082,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
           <Tooltip content="删除此消息（不再注入AI上下文）">
             <button
               onClick={(e) => { e.stopPropagation(); handleDeleteMessage(idx, e); }}
+              aria-label="删除此消息"
               className="p-0.5 rounded-full text-slate-300 hover:text-red-500 hover:bg-red-50 dark:text-slate-500 dark:hover:text-red-400 dark:hover:bg-red-900/30 transition-colors"
             >
               <Trash2 size={11} />
@@ -841,6 +1099,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
       {/* 右下角悬浮入口按钮 — Apple风格 */}
       <button
         onClick={handleOpen}
+        aria-label="打开 AI 对话"
         className={`fixed bottom-6 right-6 p-4 bg-blue-500 hover:bg-blue-600 text-white rounded-full shadow-apple-xl transition-all duration-150 ease-spring hover:scale-110 active:scale-95 z-40 ring-4 ring-white/80 dark:ring-slate-900/80 ${showButton ? 'scale-100 opacity-100' : 'scale-0 opacity-0'}`}
       >
         <MessageSquare size={24} />
@@ -849,6 +1108,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
 
       {/* 遮罩层 + 面板 — FLIP动画 */}
       <div style={overlayStyle} onClick={handleClose} className={isChatClosing ? "pointer-events-none" : ""}>
+        <div data-modal-backdrop aria-hidden="true" style={backdropStyle} />
         <div ref={focusRef} style={panelStyle} className="w-full h-[92dvh] sm:h-[98vh] sm:max-w-5xl bg-white dark:bg-slate-900 sm:rounded-[1.25rem] rounded-[1.75rem] shadow-apple-2xl flex flex-col overflow-hidden border border-slate-200/50 dark:border-slate-700/40 safe-top safe-bottom" onClick={e => e.stopPropagation()}>
           
           {/* 头部 — Apple毛玻璃风格 */}
@@ -863,8 +1123,18 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
               </div>
             </div>
             <div className="flex items-center space-x-1">
+             <Tooltip content="市场机会池">
+                <button onClick={openMarketOpportunityPool} aria-label="市场机会池" className="p-2 text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-[0.625rem] transition-colors relative">
+                  <Radar size={18} />
+                  {getActiveMarketOpportunities(marketOpportunities).length > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[9px] font-bold text-white shadow-sm border border-white dark:border-slate-900">
+                      {getActiveMarketOpportunities(marketOpportunities).length}
+                    </span>
+                  )}
+                </button>
+              </Tooltip>
              <Tooltip content="管理 AI 长期记忆">
-                <button onClick={(e) => { setMemoTriggerRect(e.currentTarget.getBoundingClientRect()); setIsMemoModalOpen(true); setIsMemoOpening(true); requestAnimationFrame(() => requestAnimationFrame(() => setIsMemoOpening(false))); }} className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-[0.625rem] transition-colors relative">
+                <button onClick={openMemoModal} aria-label="管理 AI 长期记忆" className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-[0.625rem] transition-colors relative">
                   <Brain size={18} />
                   {memos.length > 0 && (
                       <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white shadow-sm border border-white dark:border-slate-900">
@@ -873,20 +1143,20 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                   )}
                 </button>
               </Tooltip>
-              {/* 打分历史按钮（手动拉取，无实时监听） */}
-              <Tooltip key={`score-tip-${scoringHistory !== null}`} content="量化打分历史">
-                <button onClick={(e) => { setScoringTriggerRect(e.currentTarget.getBoundingClientRect()); setIsScoringOpening(true); requestAnimationFrame(() => requestAnimationFrame(() => setIsScoringOpening(false))); loadScoringHistory(); }} className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-[0.625rem] transition-colors relative">
+              {/* 市场复核历史按钮（手动拉取，无实时监听） */}
+              <Tooltip key={`score-tip-${scoringHistory !== null}`} content="市场复核历史">
+                <button onClick={(e) => { openScoringHistory(e); loadScoringHistory(); }} aria-label="市场复核历史" className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-[0.625rem] transition-colors relative">
                   <Activity size={18} />
                   {(isScoringLoading || isScoringRefreshing) && <span className="absolute inset-0 flex items-center justify-center"><RefreshCw size={12} className={`animate-spin ${isScoringRefreshing ? 'text-indigo-300' : 'text-indigo-500'}`} /></span>}
                 </button>
               </Tooltip>
               {/* 新建对话按钮 */}
-              <Tooltip content="新建对话"><button onClick={handleNewConversation} className="p-2 text-slate-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 dark:hover:text-blue-400 rounded-[0.625rem] transition-colors"><Plus size={18} /></button></Tooltip>
+              <Tooltip content="新建对话"><button onClick={handleNewConversation} aria-label="新建对话" className="p-2 text-slate-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 dark:hover:text-blue-400 rounded-[0.625rem] transition-colors"><Plus size={18} /></button></Tooltip>
               {/* 历史对话按钮 */}
-              <Tooltip content="切换对话"><button onClick={(e) => { setConvListTriggerRect(e.currentTarget.getBoundingClientRect()); setShowConvList(true); setIsConvListOpening(true); requestAnimationFrame(() => requestAnimationFrame(() => setIsConvListOpening(false))); }} className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-[0.625rem] transition-colors"><MessageCircle size={18} /></button></Tooltip>
+              <Tooltip content="切换对话"><button onClick={openConvList} aria-label="切换对话" className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-[0.625rem] transition-colors"><MessageCircle size={18} /></button></Tooltip>
               {/* 清空当前对话 */}
-              <Tooltip content="清空当前对话"><button onClick={(e) => { setConfirmTriggerRect(e.currentTarget.getBoundingClientRect()); handleClear(); }} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-[0.625rem] transition-colors"><Trash2 size={18} /></button></Tooltip>
-              <button onClick={handleClose} className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-[0.625rem] transition-colors"><X size={18} /></button>
+              <Tooltip content="清空当前对话"><button onClick={(e) => { setConfirmTriggerRect(e.currentTarget.getBoundingClientRect()); handleClear(); }} aria-label="清空当前对话" className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-[0.625rem] transition-colors"><Trash2 size={18} /></button></Tooltip>
+              <button onClick={handleClose} aria-label="关闭 AI 对话" className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-[0.625rem] transition-colors"><X size={18} /></button>
             </div>
           </div>
 
@@ -905,6 +1175,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                       </button>
                       <button
                           onClick={() => setShowInspectionBanner(false)}
+                          aria-label="关闭巡检提示"
                           className="p-1.5 text-amber-500 hover:bg-amber-100 dark:hover:bg-amber-900/30 hover:text-amber-700 dark:hover:text-amber-300 rounded-[0.625rem] transition-colors"
                       >
                           <X size={16} />
@@ -988,7 +1259,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                         <span className="font-bold text-slate-700 dark:text-slate-200 truncate max-w-[100px]">{attachment?.name}</span>
                         <span className="text-slate-400">{ocrEngine === 'gemini' ? 'Gemini 待命' : 'Deepseek 待命'}</span>
                     </div>
-                    <button onClick={removeAttachment} className="p-1 bg-slate-100 hover:bg-red-100 text-slate-500 hover:text-red-500 dark:bg-slate-700 dark:hover:bg-red-900/30 rounded-full transition-colors">
+                    <button onClick={removeAttachment} aria-label="移除附件" className="p-1 bg-slate-100 hover:bg-red-100 text-slate-500 hover:text-red-500 dark:bg-slate-700 dark:hover:bg-red-900/30 rounded-full transition-colors">
                         <X size={14} />
                     </button>
                 </div>
@@ -1024,25 +1295,25 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                 {/* 左侧：工具功能组 */}
                 <div className="flex items-center space-x-1 sm:space-x-1.5">
                   <Tooltip content="上传走势截图或研报">
-                    <button onClick={() => fileInputRef.current?.click()} className="p-2 rounded-[0.625rem] transition-colors text-slate-400 hover:text-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 dark:text-slate-500">
+                    <button onClick={() => fileInputRef.current?.click()} aria-label="上传文件" className="p-2 rounded-[0.625rem] transition-colors text-slate-400 hover:text-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 dark:text-slate-500">
                       <Paperclip size={18} />
                     </button>
                   </Tooltip>
 
                   <Tooltip content={enableMacroRadar ? "大盘雷达：已开启" : "大盘雷达：已关闭"}>
-                    <button onClick={() => setEnableMacroRadar(!enableMacroRadar)} className={`p-2 rounded-[0.625rem] transition-colors ${enableMacroRadar ? 'text-blue-500 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 dark:text-slate-500'}`}>
+                    <button onClick={() => setEnableMacroRadar(!enableMacroRadar)} aria-label={enableMacroRadar ? '关闭大盘雷达' : '开启大盘雷达'} className={`p-2 rounded-[0.625rem] transition-colors ${enableMacroRadar ? 'text-blue-500 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 dark:text-slate-500'}`}>
                       <Activity size={18} className={enableMacroRadar ? 'animate-pulse' : ''} />
                     </button>
                   </Tooltip>
 
                   <Tooltip content={useWebSearch ? "联网搜索：已开启" : "联网搜索：已关闭"}>
-                    <button onClick={() => setUseWebSearch(!useWebSearch)} className={`p-2 rounded-[0.625rem] transition-colors ${useWebSearch ? 'text-blue-500 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 dark:text-slate-500'}`}>
+                    <button onClick={() => setUseWebSearch(!useWebSearch)} aria-label={useWebSearch ? '关闭联网搜索' : '开启联网搜索'} className={`p-2 rounded-[0.625rem] transition-colors ${useWebSearch ? 'text-blue-500 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 dark:text-slate-500'}`}>
                       <Globe size={18} />
                     </button>
                   </Tooltip>
 
                   <Tooltip content="AI 参数设置">
-                    <button onClick={(e) => { setAiParamsTriggerRect(e.currentTarget.getBoundingClientRect()); setShowAiParams(!showAiParams); }} className={`p-2 rounded-[0.625rem] transition-colors ${showAiParams ? 'text-purple-500 bg-purple-50 hover:bg-purple-100 dark:bg-purple-900/30 dark:text-purple-400' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 dark:text-slate-500'}`}>
+                    <button onClick={(e) => { setAiParamsTriggerRect(e.currentTarget.getBoundingClientRect()); setShowAiParams(!showAiParams); }} aria-label="AI 参数设置" className={`p-2 rounded-[0.625rem] transition-colors ${showAiParams ? 'text-purple-500 bg-purple-50 hover:bg-purple-100 dark:bg-purple-900/30 dark:text-purple-400' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 dark:text-slate-500'}`}>
                       <SlidersHorizontal size={18} />
                     </button>
                   </Tooltip>
@@ -1052,6 +1323,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                   ref={sendBtnRef}
                   onClick={handleSend}
                   disabled={isLoading || (!input.trim() && !attachment)}
+                  aria-label="发送消息"
                   className="p-2.5 bg-blue-500 hover:bg-blue-600 text-white rounded-[0.75rem] transition-all duration-200 ease-spring disabled:opacity-40 disabled:cursor-not-allowed shadow-apple-sm active:scale-[0.94]"
                 >
                   <Send size={18} />
@@ -1067,7 +1339,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
             <div
               style={{ transition: `opacity ${0.2 * (settings.animationSpeed || 1) * (isMemoClosing ? 2.0 : 1)}s ease-out` }}
               className={`absolute inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm ${isMemoOpening || isMemoClosing ? "pointer-events-none" : ""} ${isMemoOpening ? 'opacity-0' : isMemoClosing ? 'opacity-0' : 'opacity-100'}`}
-              onClick={() => { setIsMemoClosing(true); setTimeout(() => { setIsMemoModalOpen(false); setIsMemoClosing(false); }, Math.round(780 * (settings.animationSpeed || 1) * 2.0)); }}
+              onClick={closeMemoModal}
             >
               <div
                 style={{
@@ -1094,7 +1366,8 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                           例行巡检
                       </button>
                       <button
-                        onClick={() => { setIsMemoClosing(true); setTimeout(() => { setIsMemoModalOpen(false); setIsMemoClosing(false); }, Math.round(780 * (settings.animationSpeed || 1) * 2.0)); }}
+                        onClick={closeMemoModal}
+                        aria-label="关闭 AI 长期记忆"
                         className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full transition-colors"
                       ><X size={18}/></button>
                   </div>
@@ -1161,12 +1434,14 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                                                   setEditingMemoId(memo.id);
                                                   setEditMemoForm({ decisionType: memo.decisionType, coreLogic: memo.coreLogic });
                                               }} 
+                                              aria-label="编辑战略备忘录"
                                               className="text-slate-500 hover:text-purple-500 bg-slate-100 hover:bg-purple-50 dark:text-slate-400 dark:bg-slate-700/80 dark:hover:bg-purple-900/30 p-2 rounded-[0.625rem] transition-colors shadow-sm active:scale-90"
                                           >
                                               <Edit size={16}/>
                                           </button>
                                           <button 
                                               onClick={(e) => { setConfirmTriggerRect(e.currentTarget.getBoundingClientRect()); handleDeleteMemo(memo.id); }} 
+                                              aria-label="删除战略备忘录"
                                               className="text-slate-500 hover:text-red-500 bg-slate-100 hover:bg-red-50 dark:text-slate-400 dark:bg-slate-700/80 dark:hover:bg-red-900/30 p-2 rounded-[0.625rem] transition-colors shadow-sm active:scale-90"
                                           >
                                               <Trash2 size={16}/>
@@ -1201,7 +1476,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
             <div
               style={{ transition: `opacity ${0.2 * (settings.animationSpeed || 1) * (isConvListClosing ? 2.0 : 1)}s ease-out` }}
               className={`absolute inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm ${isConvListOpening || isConvListClosing ? "pointer-events-none" : ""} ${isConvListOpening ? 'opacity-0' : isConvListClosing ? 'opacity-0' : 'opacity-100'}`}
-              onClick={() => { setIsConvListClosing(true); setTimeout(() => { setShowConvList(false); setIsConvListClosing(false); }, Math.round(780 * (settings.animationSpeed || 1) * 2.0)); }}
+              onClick={closeConvList}
             >
               <div
                 style={{
@@ -1215,19 +1490,13 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
               >
                 <div className="p-4 border-b border-slate-200/60 dark:border-slate-700/40 flex justify-between items-center bg-white dark:bg-slate-800">
                   <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm">历史对话</h3>
-                  <button onClick={() => { setIsConvListClosing(true); setTimeout(() => { setShowConvList(false); setIsConvListClosing(false); }, Math.round(780 * (settings.animationSpeed || 1) * 2.0)); }} className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full transition-colors"><X size={16} /></button>
+                    <button onClick={closeConvList} aria-label="关闭历史对话" className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full transition-colors"><X size={16} /></button>
                 </div>
                 <div className="flex-1 overflow-y-auto custom-scrollbar">
                   {Object.keys(conversations).length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-400">暂无历史对话</div>
                   ) : (
-                    Object.entries(conversations)
-                      // 🌟 核心修复：用真实时间戳大小做比对进行降序，避免空字符串在 localeCompare 中出现不可预测的错乱排序！
-                      .sort(([,a], [,b]) => {
-                          const tA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-                          const tB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-                          return tB - tA;
-                      })
+                    sortConversationEntries(conversations)
                       .map(([convId, meta]) => (
                         <div
                           key={convId}
@@ -1259,6 +1528,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                           <Tooltip content="编辑标题">
                             <button
                               onClick={(e) => { e.stopPropagation(); handleStartEditTitle(convId, meta.title); }}
+                              aria-label="编辑对话标题"
                               className="shrink-0 p-2 text-slate-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-[0.625rem] transition-colors active:scale-90"
                             ><Edit size={16} /></button>
                           </Tooltip>
@@ -1267,6 +1537,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                             <Tooltip content="删除对话">
                               <button
                                 onClick={(e) => handleDeleteConversation(convId, e)}
+                                aria-label="删除对话"
                                 className="shrink-0 p-2 mr-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-[0.625rem] transition-colors active:scale-90"
                               >
                                 <Trash2 size={16} />
@@ -1302,7 +1573,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
               <Sparkles size={14} className="text-slate-500 mr-1.5" />
               <span className="text-xs font-bold text-slate-700 dark:text-slate-300">AI 参数设置</span>
             </div>
-            <button onClick={() => setShowAiParams(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 p-0.5 rounded-[0.625rem] hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+            <button onClick={() => setShowAiParams(false)} aria-label="关闭 AI 参数设置" className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 p-0.5 rounded-[0.625rem] hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
               <X size={14} />
             </button>
           </div>
@@ -1400,12 +1671,12 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
           </div>
         </div>
       )}
-      {/* 打分历史查看面板（手动拉取，按需展示） — Apple FLIP 动画 */}
+      {/* 市场复核历史查看面板（手动拉取，按需展示） — Apple FLIP 动画 */}
       {scoringHistory !== null && (
         <div
           style={{ transition: `opacity ${0.2 * (settings.animationSpeed || 1) * (isScoringClosing ? 2.0 : 1)}s ease-out` }}
           className={`fixed inset-0 z-[65] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm ${isScoringOpening || isScoringClosing ? "pointer-events-none" : ""} ${isScoringOpening ? 'opacity-0' : isScoringClosing ? 'opacity-0' : 'opacity-100'}`}
-          onClick={() => { setIsScoringClosing(true); setTimeout(() => { setScoringHistory(null); setIsScoringClosing(false); }, Math.round(780 * (settings.animationSpeed || 1) * 2.0)); }}
+          onClick={closeScoringHistory}
         >
           <div
             style={{
@@ -1420,10 +1691,10 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
             <div className="p-4 border-b border-slate-200/60 dark:border-slate-700/40 flex justify-between items-center bg-white dark:bg-slate-800 shrink-0">
               <h3 className="font-bold flex items-center text-slate-800 dark:text-slate-200 text-sm">
                 <Activity className="mr-2 text-indigo-500" size={18} />
-                量化打分历史
+                市场复核历史
                 {isScoringRefreshing && <span className="ml-2 text-[10px] font-normal text-indigo-400 flex items-center gap-1"><RefreshCw size={10} className="animate-spin" />刷新中</span>}
               </h3>
-              <button onClick={() => { setIsScoringClosing(true); setTimeout(() => { setScoringHistory(null); setIsScoringClosing(false); }, Math.round(780 * (settings.animationSpeed || 1) * 2.0)); }} className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full transition-colors">
+              <button onClick={closeScoringHistory} aria-label="关闭市场复核历史" className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full transition-colors">
                 <X size={18} />
               </button>
             </div>
@@ -1431,9 +1702,11 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
               {isScoringLoading ? (
                 <div className="text-center text-slate-400 py-12 text-sm min-h-[200px] flex flex-col items-center justify-center"><RefreshCw size={20} className="animate-spin mx-auto mb-2 text-indigo-500" />加载中...</div>
               ) : scoringHistory.length === 0 ? (
-                <div className="text-center text-slate-400 py-8 text-sm">暂无打分记录</div>
+                <div className="text-center text-slate-400 py-8 text-sm">暂无市场复核记录</div>
               ) : (
-                scoringHistory.map((s, i) => (
+                scoringHistory.map((s, i) => {
+                  const assessment = s.decisionSummary || buildMarketReviewDigest(s);
+                  return (
                   <div key={s.id} className="bg-slate-50 dark:bg-slate-800/50 rounded-[0.875rem] p-3.5 border border-slate-100 dark:border-slate-700/30">
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-xs font-bold text-slate-500 dark:text-slate-400">{s.date}{s.createdAt ? ` · ${new Date(s.createdAt).toLocaleString("zh-CN", {month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"})}` : ""}</span>
@@ -1458,6 +1731,64 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                         )}
                       </div>
                     </div>
+                    {assessment && (
+                      <div className="mb-2.5 rounded-xl border border-indigo-100 bg-indigo-50/60 p-2.5 text-[11px] text-slate-600 dark:border-indigo-900/40 dark:bg-indigo-950/20 dark:text-slate-300">
+                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-indigo-700 dark:text-indigo-300">
+                          <span>{s.reviewType === 'INTRADAY_ALERT' ? '盘中预警' : '收盘正式复核'}</span>
+                          <span>市场许可 {assessment.permission || '未知'}</span>
+                          <span>· 上限 {assessment.equityCeilingPct ?? '?'}%</span>
+                          <span>· 新增风险 {assessment.allowNewRisk ? '允许' : '暂停'}</span>
+                          {assessment.currentEquityPct != null && <span>· 当前 {assessment.currentEquityPct}%</span>}
+                        </div>
+                        {assessment.dataAsOf && <div className="mt-1 text-[10px] text-slate-400">数据截至 {assessment.dataAsOf}</div>}
+                        <div className="mt-2 grid grid-cols-2 gap-2">
+                          <div className="rounded-lg bg-white/70 p-2 dark:bg-slate-900/40">
+                            <div className="font-medium">7日 {assessment.outlook7d?.scenario || '未记录'} · {assessment.outlook7d?.confidence || '?'}</div>
+                            <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">{assessment.outlook7d?.rationale || '无理由记录'}</div>
+                          </div>
+                          <div className="rounded-lg bg-white/70 p-2 dark:bg-slate-900/40">
+                            <div className="font-medium">20日 {assessment.outlook20d?.scenario || '未记录'} · {assessment.outlook20d?.confidence || '?'}</div>
+                            <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">{assessment.outlook20d?.rationale || '无理由记录'}</div>
+                          </div>
+                        </div>
+                        {assessment.entryPlaybook && (
+                          <div className="mt-2 rounded-lg border border-amber-200/70 bg-amber-50/70 p-2 dark:border-amber-900/40 dark:bg-amber-950/20">
+                            <div className="font-medium text-amber-800 dark:text-amber-300">入场剧本 · {assessment.entryPlaybook.posture || '未记录'}</div>
+                            <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">不追高：{assessment.entryPlaybook.noChaseRule || '未记录'}</div>
+                            <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">下次复核：{assessment.entryPlaybook.nextReviewTrigger || '未记录'}</div>
+                            {Array.isArray(assessment.entryPlaybook.plans) && assessment.entryPlaybook.plans.length > 0 && (
+                              <div className="mt-1.5 space-y-1 text-[10px] leading-relaxed text-slate-600 dark:text-slate-300">
+                                {assessment.entryPlaybook.plans.map((plan, planIndex) => (
+                                  <div key={`${plan.target || 'plan'}-${planIndex}`} className="rounded-md bg-white/70 p-1.5 dark:bg-slate-900/40">
+                                    <span className="font-medium">{plan.target || '未指定标的'} · {plan.action || 'WAIT'}</span>
+                                    <span>｜窗口：{plan.entryWindow || '未记录'}</span>
+                                    <span>｜触发：{plan.trigger || '未记录'}</span>
+                                    <span>｜金额：{plan.amountPlan || '未记录'}</span>
+                                    <span>｜失效：{plan.invalidation || '未记录'}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        <div className="mt-2 space-y-1 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+                          <div><span className="font-medium text-slate-600 dark:text-slate-300">反证：</span>{assessment.counterEvidence || '未记录'}</div>
+                          <div><span className="font-medium text-slate-600 dark:text-slate-300">数据缺口：</span>{assessment.dataGaps || '未记录'}</div>
+                          <div><span className="font-medium text-slate-600 dark:text-slate-300">上次正式许可：</span>{s.previousPermission || 'NONE'}{s.permissionChanged ? ' → 本次已变更' : ' · 本次维持'}</div>
+                          <div><span className="font-medium text-slate-600 dark:text-slate-300">变化原因：</span>{s.changeReason || '未记录'}</div>
+                          <div><span className="font-medium text-slate-600 dark:text-slate-300">触发条件：</span>{assessment.changeTriggers || '未记录'}</div>
+                          {s.outcomes?.t7?.status === 'READY' && (
+                            <div><span className="font-medium text-slate-600 dark:text-slate-300">T+7 实际：</span>{s.outcomes.t7.returnPct >= 0 ? '+' : ''}{s.outcomes.t7.returnPct}% · 最大回撤 {s.outcomes.t7.maxDrawdownPct}% · 需人工复盘</div>
+                          )}
+                          {s.outcomes?.t20?.status === 'READY' && (
+                            <div><span className="font-medium text-slate-600 dark:text-slate-300">T+20 实际：</span>{s.outcomes.t20.returnPct >= 0 ? '+' : ''}{s.outcomes.t20.returnPct}% · 最大回撤 {s.outcomes.t20.maxDrawdownPct}% · 需人工复盘</div>
+                          )}
+                          {Array.isArray(assessment.evidenceSources) && assessment.evidenceSources.length > 0 && (
+                            <div><span className="font-medium text-slate-600 dark:text-slate-300">来源：</span>{assessment.evidenceSources.map(item => `${item.source || '未知'}@${item.asOf || '未知'}`).join('；')}</div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                     {s.equity && (
                       <>
                         <div className="text-[10px] text-slate-400 mb-1 font-medium tracking-wide">📈 权益打分</div>
@@ -1489,29 +1820,9 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                         </div>
                       </>
                     )}
-                    {s.verdict && (
-                      <div className="flex items-center gap-2 text-[11px] flex-wrap">
-                        <span className="text-slate-400">CIO判定:</span>
-                        <span className="font-medium" style={{ color: { BUY_STRATEGY: '#34C759', HOLD_STRATEGY: '#007AFF', WATCH_GRID: '#FF9500', BLACK_LIST: '#FF3B30' }[s.verdict.equityAction] || '#6b7280' }}>
-                          权益:{{ BUY_STRATEGY: '买入/加仓', HOLD_STRATEGY: '持有/观望', WATCH_GRID: '战术网格', BLACK_LIST: '回避/减仓' }[s.verdict.equityAction] || '未判定'}
-                        </span>
-                        {s.verdict.bondAction && (
-                          <span className="font-medium" style={{ color: { BUY_STRATEGY: '#34C759', HOLD_STRATEGY: '#007AFF', WATCH_GRID: '#FF9500', BLACK_LIST: '#FF3B30' }[s.verdict.bondAction] || '#6b7280' }}>
-                            固收:{{ BUY_STRATEGY: '买入/加仓', HOLD_STRATEGY: '持有/观望', WATCH_GRID: '战术网格', BLACK_LIST: '回避/减仓' }[s.verdict.bondAction] || '未判定'}
-                          </span>
-                        )}
-                        {s.verdict.hysteresisActive && <span className="text-amber-500 text-[10px]">🛡️ 滞回锁定</span>}
-                      </div>
-                    )}
-                    {(s.totalValue || s.totalProfit != null) && (
-                      <div className="text-[10px] text-slate-400 mt-1 leading-relaxed border-t border-slate-100 dark:border-slate-700/30 pt-1.5">
-                        💰 {s.totalValue && <span>市值{(s.totalValue/10000).toFixed(1)}万</span>}
-                        {s.totalProfit != null && <span className="ml-2">累计盈亏 <b className={s.totalProfit >= 0 ? 'text-red-500' : 'text-green-500'}>{s.totalProfit >= 0 ? '+' : ''}{Math.round(s.totalProfit).toLocaleString()}</b></span>}
-                        {s.overallXirr != null && <span className="ml-2">XIRR <b className={s.overallXirr >= 0 ? 'text-red-500' : 'text-green-500'}>{(s.overallXirr*100).toFixed(1)}%</b></span>}
-                      </div>
-                    )}
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
@@ -1527,9 +1838,19 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
         />
       )}
 
+      <MarketOpportunityPool
+        opportunities={marketOpportunities}
+        isOpen={isMarketOpportunityPoolOpen}
+        onClose={closeMarketOpportunityPool}
+        triggerRect={marketOpportunityTriggerRect}
+        isOpening={isMarketOpportunityPoolOpening}
+        isClosing={isMarketOpportunityPoolClosing}
+        speed={settings.animationSpeed || 1.0}
+      />
+
       {/* 自定义确认弹窗 */}
       {confirmAction && (
-        <AnimatedModal onClose={() => setConfirmAction(null)} triggerRect={confirmTriggerRect} speed={settings.animationSpeed || 1.0}>
+        <AnimatedModal onClose={() => setConfirmAction(null)} triggerRect={confirmTriggerRect} speed={settings.animationSpeed || 1.0} openRequest={confirmOpenRequest}>
           {(close) => (
             <div className="bg-white dark:bg-slate-900 rounded-[0.875rem] shadow-apple-2xl p-5 mx-4 max-w-sm w-full border border-slate-200/60 dark:border-slate-700/40" onClick={e => e.stopPropagation()}>
               <p className="text-sm text-slate-700 dark:text-slate-300 mb-4">{confirmAction.message}</p>

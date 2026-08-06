@@ -10,13 +10,16 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useScrollLock } from './useScrollLock';
 
-export function useModalAnimation(onClose, triggerRect, speed = 1.0, closeMultiplier = 2.0, zIndex = 50, autoOpen = false) {
+export function useModalAnimation(onClose, triggerRect, speed = 1.0, closeMultiplier = 2.0, zIndex = 50, autoOpen = false, openRequest = 0, onOpenComplete = null) {
   // autoOpen: 模态框挂载即自动播放 FLIP（初始 phase = 'opening'），
   // 确保首次 DOM commit 就是起始位置，消除额外一帧 "closed" 导致的动画丢失。
   const [phase, setPhase] = useState(autoOpen ? 'opening' : 'closed');
   const [mounted, setMounted] = useState(autoOpen);
+  const [activeTriggerRect, setActiveTriggerRect] = useState(triggerRect);
   const closeTimeoutRef = useRef(null);
   const rafRef = useRef(null);
+  const openRequestRef = useRef(openRequest);
+  const openCompleteTimeoutRef = useRef(null);
 
   const scrollActive = phase === 'open' || phase === 'opening';
   useScrollLock(scrollActive);
@@ -35,6 +38,10 @@ export function useModalAnimation(onClose, triggerRect, speed = 1.0, closeMultip
       clearTimeout(closeTimeoutRef.current);
       closeTimeoutRef.current = null;
     }
+    if (openCompleteTimeoutRef.current !== null) {
+      clearTimeout(openCompleteTimeoutRef.current);
+      openCompleteTimeoutRef.current = null;
+    }
   }, []);
 
   useEffect(() => {
@@ -44,12 +51,25 @@ export function useModalAnimation(onClose, triggerRect, speed = 1.0, closeMultip
   // ====================== open ======================
   // 仅 autoOpen=false（PortfolioChat 聊天框手动触发）时使用，
   // autoOpen=true 的模态框已在 useState 初始值中设置为 'opening'，无需再调用。
-  const open = useCallback(() => {
+  const open = useCallback((nextTriggerRect = triggerRect) => {
     cleanup();
+    setActiveTriggerRect(nextTriggerRect);
     setMounted(true);
     setPhase('opening');
     // 后续由 useEffect 检测到 phase==='opening' 后通过双 rAF 完成 FLIP
-  }, [cleanup]);
+  }, [cleanup, triggerRect]);
+
+  // 外部每次点击触发按钮都应生成新的请求，即使父组件的 open 状态仍为 true。
+  // 这样关闭动画可以被同一个入口打断，并且不会依赖共享 triggerRect 的对象变化。
+  useEffect(() => {
+    if (openRequestRef.current === openRequest) return;
+    openRequestRef.current = openRequest;
+    if (phase !== 'closing' && phase !== 'closed') return;
+
+    // 让当前提交先完成，再切回 opening，避免在 effect 中同步触发级联渲染。
+    const reopenTimer = setTimeout(open, 0);
+    return () => clearTimeout(reopenTimer);
+  }, [openRequest, phase, open]);
 
   // phase 变为 'opening' 时，使用双 rAF 确保浏览器至少 paint 一帧起始状态
   // 再切换到 'open'。不能用 useLayoutEffect 同步切换——条件渲染的模态框 DOM
@@ -77,6 +97,26 @@ export function useModalAnimation(onClose, triggerRect, speed = 1.0, closeMultip
     };
   }, [phase]);
 
+  useEffect(() => {
+    if (phase !== 'open') return undefined;
+
+    if (openCompleteTimeoutRef.current !== null) {
+      clearTimeout(openCompleteTimeoutRef.current);
+    }
+
+    openCompleteTimeoutRef.current = setTimeout(() => {
+      openCompleteTimeoutRef.current = null;
+      onOpenComplete?.();
+    }, Math.round(openDur * 1000));
+
+    return () => {
+      if (openCompleteTimeoutRef.current !== null) {
+        clearTimeout(openCompleteTimeoutRef.current);
+        openCompleteTimeoutRef.current = null;
+      }
+    };
+  }, [onOpenComplete, openDur, phase]);
+
   // ====================== close ======================
   const close = useCallback(() => {
     cleanup();
@@ -90,24 +130,20 @@ export function useModalAnimation(onClose, triggerRect, speed = 1.0, closeMultip
   }, [onClose, closeTimeout, cleanup]);
 
   // 兜底：外部未调用 open() 但 mounted 被设为 true 时自动触发
-  useEffect(() => {
-    if (mounted && phase === 'closed') open();
-  }, [mounted, phase, open]);
-
   // ====================== 样式 ======================
   const isOpen = mounted && phase !== 'closed';
 
   const flip = useMemo(() => {
-    if (!triggerRect) return { tx: 0, ty: 0, scale: 0.45 };
+    if (!activeTriggerRect) return { tx: 0, ty: 0, scale: 0.45 };
     const cx = window.innerWidth / 2;
     const cy = window.innerHeight / 2;
-    const bx = triggerRect.left + triggerRect.width / 2;
-    const by = triggerRect.top + triggerRect.height / 2;
+    const bx = activeTriggerRect.left + activeTriggerRect.width / 2;
+    const by = activeTriggerRect.top + activeTriggerRect.height / 2;
     const tx = bx - cx;
     const ty = by - cy;
-    const btnScale = Math.min(triggerRect.width / 600, 0.5);
+    const btnScale = Math.min(activeTriggerRect.width / 600, 0.5);
     return { tx, ty, scale: Math.max(btnScale, 0.3) };
-  }, [triggerRect]);
+  }, [activeTriggerRect]);
 
   const overlayStyle = {
     pointerEvents: (phase === 'open' || phase === 'opening') ? 'auto' : 'none',
@@ -118,26 +154,37 @@ export function useModalAnimation(onClose, triggerRect, speed = 1.0, closeMultip
     alignItems: 'center',
     justifyContent: 'center',
     padding: '1rem',
-    backgroundColor: phase === 'open' ? 'rgba(0,0,0,0.4)' : 'rgba(0,0,0,0)',
-    backdropFilter: phase === 'open' ? 'blur(4px)' : 'blur(0px)',
-    WebkitBackdropFilter: phase === 'open' ? 'blur(4px)' : 'blur(0px)',
-    transition: phase === 'closing'
-      ? `background-color ${0.15 * speed}s ease-in, backdrop-filter ${0.15 * speed}s ease-in`
-      : `background-color ${0.4 * speed}s ease-out, backdrop-filter ${0.3 * speed}s ease-out`,
   };
 
-  const panelTransition = phase === 'closing'
+  const backdropStyle = {
+    position: 'absolute',
+    inset: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    backdropFilter: 'blur(4px)',
+    WebkitBackdropFilter: 'blur(4px)',
+    opacity: phase === 'open' ? 1 : 0,
+    pointerEvents: 'none',
+    transition: phase === 'closing'
+      ? `opacity ${0.15 * speed}s ease-in`
+      : `opacity ${0.4 * speed}s ease-out`,
+  };
+
+  const panelTransition = phase === 'opening'
+    ? 'none'
+    : phase === 'closing'
     ? `transform ${closeDur}s cubic-bezier(0.22, 1, 0.36, 1), opacity ${0.25 * speed}s ease-out`
     : `transform ${openDur}s cubic-bezier(0.22, 1, 0.36, 1), opacity ${openDur}s ease-out`;
 
   const panelStyle = {
+    position: 'relative',
+    zIndex: 1,
     transition: panelTransition,
     transform: phase === 'open'
       ? 'translate(0, 0) scale(1)'
       : `translate(${flip.tx}px, ${flip.ty}px) scale(${flip.scale})`,
-    opacity: phase === 'open' ? 1 : 0,
+    opacity: (phase === 'open' || phase === 'opening') ? 1 : 0,
     visibility: (phase === 'open' || phase === 'opening' || phase === 'closing') ? 'visible' : 'hidden',
   };
 
-  return { isOpen, open, close, overlayStyle, panelStyle };
+  return { isOpen, phase, open, close, overlayStyle, backdropStyle, panelStyle };
 }

@@ -112,7 +112,7 @@ export class GeminiAdapter extends AIAdapter {
 
     for (const fcPart of functionCalls) {
       const name = fcPart.functionCall.name;
-      const output = channel.get(name) || '';
+      const output = channel.getByName(name) || channel.get(name) || '';
       functionResponseParts.push({
         functionResponse: {
           name,

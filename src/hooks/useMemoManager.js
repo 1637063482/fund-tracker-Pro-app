@@ -52,7 +52,7 @@ export function useMemoManager(user, settings) {
       const data = await scoringDao.getRecent(user.uid, 30);
       setScoringHistory(data);
     } catch (err) {
-      console.error('拉取打分快照失败:', err);
+      console.error('拉取市场复核快照失败:', err);
       setScoringHistory([]);
     } finally {
       setIsScoringLoading(false);

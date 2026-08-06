@@ -1,29 +1,32 @@
 // 基金编辑器组件：手动/自动双模式基金录入表单，管理交易流水、净值同步、清仓归档与退出市值记录
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { ArrowDown, ArrowUp, Zap, RefreshCw, AlertCircle, Activity, RefreshCcw, Archive, Trash2, Plus, Save, CheckCircle2 } from 'lucide-react';
 import { SmartInput } from '../UI/SmartInput';
 import { AppleSelect } from '../UI/AppleSelect';
 import { evaluateExpression, formatMoney } from '../../utils/helpers';
+
+const createLocalFund = (fund) => ({
+  id: fund.id,
+  name: fund.name || '',
+  transactions: fund.transactions?.length > 0 ? [...fund.transactions] : [{ id: Date.now().toString(), date: new Date().toISOString().split('T')[0], amountRaw: '', type: 'buy' }],
+  currentValueRaw: fund.currentValueRaw || '',
+  mode: fund.mode || 'manual',
+  fundCode: fund.fundCode || '',
+  shares: fund.shares || '',
+  isArchived: fund.isArchived || false,
+  lastNav: fund.lastNav || 0,
+  redemptionFees: fund.redemptionFees?.breakpoints
+    ? { ...fund.redemptionFees }
+    : fund.redemptionFees?.d0_7 !== undefined
+      ? { breakpoints: [7, 30, 180, 365], rates: [fund.redemptionFees.d0_7 || '', fund.redemptionFees.d7_30 || '', fund.redemptionFees.d30_180 || '', fund.redemptionFees.d180_365 || '', fund.redemptionFees.d365_plus || ''] }
+      : { breakpoints: [7, 30, 180, 365], rates: ['', '', '', '', ''] },
+  assetAllocation: fund.assetAllocation?.stock != null
+    ? { ...fund.assetAllocation }
+    : { stock: '', bond: '', cash: '', fund: '', other: '' }
+});
+
 export const FundEditor = ({ fund, onSave, onCancel, fundNavs, fetchNavManually }) => {
-  const [localFund, setLocalFund] = useState({
-    id: fund.id,
-    name: fund.name || '',
-    transactions: fund.transactions?.length > 0 ? [...fund.transactions] :[{ id: Date.now().toString(), date: new Date().toISOString().split('T')[0], amountRaw: '', type: 'buy' }],
-    currentValueRaw: fund.currentValueRaw || '',
-    mode: fund.mode || 'manual',
-    fundCode: fund.fundCode || '',
-    shares: fund.shares || '',
-    isArchived: fund.isArchived || false,
-    lastNav: fund.lastNav || 0,
-    redemptionFees: fund.redemptionFees?.breakpoints
-      ? { ...fund.redemptionFees }
-      : fund.redemptionFees?.d0_7 !== undefined
-        ? { breakpoints: [7, 30, 180, 365], rates: [fund.redemptionFees.d0_7 || '', fund.redemptionFees.d7_30 || '', fund.redemptionFees.d30_180 || '', fund.redemptionFees.d180_365 || '', fund.redemptionFees.d365_plus || ''] }
-        : { breakpoints: [7, 30, 180, 365], rates: ['', '', '', '', ''] },
-    assetAllocation: fund.assetAllocation?.stock != null
-      ? { ...fund.assetAllocation }
-      : { stock: '', bond: '', cash: '', fund: '', other: '' }
-  });
+  const [localFund, setLocalFund] = useState(() => createLocalFund(fund));
   const [showFeeEditor, setShowFeeEditor] = useState(false);
   const [showAllocEditor, setShowAllocEditor] = useState(false);
 
@@ -44,6 +47,18 @@ export const FundEditor = ({ fund, onSave, onCancel, fundNavs, fetchNavManually 
 
   const [isFetchingLocalNav, setIsFetchingLocalNav] = useState(false);
   const [localNavError, setLocalNavError] = useState('');
+
+  const exitValueSnapshot = useRef(fund.exitValue || fund.currentValue || 0);
+
+  useEffect(() => {
+    // 弹窗关闭动画期间可能复用同一个编辑器实例，切换资产时必须重置整份本地表单。
+    setLocalFund(createLocalFund(fund));
+    setShowFeeEditor(false);
+    setShowAllocEditor(false);
+    setIsFetchingLocalNav(false);
+    setLocalNavError('');
+    exitValueSnapshot.current = fund.exitValue || fund.currentValue || 0;
+  }, [fund]);
 
   const handleUpdateTx = (index, field, val) => {
     const updated = [...localFund.transactions];
@@ -77,7 +92,6 @@ export const FundEditor = ({ fund, onSave, onCancel, fundNavs, fetchNavManually 
   }, [localFund, fundNavs]);
 
   // 持续快照最后一次非零市值，用于归档时保存为退出市值
-  const exitValueSnapshot = useRef(fund.exitValue || fund.currentValue || 0);
   if (currentEstimatedValue > 0.01) {
     exitValueSnapshot.current = currentEstimatedValue;
   }

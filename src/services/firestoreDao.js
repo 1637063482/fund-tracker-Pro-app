@@ -1,7 +1,8 @@
 ﻿// Unified Firestore DAO Layer
 // Centralizes all Firestore path building and CRUD operations
-import { collection, doc, setDoc, deleteDoc, onSnapshot, query, addDoc, updateDoc, getDocs, getDoc } from 'firebase/firestore';
+import { collection, doc, setDoc, deleteDoc, onSnapshot, query, addDoc, getDocs, getDoc } from 'firebase/firestore';
 import { db, appId } from '../config/firebase';
+import { buildConversationPatch } from '../utils/conversationMeta';
 
 // ===== Path Builder =====
 function buildPath(userId, subcollection, docId) {
@@ -23,7 +24,8 @@ export const fundsDao = {
   getAll(userId, onData) {
     return onSnapshot(query(colRef(userId, 'funds')), (snapshot) => {
       const data = [];
-      snapshot.forEach(d => data.push({ id: d.id, ...d.data() }));
+      // Firestore 文档 ID 是编辑、删除资产的唯一身份，不能被旧数据中的 id 字段覆盖。
+      snapshot.forEach(d => data.push({ ...d.data(), id: d.id }));
       onData(data);
     }, (err) => {
       console.error('fundsDao.getAll error:', err);
@@ -97,6 +99,19 @@ export const todosDao = {
   }
 };
 
+// ===== Market Opportunities DAO =====
+export const marketOpportunitiesDao = {
+  getAll(userId, onData) {
+    return onSnapshot(query(colRef(userId, 'market_opportunities')), (snapshot) => {
+      const data = [];
+      snapshot.forEach(d => data.push({ id: d.id, ...d.data() }));
+      onData(data);
+    }, (err) => {
+      console.error('marketOpportunitiesDao.getAll error:', err);
+    });
+  },
+};
+
 // ===== Settings DAO =====
 export const settingsDao = {
   async get(userId) {
@@ -157,7 +172,7 @@ export const conversationsDao = {
       const data = {};
       snapshot.forEach(d => {
         const docData = d.data();
-        if (docData.messages?.length > 0) {
+        if (docData.messages?.length > 0 || docData.title || docData.createdAt) {
           data[d.id] = { ...docData, id: d.id };
         }
       });
@@ -167,17 +182,17 @@ export const conversationsDao = {
     });
   },
   async save(userId, convId, data) {
-    return setDoc(docRef(userId, 'chat_convs', convId), {
-      messages: data.messages,
-      title: data.title,
-      createdAt: data.createdAt || new Date().toISOString()
-    }, { merge: true });
+    return setDoc(docRef(userId, 'chat_convs', convId), buildConversationPatch(data.messages || [], data), { merge: true });
   },
   async delete(userId, convId) {
     return deleteDoc(docRef(userId, 'chat_convs', convId));
   },
   async updateTitle(userId, convId, title) {
-    return setDoc(docRef(userId, 'chat_convs', convId), { title }, { merge: true });
+    return setDoc(docRef(userId, 'chat_convs', convId), {
+      title,
+      titleLocked: true,
+      lastActiveAt: new Date().toISOString()
+    }, { merge: true });
   }
 };
 

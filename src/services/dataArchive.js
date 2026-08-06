@@ -1,0 +1,782 @@
+// 数据归档服务：规范化来源、保存每日数据记录，并提供 Markdown/扁平化导出
+import { collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, setDoc } from 'firebase/firestore';
+import { ARCHIVE_MARKET_ASSETS } from './archiveMarketConfig';
+
+export const ARCHIVE_SCHEMA_VERSION = 'data_archive.v1';
+export const ARCHIVE_COLLECTION = 'data_archive_days';
+export const ARCHIVE_CHUNK_SIZE = 200000;
+export const ARCHIVE_CACHE_FRESH_TTL = 5 * 60 * 1000;
+export const ARCHIVE_CACHE_STALE_TTL = 30 * 60 * 1000;
+
+export const getArchiveCacheMode = (fetchedAt, now = Date.now()) => {
+  if (!fetchedAt) return 'empty';
+  const age = now - Number(fetchedAt);
+  if (!Number.isFinite(age) || age < ARCHIVE_CACHE_FRESH_TTL) return 'fresh';
+  if (age < ARCHIVE_CACHE_STALE_TTL) return 'stale';
+  return 'expired';
+};
+
+const ARCHIVE_STATUSES = ['READY', 'DEGRADED', 'MISSING', 'DISABLED', 'STALE', 'ERROR'];
+
+export const ARCHIVE_KIND_LABELS = Object.freeze({
+  market: { zh: '行情报价' },
+  'market-index': { zh: '指数数据' },
+  'portfolio-state': { zh: '组合状态' },
+  'portfolio-ledger': { zh: '组合账本' },
+  'quant-market': { zh: '核心市场行情' },
+  'quant-breadth': { zh: '涨跌家数与市场宽度' },
+  'quant-turnover': { zh: '成交额与VR' },
+  'worker-turnover': { zh: '成交额与VR' },
+  'quant-northbound': { zh: '北向资金' },
+  'quant-macro': { zh: '宏观数据' },
+  'quant-sector-flow': { zh: '行业资金流' },
+  'quant-sectorflow': { zh: '行业资金流' },
+  northbound: { zh: '北向资金' },
+  macro: { zh: '宏观数据' },
+  turnover: { zh: '成交额与VR' },
+  'sector-flow': { zh: '行业资金流' },
+  'quantitative-summary': { zh: '量化快照汇总' },
+  'worker-market-quote': { zh: '行情报价' },
+  'worker-northbound': { zh: '北向资金' },
+  'worker-sector-flow': { zh: '行业资金流' },
+  'worker-macro': { zh: '宏观数据' },
+  'worker-intraday': { zh: '分时数据' },
+  'worker-kline-day': { zh: '日K线' },
+  'worker-kline-week': { zh: '周K线' },
+  'worker-kline-month': { zh: '月K线' },
+  'worker-news': { zh: '财经新闻' },
+  'worker-search-news': { zh: '搜索新闻' },
+});
+
+export const getArchiveKindLabel = (kind) => {
+  const normalizedKind = String(kind || 'unknown').trim() || 'unknown';
+  const archiveLabels = {
+    'archive-market': '大盘指数',
+    'archive-turnover': '成交额与VR',
+    'archive-northbound': '北向资金',
+    'archive-sectorflow': '行业资金流',
+    'archive-breadth': '涨跌家数与市场宽度',
+    'archive-macro': '宏观数据',
+  };
+  return ARCHIVE_KIND_LABELS[normalizedKind] || (archiveLabels[normalizedKind] ? { zh: archiveLabels[normalizedKind] } : { zh: normalizedKind });
+};
+
+const ARCHIVE_ASSET_LABELS = Object.freeze(Object.fromEntries(
+  ARCHIVE_MARKET_ASSETS.map(asset => [asset.code, { zh: asset.name }]),
+));
+
+const normalizeArchiveAssetCode = (asset = {}) => {
+  const rawCode = String(asset.marketCode || asset.id || asset.code || '').trim().toLowerCase();
+  if (!rawCode || /^(sh|sz|bj)\d{6}$/.test(rawCode)) return rawCode;
+  if (/^\d{6}$/.test(rawCode)) {
+    if (rawCode === '899050') return `bj${rawCode}`;
+    return rawCode === '000001' || rawCode.startsWith('5') ? `sh${rawCode}` : `sz${rawCode}`;
+  }
+  return rawCode;
+};
+
+const getArchiveAssetLabel = (asset = {}) => {
+  const rawCode = normalizeArchiveAssetCode(asset);
+  const known = ARCHIVE_ASSET_LABELS[rawCode];
+  if (known) return known;
+  const zh = String(asset.name || rawCode || '未知资产').trim();
+  return { zh };
+};
+
+export const getArchiveRecordSubject = (record = {}) => {
+  const assets = Array.isArray(record.data?.assets) ? record.data.assets : [];
+  if (assets.length > 0) {
+    const labels = assets.slice(0, 20).map(getArchiveAssetLabel);
+    return labels.map(label => label.zh).join('、');
+  }
+
+  const code = record.data?.code || record.meta?.code;
+  if (code) {
+    const label = getArchiveAssetLabel({ code });
+    return label.zh;
+  }
+
+  if (record.kind === 'portfolio-ledger' || record.kind === 'portfolio-state') {
+    const fundCount = Number(record.meta?.fundCount || Object.keys(record.data?.funds || {}).length);
+    return fundCount > 0 ? `${fundCount}项资产` : '组合汇总';
+  }
+  if (record.kind === 'quant-turnover' || record.kind === 'worker-turnover') return '沪深两市成交额、近5日、近20日与VR';
+  if (record.kind === 'quant-breadth') return '涨跌家数与市场宽度';
+  if (record.kind === 'quant-northbound' || record.kind === 'worker-northbound') return '北向资金总额、沪股通与深股通';
+  if (record.kind === 'quant-macro' || record.kind === 'worker-macro') return 'CPI、PMI、M2、社融与LPR';
+  if (record.kind === 'quant-sectorflow' || record.kind === 'quant-sector-flow' || record.kind === 'worker-sector-flow') return '行业主力净流入与净流出';
+  return '';
+};
+
+const CORE_INDEX_ORDER = Object.freeze({
+  sh000001: 0,
+  sz399001: 1,
+  sz399006: 2,
+  sh000688: 3,
+  bj899050: 4,
+  sh000016: 5,
+  sz399330: 6,
+  sh000300: 7,
+  sh000905: 8,
+  sh000852: 9,
+  sh000985: 10,
+});
+
+const BOND_ETF_ORDER = Object.freeze({
+  sh511260: 0,
+  sh511090: 1,
+});
+
+const ARCHIVE_STATUS_ORDER = Object.freeze({
+  MISSING: 0,
+  ERROR: 1,
+  DEGRADED: 2,
+  STALE: 3,
+  READY: 4,
+  DISABLED: 5,
+});
+
+const getRecordAssetCode = (record = {}) => normalizeArchiveAssetCode(
+  Array.isArray(record.data?.assets) ? record.data.assets[0] : {
+    code: record.data?.code || record.meta?.code,
+  },
+);
+
+const getArchiveRecordSortKey = (record = {}) => {
+  const kind = String(record.kind || '');
+  const code = getRecordAssetCode(record);
+  if (kind === 'archive-market') return [1, 0];
+  if (kind === 'archive-turnover') return [2, 0];
+  if (kind === 'archive-northbound') return [3, 0];
+  if (kind === 'archive-sectorflow') return [4, 0];
+  if (kind === 'archive-breadth') return [5, 0];
+  if (kind === 'archive-macro') return [6, 0];
+  if (['market', 'market-index', 'quant-market', 'worker-market-quote'].includes(kind)) {
+    if (CORE_INDEX_ORDER[code] !== undefined) return [1, CORE_INDEX_ORDER[code]];
+    if (BOND_ETF_ORDER[code] !== undefined) return [7, BOND_ETF_ORDER[code]];
+    return [1, 99];
+  }
+  if (['quant-turnover', 'worker-turnover'].includes(kind)) return [2, 0];
+  if (['quant-northbound', 'worker-northbound'].includes(kind)) return [3, 0];
+  if (['quant-sectorflow', 'quant-sector-flow', 'worker-sector-flow'].includes(kind)) return [4, 0];
+  if (kind === 'quant-breadth') return [5, 0];
+  if (['quant-macro', 'worker-macro'].includes(kind)) return [6, 0];
+  return [99, 0];
+};
+
+export const sortArchiveRecords = (records = []) => records
+  .map((record, index) => ({ record, index }))
+  .sort((left, right) => {
+    const [leftGroup, leftItem] = getArchiveRecordSortKey(left.record);
+    const [rightGroup, rightItem] = getArchiveRecordSortKey(right.record);
+    if (leftGroup !== rightGroup) return leftGroup - rightGroup;
+    if (leftItem !== rightItem) return leftItem - rightItem;
+    const leftStatus = ARCHIVE_STATUS_ORDER[String(left.record.status || '').toUpperCase()] ?? 99;
+    const rightStatus = ARCHIVE_STATUS_ORDER[String(right.record.status || '').toUpperCase()] ?? 99;
+    if (leftStatus !== rightStatus) return leftStatus - rightStatus;
+    return left.index - right.index;
+  })
+  .map(({ record }) => record);
+
+export const getFocusedArchiveRecords = (records = []) => {
+  const repeatableKinds = new Set([
+    'market', 'market-index', 'quant-market', 'worker-intraday',
+    'worker-kline-day', 'worker-kline-week', 'worker-kline-month',
+    'quant-turnover', 'worker-turnover', 'quant-northbound', 'worker-northbound',
+    'quant-macro', 'worker-macro', 'quant-sectorflow', 'quant-sector-flow', 'worker-sector-flow', 'quant-breadth',
+    'archive-market', 'archive-turnover', 'archive-northbound', 'archive-sectorflow', 'archive-breadth', 'archive-macro',
+  ]);
+  const getRepeatableKey = (record) => {
+    if (record.kind.startsWith('archive-')) return record.kind;
+    if (record.kind === 'market' || record.kind === 'quant-market' || record.kind === 'market-index') return `指数:${getArchiveRecordSubject(record)}`;
+    if (record.kind === 'worker-intraday') return `分时:${getArchiveRecordSubject(record)}`;
+    if (record.kind === 'worker-kline-day') return `日K线:${getArchiveRecordSubject(record)}`;
+    if (record.kind === 'worker-kline-week') return `周K线:${getArchiveRecordSubject(record)}`;
+    if (record.kind === 'worker-kline-month') return `月K线:${getArchiveRecordSubject(record)}`;
+    if (record.kind === 'quant-turnover' || record.kind === 'worker-turnover') return '成交额与VR';
+    if (record.kind === 'quant-northbound' || record.kind === 'worker-northbound') return '北向资金';
+    if (record.kind === 'quant-macro' || record.kind === 'worker-macro') return '宏观数据';
+    if (record.kind === 'quant-sectorflow' || record.kind === 'quant-sector-flow' || record.kind === 'worker-sector-flow') return '行业资金流';
+    if (record.kind === 'quant-breadth') return '涨跌家数与市场宽度';
+    return record.kind;
+  };
+  const latestByKey = new Map();
+  records.forEach((record) => {
+    if (!repeatableKinds.has(record.kind)) return;
+    const key = getRepeatableKey(record);
+    const current = latestByKey.get(key);
+    if (!current || new Date(record.capturedAt || 0).getTime() > new Date(current.capturedAt || 0).getTime()) {
+      latestByKey.set(key, record);
+    }
+  });
+  return records.filter((record) => {
+    if (!repeatableKinds.has(record.kind)) return true;
+    const key = getRepeatableKey(record);
+    return latestByKey.get(key)?.recordId === record.recordId;
+  });
+};
+
+const ARCHIVE_MARKET_QUOTE_KINDS = new Set([
+  'market', 'market-index', 'quant-market', 'archive-market', 'worker-market-quote',
+]);
+
+const ARCHIVE_MARKET_SERIES_KINDS = new Set([
+  'worker-intraday', 'worker-kline-day', 'worker-kline-week', 'worker-kline-month',
+]);
+
+const ARCHIVE_BREADTH_KEYS = Object.freeze([
+  'upCount', 'downCount', 'flatCount', 'totalCount', 'limitUpCount', 'limitDownCount',
+]);
+
+export const getArchiveDisplayRecordCount = (records = []) => {
+  const indexKeys = new Set();
+  let otherRecordCount = 0;
+  let embeddedBreadthCount = 0;
+
+  getFocusedArchiveRecords(records).forEach((record, recordIndex) => {
+    const data = record?.data || {};
+    const assets = Array.isArray(data.assets) ? data.assets : [];
+
+    if (ARCHIVE_MARKET_QUOTE_KINDS.has(record?.kind) && assets.length > 0) {
+      assets.forEach((asset, assetIndex) => {
+        const code = normalizeArchiveAssetCode(asset);
+        indexKeys.add(code || `asset:${record.recordId || recordIndex}:${assetIndex}`);
+      });
+      if (ARCHIVE_BREADTH_KEYS.some(key => data[key] !== undefined)) embeddedBreadthCount = 1;
+      return;
+    }
+
+    if (ARCHIVE_MARKET_SERIES_KINDS.has(record?.kind)) {
+      const code = normalizeArchiveAssetCode({ code: data.code });
+      if (code) indexKeys.add(code);
+      else otherRecordCount += 1;
+      return;
+    }
+
+    otherRecordCount += 1;
+  });
+
+  return indexKeys.size + otherRecordCount + embeddedBreadthCount;
+};
+
+const safeJsonStringify = (value) => {
+  if (typeof value === 'string') return value;
+  try {
+    return JSON.stringify(value ?? null);
+  } catch {
+    return JSON.stringify({ serializationError: true });
+  }
+};
+
+const hashText = (value) => {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+};
+
+const slugify = (value, fallback = 'unknown') => {
+  const slug = String(value || fallback)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+  return slug || fallback;
+};
+
+const toIsoString = (value) => {
+  if (!value) return new Date().toISOString();
+  if (value instanceof Date) return value.toISOString();
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();
+};
+
+const toCaptureMinuteKey = (value) => toIsoString(value)
+  .replace(/\D/g, '')
+  .slice(0, 12);
+
+export const getArchiveDayKey = (value = new Date()) => {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) throw new Error('Invalid archive capture date');
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date).reduce((result, part) => {
+    if (part.type !== 'literal') result[part.type] = part.value;
+    return result;
+  }, {});
+  return `${parts.year}-${parts.month}-${parts.day}`;
+};
+
+export const mergeArchiveDaysState = (previousState = {}, days = [], todayDayKey = getArchiveDayKey()) => {
+  const currentDayKey = previousState.selectedDayKey || todayDayKey;
+  const hasActivePreview = previousState.archiveViewMode === 'preview'
+    && Array.isArray(previousState.previewRecords)
+    && previousState.previewRecords.length > 0;
+  const selectedDayKey = hasActivePreview
+    ? currentDayKey
+    : days.some(day => (day.id || day.dayKey) === currentDayKey)
+      ? currentDayKey
+      : (days[0]?.id || days[0]?.dayKey || currentDayKey);
+  const manifest = days.find(day => (day.id || day.dayKey) === selectedDayKey) || (hasActivePreview ? previousState.manifest : null);
+  const shouldClearRecords = !hasActivePreview && (days.length === 0 || selectedDayKey !== currentDayKey);
+
+  return {
+    ...previousState,
+    dayKey: todayDayKey,
+    selectedDayKey,
+    days,
+    manifest,
+    records: shouldClearRecords ? [] : previousState.records,
+    previewRecords: shouldClearRecords ? [] : previousState.previewRecords,
+    previewManifest: shouldClearRecords ? null : previousState.previewManifest,
+    archiveViewMode: shouldClearRecords ? 'history' : previousState.archiveViewMode,
+    loading: false,
+    refreshing: false,
+    error: '',
+  };
+};
+
+export const normalizeArchiveStatus = (value) => {
+  const status = String(value || 'DEGRADED').toUpperCase();
+  return ARCHIVE_STATUSES.includes(status) ? status : 'DEGRADED';
+};
+
+export const buildArchivePath = (appId, userId, dayKey, recordId = null) => {
+  const basePath = ['artifacts', appId, 'users', userId, ARCHIVE_COLLECTION, dayKey];
+  return recordId ? [...basePath, 'records', recordId] : basePath;
+};
+
+export const buildArchiveCollectionPath = (appId, userId) => [
+  'artifacts', appId, 'users', userId, ARCHIVE_COLLECTION,
+];
+
+export const buildArchiveChunksPath = (appId, userId, dayKey, recordId, chunkIndex) => [
+  ...buildArchivePath(appId, userId, dayKey, recordId),
+  'chunks',
+  String(chunkIndex),
+];
+
+export const normalizeArchiveRecord = (input = {}) => {
+  const capturedAt = toIsoString(input.capturedAt || input.fetchedAt || input.asOf);
+  const dayKey = input.dayKey || getArchiveDayKey(input.asOf || capturedAt);
+  const kind = slugify(input.kind, 'unknown');
+  const source = String(input.source || 'unknown source').trim();
+  const sourceUrls = Array.from(new Set([
+    ...(Array.isArray(input.sourceUrls) ? input.sourceUrls : []),
+    ...(input.sourceUrl ? [input.sourceUrl] : []),
+  ].filter(Boolean).map(String)));
+  const status = normalizeArchiveStatus(input.status);
+  const sourceKey = slugify(source, `source-${hashText(source)}`);
+  const minuteKey = toCaptureMinuteKey(capturedAt);
+  const recordId = input.recordId || `${kind}-${sourceKey}-${minuteKey}`;
+
+  return {
+    schemaVersion: ARCHIVE_SCHEMA_VERSION,
+    recordId: slugify(recordId, `${kind}-${sourceKey}-${minuteKey}`),
+    dayKey,
+    kind,
+    source,
+    sourceUrl: sourceUrls[0] || null,
+    sourceUrls,
+    asOf: input.asOf ? toIsoString(input.asOf) : null,
+    capturedAt,
+    status,
+    missingReason: input.missingReason || input.reason || null,
+    data: input.data ?? null,
+    derived: input.derived ?? null,
+    quality: input.quality ?? null,
+    meta: input.meta ?? null,
+    ...(Object.prototype.hasOwnProperty.call(input, 'rawPayload') ? { rawPayload: input.rawPayload } : {}),
+  };
+};
+
+const ARCHIVE_DATASET_DEFINITIONS = Object.freeze([
+  { key: 'market', kind: 'archive-market', label: '大盘指数' },
+  { key: 'breadth', kind: 'archive-breadth', label: '涨跌家数与市场宽度' },
+  { key: 'turnover', kind: 'archive-turnover', label: '成交额与VR' },
+  { key: 'northbound', kind: 'archive-northbound', label: '北向资金' },
+  { key: 'sectorFlow', kind: 'archive-sectorflow', label: '行业资金流' },
+  { key: 'macro', kind: 'archive-macro', label: '宏观数据' },
+]);
+
+export const mapArchiveSnapshotToRecords = ({ dayKey, capturedAt, snapshot = {} } = {}) => {
+  const datasets = snapshot.datasets || {};
+  return ARCHIVE_DATASET_DEFINITIONS.map(({ key, kind, label }) => {
+    const dataset = datasets[key];
+    const missing = !dataset;
+    const reason = missing ? `本次抓取未返回${label}数据` : dataset.reason;
+    return normalizeArchiveRecord({
+      dayKey,
+      kind,
+      source: dataset?.source || '数据归档专用数据源',
+      sourceUrl: dataset?.sourceUrl,
+      sourceUrls: dataset?.sourceUrls,
+      asOf: dataset?.asOf || snapshot.asOf,
+      capturedAt: dataset?.fetchedAt || snapshot.fetchedAt || capturedAt,
+      status: missing ? 'MISSING' : dataset.status,
+      data: missing ? null : dataset.values,
+      missingReason: reason,
+      quality: { schemaVersion: snapshot.schemaVersion || 'archive_snapshot.v1', reason: reason || null, pipeline: 'archive-only' },
+      meta: { domain: key, pipeline: 'archive-only' },
+    });
+  });
+};
+
+export const chunkPayload = (payload, chunkSize = ARCHIVE_CHUNK_SIZE) => {
+  const serialized = safeJsonStringify(payload);
+  const safeChunkSize = Math.max(1, Number(chunkSize) || ARCHIVE_CHUNK_SIZE);
+  const chunks = [];
+  for (let offset = 0; offset < serialized.length; offset += safeChunkSize) {
+    chunks.push({
+      index: chunks.length,
+      data: serialized.slice(offset, offset + safeChunkSize),
+    });
+  }
+  return chunks.length > 0 ? chunks : [{ index: 0, data: 'null' }];
+};
+
+export const buildArchiveManifest = ({ dayKey, capturedAt, records = [] }) => {
+  const statusCounts = Object.fromEntries(ARCHIVE_STATUSES.map(status => [status, 0]));
+  records.forEach((record) => {
+    const status = normalizeArchiveStatus(record.status);
+    statusCounts[status] += 1;
+  });
+  const displayRecordCount = getArchiveDisplayRecordCount(records);
+  return {
+    schemaVersion: ARCHIVE_SCHEMA_VERSION,
+    dayKey,
+    capturedAt: toIsoString(capturedAt),
+    updatedAt: new Date().toISOString(),
+    recordCount: displayRecordCount,
+    rawRecordCount: records.length,
+    displayRecordCount,
+    recordIds: records.map(record => record.recordId).filter(Boolean),
+    kinds: Array.from(new Set(records.map(record => record.kind).filter(Boolean))),
+    statusCounts,
+    quality: {
+      ready: statusCounts.READY,
+      degraded: statusCounts.DEGRADED + statusCounts.STALE,
+      missing: statusCounts.MISSING,
+      disabled: statusCounts.DISABLED,
+      errors: statusCounts.ERROR,
+    },
+  };
+};
+
+const flattenValue = (value, prefix, output) => {
+  if (value === null || value === undefined) {
+    output[prefix] = value ?? null;
+    return;
+  }
+  if (Array.isArray(value)) {
+    output[prefix] = JSON.stringify(value);
+    return;
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value);
+    if (entries.length === 0) output[prefix] = '{}';
+    entries.forEach(([key, child]) => flattenValue(child, `${prefix}.${key}`, output));
+    return;
+  }
+  output[prefix] = value;
+};
+
+export const archiveBundleToExportRows = ({ dayKey, records = [] }) => records.map((record) => {
+  const kindLabel = getArchiveKindLabel(record.kind);
+  const row = {
+    dayKey: dayKey || record.dayKey || '',
+    recordId: record.recordId || '',
+    kind: record.kind || '',
+    kindZh: kindLabel.zh,
+    source: record.source || '',
+    sourceUrl: record.sourceUrl || '',
+    capturedAt: record.capturedAt || '',
+    asOf: record.asOf || '',
+    status: record.status || '',
+    missingReason: record.missingReason || '',
+  };
+  ['data', 'derived', 'quality', 'meta'].forEach((section) => {
+    if (record[section] !== null && record[section] !== undefined) {
+      flattenValue(record[section], section, row);
+    }
+  });
+  return row;
+});
+
+const markdownValue = (value) => {
+  if (value === null || value === undefined) return '`null`';
+  if (typeof value === 'string') return value.includes('\n') ? `\n\n${value}\n` : `\`${value.replaceAll('`', '\\`')}\``;
+  if (typeof value === 'boolean' || typeof value === 'number') return `\`${String(value)}\``;
+  return `\n\n\`\`\`json\n${JSON.stringify(value, null, 2)}\n\`\`\`\n`;
+};
+
+const markdownCell = (value) => {
+  if (value === null || value === undefined || value === '') return '—';
+  return markdownValue(value).replaceAll('|', '\\|').replaceAll('\n', ' ');
+};
+
+const formatArchivePercent = (value, unit = 'ratio') => {
+  if (value === null || value === undefined || value === '') return '—';
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return String(value);
+  const percent = unit === 'ratio' && Math.abs(numeric) <= 1 ? numeric * 100 : numeric;
+  return `${percent >= 0 ? '+' : ''}${percent.toFixed(2)}%`;
+};
+
+const appendArchiveAssetTable = (lines, assets) => {
+  if (!Array.isArray(assets) || assets.length === 0) return;
+  lines.push('### 数据', '');
+  lines.push('| 资产 | 代码 | 价格 | 涨跌 | 涨跌幅 |');
+  lines.push('| --- | --- | --- | --- | --- |');
+  assets.forEach((asset) => {
+    const label = getArchiveAssetLabel(asset);
+    const code = asset.marketCode || asset.code || asset.id || '—';
+    const price = asset.price ?? asset.cur ?? asset.close;
+    const change = asset.change ?? asset.chg ?? asset.changeValue;
+    const percent = asset.percent !== undefined
+      ? formatArchivePercent(asset.percent)
+      : asset.changePercent !== undefined
+        ? formatArchivePercent(asset.changePercent)
+        : formatArchivePercent(asset.pct, 'percent');
+    lines.push(`| ${label.zh} | ${code} | ${markdownCell(price)} | ${markdownCell(change)} | ${markdownCell(percent)} |`);
+  });
+  lines.push('');
+
+  const detailRows = assets.filter(asset => [asset.prevClose, asset.previousClose, asset.open, asset.high, asset.low, asset.amountWan, asset.turnover].some(value => value !== undefined && value !== null));
+  if (detailRows.length === 0) return;
+  lines.push('#### 行情明细', '');
+  lines.push('| 资产 | 昨收 | 开盘 | 最高 | 最低 | 成交额（万） |');
+  lines.push('| --- | --- | --- | --- | --- | --- |');
+  detailRows.forEach((asset) => {
+    const label = getArchiveAssetLabel(asset);
+    const previousClose = asset.prevClose ?? asset.previousClose;
+    const turnover = asset.amountWan ?? asset.turnover;
+    lines.push(`| ${label.zh} | ${markdownCell(previousClose)} | ${markdownCell(asset.open)} | ${markdownCell(asset.high)} | ${markdownCell(asset.low)} | ${markdownCell(turnover)} |`);
+  });
+  lines.push('');
+};
+
+const appendArchiveIntradayTable = (lines, data) => {
+  const points = Array.isArray(data?.keyPoints) ? data.keyPoints : [];
+  if (points.length === 0) return;
+  lines.push('### 分时数据', '');
+  const sampleLabel = data.sample === 'M1' ? '1分钟' : data.sample === 'M15' ? '15分钟' : (data.sample || '1分钟');
+  lines.push(`- 采样粒度：${sampleLabel}`);
+  lines.push('| 时间 | 价格 |');
+  lines.push('| --- | --- |');
+  points.forEach(point => lines.push(`| ${point.time || '—'} | ${markdownCell(point.price)} |`));
+  lines.push('');
+};
+
+const appendArchiveKlineTable = (lines, data) => {
+  const rows = Array.isArray(data?.rows) ? data.rows : [];
+  if (rows.length === 0) return;
+  lines.push('### K线数据', '');
+  lines.push(`- 周期：${data.period || '未知'} · 请求数量：${data.count || rows.length} · 实际返回：${rows.length}`);
+  lines.push('| 日期 | 开盘 | 收盘 | 最高 | 最低 | 成交量 |');
+  lines.push('| --- | --- | --- | --- | --- | --- |');
+  rows.forEach(row => {
+    const values = Array.isArray(row) ? row : [row.date, row.open, row.close, row.high, row.low, row.volume];
+    lines.push(`| ${markdownCell(values[0])} | ${markdownCell(values[1])} | ${markdownCell(values[2])} | ${markdownCell(values[3])} | ${markdownCell(values[4])} | ${markdownCell(values[5])} |`);
+  });
+  lines.push('');
+};
+
+const collectMarkdownFields = (value, prefix, scalarEntries, complexEntries) => {
+  if (value === null || value === undefined || typeof value !== 'object') {
+    scalarEntries.push([prefix, value]);
+    return;
+  }
+  if (Array.isArray(value)) {
+    complexEntries.push([prefix || '(root)', value]);
+    return;
+  }
+  const entries = Object.entries(value);
+  if (entries.length === 0) {
+    scalarEntries.push([prefix, '{}']);
+    return;
+  }
+  entries.forEach(([key, child]) => collectMarkdownFields(child, prefix ? `${prefix}.${key}` : key, scalarEntries, complexEntries));
+};
+
+const appendMarkdownSection = (lines, title, value) => {
+  if (value === null || value === undefined) return;
+  const scalarEntries = [];
+  const complexEntries = [];
+  collectMarkdownFields(value, '', scalarEntries, complexEntries);
+  if (scalarEntries.length === 0 && complexEntries.length === 0) return;
+  lines.push(`### ${title}`);
+  lines.push('');
+  lines.push('| 字段 | 值 |');
+  lines.push('| --- | --- |');
+  scalarEntries.forEach(([key, item]) => {
+    const displayKey = key.replace(/^\./, '') || '(root)';
+    lines.push(`| ${displayKey.replaceAll('|', '\\|')} | ${markdownCell(item)} |`);
+  });
+  lines.push('');
+  complexEntries.forEach(([key, item]) => {
+    lines.push(`#### ${key.replaceAll('|', '\\|')}`, '', '```json', JSON.stringify(item, null, 2), '```', '');
+  });
+};
+
+export const archiveBundleToMarkdown = ({ dayKey, records = [] }) => {
+  const lines = [
+    '# 市场数据归档',
+    '',
+    `- 归档日：${dayKey || '未知'}`,
+    `- 记录数：${records.length}`,
+    '',
+    '> 说明：以下内容为实际抓取并预计算后保存的数据；缺失数据按原状态保留，不进行猜测。',
+    '',
+  ];
+
+  records.forEach((record, index) => {
+    const label = getArchiveKindLabel(record.kind);
+    const subject = getArchiveRecordSubject(record);
+    lines.push(`## ${index + 1}. ${label.zh}${subject ? ` · ${subject}` : ''}`);
+    lines.push('');
+    lines.push(`- 抓取时间：${record.capturedAt || '暂无'}`);
+    lines.push(`- 数据截至：${record.asOf || record.capturedAt || '暂无'}`);
+    lines.push('');
+    if (Array.isArray(record.data?.assets)) {
+      appendArchiveAssetTable(lines, record.data.assets);
+      const dataSummary = { ...record.data };
+      delete dataSummary.assets;
+      if (Object.keys(dataSummary).length > 0) appendMarkdownSection(lines, '数据摘要', dataSummary);
+    } else if (record.kind === 'worker-intraday') {
+      appendArchiveIntradayTable(lines, record.data);
+      const dataSummary = { ...(record.data || {}) };
+      delete dataSummary.keyPoints;
+      if (Object.keys(dataSummary).length > 0) appendMarkdownSection(lines, '数据摘要', dataSummary);
+    } else if (String(record.kind || '').startsWith('worker-kline-')) {
+      appendArchiveKlineTable(lines, record.data);
+      const dataSummary = { ...(record.data || {}) };
+      delete dataSummary.rows;
+      if (Object.keys(dataSummary).length > 0) appendMarkdownSection(lines, '数据摘要', dataSummary);
+    } else {
+      appendMarkdownSection(lines, '数据', record.data);
+    }
+    lines.push('---', '');
+  });
+
+  return lines.join('\n');
+};
+
+const prepareRecordForStorage = (record) => {
+  const normalized = normalizeArchiveRecord(record);
+  if (!Object.prototype.hasOwnProperty.call(normalized, 'rawPayload')) {
+    return { record: normalized, chunks: [] };
+  }
+  const serialized = safeJsonStringify(normalized.rawPayload);
+  if (serialized.length <= ARCHIVE_CHUNK_SIZE) {
+    return { record: normalized, chunks: [] };
+  }
+  const chunks = chunkPayload(normalized.rawPayload);
+  const recordWithoutRawPayload = { ...normalized };
+  delete recordWithoutRawPayload.rawPayload;
+  return {
+    record: {
+      ...recordWithoutRawPayload,
+      rawPayload: null,
+      rawPayloadChunked: true,
+      rawPayloadChunkCount: chunks.length,
+    },
+    chunks,
+  };
+};
+
+export const saveArchiveBundle = async ({
+  db,
+  appId,
+  userId,
+  dayKey = getArchiveDayKey(),
+  capturedAt = new Date().toISOString(),
+  records = [],
+}) => {
+  if (!db || !appId || !userId) throw new Error('missing archive firestore context');
+  const normalizedRecords = records.map(normalizeArchiveRecord);
+  const manifest = buildArchiveManifest({ dayKey, capturedAt, records: normalizedRecords });
+  await setDoc(doc(db, ...buildArchivePath(appId, userId, dayKey)), manifest, { merge: true });
+
+  const results = [];
+  for (const record of normalizedRecords) {
+    try {
+      const prepared = prepareRecordForStorage(record);
+      await setDoc(doc(db, ...buildArchivePath(appId, userId, dayKey, record.recordId)), {
+        ...prepared.record,
+        updatedAt: new Date().toISOString(),
+      }, { merge: true });
+      for (const chunk of prepared.chunks) {
+        await setDoc(doc(db, ...buildArchiveChunksPath(appId, userId, dayKey, record.recordId, chunk.index)), {
+          schemaVersion: ARCHIVE_SCHEMA_VERSION,
+          recordId: record.recordId,
+          dayKey,
+          index: chunk.index,
+          data: chunk.data,
+          updatedAt: new Date().toISOString(),
+        }, { merge: true });
+      }
+      results.push({ recordId: record.recordId, status: 'READY', chunkCount: prepared.chunks.length });
+    } catch (error) {
+      results.push({ recordId: record.recordId, status: 'ERROR', error: error.message });
+    }
+  }
+  return { dayKey, manifest, results };
+};
+
+export const loadArchiveDays = async ({ db, appId, userId, limitCount = 14 }) => {
+  if (!db || !appId || !userId) return [];
+  const archiveRef = collection(db, ...buildArchiveCollectionPath(appId, userId));
+  const snapshot = await getDocs(query(archiveRef, orderBy('updatedAt', 'desc'), limit(limitCount)));
+  return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+};
+
+export const loadArchiveRecords = async ({ db, appId, userId, dayKey }) => {
+  if (!db || !appId || !userId || !dayKey) return [];
+  const recordsRef = collection(db, ...buildArchivePath(appId, userId, dayKey), 'records');
+  const snapshot = await getDocs(recordsRef);
+  return snapshot.docs.map(item => ({ recordId: item.id, ...item.data() }));
+};
+
+export const listenArchiveDays = ({ db, appId, userId, limitCount = 14, onData, onError }) => {
+  if (!db || !appId || !userId) return () => {};
+  const archiveRef = collection(db, ...buildArchiveCollectionPath(appId, userId));
+  const archiveQuery = query(archiveRef, orderBy('updatedAt', 'desc'), limit(limitCount));
+  return onSnapshot(
+    archiveQuery,
+    snapshot => onData?.(snapshot.docs.map(item => ({ id: item.id, ...item.data() }))),
+    error => onError?.(error),
+  );
+};
+
+export const listenArchiveRecords = ({ db, appId, userId, dayKey, onData, onError }) => {
+  if (!db || !appId || !userId || !dayKey) return () => {};
+  const recordsRef = collection(db, ...buildArchivePath(appId, userId, dayKey), 'records');
+  return onSnapshot(
+    recordsRef,
+    snapshot => onData?.(snapshot.docs.map(item => ({ recordId: item.id, ...item.data() }))),
+    error => onError?.(error),
+  );
+};
+
+export const deleteArchiveDay = async ({ db, appId, userId, dayKey }) => {
+  if (!db || !appId || !userId || !dayKey) throw new Error('missing archive firestore context');
+  const dayPath = buildArchivePath(appId, userId, dayKey);
+  const recordsSnapshot = await getDocs(collection(db, ...dayPath, 'records'));
+  for (const record of recordsSnapshot.docs) {
+    const chunksSnapshot = await getDocs(collection(db, ...dayPath, 'records', record.id, 'chunks'));
+    for (const chunk of chunksSnapshot.docs) {
+      await deleteDoc(doc(db, ...dayPath, 'records', record.id, 'chunks', chunk.id));
+    }
+    await deleteDoc(doc(db, ...dayPath, 'records', record.id));
+  }
+  await deleteDoc(doc(db, ...dayPath));
+  return { dayKey, deletedRecordCount: recordsSnapshot.docs.length };
+};

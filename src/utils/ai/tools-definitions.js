@@ -74,11 +74,24 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_financial_news",
-      description: "⭐首选资讯工具。多源聚合：新浪财经4栏目+Tavily+Serper并行拉取，自动去重。仅用于新闻，禁查数字数据。",
+      description: "⭐首选资讯工具。新浪快讯+Tavily时效检索+Exa语义检索(已配置时)+Serper补缺，保留URL/时间/来源等级；仅用于新闻，禁查数字数据。",
       parameters: {
         type: "object",
         properties: { topic: { type: "string", enum: ["macro", "market", "bond", "fund"], description: "macro=宏观/market=A股/bond=债券/fund=基金" } },
         required: ["topic"]
+      }
+    }
+  });
+
+  tools.push({
+    type: "function",
+    function: {
+      name: "search_fund_products",
+      description: "按策略/类型检索最多5个候选公募基金，只返回待核验的基金代码、名称与来源 URL；返回后必须调用基金数据工具核验，不能直接推荐或记账。",
+      parameters: {
+        type: "object",
+        properties: { query: { type: "string", description: "基金策略或类型，例如科技主题、红利低波" } },
+        required: ["query"]
       }
     }
   });
@@ -129,6 +142,56 @@ export const defineTools = (settings) => {
       }
     });
   }
+
+  // ── 市场机会池：独立研究记录，不是用户待办 ──
+  tools.push({
+    type: "function",
+    function: {
+      name: "get_market_opportunities",
+      description: "读取用户独立市场机会池中的全部活跃研究记录及上次复核条件；用于每日市场复核的连续跟踪，不读取或创建待办。",
+      parameters: { type: "object", properties: {}, required: [] }
+    }
+  });
+
+  tools.push({
+    type: "function",
+    function: {
+      name: "upsert_market_opportunities",
+      description: "写入本次市场复核得到的独立市场机会记录，可新增或更新，不创建待办、不记账、不下单。每条必须有可观察的入场和失效条件。",
+      parameters: {
+        type: "object",
+        properties: {
+          opportunities: {
+            type: "array",
+            description: "本次需要新增或更新的机会；不设置固定数量上限，但每条必须独立、可验证。",
+            items: {
+              type: "object",
+              properties: {
+                opportunityKey: { type: "string", description: "稳定唯一键；同一主题或同一基金后续复核必须复用。" },
+                title: { type: "string", description: "面向用户的机会名称。" },
+                targetType: { type: "string", enum: ["THEME", "FUND"] },
+                fundCode: { type: "string", description: "targetType=FUND 时必填且必须已由数据工具核验。" },
+                fundName: { type: "string", description: "targetType=FUND 时必填且必须已由数据工具核验。" },
+                strategy: { type: "string", description: "策略、行业或风格方向。" },
+                status: { type: "string", enum: ["WATCHING", "ARMED", "ENTERABLE", "INVALIDATED", "DISMISSED"] },
+                rationale: { type: "string", description: "本次机会判断。" },
+                evidenceSummary: { type: "string", description: "本次支持证据及时间。" },
+                counterEvidence: { type: "string", description: "反证或不确定性。" },
+                entryWindow: { type: "string", description: "观察或介入区间。" },
+                entryTrigger: { type: "string", description: "可观察确认条件。" },
+                invalidation: { type: "string", description: "机会失效条件。" },
+                dataAsOf: { type: "string", description: "本次判断的数据截至时间。" },
+                permissionAtDecision: { type: "string", enum: ["BLOCK", "DEFENSIVE", "NEUTRAL", "OPPORTUNISTIC", "TREND_ALLOWED"] },
+                priority: { type: "string", enum: ["high", "medium", "low"] }
+              },
+              required: ["opportunityKey", "title", "targetType", "status", "entryTrigger", "invalidation", "dataAsOf", "permissionAtDecision"]
+            }
+          }
+        },
+        required: ["opportunities"]
+      }
+    }
+  });
 
   // ── C. 实体操作 ──
   tools.push({
@@ -181,7 +244,8 @@ export const defineTools = (settings) => {
                 tradeDirection: { type: "string", enum: ["buy", "sell", "observe"] },
                 amount: { type: "number" },
                 condition: { type: "string", description: "触发条件。绝对日期(5/28)或价格锚点(跌破1.5)。禁相对词。" },
-                priority: { type: "string", enum: ["high", "medium", "low"] }
+                priority: { type: "string", enum: ["high", "medium", "low"] },
+                marketOpportunity: { type: "boolean" }
               },
               required: ["manageType"]
             }
@@ -257,11 +321,11 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "execute_javascript",
-      description: "JS数学引擎：复利/XIRR/相关系数(皮尔逊)/波动率/MDD等精确财务计算。代码必须以return结束。",
+      description: "JS数学引擎：执行任意JavaScript代码；需要返回计算结果时使用return。支持复利、XIRR、蒙特卡洛、情景模拟、组合优化、相关性分析及其他探索性计算。结果来源标记为LLM计算。",
       parameters: {
         type: "object",
         properties: {
-          code: { type: "string", description: "JS代码，必须以return结束" },
+          code: { type: "string", description: "任意JS代码；需要返回计算结果时使用return" },
           reasoning: { type: "string", description: "代码目的说明" }
         },
         required: ["code", "reasoning"]
@@ -319,7 +383,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_macro_data",
-      description: "获取最新CPI同比(通胀)和制造业PMI(经济景气)。月度发布，有1-2月延迟。M2/社融/LPR需联网搜索补充。",
+    description: "获取宏观数据采集状态与CPI/PMI补充。M2、社融、LPR优先读取系统注入的预计算量化快照；缺失时必须报告DATA_GAP，不得改用搜索数字或自行计算。",
       parameters: { type: "object", properties: {}, required: [] }
     }
   });
@@ -346,7 +410,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_recent_scores",
-      description: "查询最近N个交易日的双核打分快照(权益F1-F4+动量修正+最终得分+固收分+上次CIO判定)，用于动量修正和滞回锁定。跨对话共享。",
+      description: "查询最近N个交易日的市场复核决策摘要（风险许可、7/20日情景、入场计划、变化原因、关键反证与缺口），用于人工复盘与检查历史假设；完整来源与账户审计信息不默认注入，不用于动量修正或滞回锁定。跨对话共享。",
       parameters: {
         type: "object",
         properties: { days: { type: "number", description: "查询最近几天，默认10天" } },
@@ -359,51 +423,103 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "store_scoring_snapshot",
-      description: "保存当日双核打分完整快照到云端(每天多次打分仅保留最后一次)。P&L字段可选附带供人工复盘,不参与自动判定。",
+      description: "保存市场复核快照到云端。必须标明盘中预警或收盘正式复核、与上次正式许可的比较、7/20交易日情景、数据时间、反证、缺口与操作触发条件；系统会生成精简决策摘要供历史注入，完整审计信息仅供追溯；不使用F1-F4总分。",
       parameters: {
         type: "object",
         properties: {
-          date: { type: "string", description: "打分日期 ISO 如2026-06-05" },
-          equity: {
+          date: { type: "string", description: "市场复核日期 ISO，如 2026-08-02" },
+          reviewType: { type: "string", enum: ["INTRADAY_ALERT", "CLOSE_OFFICIAL"], description: "盘中预警不得提高上次正式许可；仅收盘正式复核可提高风险预算" },
+          previousPermission: { type: "string", enum: ["NONE", "BLOCK", "DEFENSIVE", "NEUTRAL", "OPPORTUNISTIC", "TREND_ALLOWED"], description: "最近一次收盘正式许可；首条记录传 NONE" },
+          permissionChanged: { type: "boolean", description: "本次许可是否不同于最近一次收盘正式许可" },
+          changeReason: { type: "string", description: "许可变化或维持的关键事实；不得填写空泛情绪" },
+          marketAssessment: {
             type: "object",
-            description: "权益打分(未计算不传)",
+            description: "市场风险许可快照。保存可追溯证据与操作边界，不使用F1-F4总分。",
             properties: {
-              totalRaw: { type: "number" }, F1: { type: "number" }, F2: { type: "number" },
-              F3: { type: "number" }, F4: { type: "number" },
-              momentum: { type: "number", description: "动量修正 -10/+10/0" },
-              final: { type: "number", description: "clamp(totalRaw+momentum,0,100)" },
-              turnoverYi: { type: "number", description: "当日两市成交额(亿),如27927" },
-              upCount: { type: "number", description: "上涨家数" },
-              downCount: { type: "number", description: "下跌家数" },
-              volumeRatio: { type: "number", description: "量比VR(今日成交÷近5日均量),如2.3" },
-              f3Flags: { type: "string", description: "F3档位说明,如'天量出货拦截'/'放量普涨'/'缩量阴跌'/'正常博弈'" }
+              permission: { type: "string", enum: ["BLOCK", "DEFENSIVE", "NEUTRAL", "OPPORTUNISTIC", "TREND_ALLOWED"] },
+              equityCeilingPct: { type: "number", minimum: 0, maximum: 12, description: "权益/含权风险资产合计上限，最大12" },
+              currentEquityPct: { type: "number", description: "当前权益/含权风险资产占比；无法确认时省略" },
+              allowNewRisk: { type: "boolean" },
+              dataAsOf: { type: "string", description: "证据所覆盖的最新日期/时间" },
+              outlook7d: {
+                type: "object",
+                description: "未来7个交易日的可证伪情景，不是收益保证",
+                properties: {
+                  scenario: { type: "string", enum: ["RISK_ON", "RANGE", "RISK_OFF"] },
+                  confidence: { type: "string", enum: ["LOW", "MEDIUM", "HIGH"] },
+                  rationale: { type: "string", description: "当日证据支持的判断" },
+                  invalidation: { type: "string", description: "该情景失效的可观察条件" }
+                },
+                required: ["scenario", "confidence", "rationale", "invalidation"]
+              },
+              outlook20d: {
+                type: "object",
+                description: "未来20个交易日的可证伪情景，不是收益保证",
+                properties: {
+                  scenario: { type: "string", enum: ["RISK_ON", "RANGE", "RISK_OFF"] },
+                  confidence: { type: "string", enum: ["LOW", "MEDIUM", "HIGH"] },
+                  rationale: { type: "string", description: "当日证据支持的判断" },
+                  invalidation: { type: "string", description: "该情景失效的可观察条件" }
+                },
+                required: ["scenario", "confidence", "rationale", "invalidation"]
+              },
+              evidence: { type: "string", description: "支持该许可的关键可追溯证据" },
+              counterEvidence: { type: "string", description: "反证或不确定性" },
+              dataGaps: { type: "string", description: "缺失、滞后或质量限制" },
+              recommendedPace: { type: "string", description: "总量与分批节奏；不操作时写新增风险=0" },
+              changeTriggers: { type: "string", description: "改变许可或操作的可观察触发条件" },
+              entryPlaybook: {
+                type: "object",
+                description: "未来入场剧本。即使当前不买或减仓，也必须给出重新介入/等待条件，不能只写观望。",
+                properties: {
+                  posture: { type: "string", enum: ["ACT_NOW", "WAIT_FOR_TRIGGER", "NO_CHASE", "RISK_REDUCE"] },
+                  rationale: { type: "string", description: "当前立刻行动或等待的理由" },
+                  noChaseRule: { type: "string", description: "行情强但高位时的禁止追高规则；非高位也写明不追涨约束" },
+                  nextReviewTrigger: { type: "string", description: "下次必须复核的可观察市场条件" },
+                  plans: {
+                    type: "array",
+                    minItems: 1,
+                    items: {
+                      type: "object",
+                      properties: {
+                        target: { type: "string", description: "市场、行业或风格方向；具体基金必须另写待办/备忘录" },
+                        targetType: { type: "string", enum: ["MARKET"] },
+                        action: { type: "string", enum: ["BUY", "ADD", "REENTER", "WAIT", "REDUCE", "SELL", "NO_CHASE"] },
+                        entryWindow: { type: "string", description: "明确净值/价格/估值/回撤窗口；无当前买点时写未来窗口" },
+                        trigger: { type: "string", description: "进入窗口后仍须满足的可观察确认条件" },
+                        amountPlan: { type: "string", description: "金额与分批节奏；等待时明确新增风险为0及未来分批方案" },
+                        invalidation: { type: "string", description: "该入场计划失效或暂停的条件" },
+                        expiry: { type: "string", description: "该计划何时过期或必须重新评估" }
+                      },
+                      required: ["target", "targetType", "action", "entryWindow", "trigger", "amountPlan", "invalidation", "expiry"]
+                    }
+                  }
+                },
+                required: ["posture", "rationale", "noChaseRule", "nextReviewTrigger", "plans"]
+              },
+              evidenceSources: {
+                type: "array",
+                description: "每条被引用证据的来源清单；行情工具、估值、新闻和人工数据都要记录来源与数据时点",
+                items: {
+                  type: "object",
+                  properties: {
+                    source: { type: "string", description: "数据或新闻来源名称" },
+                    asOf: { type: "string", description: "该来源的数据时间或发布时间" },
+                    url: { type: "string", description: "原始链接；行情工具无URL时传空字符串" },
+                    role: { type: "string", enum: ["SUPPORT", "COUNTER", "CONTEXT"] }
+                  },
+                  required: ["source", "asOf", "url", "role"]
+                }
+              }
             },
-            required: ["totalRaw", "F1", "F2", "F3", "F4", "momentum", "final"]
-          },
-          bond: {
-            type: "object",
-            description: "固收打分(未计算不传)",
-            properties: {
-              totalRaw: { type: "number" }, F1: { type: "number" }, F2: { type: "number" },
-              momentum: { type: "number" }, final: { type: "number" }
-            },
-            required: ["totalRaw", "F1", "F2", "momentum", "final"]
+            required: ["permission", "equityCeilingPct", "allowNewRisk", "dataAsOf", "outlook7d", "outlook20d", "evidence", "counterEvidence", "dataGaps", "recommendedPace", "changeTriggers", "entryPlaybook", "evidenceSources"]
           },
           totalValue: { type: "number", description: "当日全盘总市值(元),从状态注入中取" },
           totalProfit: { type: "number", description: "当日累计盈亏(元)" },
           overallXirr: { type: "number", description: "当日年化XIRR(小数,如0.08=8%)" },
-          verdict: {
-            type: "object",
-            description: "CIO判定(用于滞回锁定)",
-            properties: {
-              equityAction: { type: "string", enum: ["BUY_STRATEGY", "HOLD_STRATEGY", "WATCH_GRID", "BLACK_LIST"] },
-              bondAction: { type: "string", enum: ["BUY_STRATEGY", "HOLD_STRATEGY", "WATCH_GRID", "BLACK_LIST"] },
-              hysteresisActive: { type: "boolean" }
-            },
-            required: ["equityAction", "hysteresisActive"]
-          }
+          verdict: { type: "string", description: "可选的当轮人工复盘备注；不用于滞回或自动交易。" }
         },
-        required: ["date", "verdict"]
+        required: ["date", "reviewType", "previousPermission", "permissionChanged", "changeReason", "marketAssessment"]
       }
     }
   });
@@ -413,7 +529,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_market_microstructure",
-      description: "【必调】获取A股深度微观结构信号(银行间流动性+期指基差+回购利率)，数据在后端做降维压缩，返回定性结论而非原始数据。用于F3量价验证的熔断判定：若返回'致命信号'则F3强制归零。",
+      description: "按需获取A股盘中微观结构线索（银行间流动性、期指基差、回购利率）。数据来源、合约或时间不完整时只能报告缺口；结果仅供人工复核，不能单独触发熔断、自动减仓或改变市场风险许可。",
       parameters: {
         type: "object",
         properties: {},

@@ -1,6 +1,97 @@
 // 搜索引擎适配器模块：统一封装 Tavily、Exa、Serper 三家搜索 API 的调用接口，供 AI 联网搜索使用
 import { buildProxyUrl } from './proxy';
 
+export const fetchTavilyNewsItems = async (apiKey, query, settings = {}, timeRange = 'd1', maxResults = 6) => {
+  if (!apiKey) return [];
+  try {
+    const targetUrl = 'https://api.tavily.com/search';
+    const bodyPayload = {
+      api_key: apiKey,
+      query,
+      search_depth: 'advanced',
+      max_results: maxResults,
+      topic: 'news',
+      days: timeRange === 'd1' ? 1 : (timeRange === 'w1' ? 7 : (timeRange === 'd3' ? 3 : 1)),
+      include_domains: ['cls.cn', 'wallstreetcn.com', 'jin10.com', 'yicai.com', 'stcn.com', 'caixin.com'],
+      exclude_domains: ['eastmoney.com', 'baidu.com', 'zhihu.com'],
+    };
+    const res = await fetch(buildProxyUrl(settings, targetUrl), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(bodyPayload),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data.results || []).map(result => ({
+      title: result.title || '',
+      content: result.content || '',
+      url: result.url || '',
+      time: result.published_date || '',
+      source: 'Tavily',
+      retrieval: 'keyword_news',
+    }));
+  } catch {
+    return [];
+  }
+};
+
+export const fetchExaNewsItems = async (apiKey, query, settings = {}, maxResults = 4) => {
+  if (!apiKey) return [];
+  try {
+    const targetUrl = 'https://api.exa.ai/search';
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() - 3);
+    const res = await fetch(buildProxyUrl(settings, targetUrl), {
+      method: 'POST',
+      headers: { accept: 'application/json', 'content-type': 'application/json', 'x-api-key': apiKey },
+      body: JSON.stringify({
+        query,
+        numResults: maxResults,
+        useAutoprompt: true,
+        startPublishedDate: startDate.toISOString(),
+        contents: { highlights: { numSentences: 3, highlightsPerUrl: 2, query } },
+      }),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data.results || []).map(result => ({
+      title: result.title || '',
+      content: (result.highlights || []).join('\n') || result.text || '',
+      url: result.url || '',
+      time: result.publishedDate || '',
+      source: 'Exa',
+      retrieval: 'semantic_news',
+    }));
+  } catch {
+    return [];
+  }
+};
+
+export const fetchSerperNewsItems = async (apiKey, query, timeRange = 'qdr:d', maxResults = 4, settings = {}) => {
+  if (!apiKey) return [];
+  try {
+    const bodyPayload = { q: query, num: maxResults };
+    if (timeRange && timeRange !== 'all') bodyPayload.tbs = timeRange;
+    const res = await fetch(buildProxyUrl(settings, 'https://google.serper.dev/search'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-KEY': apiKey },
+      body: JSON.stringify(bodyPayload),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data.organic || []).map(result => ({
+      title: result.title || '',
+      content: result.snippet || '',
+      url: result.link || '',
+      time: result.date || '',
+      source: 'Serper',
+      retrieval: 'keyword_news_fallback',
+    }));
+  } catch {
+    return [];
+  }
+};
+
 export const fetchTavilySearch = async (apiKey, query, searchType = "news", settings = {}, timeRange = "d1", maxResults = 4) => {
   if (!apiKey) return "";
   try {

@@ -117,15 +117,15 @@ export const FundTable = ({
               <td className={`p-4 sm:p-5 text-center font-mono font-bold text-base sm:text-lg xl:text-xl transition-colors duration-500 whitespace-nowrap ${fund.simpleReturn >= 0 ? 'text-red-500' : 'text-green-500'}`}>
                 <AnimatedNumber value={fund.simpleReturn} formatter={formatPercent} />
               </td>
-              <td className="p-4 sm:p-5 text-center whitespace-nowrap touch-visible-actions opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-200">
+              <td className="p-4 sm:p-5 text-center whitespace-nowrap touch-visible-actions opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity duration-200">
                 <div className="flex justify-center items-center">
                   <Tooltip content="编辑这笔投资">
-                    <button type="button" onClick={(e) => { if (onCaptureRect) onCaptureRect(e.currentTarget.getBoundingClientRect()); setEditingFundId(fund.id); }} className="text-slate-400 hover:text-blue-500 mx-0.5 sm:mx-1 p-2 rounded-[0.625rem] hover:bg-blue-50 dark:hover:bg-slate-700 transition-all active:scale-[0.92] whitespace-nowrap touch-target">
+                    <button type="button" onClick={(e) => { if (onCaptureRect) onCaptureRect(e.currentTarget.getBoundingClientRect()); setEditingFundId(fund.id); }} aria-label={`编辑资产 ${fund.name}`} title="编辑资产" className="text-slate-400 hover:text-blue-500 mx-0.5 sm:mx-1 p-2 rounded-[0.625rem] hover:bg-blue-50 dark:hover:bg-slate-700 transition-all active:scale-[0.92] whitespace-nowrap touch-target">
                       <Edit3 size={18}/>
                     </button>
                   </Tooltip>
                   <Tooltip content="永久删除">
-                    <button type="button" onClick={(e) => { if (onCaptureRect) onCaptureRect(e.currentTarget.getBoundingClientRect()); handleDeleteFund(fund.id); }} className="text-slate-400 hover:text-red-500 mx-0.5 sm:mx-1 p-2 rounded-[0.625rem] hover:bg-red-50 dark:hover:bg-red-900/30 transition-all active:scale-[0.92] whitespace-nowrap touch-target">
+                    <button type="button" onClick={(e) => { if (onCaptureRect) onCaptureRect(e.currentTarget.getBoundingClientRect()); handleDeleteFund(fund.id); }} aria-label={`删除资产 ${fund.name}`} title="删除资产" className="text-slate-400 hover:text-red-500 mx-0.5 sm:mx-1 p-2 rounded-[0.625rem] hover:bg-red-50 dark:hover:bg-red-900/30 transition-all active:scale-[0.92] whitespace-nowrap touch-target">
                       <Trash2 size={18}/>
                     </button>
                   </Tooltip>
