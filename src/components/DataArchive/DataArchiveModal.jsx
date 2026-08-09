@@ -10,7 +10,7 @@ import {
   Eye,
   FileText,
   RefreshCw,
-  Trash2,
+  ShieldCheck,
   TrendingUp,
   X,
 } from 'lucide-react';
@@ -23,6 +23,8 @@ import {
   sortArchiveRecords,
 } from '../../services/dataArchive';
 import { expandMarketArchiveRecords } from './marketDetail';
+import { ArchiveHistoryWorkspace } from './ArchiveHistoryWorkspace';
+import { SourceValidationWorkspace } from './SourceValidationWorkspace';
 
 const STATUS_LABELS = {
   READY: '可用',
@@ -123,18 +125,17 @@ export const DataArchiveModal = ({
   archiveState,
   onFetch,
   onSave,
+  onSaveDegraded = () => {},
   onLoadDay,
-  onDeleteDay,
   onExport,
   onOpenTrend = () => {},
 }) => {
+  const [workspace, setWorkspace] = useState('today');
   const [detailRecord, setDetailRecord] = useState(null);
   const [detailTriggerRect, setDetailTriggerRect] = useState(null);
   const [detailOpenRequest, setDetailOpenRequest] = useState(0);
-  const [deleteDayKey, setDeleteDayKey] = useState(null);
-  const [deleteTriggerRect, setDeleteTriggerRect] = useState(null);
-  const [deleteOpenRequest, setDeleteOpenRequest] = useState(0);
-  const [deletingDay, setDeletingDay] = useState(false);
+  const [degradedSaveOpen, setDegradedSaveOpen] = useState(false);
+  const [degradedReason, setDegradedReason] = useState('');
   const state = archiveState || {};
   const manifest = state.manifest || {};
   const records = state.records;
@@ -157,18 +158,15 @@ export const DataArchiveModal = ({
     return counts;
   }, { READY: 0, DEGRADED: 0, MISSING: 0 }), [visibleRecords]);
   const hasRecords = visibleRecords.length > 0;
+  const qualitySummary = state.qualitySummary || {};
+  const qualityIssues = qualitySummary.issues || qualitySummary.blockingIssues || [];
+  const canSaveOfficial = hasPreview && qualitySummary.canSaveOfficial !== false;
+  const canSaveDegraded = hasPreview && qualitySummary.canSaveDegraded === true;
 
   const openRecordDetail = (record, event) => {
     setDetailTriggerRect(event.currentTarget.getBoundingClientRect());
     setDetailRecord(record);
     setDetailOpenRequest(request => request + 1);
-  };
-
-  const requestDeleteDay = (dayKey, event) => {
-    event.stopPropagation();
-    setDeleteTriggerRect(event.currentTarget.getBoundingClientRect());
-    setDeleteDayKey(dayKey);
-    setDeleteOpenRequest(request => request + 1);
   };
 
   return (
@@ -191,7 +189,7 @@ export const DataArchiveModal = ({
               </div>
               <div className="min-w-0">
                 <h2 id="data-archive-title" className="truncate text-lg font-bold tracking-tight text-slate-900 dark:text-white sm:text-xl">数据归档中心</h2>
-                <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">保存大盘行情、分时、K线、量化快照与缺失证据，供后续复核和后训练使用</p>
+                <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">保存易失数据与收盘证据，用于复盘、审计与研究数据积累</p>
               </div>
             </div>
             <button type="button" onClick={close} aria-label="关闭数据归档中心" className="rounded-full p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 active:scale-90 dark:hover:bg-slate-800 dark:hover:text-slate-200">
@@ -211,6 +209,25 @@ export const DataArchiveModal = ({
                 <CheckCircle2 size={17} className="mt-0.5 shrink-0" />
                 <span>{state.notice}</span>
               </div>
+            )}
+
+            <div role="tablist" aria-label="数据归档工作区" className="mb-4 grid grid-cols-3 gap-1 rounded-[1rem] border border-slate-200/70 bg-white/80 p-1.5 shadow-apple-sm dark:border-slate-700/60 dark:bg-slate-900/80">
+              {[
+                ['today', '今日采集', Clock3],
+                ['history', '历史归档', TrendingUp],
+                ['validation', '数据源验证', ShieldCheck],
+              ].map(([key, label, Icon]) => (
+                <button key={key} type="button" role="tab" aria-selected={workspace === key} onClick={() => setWorkspace(key)} className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-[0.75rem] px-3 text-sm font-semibold transition-all ${workspace === key ? 'bg-slate-900 text-white shadow-apple-sm dark:bg-white dark:text-slate-900' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white'}`}><Icon size={15} />{label}</button>
+              ))}
+            </div>
+
+            <div className={workspace === 'today' ? 'block' : 'hidden'}>
+
+            {qualityIssues.length > 0 && (
+              <section className="mb-4 rounded-[1rem] border border-amber-200/80 bg-gradient-to-r from-amber-50 to-orange-50 p-4 dark:border-amber-800/50 dark:from-amber-950/35 dark:to-orange-950/25">
+                <div className="flex items-center justify-between"><h3 className="flex items-center gap-2 text-sm font-bold text-amber-900 dark:text-amber-100"><AlertTriangle size={17} />需要先处理的问题</h3><span className="rounded-full bg-amber-200/70 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">{qualityIssues.length} 项</span></div>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">{qualityIssues.map((issue, index) => <div key={`${issue.domainId}-${issue.fieldId}-${index}`} className="rounded-[0.75rem] bg-white/70 px-3 py-2 text-xs text-amber-900 dark:bg-slate-900/50 dark:text-amber-100"><span className="font-semibold">{issue.domainId || '数据质量'} · {issue.fieldId || '未知字段'}</span><div className="mt-0.5 text-amber-700 dark:text-amber-300">{issue.reason || issue.status || '数据不完整'}</div></div>)}</div>
+              </section>
             )}
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -242,7 +259,7 @@ export const DataArchiveModal = ({
                   <RefreshCw size={15} className={state.fetching ? 'animate-spin' : ''} />
                   {state.fetching ? '获取中…' : '获取数据'}
                 </button>
-                <button type="button" onClick={onSave} disabled={!hasPreview || state.fetching || state.saving} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-green-200 bg-white px-3 py-2 text-sm font-semibold text-green-700 transition-all hover:bg-green-50 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 dark:border-green-800/60 dark:bg-slate-900 dark:text-green-300 dark:hover:bg-green-900/30">
+                <button type="button" onClick={onSave} disabled={!canSaveOfficial || state.fetching || state.saving} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-green-200 bg-white px-3 py-2 text-sm font-semibold text-green-700 transition-all hover:bg-green-50 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 dark:border-green-800/60 dark:bg-slate-900 dark:text-green-300 dark:hover:bg-green-900/30">
                   <Database size={15} className={state.saving ? 'animate-pulse' : ''} />
                   {state.saving ? '保存中…' : '确认保存'}
                 </button>
@@ -310,7 +327,6 @@ export const DataArchiveModal = ({
                           <span className="font-mono text-xs font-semibold">{dayKey}</span>
                           <span className="text-[11px] text-slate-400">{day.displayRecordCount ?? day.recordCount ?? 0} 条</span>
                         </button>
-                        <button type="button" aria-label={`删除归档日 ${dayKey}`} onClick={(event) => requestDeleteDay(dayKey, event)} className="mr-1 rounded-full p-2 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/30 dark:hover:text-red-300"><Trash2 size={14} /></button>
                       </div>
                     );
                   })}
@@ -321,43 +337,25 @@ export const DataArchiveModal = ({
                 </div>
               </aside>
             </div>
+            </div>
+
+            {workspace === 'history' && <ArchiveHistoryWorkspace days={days} selectedDayKey={state.selectedDayKey} onLoadDay={onLoadDay} onOpenTrend={onOpenTrend} onExport={onExport} />}
+            {workspace === 'validation' && <SourceValidationWorkspace profiles={state.certificationProfiles || []} onCreatePromotionContract={state.onCreatePromotionContract} />}
           </div>
 
-          <div className="flex items-center justify-between border-t border-slate-200/60 bg-white/85 px-4 py-3 text-xs text-slate-400 backdrop-blur-glass dark:border-slate-700/40 dark:bg-slate-900/85 sm:px-6">
-            <span className="flex items-center gap-1.5"><Database size={13} />用户级数据归档</span>
-            <button type="button" onClick={onExport} disabled={!hasRecords || state.exporting} className="inline-flex items-center gap-1 rounded-full px-2 py-1 font-semibold text-blue-600 transition-colors hover:bg-blue-50 disabled:opacity-40 dark:text-blue-400 dark:hover:bg-blue-900/30"><Download size={13} />导出当前日文件</button>
+          <div className="flex items-center justify-between border-t border-slate-200/60 bg-white/90 px-4 py-3 text-xs text-slate-400 shadow-[0_-10px_30px_rgba(15,23,42,0.04)] backdrop-blur-glass dark:border-slate-700/40 dark:bg-slate-900/90 sm:px-6">
+            <span className="flex items-center gap-1.5"><Database size={13} />{workspace === 'today' ? (hasPreview ? '预览尚未成为正式版本' : '等待收盘后人工采集') : '用户级数据归档'}</span>
+            <div className="flex items-center gap-2">
+              {workspace === 'today' && <><button type="button" aria-label="降级保存" onClick={() => setDegradedSaveOpen(true)} disabled={!canSaveDegraded || state.saving} className="rounded-full border border-amber-200 px-3 py-1.5 font-semibold text-amber-700 transition-colors hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-35 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950/40">降级保存</button><button type="button" aria-label="正式保存" onClick={onSave} disabled={!canSaveOfficial || state.saving} className="rounded-full bg-blue-500 px-4 py-1.5 font-semibold text-white shadow-apple-sm transition-all hover:bg-blue-600 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-35">正式保存</button></>}
+              {workspace !== 'today' && <button type="button" onClick={onExport} disabled={!hasRecords || state.exporting} className="inline-flex items-center gap-1 rounded-full px-2 py-1 font-semibold text-blue-600 transition-colors hover:bg-blue-50 disabled:opacity-40 dark:text-blue-400 dark:hover:bg-blue-900/30"><Download size={13} />导出当前日文件</button>}
+            </div>
           </div>
         </div>
       )}
       </AnimatedModal>
-      {deleteDayKey && (
-        <AnimatedModal
-          onClose={() => setDeleteDayKey(null)}
-          triggerRect={deleteTriggerRect}
-          speed={speed}
-          openRequest={deleteOpenRequest}
-          zIndex={80}
-          className="mx-4 w-full max-w-sm rounded-[1.25rem] border border-slate-200/60 bg-white p-6 shadow-apple-2xl dark:border-slate-700/40 dark:bg-slate-900"
-        >
-          {(close) => (
-            <div role="dialog" aria-modal="true" aria-label="删除历史归档日" onClick={event => event.stopPropagation()}>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">删除历史归档日</h3>
-              <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300">确认删除 {deleteDayKey} 的全部归档数据吗？日期清单、数据记录和响应分片都会删除，且无法恢复。</p>
-              <div className="mt-5 flex justify-end gap-2">
-                <button type="button" onClick={close} className="rounded-full px-4 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">取消</button>
-                <button type="button" disabled={deletingDay} onClick={async () => {
-                  setDeletingDay(true);
-                  try {
-                    await onDeleteDay(deleteDayKey);
-                    setDeleteDayKey(null);
-                    close();
-                  } finally {
-                    setDeletingDay(false);
-                  }
-                }} className="rounded-full bg-red-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-600 disabled:cursor-wait disabled:opacity-60">{deletingDay ? '删除中…' : '确认删除'}</button>
-              </div>
-            </div>
-          )}
+      {degradedSaveOpen && (
+        <AnimatedModal onClose={() => setDegradedSaveOpen(false)} zIndex={85} className="mx-4 w-full max-w-md rounded-[1.25rem] border border-amber-200/70 bg-white p-6 shadow-apple-2xl dark:border-amber-800/50 dark:bg-slate-900">
+          {(close) => <div role="dialog" aria-modal="true" aria-label="确认降级保存"><h3 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white"><AlertTriangle size={18} className="text-amber-500" />确认降级保存</h3><p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">关键数据仍存在问题。降级正式版本会永久保留问题证据和你的确认原因。</p><label className="mt-4 block text-xs font-semibold text-slate-600 dark:text-slate-300">确认原因<textarea value={degradedReason} onChange={event => setDegradedReason(event.target.value)} placeholder="说明为何仍需保存此版本" className="mt-2 min-h-24 w-full resize-none rounded-[0.875rem] border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100 dark:border-slate-700 dark:bg-slate-950 dark:focus:ring-amber-900/40" /></label><div className="mt-5 flex justify-end gap-2"><button type="button" onClick={close} className="rounded-full px-4 py-2 text-sm text-slate-600 dark:text-slate-300">取消</button><button type="button" disabled={!degradedReason.trim()} onClick={() => { onSaveDegraded(degradedReason.trim()); setDegradedSaveOpen(false); setDegradedReason(''); close(); }} className="rounded-full bg-amber-500 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">保存降级正式版</button></div></div>}
         </AnimatedModal>
       )}
       {detailRecord && (

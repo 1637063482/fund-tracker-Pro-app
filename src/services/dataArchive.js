@@ -1,5 +1,5 @@
 // 数据归档服务：规范化来源、保存每日数据记录，并提供 Markdown/扁平化导出
-import { collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, setDoc } from 'firebase/firestore';
 import { ARCHIVE_MARKET_ASSETS } from './archiveMarketConfig';
 
 export const ARCHIVE_SCHEMA_VERSION = 'data_archive.v1';
@@ -740,7 +740,12 @@ export const loadArchiveDays = async ({ db, appId, userId, limitCount = 14 }) =>
 
 export const loadArchiveRecords = async ({ db, appId, userId, dayKey }) => {
   if (!db || !appId || !userId || !dayKey) return [];
-  const recordsRef = collection(db, ...buildArchivePath(appId, userId, dayKey), 'records');
+  const dayPath = buildArchivePath(appId, userId, dayKey);
+  const daySnapshot = await getDoc(doc(db, ...dayPath));
+  const activeVersionId = daySnapshot.exists() ? daySnapshot.data()?.activeOfficialVersionId : null;
+  const recordsRef = activeVersionId
+    ? collection(db, ...dayPath, 'versions', activeVersionId, 'records')
+    : collection(db, ...dayPath, 'records');
   const snapshot = await getDocs(recordsRef);
   return snapshot.docs.map(item => ({ recordId: item.id, ...item.data() }));
 };
@@ -758,12 +763,24 @@ export const listenArchiveDays = ({ db, appId, userId, limitCount = 14, onData, 
 
 export const listenArchiveRecords = ({ db, appId, userId, dayKey, onData, onError }) => {
   if (!db || !appId || !userId || !dayKey) return () => {};
-  const recordsRef = collection(db, ...buildArchivePath(appId, userId, dayKey), 'records');
-  return onSnapshot(
-    recordsRef,
-    snapshot => onData?.(snapshot.docs.map(item => ({ recordId: item.id, ...item.data() }))),
-    error => onError?.(error),
-  );
+  const dayPath = buildArchivePath(appId, userId, dayKey);
+  let stopRecords = () => {};
+  const stopDay = onSnapshot(doc(db, ...dayPath), (daySnapshot) => {
+    stopRecords();
+    const activeVersionId = daySnapshot.exists() ? daySnapshot.data()?.activeOfficialVersionId : null;
+    const recordsRef = activeVersionId
+      ? collection(db, ...dayPath, 'versions', activeVersionId, 'records')
+      : collection(db, ...dayPath, 'records');
+    stopRecords = onSnapshot(
+      recordsRef,
+      snapshot => onData?.(snapshot.docs.map(item => ({ recordId: item.id, ...item.data() }))),
+      error => onError?.(error),
+    );
+  }, error => onError?.(error));
+  return () => {
+    stopRecords();
+    stopDay();
+  };
 };
 
 export const deleteArchiveDay = async ({ db, appId, userId, dayKey }) => {

@@ -44,7 +44,6 @@ import { PrivacyModeContext } from './contexts/PrivacyModeContext';
 import {
   archiveBundleToMarkdown,
   buildArchiveManifest,
-  deleteArchiveDay,
   getArchiveDayKey,
   getArchiveDisplayRecordCount,
   listenArchiveDays,
@@ -52,11 +51,13 @@ import {
   mapArchiveSnapshotToRecords,
   mergeArchiveDaysState,
   normalizeArchiveRecord,
-  saveArchiveBundle,
 } from './services/dataArchive';
 import { ARCHIVE_MARKET_ASSETS } from './services/archiveMarketConfig';
 import { fetchArchiveSnapshot } from './services/archiveDataFetcher';
 import { loadArchiveTrendEntries } from './services/archiveTrend';
+import { summarizeLegacyArchiveRecords } from './services/dataArchiveV2/domain';
+import { saveOfficialArchive } from './services/dataArchiveV2/repository';
+import { createFirestoreArchiveStore, getUserArchiveBasePath } from './services/dataArchiveV2/firestoreStore';
 
 // 金额隐私开关按钮
 const PrivacyEyeButton = () => {
@@ -683,26 +684,6 @@ export default function App() {
     };
   }, [archiveAnimationReady, isArchiveModalOpen, user, archiveState.selectedDayKey, archiveState.archiveLoadRequest]);
 
-  const handleDeleteArchiveDay = useCallback(async (dayKey) => {
-    if (!user || !db) throw new Error('云端数据库尚未连接');
-    setArchiveState(prev => ({ ...prev, loading: true, error: '', notice: '' }));
-    try {
-      await deleteArchiveDay({ db, appId, userId: user.uid, dayKey });
-      setArchiveState(prev => ({
-        ...prev,
-        loading: false,
-        refreshing: false,
-        error: '',
-        notice: `已删除归档日 ${dayKey} 及其全部数据记录。`,
-      }));
-      toast(`已删除归档日 ${dayKey}`, 'success');
-    } catch (error) {
-      setArchiveState(prev => ({ ...prev, loading: false, error: `删除归档失败：${error.message}` }));
-      toast('删除归档失败，请检查网络或数据库权限', 'error');
-      throw error;
-    }
-  }, [user]);
-
   const buildCurrentArchiveRecords = useCallback(async () => {
     const capturedAt = new Date().toISOString();
     const dayKey = getArchiveDayKey(capturedAt);
@@ -734,6 +715,7 @@ export default function App() {
       capturedAt,
       archiveSnapshot,
       records: Array.from(new Map(currentRecords.map(record => [record.recordId, record])).values()),
+      qualitySummary: summarizeLegacyArchiveRecords(currentRecords),
     };
   }, [settings, user]);
 
@@ -752,6 +734,7 @@ export default function App() {
         selectedDayKey: bundle.dayKey,
         previewRecords: bundle.records,
         previewManifest: buildArchiveManifest(bundle),
+        qualitySummary: bundle.qualitySummary,
         archiveViewMode: 'preview',
         fetching: false,
         error: '',
@@ -765,7 +748,7 @@ export default function App() {
     }
   }, [buildCurrentArchiveRecords, user]);
 
-  const handleSaveArchive = useCallback(async () => {
+  const handleSaveArchive = useCallback(async (options = {}) => {
     const bundle = archivePreviewBundleRef.current;
     if (!bundle || bundle.records.length === 0) {
       setArchiveState(prev => ({ ...prev, error: '请先点击“获取数据”，确认预览后再保存。' }));
@@ -777,7 +760,14 @@ export default function App() {
     }
     setArchiveState(prev => ({ ...prev, saving: true, error: '', notice: '' }));
     try {
-      const result = await saveArchiveBundle({ db, appId, userId: user.uid, ...bundle });
+      const result = await saveOfficialArchive({
+        store: createFirestoreArchiveStore(db),
+        basePath: getUserArchiveBasePath(appId, user.uid),
+        ...bundle,
+        qualitySummary: bundle.qualitySummary,
+        allowDegraded: options.allowDegraded === true,
+        degradedReason: options.degradedReason || null,
+      });
       archivePreviewBundleRef.current = null;
       setArchiveState(prev => ({
         ...prev,
@@ -785,7 +775,7 @@ export default function App() {
         selectedDayKey: bundle.dayKey,
         records: bundle.records,
         previewRecords: [],
-        manifest: result.manifest,
+        manifest: { ...result.manifest, lifecycleStatus: result.lifecycleStatus },
         previewManifest: null,
         archiveViewMode: 'history',
         saving: false,
@@ -798,6 +788,11 @@ export default function App() {
       toast('数据归档失败，请检查云端数据库权限或网络', 'error');
     }
   }, [user]);
+
+  const handleSaveDegradedArchive = useCallback((degradedReason) => handleSaveArchive({
+    allowDegraded: true,
+    degradedReason,
+  }), [handleSaveArchive]);
 
   const handleArchiveAnimationComplete = useCallback(() => {
     setArchiveAnimationReady(true);
@@ -1233,8 +1228,8 @@ export default function App() {
               archiveState={archiveState}
               onFetch={handleFetchArchive}
               onSave={handleSaveArchive}
+              onSaveDegraded={handleSaveDegradedArchive}
               onLoadDay={loadArchiveDayList}
-              onDeleteDay={handleDeleteArchiveDay}
               onExport={handleExportArchive}
               onOpenTrend={handleOpenArchiveTrend}
               onClose={handleCloseArchive}

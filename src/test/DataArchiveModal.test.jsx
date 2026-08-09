@@ -25,6 +25,7 @@ describe('DataArchiveModal capture flow', () => {
     onOpenComplete: vi.fn(),
     onFetch: vi.fn(),
     onSave: vi.fn(),
+    onSaveDegraded: vi.fn(),
     onLoadDay: vi.fn(),
     onDeleteDay: vi.fn(),
     onExport: vi.fn(),
@@ -42,6 +43,60 @@ describe('DataArchiveModal capture flow', () => {
       exporting: false,
     },
   };
+
+  it('provides three desktop workspaces and uses the evidence-led purpose copy', () => {
+    render(<DataArchiveModal {...baseProps} />);
+
+    expect(screen.getByRole('tab', { name: '今日采集' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: '历史归档' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '数据源验证' })).toBeInTheDocument();
+    expect(screen.getByText(/复盘、审计与研究数据积累/)).toBeInTheDocument();
+    expect(screen.queryByText(/后训练/)).not.toBeInTheDocument();
+  });
+
+  it('opens history on a completeness dashboard rather than a kline chart', () => {
+    render(<DataArchiveModal {...baseProps} archiveState={{
+      ...baseProps.archiveState,
+      days: [
+        { id: '2026-08-07', activeLifecycleStatus: 'OFFICIAL_READY', recordCount: 6 },
+        { id: '2026-08-06', activeLifecycleStatus: 'OFFICIAL_DEGRADED', recordCount: 6 },
+      ],
+    }} />);
+
+    fireEvent.click(screen.getByRole('tab', { name: '历史归档' }));
+    expect(screen.getByRole('heading', { name: '归档完整性' })).toBeInTheDocument();
+    expect(screen.getByText('数据域矩阵')).toBeInTheDocument();
+    expect(screen.queryByText('K 线图')).not.toBeInTheDocument();
+  });
+
+  it('shows certification progress separately from daily archive quality', () => {
+    render(<DataArchiveModal {...baseProps} archiveState={{
+      ...baseProps.archiveState,
+      certificationProfiles: [{ profileId: 'intraday', label: '1 分钟分时', critical: true, status: 'OBSERVING', validObservedDays: ['1', '2', '3'], versionKey: 'a1:p1:s1:web' }],
+    }} />);
+
+    fireEvent.click(screen.getByRole('tab', { name: '数据源验证' }));
+    expect(screen.getByText('1 分钟分时')).toBeInTheDocument();
+    expect(screen.getByText('3 / 10 个有效交易日')).toBeInTheDocument();
+    expect(screen.getByText('OBSERVING')).toBeInTheDocument();
+  });
+
+  it('blocks ordinary save for critical issues and exposes the degraded save path', () => {
+    render(<DataArchiveModal {...baseProps} archiveState={{
+      ...baseProps.archiveState,
+      previewRecords: [{ recordId: 'breadth', kind: 'archive-breadth', status: 'MISSING', data: {} }],
+      qualitySummary: {
+        canSaveOfficial: false,
+        canSaveDegraded: true,
+        blockingIssues: [{ domainId: 'breadth', fieldId: 'limitUpCount', reason: '涨停数缺失' }],
+        issues: [{ domainId: 'breadth', fieldId: 'limitUpCount', reason: '涨停数缺失' }],
+      },
+    }} />);
+
+    expect(screen.getByRole('button', { name: '正式保存' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '降级保存' }));
+    expect(screen.getByRole('dialog', { name: '确认降级保存' })).toBeInTheDocument();
+  });
 
   it('uses the immediate shared FLIP lifecycle for the main archive panel', () => {
     render(<DataArchiveModal {...baseProps} />);
@@ -254,18 +309,14 @@ describe('DataArchiveModal capture flow', () => {
     ]);
   });
 
-  it('asks for confirmation before deleting a historical archive day', () => {
+  it('does not expose physical deletion for a historical official archive day', () => {
     render(<DataArchiveModal {...baseProps} archiveState={{
       ...baseProps.archiveState,
       days: [{ id: '2026-08-02', recordCount: 3 }],
     }} />);
 
-    fireEvent.click(screen.getByRole('button', { name: '删除归档日 2026-08-02' }));
-    expect(screen.getByRole('dialog', { name: '删除历史归档日' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '删除归档日 2026-08-02' })).not.toBeInTheDocument();
     expect(baseProps.onDeleteDay).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
-    expect(baseProps.onDeleteDay).toHaveBeenCalledWith('2026-08-02');
   });
 
   it('shows the expanded logical count in the history day list', () => {

@@ -5,6 +5,7 @@ const firestore = vi.hoisted(() => ({
   collection: vi.fn((...args) => ({ type: 'collection', args })),
   deleteDoc: vi.fn(),
   doc: vi.fn((...args) => ({ type: 'doc', args })),
+  getDoc: vi.fn(),
   getDocs: vi.fn(),
   limit: vi.fn(value => ({ type: 'limit', value })),
   onSnapshot: vi.fn(() => vi.fn()),
@@ -49,8 +50,9 @@ describe('archive realtime listeners', () => {
 
   it('subscribes to the selected day records and returns a no-op without context', () => {
     const onData = vi.fn();
-    const unsubscribe = vi.fn();
-    firestore.onSnapshot.mockReturnValueOnce(unsubscribe);
+    const unsubscribeDay = vi.fn();
+    const unsubscribeRecords = vi.fn();
+    firestore.onSnapshot.mockReturnValueOnce(unsubscribeDay).mockReturnValueOnce(unsubscribeRecords);
 
     const stop = listenArchiveRecords({
       db: {},
@@ -60,12 +62,16 @@ describe('archive realtime listeners', () => {
       onData,
     });
 
-    const [, handleData] = firestore.onSnapshot.mock.calls[0];
+    const [, handleDay] = firestore.onSnapshot.mock.calls[0];
+    handleDay({ exists: () => true, data: () => ({ activeOfficialVersionId: 'v2' }) });
+    const [, handleData] = firestore.onSnapshot.mock.calls[1];
     handleData({ docs: [{ id: 'record-1', data: () => ({ kind: 'quant-market' }) }] });
     stop();
 
     expect(onData).toHaveBeenCalledWith([{ recordId: 'record-1', kind: 'quant-market' }]);
-    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(firestore.collection.mock.calls.at(-1).slice(-3)).toEqual(['versions', 'v2', 'records']);
+    expect(unsubscribeDay).toHaveBeenCalledTimes(1);
+    expect(unsubscribeRecords).toHaveBeenCalledTimes(1);
     expect(listenArchiveRecords({ db: null, appId: '', userId: '', dayKey: '', onData })).toEqual(expect.any(Function));
   });
 });

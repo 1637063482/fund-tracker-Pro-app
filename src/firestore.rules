@@ -88,13 +88,31 @@ service cloud.firestore {
 
       // ---------- 9. 数据归档中心：按日清单、来源记录与大响应分片 ----------
       match /data_archive_days/{dayId} {
-        allow read, write: if isOwner(userId);
+        allow read, create, update: if isOwner(userId);
+        allow delete: if false;
 
         match /records/{recordId} {
-          allow read, write: if isOwner(userId);
+          allow read, create, update: if isOwner(userId);
+          allow delete: if false;
 
           match /chunks/{chunkId} {
-            allow read, write: if isOwner(userId);
+            allow read, create, update: if isOwner(userId);
+            allow delete: if false;
+          }
+        }
+
+        match /versions/{versionId} {
+          allow read, create, update: if isOwner(userId);
+          allow delete: if false;
+
+          match /records/{recordId} {
+            allow read, create, update: if isOwner(userId);
+            allow delete: if false;
+
+            match /chunks/{chunkId} {
+              allow read, create, update: if isOwner(userId);
+              allow delete: if false;
+            }
           }
         }
       }
