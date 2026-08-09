@@ -1,5 +1,5 @@
 // 数据归档服务：规范化来源、保存每日数据记录，并提供 Markdown/扁平化导出
-import { collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, setDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, setDoc } from 'firebase/firestore';
 import { ARCHIVE_MARKET_ASSETS } from './archiveMarketConfig';
 
 export const ARCHIVE_SCHEMA_VERSION = 'data_archive.v1';
@@ -376,11 +376,20 @@ export const normalizeArchiveRecord = (input = {}) => {
   const sourceKey = slugify(source, `source-${hashText(source)}`);
   const minuteKey = toCaptureMinuteKey(capturedAt);
   const recordId = input.recordId || `${kind}-${sourceKey}-${minuteKey}`;
+  const domainId = input.domainId || input.meta?.domain || ({
+    'archive-market': 'market',
+    'archive-breadth': 'breadth',
+    'archive-turnover': 'turnover',
+    'archive-northbound': 'northbound',
+    'archive-sectorflow': 'sectorFlow',
+    'archive-macro': 'macro',
+  }[kind] || null);
 
   return {
     schemaVersion: ARCHIVE_SCHEMA_VERSION,
     recordId: slugify(recordId, `${kind}-${sourceKey}-${minuteKey}`),
     dayKey,
+    domainId,
     kind,
     source,
     sourceUrl: sourceUrls[0] || null,
@@ -393,6 +402,7 @@ export const normalizeArchiveRecord = (input = {}) => {
     derived: input.derived ?? null,
     quality: input.quality ?? null,
     meta: input.meta ?? null,
+    provenance: input.provenance ?? null,
     ...(Object.prototype.hasOwnProperty.call(input, 'rawPayload') ? { rawPayload: input.rawPayload } : {}),
   };
 };
@@ -415,6 +425,7 @@ export const mapArchiveSnapshotToRecords = ({ dayKey, capturedAt, snapshot = {} 
     return normalizeArchiveRecord({
       dayKey,
       kind,
+      domainId: key,
       source: dataset?.source || '数据归档专用数据源',
       sourceUrl: dataset?.sourceUrl,
       sourceUrls: dataset?.sourceUrls,
@@ -422,9 +433,18 @@ export const mapArchiveSnapshotToRecords = ({ dayKey, capturedAt, snapshot = {} 
       capturedAt: dataset?.fetchedAt || snapshot.fetchedAt || capturedAt,
       status: missing ? 'MISSING' : dataset.status,
       data: missing ? null : dataset.values,
+      rawPayload: dataset || null,
       missingReason: reason,
-      quality: { schemaVersion: snapshot.schemaVersion || 'archive_snapshot.v1', reason: reason || null, pipeline: 'archive-only' },
+      quality: { schemaVersion: snapshot.schemaVersion || 'archive_snapshot.v1', retrievalStatus: missing ? 'FAILED' : dataset.status === 'READY' ? 'FETCHED' : 'PARTIAL', reason: reason || null, pipeline: 'archive-only' },
       meta: { domain: key, pipeline: 'archive-only' },
+      provenance: {
+        source: dataset?.source || '数据归档专用数据源',
+        sourceUrls: dataset?.sourceUrls || (dataset?.sourceUrl ? [dataset.sourceUrl] : []),
+        adapterVersion: 'archive-adapter.v2',
+        profileVersion: `${key}.v2`,
+        schemaVersion: snapshot.schemaVersion || 'archive_snapshot.v1',
+        runtimeRoute: 'browser-cors-proxy-rotation',
+      },
     });
   });
 };
@@ -740,7 +760,12 @@ export const loadArchiveDays = async ({ db, appId, userId, limitCount = 14 }) =>
 
 export const loadArchiveRecords = async ({ db, appId, userId, dayKey }) => {
   if (!db || !appId || !userId || !dayKey) return [];
-  const recordsRef = collection(db, ...buildArchivePath(appId, userId, dayKey), 'records');
+  const dayPath = buildArchivePath(appId, userId, dayKey);
+  const daySnapshot = await getDoc(doc(db, ...dayPath));
+  const activeVersionId = daySnapshot.exists() ? daySnapshot.data()?.activeOfficialVersionId : null;
+  const recordsRef = activeVersionId
+    ? collection(db, ...dayPath, 'versions', activeVersionId, 'records')
+    : collection(db, ...dayPath, 'records');
   const snapshot = await getDocs(recordsRef);
   return snapshot.docs.map(item => ({ recordId: item.id, ...item.data() }));
 };
@@ -758,25 +783,48 @@ export const listenArchiveDays = ({ db, appId, userId, limitCount = 14, onData, 
 
 export const listenArchiveRecords = ({ db, appId, userId, dayKey, onData, onError }) => {
   if (!db || !appId || !userId || !dayKey) return () => {};
-  const recordsRef = collection(db, ...buildArchivePath(appId, userId, dayKey), 'records');
-  return onSnapshot(
-    recordsRef,
-    snapshot => onData?.(snapshot.docs.map(item => ({ recordId: item.id, ...item.data() }))),
-    error => onError?.(error),
-  );
+  const dayPath = buildArchivePath(appId, userId, dayKey);
+  let stopRecords = () => {};
+  const stopDay = onSnapshot(doc(db, ...dayPath), (daySnapshot) => {
+    stopRecords();
+    const activeVersionId = daySnapshot.exists() ? daySnapshot.data()?.activeOfficialVersionId : null;
+    const recordsRef = activeVersionId
+      ? collection(db, ...dayPath, 'versions', activeVersionId, 'records')
+      : collection(db, ...dayPath, 'records');
+    stopRecords = onSnapshot(
+      recordsRef,
+      (snapshot) => {
+        const baseRecords = snapshot.docs.map(item => ({ recordId: item.id, ...item.data() }));
+        if (!baseRecords.some(record => record.rawRef?.chunkCount)) {
+          onData?.(baseRecords);
+          return;
+        }
+        void Promise.all(baseRecords.map(async (record) => {
+          if (!record.rawRef?.chunkCount) return record;
+          const chunksSnapshot = await getDocs(collection(recordsRef, record.recordId, 'chunks'));
+          const serialized = chunksSnapshot.docs
+            .map(chunk => ({ id: chunk.id, ...chunk.data() }))
+            .sort((left, right) => Number(left.index ?? left.id) - Number(right.index ?? right.id))
+            .map(chunk => chunk.data)
+            .join('');
+          return { ...record, rawPayload: serialized ? JSON.parse(serialized) : null };
+        })).then(records => onData?.(records)).catch(error => onError?.(error));
+      },
+      error => onError?.(error),
+    );
+  }, error => onError?.(error));
+  return () => {
+    stopRecords();
+    stopDay();
+  };
 };
 
-export const deleteArchiveDay = async ({ db, appId, userId, dayKey }) => {
-  if (!db || !appId || !userId || !dayKey) throw new Error('missing archive firestore context');
+export const listenArchiveVersions = ({ db, appId, userId, dayKey, onData, onError }) => {
+  if (!db || !appId || !userId || !dayKey) return () => {};
   const dayPath = buildArchivePath(appId, userId, dayKey);
-  const recordsSnapshot = await getDocs(collection(db, ...dayPath, 'records'));
-  for (const record of recordsSnapshot.docs) {
-    const chunksSnapshot = await getDocs(collection(db, ...dayPath, 'records', record.id, 'chunks'));
-    for (const chunk of chunksSnapshot.docs) {
-      await deleteDoc(doc(db, ...dayPath, 'records', record.id, 'chunks', chunk.id));
-    }
-    await deleteDoc(doc(db, ...dayPath, 'records', record.id));
-  }
-  await deleteDoc(doc(db, ...dayPath));
-  return { dayKey, deletedRecordCount: recordsSnapshot.docs.length };
+  return onSnapshot(
+    query(collection(db, ...dayPath, 'versions'), orderBy('updatedAt', 'desc')),
+    snapshot => onData?.(snapshot.docs.map(item => ({ id: item.id, ...item.data() }))),
+    error => onError?.(error),
+  );
 };

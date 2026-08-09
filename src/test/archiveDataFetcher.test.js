@@ -69,6 +69,33 @@ describe('archive data pipeline boundary', () => {
     expect(snapshot.datasets.macro.status).toBe('MISSING');
   });
 
+  it('requests 120 daily, weekly, and monthly K-line facts for complete moving-average windows', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      const target = String(url);
+      if (target.includes('qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => quoteLine(), arrayBuffer: async () => new TextEncoder().encode(quoteLine()).buffer };
+      }
+      if (target.includes('/minute/query')) {
+        return { ok: true, text: async () => JSON.stringify({ data: { sh000001: { data: { data: ['0930 3800', '1500 3810'] } } } }) };
+      }
+      if (target.includes('/kline/kline')) {
+        const period = ['day', 'week', 'month'].find(value => target.includes(`sh000001,${value},,,120`));
+        return { ok: true, text: async () => JSON.stringify({ data: { sh000001: { [period]: [
+          ['2026-08-01', '3800', '3810', '3820', '3790', '1000'],
+          ['2026-08-02', '3810', '3820', '3830', '3800', '1100'],
+        ] } } }) };
+      }
+      throw new Error('test source unavailable');
+    });
+
+    const snapshot = await fetchArchiveSnapshot({}, { fetchImpl, loadPriorTurnover: async () => [] });
+
+    expect(Object.keys(snapshot.datasets.market.values.klines)).toEqual(['day', 'week', 'month']);
+    for (const period of ['day', 'week', 'month']) {
+      expect(snapshot.datasets.market.values.klines[period][0]).toMatchObject({ code: 'sh000001', period, count: 120, status: 'READY' });
+    }
+  });
+
   it('captures flat, limit-up, and limit-down counts in the breadth dataset', async () => {
     const fetchImpl = vi.fn(async (url) => {
       if (String(url).includes('qt.gtimg.cn/q=')) {

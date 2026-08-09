@@ -126,11 +126,38 @@ const getCandidates = (settings = {}, targetUrl) => {
   return candidates;
 };
 
+const fetchWithTimeout = async (fetchImpl, url, options = {}, timeoutMs = 12000) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchImpl(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const mapWithConcurrency = async (items, concurrency, mapper) => {
+  const output = new Array(items.length);
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      output[index] = await mapper(items[index], index);
+    }
+  });
+  await Promise.all(workers);
+  return output;
+};
+
+const ARCHIVE_KLINE_PERIODS = ['day', 'week', 'month'];
+const ARCHIVE_KLINE_COUNT = 120;
+
 const fetchJson = async (settings, targetUrl, fetchImpl) => {
   const errors = [];
   for (const candidate of getCandidates(settings, targetUrl)) {
     try {
-      const response = await fetchImpl(candidate.url, { cache: 'no-store' });
+      const response = await fetchWithTimeout(fetchImpl, candidate.url, { cache: 'no-store' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return { data: unwrapJson(await response.text()), source: candidate.source };
     } catch (error) {
@@ -144,7 +171,7 @@ const fetchText = async (settings, targetUrl, fetchImpl) => {
   const errors = [];
   for (const candidate of getCandidates(settings, targetUrl)) {
     try {
-      const response = await fetchImpl(candidate.url, { cache: 'no-store' });
+      const response = await fetchWithTimeout(fetchImpl, candidate.url, { cache: 'no-store' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return { text: unwrapText(await response.text()), source: candidate.source };
     } catch (error) {
@@ -233,7 +260,7 @@ const fetchTencentQuotes = async (settings, assets, fetchImpl) => {
   const errors = [];
   for (const candidate of getCandidates(settings, targetUrl)) {
     try {
-      const response = await fetchImpl(candidate.url, { cache: 'no-store' });
+      const response = await fetchWithTimeout(fetchImpl, candidate.url, { cache: 'no-store' });
       const parsedAssets = parseTencentQuotes(await parseTencentQuoteResponse(response), assets);
       if (!parsedAssets.some(asset => asset.status === 'READY')) throw new Error('行情报价接口没有返回可用指数');
       return { assets: parsedAssets, source: candidate.source, sourceUrl: targetUrl };
@@ -299,14 +326,19 @@ const fetchMarket = async (settings, assets, fetchedAt, fetchImpl) => {
     const quote = await fetchTencentQuotes(settings, assets, fetchImpl);
     const validAssets = quote.assets.filter(asset => asset.status === 'READY');
     const intraday = [];
-    const klines = { day: [], week: [], month: [] };
-    for (const asset of validAssets) {
+    const klines = Object.fromEntries(ARCHIVE_KLINE_PERIODS.map(period => [period, []]));
+    const seriesResults = await mapWithConcurrency(validAssets, 2, async (asset) => {
       const code = asset.marketCode;
-      intraday.push(await fetchIntraday(settings, code, fetchImpl));
-      klines.day.push(await fetchKline(settings, code, 'day', 60, fetchImpl));
-      klines.week.push(await fetchKline(settings, code, 'week', 20, fetchImpl));
-      klines.month.push(await fetchKline(settings, code, 'month', 12, fetchImpl));
-    }
+      const [minuteSeries, ...klineSeries] = await Promise.all([
+        fetchIntraday(settings, code, fetchImpl),
+        ...ARCHIVE_KLINE_PERIODS.map(period => fetchKline(settings, code, period, ARCHIVE_KLINE_COUNT, fetchImpl)),
+      ]);
+      return { minuteSeries, klineSeries };
+    });
+    seriesResults.forEach(({ minuteSeries, klineSeries }) => {
+      intraday.push(minuteSeries);
+      klineSeries.forEach(series => klines[series.period].push(series));
+    });
     const todayTurnoverYi = quote.assets
       .filter(asset => ['sh000001', 'sz399001'].includes(asset.marketCode))
       .map(asset => asset.amountWan)
@@ -340,7 +372,7 @@ const fetchMarket = async (settings, assets, fetchedAt, fetchImpl) => {
         todayTurnoverYi: null,
         assets: assets.map(asset => ({ name: asset.name, code: getNumericCode(asset.code), marketCode: asset.code, status: 'MISSING', reason: error.message })),
         intraday: assets.map(asset => ({ code: asset.code, points: [], status: 'MISSING', reason: error.message })),
-        klines: Object.fromEntries(['day', 'week', 'month'].map(period => [period, assets.map(asset => ({ code: asset.code, period, rows: [], status: 'MISSING', reason: error.message }))])),
+        klines: { day: assets.map(asset => ({ code: asset.code, period: 'day', rows: [], status: 'MISSING', reason: error.message })) },
       },
     });
   }
@@ -672,9 +704,29 @@ const fetchMacro = async (settings, fetchedAt, fetchImpl) => {
     values.lprReportDate = article.title;
   } catch (error) { errors.push(`央行 LPR：${error.message}`); }
 
-  const required = ['m2BalanceWanYi', 'm2YoY', 'socialFinancingStockWanYi', 'socialFinancingStockYoY', 'socialFinancingIncrementWanYi', 'lpr1Y', 'lpr5Y'];
+  const indicatorDefinitions = [
+    ['cpiYoY', 'cpiYoYReportDate'],
+    ['pmi', 'pmiReportDate'],
+    ['m2BalanceWanYi', 'pbcReportDate'],
+    ['m2YoY', 'pbcReportDate'],
+    ['socialFinancingStockWanYi', 'pbcReportDate'],
+    ['socialFinancingStockYoY', 'pbcReportDate'],
+    ['socialFinancingIncrementWanYi', 'pbcReportDate'],
+    ['lpr1Y', 'lprReportDate'],
+    ['lpr5Y', 'lprReportDate'],
+  ];
+  const availableValueCount = indicatorDefinitions.filter(([id]) => values[id] !== undefined && values[id] !== null).length;
+  values.macroIndicators = indicatorDefinitions.map(([id, reportDateKey]) => ({
+    id,
+    value: values[id] ?? null,
+    period: values[reportDateKey] || null,
+    publishedAt: values[id] === undefined ? null : fetchedAt,
+    effectiveAvailableAt: values[id] === undefined ? null : fetchedAt,
+    availabilityBasis: '归档采集首次观测到可用；不推断来源实际发布时间',
+  }));
+  const required = indicatorDefinitions.map(([id]) => id);
   const missing = required.filter(key => values[key] === undefined || values[key] === null);
-  return createDataset(missing.length === 0 ? 'READY' : Object.keys(values).length > 0 ? 'DEGRADED' : 'MISSING', {
+  return createDataset(missing.length === 0 ? 'READY' : availableValueCount > 0 ? 'DEGRADED' : 'MISSING', {
     source: '东方财富 CPI/PMI + 中国人民银行公开报告',
     sourceUrls: [EASTMONEY_CPI_URL, EASTMONEY_PMI_URL, PBC_DATA_INDEX_URL, PBC_LPR_INDEX_URL],
     fetchedAt,

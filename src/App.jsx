@@ -35,6 +35,7 @@ import { useAutoLogout } from './hooks/useAutoLogout';
 import { useMarketPolling } from './hooks/useMarketPolling';
 import { useFirestoreFunds } from './hooks/useFirestoreFunds';
 import { useTodoManager } from './hooks/useTodoManager';
+import { useAutoDismissNotice } from './hooks/useAutoDismissNotice';
 import { debugLog } from './utils/debugLog';
 import { AnimatedModal } from './components/UI/AnimatedModal';
 import { SmartInput } from './components/UI/SmartInput';
@@ -42,21 +43,27 @@ import { Tooltip } from './components/UI/Tooltip';
 import { toast, ToastContainer } from './components/UI/Toast';
 import { PrivacyModeContext } from './contexts/PrivacyModeContext';
 import {
-  archiveBundleToMarkdown,
   buildArchiveManifest,
-  deleteArchiveDay,
   getArchiveDayKey,
   getArchiveDisplayRecordCount,
   listenArchiveDays,
   listenArchiveRecords,
+  listenArchiveVersions,
   mapArchiveSnapshotToRecords,
   mergeArchiveDaysState,
   normalizeArchiveRecord,
-  saveArchiveBundle,
 } from './services/dataArchive';
 import { ARCHIVE_MARKET_ASSETS } from './services/archiveMarketConfig';
 import { fetchArchiveSnapshot } from './services/archiveDataFetcher';
 import { loadArchiveTrendEntries } from './services/archiveTrend';
+import { isHolidayToday } from './utils/holidayCalendar';
+import { evaluateArchiveRecords } from './services/dataArchiveV2/quality';
+import { saveOfficialArchive, voidOfficialVersion } from './services/dataArchiveV2/repository';
+import { createFirestoreArchiveStore, getUserArchiveBasePath } from './services/dataArchiveV2/firestoreStore';
+import { createIndexedDbDraftStore, deleteArchiveDraft, loadArchiveDraft, saveArchiveDraft } from './services/dataArchiveV2/draftRepository';
+import { buildJsonEvidencePack, buildMarkdownSummary, buildRawPayloadFiles, writeEvidenceWorkbook } from './services/dataArchiveV2/exporters';
+import { buildPromotionContract } from './services/dataArchiveV2/promotionContract';
+import { mergeCaptureRetry } from './services/dataArchiveV2/captureSession';
 
 // 金额隐私开关按钮
 const PrivacyEyeButton = () => {
@@ -251,6 +258,7 @@ export default function App() {
     selectedDayKey: getArchiveDayKey(),
     days: [],
     records: [],
+    versions: [],
     previewRecords: [],
     archiveViewMode: 'history',
     archiveLoadRequest: 0,
@@ -263,7 +271,12 @@ export default function App() {
     exporting: false,
     error: '',
     notice: '',
+    captureAllowed: !isHolidayToday(new Date()),
   }));
+  const dismissArchiveNotice = useCallback((expectedNotice) => {
+    setArchiveState(prev => prev.notice === expectedNotice ? { ...prev, notice: '' } : prev);
+  }, []);
+  useAutoDismissNotice(archiveState.notice, dismissArchiveNotice);
   const [isArchiveTrendOpen, setArchiveTrendOpen] = useState(false);
   const [archiveTrendOpenRequest, setArchiveTrendOpenRequest] = useState(0);
   const [archiveTrendTriggerRect, setArchiveTrendTriggerRect] = useState(null);
@@ -276,6 +289,8 @@ export default function App() {
     error: '',
   }));
   const archiveTrendLoadIdRef = useRef(0);
+  const archiveDraftStoreRef = useRef(null);
+  if (!archiveDraftStoreRef.current) archiveDraftStoreRef.current = createIndexedDbDraftStore();
   // [dbError/isDbConnected now declared above via hook block]
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' }); 
   const[fundTab, setFundTab] = useState('active'); 
@@ -617,7 +632,37 @@ export default function App() {
       userId: user.uid,
       onData: (days) => {
         if (!active) return;
-        setArchiveState(prev => mergeArchiveDaysState(prev, days));
+        const retrievalObservedDays = days.map(day => day.id || day.dayKey).filter(Boolean);
+        const certificationProfiles = [
+          ['market', '市场收盘行情', true], ['intraday', '1 分钟分时', true], ['breadth', '市场宽度', true],
+          ['turnover', '成交额与 VR', true], ['northbound', '北向资金', true], ['sectorFlow', '行业资金流', true], ['macro', '宏观数据', false],
+        ].map(([profileId, label, critical]) => {
+          const validObservedDays = days.filter(day => day.schemaVersion === 'data_archive.v2'
+            && ['OFFICIAL_READY', 'OFFICIAL_DEGRADED'].includes(day.activeLifecycleStatus)
+            && day.summary?.hasRawEvidence === true
+            && (day.summary?.profileStatuses?.[profileId] || day.summary?.domainStatuses?.[profileId]) === 'READY')
+            .map(day => day.id || day.dayKey);
+          return {
+            profileId,
+            label,
+            critical,
+            status: validObservedDays.length > 0 || retrievalObservedDays.length > 0 ? 'OBSERVING' : 'CANDIDATE',
+            validObservedDays,
+            retrievalObservedDays,
+            failureExerciseDays: [],
+            versionKey: 'archive-adapter.v2:profile.v2:schema.v2:browser-proxy',
+            adapterVersion: 'archive-adapter.v2',
+            profileVersion: 'profile.v2',
+            schemaVersion: 'data_archive.v2',
+            runtimeRoute: 'browser-cors-proxy',
+            requestParameters: { pipeline: 'archive-only', trigger: 'manual-after-close' },
+            qualityGates: ['字段语义校验', '原始响应哈希', '正式版本回读校验'],
+            failureSemantics: ['明确缺失', '明确降级', '禁止静默替代'],
+            archiveSampling: profileId === 'intraday' ? '1分钟完整分时' : '完整归档维度',
+            suggestedLlmSampling: profileId === 'intraday' ? '15分钟降采样' : '由 LLM 注入模块独立决定',
+          };
+        });
+        setArchiveState(prev => ({ ...mergeArchiveDaysState(prev, days), certificationProfiles }));
       },
       onError: (error) => {
         if (!active) return;
@@ -635,6 +680,7 @@ export default function App() {
       ...prev,
       selectedDayKey,
       records: [],
+      versions: [],
       previewRecords: [],
       previewManifest: null,
       archiveViewMode: 'history',
@@ -677,31 +723,20 @@ export default function App() {
         setArchiveState(prev => ({ ...prev, loading: false, refreshing: false, error: `实时读取归档记录失败：${error.message}` }));
       },
     });
+    const unsubscribeVersions = listenArchiveVersions({
+      db,
+      appId,
+      userId: user.uid,
+      dayKey: selectedDayKey,
+      onData: versions => active && setArchiveState(prev => ({ ...prev, versions })),
+      onError: error => active && setArchiveState(prev => ({ ...prev, versionError: `版本轨迹读取失败：${error.message}` })),
+    });
     return () => {
       active = false;
       unsubscribe?.();
+      unsubscribeVersions?.();
     };
   }, [archiveAnimationReady, isArchiveModalOpen, user, archiveState.selectedDayKey, archiveState.archiveLoadRequest]);
-
-  const handleDeleteArchiveDay = useCallback(async (dayKey) => {
-    if (!user || !db) throw new Error('云端数据库尚未连接');
-    setArchiveState(prev => ({ ...prev, loading: true, error: '', notice: '' }));
-    try {
-      await deleteArchiveDay({ db, appId, userId: user.uid, dayKey });
-      setArchiveState(prev => ({
-        ...prev,
-        loading: false,
-        refreshing: false,
-        error: '',
-        notice: `已删除归档日 ${dayKey} 及其全部数据记录。`,
-      }));
-      toast(`已删除归档日 ${dayKey}`, 'success');
-    } catch (error) {
-      setArchiveState(prev => ({ ...prev, loading: false, error: `删除归档失败：${error.message}` }));
-      toast('删除归档失败，请检查网络或数据库权限', 'error');
-      throw error;
-    }
-  }, [user]);
 
   const buildCurrentArchiveRecords = useCallback(async () => {
     const capturedAt = new Date().toISOString();
@@ -729,11 +764,26 @@ export default function App() {
       });
     }
 
+    const qualitySummary = evaluateArchiveRecords({ dayKey, records: currentRecords });
+    const records = currentRecords.map((record) => {
+      const domainId = record.domainId || record.meta?.domain;
+      return {
+        ...record,
+        domainId,
+        quality: {
+          ...(record.quality || {}),
+          status: qualitySummary.domainStatuses?.[domainId] || 'FAILED',
+          fields: qualitySummary.fields.filter(item => item.domainId === domainId),
+          issues: qualitySummary.issues.filter(item => item.domainId === domainId),
+        },
+      };
+    });
     return {
       dayKey,
       capturedAt,
       archiveSnapshot,
-      records: Array.from(new Map(currentRecords.map(record => [record.recordId, record])).values()),
+      records: Array.from(new Map(records.map(record => [record.recordId, record])).values()),
+      qualitySummary,
     };
   }, [settings, user]);
 
@@ -742,20 +792,38 @@ export default function App() {
       setArchiveState(prev => ({ ...prev, error: '用户尚未登录，无法获取当前归档上下文。' }));
       return;
     }
+    if (isHolidayToday(new Date())) {
+      setArchiveState(prev => ({ ...prev, error: '今天是非交易日，不生成正式收盘归档。历史缺失不会用周末数据补写。' }));
+      toast('非交易日不执行收盘归档采集', 'info');
+      return;
+    }
     setArchiveState(prev => ({ ...prev, fetching: true, error: '', notice: '' }));
     try {
-      const bundle = await buildCurrentArchiveRecords();
+      let bundle = await buildCurrentArchiveRecords();
+      const previousBundle = archivePreviewBundleRef.current?.dayKey === bundle.dayKey ? archivePreviewBundleRef.current : null;
+      if (previousBundle?.records?.length) {
+        const { records: mergedRecords, preservedCount } = mergeCaptureRetry({ previousRecords: previousBundle.records, nextRecords: bundle.records, retriedAt: bundle.capturedAt });
+        bundle = { ...bundle, records: mergedRecords, qualitySummary: evaluateArchiveRecords({ dayKey: bundle.dayKey, records: mergedRecords }), preservedCount };
+      }
       archivePreviewBundleRef.current = bundle;
+      try {
+        await saveArchiveDraft({ store: archiveDraftStoreRef.current, dayKey: bundle.dayKey, bundle });
+      } catch (draftError) {
+        debugLog('数据归档草稿保存不可用', draftError);
+      }
       setArchiveState(prev => ({
         ...prev,
         dayKey: bundle.dayKey,
         selectedDayKey: bundle.dayKey,
         previewRecords: bundle.records,
         previewManifest: buildArchiveManifest(bundle),
+        qualitySummary: bundle.qualitySummary,
         archiveViewMode: 'preview',
         fetching: false,
         error: '',
-        notice: '已获取本轮预览数据；尚未写入云端数据库，请逐条查看后确认保存。',
+        notice: bundle.preservedCount
+          ? `本轮重试完成；${bundle.preservedCount} 个此前成功的数据域因本次来源失败而保留，其余证据已更新。`
+          : '已获取本轮预览数据；尚未写入云端数据库，请逐条查看后确认保存。',
       }));
       toast('本轮数据已获取，可人工复核', 'success');
     } catch (error) {
@@ -765,7 +833,7 @@ export default function App() {
     }
   }, [buildCurrentArchiveRecords, user]);
 
-  const handleSaveArchive = useCallback(async () => {
+  const handleSaveArchive = useCallback(async (options = {}) => {
     const bundle = archivePreviewBundleRef.current;
     if (!bundle || bundle.records.length === 0) {
       setArchiveState(prev => ({ ...prev, error: '请先点击“获取数据”，确认预览后再保存。' }));
@@ -777,7 +845,19 @@ export default function App() {
     }
     setArchiveState(prev => ({ ...prev, saving: true, error: '', notice: '' }));
     try {
-      const result = await saveArchiveBundle({ db, appId, userId: user.uid, ...bundle });
+      const result = await saveOfficialArchive({
+        store: createFirestoreArchiveStore(db),
+        basePath: getUserArchiveBasePath(appId, user.uid),
+        ...bundle,
+        qualitySummary: bundle.qualitySummary,
+        allowDegraded: options.allowDegraded === true,
+        degradedReason: options.degradedReason || null,
+      });
+      try {
+        await deleteArchiveDraft({ store: archiveDraftStoreRef.current, dayKey: bundle.dayKey });
+      } catch (draftError) {
+        debugLog('正式版本已发布，但本地草稿清理不可用', draftError);
+      }
       archivePreviewBundleRef.current = null;
       setArchiveState(prev => ({
         ...prev,
@@ -785,7 +865,7 @@ export default function App() {
         selectedDayKey: bundle.dayKey,
         records: bundle.records,
         previewRecords: [],
-        manifest: result.manifest,
+        manifest: { ...result.manifest, lifecycleStatus: result.lifecycleStatus },
         previewManifest: null,
         archiveViewMode: 'history',
         saving: false,
@@ -798,6 +878,50 @@ export default function App() {
       toast('数据归档失败，请检查云端数据库权限或网络', 'error');
     }
   }, [user]);
+
+  const handleSaveDegradedArchive = useCallback((degradedReason) => handleSaveArchive({
+    allowDegraded: true,
+    degradedReason,
+  }), [handleSaveArchive]);
+
+  const handleDiscardArchiveDraft = useCallback(async () => {
+    const dayKey = archivePreviewBundleRef.current?.dayKey || archiveState.dayKey || getArchiveDayKey();
+    try {
+      await deleteArchiveDraft({ store: archiveDraftStoreRef.current, dayKey });
+      archivePreviewBundleRef.current = null;
+      setArchiveState(prev => ({ ...prev, previewRecords: [], previewManifest: null, qualitySummary: null, archiveViewMode: 'history', notice: '本地采集草稿已删除；云端正式版本未受影响。', error: '' }));
+    } catch (error) {
+      setArchiveState(prev => ({ ...prev, error: `本地草稿删除失败：${error.message}` }));
+    }
+  }, [archiveState.dayKey]);
+
+  const handleVoidArchiveVersion = useCallback(async ({ dayKey, versionId, reason }) => {
+    if (!user || !db) return;
+    setArchiveState(prev => ({ ...prev, voiding: true, error: '', notice: '' }));
+    try {
+      await voidOfficialVersion({ store: createFirestoreArchiveStore(db), basePath: getUserArchiveBasePath(appId, user.uid), dayKey, versionId, reason });
+      setArchiveState(prev => ({ ...prev, voiding: false, notice: `版本 ${versionId} 已作废，原始证据仍完整保留。` }));
+      toast('正式版本已作废，未删除任何证据', 'success');
+    } catch (error) {
+      setArchiveState(prev => ({ ...prev, voiding: false, error: `版本作废失败：${error.message}` }));
+    }
+  }, [user]);
+
+  const handleCreatePromotionContract = useCallback((profile) => {
+    const contract = buildPromotionContract(profile, {
+      suggestedLlmSampling: profile.suggestedLlmSampling,
+      differencesFromArchive: profile.profileId === 'intraday'
+        ? ['归档保存 1 分钟完整分时；LLM 建议使用 15 分钟降采样', '两套系统分别实现接口调用、错误处理和缓存']
+        : ['LLM 注入模块必须独立实现并重新验证请求参数', '不得直接读取或搬运归档正式数据'],
+    });
+    const url = URL.createObjectURL(new Blob([`\uFEFF${JSON.stringify(contract, null, 2)}`], { type: 'application/json;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `llm-acquisition-candidate-${profile.profileId}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setArchiveState(prev => ({ ...prev, notice: `已生成“${profile.label}”独立技术合同；未修改 LLM 注入代码。` }));
+  }, []);
 
   const handleArchiveAnimationComplete = useCallback(() => {
     setArchiveAnimationReady(true);
@@ -817,14 +941,29 @@ export default function App() {
     setArchiveAnimationReady(false);
     setArchiveModalOpenRequest(request => request + 1);
     setArchiveModalOpen(true);
+    setArchiveState(prev => ({ ...prev, captureAllowed: !isHolidayToday(new Date()) }));
     void loadArchiveDayList(getArchiveDayKey());
+    void loadArchiveDraft({ store: archiveDraftStoreRef.current, dayKey: getArchiveDayKey() }).then((draft) => {
+      if (!draft?.bundle || archivePreviewBundleRef.current) return;
+      archivePreviewBundleRef.current = draft.bundle;
+      setArchiveState(prev => ({
+        ...prev,
+        dayKey: draft.bundle.dayKey,
+        selectedDayKey: draft.bundle.dayKey,
+        previewRecords: draft.bundle.records || [],
+        previewManifest: buildArchiveManifest(draft.bundle),
+        qualitySummary: draft.bundle.qualitySummary,
+        archiveViewMode: 'preview',
+        notice: '已恢复 24 小时内的本地采集草稿，请复核后保存。',
+      }));
+    }).catch(error => debugLog('数据归档草稿恢复不可用', error));
   }, [loadArchiveDayList]);
 
   const loadArchiveTrend = useCallback(async (dataset = TREND_DATASET_OPTIONS[0].key) => {
     const loadId = archiveTrendLoadIdRef.current + 1;
     archiveTrendLoadIdRef.current = loadId;
     if (!user || !db) {
-      setArchiveTrendState(prev => ({ ...prev, dataset, loading: false, error: '用户尚未登录或云端数据库尚未连接，无法读取历史趋势。' }));
+      setArchiveTrendState(prev => ({ ...prev, dataset, loading: false, error: '用户尚未登录或云端数据库尚未连接，无法读取历史研究数据。' }));
       return;
     }
     setArchiveTrendState(prev => ({ ...prev, dataset, loading: true, error: '' }));
@@ -834,7 +973,7 @@ export default function App() {
       setArchiveTrendState(prev => ({ ...prev, dataset, days: result.days || [], entries: result.entries || [], loading: false, error: '' }));
     } catch (error) {
       if (archiveTrendLoadIdRef.current !== loadId) return;
-      setArchiveTrendState(prev => ({ ...prev, dataset, loading: false, error: `历史趋势读取失败：${error.message}` }));
+      setArchiveTrendState(prev => ({ ...prev, dataset, loading: false, error: `历史研究数据读取失败：${error.message}` }));
     }
   }, [user]);
 
@@ -850,7 +989,7 @@ export default function App() {
     setArchiveTrendOpen(false);
   }, []);
 
-  const handleExportArchive = useCallback(() => {
+  const handleExportArchive = useCallback(async () => {
     const dayKey = archiveState.selectedDayKey || archiveState.dayKey || getArchiveDayKey();
     const records = archiveState.archiveViewMode === 'preview'
       ? (archiveState.previewRecords || [])
@@ -861,19 +1000,25 @@ export default function App() {
     }
     setArchiveState(prev => ({ ...prev, exporting: true }));
     try {
-      const markdown = archiveBundleToMarkdown({ dayKey, records });
-      const blob = new Blob([`\uFEFF${markdown}`], { type: 'text/markdown;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const linkElement = document.createElement('a');
-      linkElement.href = url;
-      linkElement.download = `fund-tracker-data-archive-${dayKey}.md`;
-      linkElement.click();
-      URL.revokeObjectURL(url);
-      setArchiveState(prev => ({ ...prev, exporting: false, notice: `已导出 ${records.length} 条记录，可用编辑器打开。` }));
+      const manifest = archiveState.archiveViewMode === 'preview' ? archiveState.previewManifest : archiveState.manifest;
+      const bundle = { dayKey, records, manifest: manifest || {}, storageMetrics: manifest?.storageMetrics || {} };
+      const downloadText = (content, filename, type) => {
+        const url = URL.createObjectURL(new Blob([content], { type }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        link.click();
+        URL.revokeObjectURL(url);
+      };
+      await writeEvidenceWorkbook(bundle, `fund-tracker-data-archive-${dayKey}.xlsx`);
+      downloadText(`\uFEFF${JSON.stringify(buildJsonEvidencePack(bundle), null, 2)}`, `fund-tracker-data-archive-${dayKey}.json`, 'application/json;charset=utf-8');
+      downloadText(`\uFEFF${buildMarkdownSummary(bundle)}`, `fund-tracker-data-archive-${dayKey}.md`, 'text/markdown;charset=utf-8');
+      buildRawPayloadFiles(bundle).forEach(file => downloadText(file.content, file.filename, 'application/json;charset=utf-8'));
+      setArchiveState(prev => ({ ...prev, exporting: false, notice: `已导出 JSON 证据包、XLSX 工作簿和 Markdown 摘要，共 ${records.length} 条记录。` }));
     } catch (error) {
       setArchiveState(prev => ({ ...prev, exporting: false, error: `文件导出失败：${error.message}` }));
     }
-  }, [archiveState.archiveViewMode, archiveState.dayKey, archiveState.previewRecords, archiveState.records, archiveState.selectedDayKey]);
+  }, [archiveState.archiveViewMode, archiveState.dayKey, archiveState.manifest, archiveState.previewManifest, archiveState.previewRecords, archiveState.records, archiveState.selectedDayKey]);
 
   const sortedFunds = useMemo(() => {
     if (!portfolioStats.computedFundsWithMetrics) return[];
@@ -1232,11 +1377,14 @@ export default function App() {
             <DataArchiveModal
               archiveState={archiveState}
               onFetch={handleFetchArchive}
+              onDiscardDraft={handleDiscardArchiveDraft}
               onSave={handleSaveArchive}
+              onSaveDegraded={handleSaveDegradedArchive}
               onLoadDay={loadArchiveDayList}
-              onDeleteDay={handleDeleteArchiveDay}
               onExport={handleExportArchive}
               onOpenTrend={handleOpenArchiveTrend}
+              onVoidVersion={handleVoidArchiveVersion}
+              onCreatePromotionContract={handleCreatePromotionContract}
               onClose={handleCloseArchive}
               onCloseStart={handleArchiveCloseStart}
               onOpenComplete={handleArchiveAnimationComplete}
