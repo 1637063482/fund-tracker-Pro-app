@@ -12,7 +12,7 @@ const estimateFitWidth = options => {
   return Math.min(240, Math.max(136, Math.ceil(maxLabelWidth * 14 + 52)));
 };
 
-export const AppleSelect = ({ id, value, onChange, options = [], className = '', placeholder, triggerClassName = '', fitContent = false, centerLabel = false }) => {
+export const AppleSelect = ({ id, value, onChange, options = [], className = '', placeholder, triggerClassName = '', fitContent = false, centerLabel = false, hideChevron = false }) => {
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const triggerRef = useRef(null);
@@ -83,8 +83,8 @@ export const AppleSelect = ({ id, value, onChange, options = [], className = '',
         aria-haspopup="listbox"
         className={`relative w-full flex items-center ${centerLabel ? 'justify-center' : 'justify-between'} ${centerLabel ? 'text-center' : 'text-left'} outline-none cursor-pointer font-sans ${triggerClassName}`}
       >
-        <span className={`truncate ${centerLabel ? 'w-full text-center' : ''}`}>{display}</span>
-        <ChevronDown size={14} className={`shrink-0 text-slate-400 dark:text-slate-500 transition-transform duration-200 ${centerLabel ? 'absolute right-4' : 'ml-1.5'} ${open ? 'rotate-180' : ''}`} />
+        <span className={`${hideChevron ? 'whitespace-nowrap' : 'truncate'} ${centerLabel ? 'w-full text-center' : ''}`}>{display}</span>
+        {!hideChevron && <ChevronDown size={14} className={`shrink-0 text-slate-400 dark:text-slate-500 transition-transform duration-200 ${centerLabel ? 'absolute right-4' : 'ml-1.5'} ${open ? 'rotate-180' : ''}`} />}
       </button>
 
       {open && createPortal(

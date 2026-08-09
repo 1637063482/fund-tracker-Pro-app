@@ -4,10 +4,13 @@ import { saveOfficialArchive, voidOfficialVersion } from '../services/dataArchiv
 
 const makeStore = ({ failPathIncludes = '' } = {}) => {
   const values = new Map();
+  const setPaths = [];
   return {
     values,
+    setPaths,
     async set(path, value, { merge = false } = {}) {
       if (failPathIncludes && path.includes(failPathIncludes)) throw new Error('injected write failure');
+      setPaths.push(path);
       values.set(path, merge ? { ...(values.get(path) || {}), ...value } : structuredClone(value));
     },
     async get(path) { return values.get(path) ? structuredClone(values.get(path)) : null; },
@@ -48,6 +51,15 @@ describe('saveOfficialArchive', () => {
     const second = await saveOfficialArchive({ store, basePath: 'users/u1/archive', ...bundle('2026-08-07T07:20:20.000Z') });
     expect((await store.get(`users/u1/archive/2026-08-07/versions/${first.versionId}`)).lifecycleStatus).toBe('SUPERSEDED');
     expect((await store.get('users/u1/archive/2026-08-07')).activeOfficialVersionId).toBe(second.versionId);
+  });
+
+  it('treats an identical published version as idempotent and does not rewrite records', async () => {
+    const store = makeStore();
+    const first = await saveOfficialArchive({ store, basePath: 'users/u1/archive', ...bundle() });
+    const recordWrites = store.setPaths.filter(path => path.includes('/records/')).length;
+    const second = await saveOfficialArchive({ store, basePath: 'users/u1/archive', ...bundle() });
+    expect(second).toMatchObject({ versionId: first.versionId, idempotent: true });
+    expect(store.setPaths.filter(path => path.includes('/records/'))).toHaveLength(recordWrites);
   });
 
   it('publishes a degraded version only with a non-empty reason', async () => {

@@ -43,6 +43,9 @@ const normalizeCode = value => {
 };
 
 const getRecordData = record => (record?.data && typeof record.data === 'object' ? record.data : {});
+const getFieldQuality = (record, fieldId) => record?.quality?.fields?.find(field => field.fieldId === fieldId)?.status;
+const isInvalidQuality = status => ['INVALID', 'CONFLICT'].includes(String(status || '').toUpperCase());
+const recordHasInvalidQuality = record => (record?.quality?.fields || []).some(field => isInvalidQuality(field.status));
 
 const getLatestRecord = (records, kinds) => [...records]
   .filter(record => kinds.has(record?.kind))
@@ -109,12 +112,12 @@ const collectMarketSeries = (entries, selectedCode, names) => {
       const data = getRecordData(marketRecord);
       ['day', 'week', 'month'].forEach(period => {
         (Array.isArray(data.klines?.[period]) ? data.klines[period] : [])
-          .filter(series => normalizeCode(series?.code || series?.id) === selectedCode)
+          .filter(series => normalizeCode(series?.code || series?.id) === selectedCode && !isInvalidQuality(getFieldQuality(marketRecord, `daily:${selectedCode}`)))
           .forEach(series => appendKlineRows(klineMaps, period, series, entry.dayKey, marketRecord.capturedAt, names));
       });
       const series = (Array.isArray(data.intraday) ? data.intraday : [])
         .find(item => normalizeCode(item?.code || item?.id) === selectedCode);
-      if (series) {
+      if (series && !isInvalidQuality(getFieldQuality(marketRecord, `intraday:${selectedCode}`))) {
         intraday.push({
           dayKey: entry.dayKey,
           code: selectedCode,
@@ -180,7 +183,7 @@ const collectDailyDataset = (entries, kindSet) => entries.map((entry) => {
     capturedAt: record?.capturedAt || entry.updatedAt || null,
     status: record?.status || 'MISSING',
     missingReason: record?.missingReason || null,
-    data: getRecordData(record),
+    data: recordHasInvalidQuality(record) ? {} : getRecordData(record),
   };
 });
 

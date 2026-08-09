@@ -208,16 +208,21 @@ describe('market data detail model', () => {
       },
     }] }));
 
-    expect(screen.getAllByRole('button', { name: /展开.*分时时间价格/ })).toHaveLength(2);
-    expect(screen.getAllByRole('button', { name: /展开.*日K线数据/ })).toHaveLength(2);
-    expect(screen.getAllByRole('button', { name: /展开.*周K线数据/ })).toHaveLength(2);
-    expect(screen.getAllByRole('button', { name: /展开.*月K线数据/ })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /展开.*分时时间价格/ })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /展开.*日K线数据/ })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /展开.*周K线数据/ })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /展开.*月K线数据/ })).toHaveLength(1);
     expect(screen.queryByRole('columnheader', { name: '时间' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '展开上证指数分时时间价格（2条）' }).parentElement).toHaveClass('items-stretch');
 
     fireEvent.click(screen.getByRole('button', { name: '展开上证指数分时时间价格（2条）' }));
     expect(screen.getByRole('columnheader', { name: '时间' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '收起上证指数分时时间价格（2条）' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '上证指数' }));
+    fireEvent.mouseDown(screen.getByRole('button', { name: '10年期国债ETF' }));
+    expect(screen.getByRole('button', { name: '展开10年期国债ETF分时时间价格（2条）' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /上证指数分时时间价格/ })).not.toBeInTheDocument();
   });
 
   it('将行情百分数统一为正确单位并按涨跌方向着色', () => {
@@ -234,8 +239,10 @@ describe('market data detail model', () => {
 
     expect(screen.queryByRole('columnheader', { name: '代码' })).not.toBeInTheDocument();
     expect(screen.getByText('-0.59%')).toHaveClass('text-green-500', 'font-semibold');
-    expect(screen.getByText('+0.84%')).toHaveClass('text-red-500', 'font-semibold');
     expect(screen.getByText('-22.6')).toHaveClass('text-green-500', 'font-semibold');
+    fireEvent.click(screen.getByRole('button', { name: '上证指数' }));
+    fireEvent.mouseDown(screen.getByRole('button', { name: '深证成指' }));
+    expect(screen.getByText('+0.84%')).toHaveClass('text-red-500', 'font-semibold');
     expect(screen.getByText('+100')).toHaveClass('text-red-500', 'font-semibold');
   });
 
