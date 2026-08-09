@@ -70,7 +70,6 @@ export const DonutChart = ({ data, valueFormatter = formatMoney, centerLabel = "
                   setTooltip({ show: false, name: '', value: '', pct: '' });
                 }}
               >
-                <title>{slice.name}: {valueFormatter(slice.value)} ({fmt.percent(percent)})</title>
               </path>
             );
           })}
@@ -106,7 +105,6 @@ export const DonutChart = ({ data, valueFormatter = formatMoney, centerLabel = "
                     setTooltip({
                       show: true,
                       name: slice.name,
-                      value: '',
                       value: fmt.percent(slice.value/total),
                       pct: '',
                     });

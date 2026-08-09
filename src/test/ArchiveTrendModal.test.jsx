@@ -9,6 +9,11 @@ vi.mock('../components/UI/AnimatedModal', () => ({
 import { ArchiveTrendModal } from '../components/DataArchive/ArchiveTrendModal';
 
 describe('ArchiveTrendModal', () => {
+  it('未指定数据集时默认打开指数K线', () => {
+    render(<ArchiveTrendModal onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);
+    expect(screen.getByRole('button', { name: '指数K线' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('展示涨跌家数的历史趋势，而不是只显示最新快照', () => {
     render(<ArchiveTrendModal
       trendState={{
@@ -79,8 +84,30 @@ describe('ArchiveTrendModal', () => {
 
     expect(screen.getByRole('tooltip')).toHaveTextContent('上涨家数');
     expect(screen.getByRole('tooltip')).toHaveTextContent('2026-08-04');
-    expect(chart).toHaveAttribute('preserveAspectRatio', 'none');
-    expect(chart).toHaveClass('h-72');
+    expect(chart).toHaveStyle({ aspectRatio: '600 / 300' });
+  });
+
+  it('短周期趋势图自适应容器宽度，五个交易日无需横向滚动', () => {
+    render(<ArchiveTrendModal
+      trendState={{
+        dataset: 'northbound',
+        entries: ['2026-08-03', '2026-08-04', '2026-08-05', '2026-08-06', '2026-08-07'].map((dayKey, index) => ({
+          dayKey,
+          records: [{ kind: 'archive-northbound', status: 'READY', data: {
+            totalCumulativeYi: 3682.4 + index * 300,
+            shNetFlowYi: 100,
+            szNetFlowYi: 50,
+          } }],
+        })),
+      }}
+      onClose={vi.fn()}
+      onRefresh={vi.fn()}
+      onDatasetChange={vi.fn()}
+    />);
+
+    const chart = screen.getByRole('img', { name: '北向资金累计额趋势图' });
+    expect(chart).toHaveAttribute('viewBox', '0 0 600 300');
+    expect(chart).toHaveStyle({ aspectRatio: '600 / 300' });
   });
 
   it('展示行业资金流趋势，并突出净流入与净流出颜色', () => {

@@ -1,5 +1,5 @@
 // 历史趋势弹窗：只读取 Firestore 已保存归档，展示可复核的时序数据与图表
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -163,9 +163,20 @@ const getIntradayTickIndices = points => {
   return indices;
 };
 
-const ChartScrollFrame = ({ testId, contentWidth, children, onWheel }) => {
+const ChartScrollFrame = ({ testId, contentWidth, children, onWheel, onWidthChange }) => {
   const frameRef = React.useRef(null);
   const dragRef = React.useRef(null);
+
+  useEffect(() => {
+    const element = frameRef.current;
+    if (!element || typeof onWidthChange !== 'function' || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(entries => {
+      const width = entries[0]?.contentRect?.width;
+      if (Number.isFinite(width) && width > 0) onWidthChange(width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [onWidthChange]);
 
   const handlePointerDown = event => {
     if (event.button > 0 || !frameRef.current) return;
@@ -199,10 +210,12 @@ const ChartScrollFrame = ({ testId, contentWidth, children, onWheel }) => {
 const TrendLineChart = ({ title, points, color = '#4f7cff', valueDigits = 2, percent = false }) => {
   const safePoints = points.filter(point => isFiniteValue(point.value));
   const [activeIndex, setActiveIndex] = useState(null);
+  const [frameWidth, setFrameWidth] = useState(0);
+
   if (safePoints.length < 2) return <EmptyTrend message="已保存数据不足两个交易日，暂不能绘制趋势线" />;
 
   const values = safePoints.map(point => Number(point.value));
-  const width = Math.max(860, safePoints.length * 72);
+  const width = Math.max(frameWidth, safePoints.length * 72);
   const height = 300;
   const pad = { top: 26, right: 28, bottom: 48, left: 82 };
   const min = Math.min(...values);
@@ -217,8 +230,8 @@ const TrendLineChart = ({ title, points, color = '#4f7cff', valueDigits = 2, per
   const handlePointerMove = event => setActiveIndex(chartIndexFromPointer(event, event.currentTarget, safePoints.length, width, pad));
   const tickIndices = getTickIndices(safePoints.length);
 
-  return <ChartScrollFrame testId={`archive-trend-chart-scroll-${title}`} contentWidth={width}>
-    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="h-72 w-full cursor-crosshair" role="img" aria-label={`${title}趋势图`} onMouseMove={handlePointerMove} onMouseLeave={() => setActiveIndex(null)}>
+  return <ChartScrollFrame testId={`archive-trend-chart-scroll-${title}`} contentWidth={width} onWidthChange={setFrameWidth}>
+    <svg viewBox={`0 0 ${width} ${height}`} className="w-full cursor-crosshair" style={{ aspectRatio: `${width} / ${height}` }} role="img" aria-label={`${title}趋势图`} onMouseMove={handlePointerMove} onMouseLeave={() => setActiveIndex(null)}>
       {[0, 1, 2, 3].map(index => {
         const value = max - (range / 3) * index;
         const yPos = y(value);
@@ -386,7 +399,9 @@ export const ArchiveTrendModal = ({
   const [klineRange, setKlineRange] = useState('all');
   const [intradayDayKeyOverride, setIntradayDayKeyOverride] = useState('');
   const [selectedSectorKeyOverride, setSelectedSectorKeyOverride] = useState('');
-  const dataset = trendState.dataset || 'northbound';
+  const dataset = TREND_DATASET_OPTIONS.some(option => option.key === trendState.dataset)
+    ? trendState.dataset
+    : TREND_DATASET_OPTIONS[0].key;
   const entries = useMemo(() => (Array.isArray(trendState.entries) ? trendState.entries : []), [trendState.entries]);
   const selectedCode = selectedCodeOverride || trendState.selectedCode || '';
   const trendData = useMemo(() => buildArchiveTrendData({ entries, selectedCode }), [entries, selectedCode]);

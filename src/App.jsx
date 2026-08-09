@@ -14,6 +14,7 @@ import { auth, db, appId } from './config/firebase';
 import { PROXY_NODES } from './config/constants';
 import { evaluateExpression, formatMoney, formatPercent, checkIsTradingTime } from './utils/helpers';
 import { fetchFundNavService } from './services/navFetcher';
+import { TREND_DATASET_OPTIONS } from './services/archiveTrend';
 import { AnimatedNumber } from './components/UI/AnimatedNumber';
 import { DonutChart } from './components/UI/DonutChart';
 import { MarketTimeIndicator } from './components/Dashboard/MarketTimeIndicator';
@@ -269,7 +270,7 @@ export default function App() {
   const [archiveTrendState, setArchiveTrendState] = useState(() => ({
     entries: [],
     days: [],
-    dataset: 'northbound',
+    dataset: TREND_DATASET_OPTIONS[0].key,
     selectedCode: '',
     loading: false,
     error: '',
@@ -819,7 +820,7 @@ export default function App() {
     void loadArchiveDayList(getArchiveDayKey());
   }, [loadArchiveDayList]);
 
-  const loadArchiveTrend = useCallback(async (dataset = 'northbound') => {
+  const loadArchiveTrend = useCallback(async (dataset = TREND_DATASET_OPTIONS[0].key) => {
     const loadId = archiveTrendLoadIdRef.current + 1;
     archiveTrendLoadIdRef.current = loadId;
     if (!user || !db) {
@@ -837,7 +838,7 @@ export default function App() {
     }
   }, [user]);
 
-  const handleOpenArchiveTrend = useCallback((event, dataset = 'northbound') => {
+  const handleOpenArchiveTrend = useCallback((event, dataset = TREND_DATASET_OPTIONS[0].key) => {
     const rect = event?.currentTarget?.getBoundingClientRect?.();
     if (rect) setArchiveTrendTriggerRect(rect);
     setArchiveTrendOpenRequest(request => request + 1);
