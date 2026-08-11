@@ -141,16 +141,16 @@ describe('数据归档中心 V2 完整界面', () => {
     expect(screen.queryByText('历史趋势')).not.toBeInTheDocument();
     const klineChart = screen.getByTestId('archive-trend-kline-chart');
     const axisX = klineChart.querySelector('line').getAttribute('x1');
-    expect(klineChart).toHaveAttribute('viewBox', '0 0 760 380');
+    expect(klineChart).toHaveAttribute('viewBox', '0 0 760 420');
     fireEvent.click(screen.getByRole('button', { name: '放大画布' }));
-    expect(klineChart).toHaveAttribute('viewBox', '0 0 950 380');
+    expect(klineChart).toHaveAttribute('viewBox', '0 0 950 420');
     expect(klineChart.querySelector('line')).toHaveAttribute('x1', axisX);
     fireEvent.click(screen.getByRole('button', { name: '缩小画布' }));
-    expect(klineChart).toHaveAttribute('viewBox', '0 0 760 380');
+    expect(klineChart).toHaveAttribute('viewBox', '0 0 760 420');
     fireEvent.click(screen.getByRole('button', { name: '放大' }));
-    expect(klineChart).toHaveAttribute('viewBox', '0 0 950 380');
+    expect(klineChart).toHaveAttribute('viewBox', '0 0 950 420');
     fireEvent.click(screen.getByRole('button', { name: '重置缩放' }));
-    expect(klineChart).toHaveAttribute('viewBox', '0 0 760 380');
+    expect(klineChart).toHaveAttribute('viewBox', '0 0 760 420');
     for (const label of ['周线', '月线', '日线', '近20根', '近60根', '全部K线']) {
       fireEvent.click(screen.getByRole('button', { name: label }));
       expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true');
@@ -193,6 +193,10 @@ describe('数据归档中心 V2 完整界面', () => {
     expect(screen.getByRole('tab', { name: '数据概览' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: '图表画布' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '原始字段' })).toBeInTheDocument();
+    expect(screen.queryByTestId('evidence-overview-selected-asset')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('evidence-line-chart')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('evidence-candle-chart')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /展开上证指数分时时间价格/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: '图表画布' }));
     expect(screen.getByRole('heading', { name: '图表画布' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '放大图表' })).toBeInTheDocument();
@@ -232,27 +236,41 @@ describe('数据归档中心 V2 完整界面', () => {
     };
     render(<MarketDataDetail records={[multiAssetRecord]} />);
 
-    const overviewSelector = screen.getByRole('button', { name: '上证指数' });
-    expect(screen.getByTestId('evidence-overview-selected-asset')).toHaveTextContent('上证指数');
+    const overviewTable = screen.getAllByRole('table')[0];
+    expect(screen.queryByTestId('evidence-overview-selected-asset')).not.toBeInTheDocument();
+    expect(overviewTable).toHaveTextContent('上证指数');
+    expect(overviewTable).toHaveTextContent('30年期国债ETF');
     expect(screen.getByRole('button', { name: /展开上证指数分时时间价格/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /展开30年期国债ETF分时时间价格/ })).not.toBeInTheDocument();
-    fireEvent.click(overviewSelector);
-    fireEvent.mouseDown(screen.getByRole('button', { name: '30年期国债ETF' }));
-    expect(screen.getByTestId('evidence-overview-selected-asset')).toHaveTextContent('30年期国债ETF');
     expect(screen.getByRole('button', { name: /展开30年期国债ETF分时时间价格/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /展开上证指数分时时间价格/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /展开上证指数日K线数据/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /展开30年期国债ETF日K线数据/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('evidence-line-chart')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('evidence-candle-chart')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /展开上证指数日K线数据/ }));
+    expect(screen.getByTestId('market-asset-detail-actions-sh000001')).toHaveClass('space-y-2');
+    expect(screen.getAllByRole('table').length).toBeGreaterThan(1);
+    expect(screen.getByTestId('market-detail-asset-filter')).toHaveTextContent('全部标的');
+    fireEvent.click(screen.getByRole('button', { name: '全部标的' }));
+    fireEvent.mouseDown(screen.getByRole('button', { name: '30年期国债ETF' }));
+    expect(screen.getByTestId('market-asset-detail-sh511090')).toBeInTheDocument();
+    expect(screen.queryByTestId('market-asset-detail-sh000001')).not.toBeInTheDocument();
+    expect(overviewTable).toHaveTextContent('上证指数');
+    expect(overviewTable).toHaveTextContent('30年期国债ETF');
 
     fireEvent.click(screen.getByRole('tab', { name: '图表画布' }));
 
     const chartCanvas = screen.getByTestId('evidence-charts-only');
-    const selector = screen.getByRole('button', { name: '30年期国债ETF' });
-    expect(selector.querySelector('svg')).not.toBeInTheDocument();
+    const selector = screen.getByRole('button', { name: '上证指数' });
+    fireEvent.click(selector);
+    fireEvent.mouseDown(screen.getByRole('button', { name: '30年期国债ETF' }));
+    const selectedAsset = screen.getAllByRole('button', { name: '30年期国债ETF' }).find(button => button.id === 'evidence-chart-asset');
+    expect(selectedAsset.querySelector('svg')).not.toBeInTheDocument();
     expect(chartCanvas.querySelectorAll('[data-chart-asset="sh000001"]')).toHaveLength(0);
     expect(chartCanvas.querySelectorAll('[data-chart-asset="sh511090"]').length).toBeGreaterThan(0);
 
-    fireEvent.click(selector);
-    fireEvent.mouseDown(screen.getByRole('button', { name: '上证指数' }));
-    expect(selector).toHaveTextContent('上证指数');
+    fireEvent.click(selectedAsset);
+    fireEvent.mouseDown(screen.getAllByRole('button', { name: '上证指数' }).find(button => button.id !== 'evidence-chart-asset'));
+    expect(screen.getAllByRole('button', { name: '上证指数' }).find(button => button.id === 'evidence-chart-asset')).toHaveTextContent('上证指数');
     expect(chartCanvas.querySelectorAll('[data-chart-asset="sh000001"]').length).toBeGreaterThan(0);
     expect(chartCanvas.querySelectorAll('[data-chart-asset="sh511090"]')).toHaveLength(0);
   });

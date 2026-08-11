@@ -1,5 +1,5 @@
 // 历史研究画布：以图层、画布和证据表格组织已发布归档数据
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -56,6 +56,27 @@ const formatRatio = value => isFiniteValue(value) ? `${(Number(value) * 100).toF
 const flowClass = value => Number(value) > 0 ? 'positive-text font-semibold' : Number(value) < 0 ? 'negative-text font-semibold' : 'text-slate-500';
 const latestOf = rows => rows?.[rows.length - 1] || {};
 const limitRows = (rows = [], range = '20') => range === 'all' ? rows : rows.slice(-Number(range || 20));
+
+const useResponsiveChartWidth = (fallbackWidth) => {
+  const containerRef = useRef(null);
+  const [viewportWidth, setViewportWidth] = useState(fallbackWidth);
+
+  useEffect(() => {
+    const element = containerRef.current;
+    if (!element) return undefined;
+    const updateWidth = () => {
+      const nextWidth = element.clientWidth > 0 ? element.clientWidth - 16 : fallbackWidth;
+      setViewportWidth(Math.max(fallbackWidth, Math.round(nextWidth)));
+    };
+    updateWidth();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [fallbackWidth]);
+
+  return [containerRef, viewportWidth];
+};
 
 const StatusBadge = ({ status }) => {
   const normalized = String(status || 'MISSING').toUpperCase();
@@ -154,11 +175,12 @@ const ContinuousIntradayCanvas = ({ segments, normalized, scale }) => {
   const all = drawableSegments.flatMap(segment => segment.points.map(point => ({ ...point, dayKey: segment.dayKey })));
   const [activeIndex, setActiveIndex] = useState(null);
   const [tooltipPosition, setTooltipPosition] = useState(null);
-  if (all.length < 2) return <EmptyCanvas>选定交易日没有足够的一分钟分时点。</EmptyCanvas>;
   const baseWidth = 720;
-  const width = Math.round(baseWidth * scale);
-  const height = 360;
+  const height = 340;
   const pad = { top: 22, right: 24, bottom: 42, left: 70 };
+  const [containerRef, viewportWidth] = useResponsiveChartWidth(baseWidth);
+  if (all.length < 2) return <EmptyCanvas>选定交易日没有足够的一分钟分时点。</EmptyCanvas>;
+  const width = Math.round(viewportWidth * scale);
   const values = all.map(point => Number(point.value));
   const min = Math.min(...values);
   const max = Math.max(...values);
@@ -172,8 +194,8 @@ const ContinuousIntradayCanvas = ({ segments, normalized, scale }) => {
   }, { ranges: [], nextIndex: 0 });
   const active = activeIndex === null ? null : all[activeIndex];
   return (
-    <div data-testid="archive-trend-chart-scroll-一分钟分时" className="relative overflow-x-auto rounded-[1rem] border border-slate-200/70 bg-slate-50/70 p-2 dark:border-slate-700/60 dark:bg-slate-950/50">
-      <svg data-testid="archive-trend-intraday-chart" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label="多日连续一分钟分时图" className="h-[360px] max-w-none cursor-crosshair" style={{ width: `${scale * 100}%` }} onMouseMove={event => { setActiveIndex(getChartIndex(event, all.length, width, pad)); setTooltipPosition(getTooltipPosition(event)); }} onMouseLeave={() => { setActiveIndex(null); setTooltipPosition(null); }}>
+    <div ref={containerRef} data-testid="archive-trend-chart-scroll-一分钟分时" className="relative overflow-x-auto rounded-[1rem] border border-slate-200/70 bg-slate-50/70 p-2 dark:border-slate-700/60 dark:bg-slate-950/50">
+      <svg data-testid="archive-trend-intraday-chart" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label="多日连续一分钟分时图" className="h-[340px] max-w-none cursor-crosshair" style={{ width: `${width}px`, height: `${height}px`, aspectRatio: `${width} / ${height}` }} onMouseMove={event => { setActiveIndex(getChartIndex(event, all.length, width, pad)); setTooltipPosition(getTooltipPosition(event)); }} onMouseLeave={() => { setActiveIndex(null); setTooltipPosition(null); }}>
         {[0, 1, 2, 3].map(index => { const value = max - range * index / 3; const yPos = y(value); return <g key={index}><line x1={pad.left} x2={width - pad.right} y1={yPos} y2={yPos} stroke="#cbd5e1" strokeDasharray="4 5" /><text x={pad.left - 8} y={yPos + 4} textAnchor="end" fontSize="11" fill="#64748b">{formatNumber(value, normalized ? 2 : 3)}{normalized ? '%' : ''}</text></g>; })}
         {normalized && min < 0 && max > 0 && <line x1={pad.left} x2={width - pad.right} y1={y(0)} y2={y(0)} stroke="#94a3b8" />}
         {ranges.map((segment, index) => <g key={segment.dayKey} data-testid="archive-trend-intraday-segment">
@@ -194,11 +216,13 @@ const CandleCanvas = ({ rows, zoom, onZoomIn, onZoomOut, onReset }) => {
   const safeRows = rows.filter(row => [row.open, row.close, row.high, row.low].every(isFiniteValue));
   const [activeIndex, setActiveIndex] = useState(null);
   const [tooltipPosition, setTooltipPosition] = useState(null);
-  if (!safeRows.length) return <EmptyCanvas>没有可绘制的周期 K 线事实。</EmptyCanvas>;
   const baseWidth = 760;
-  const width = Math.round(baseWidth * zoom);
-  const height = 380;
+  const height = 420;
   const pad = { top: 22, right: 24, bottom: 46, left: 70 };
+  const [containerRef, viewportWidth] = useResponsiveChartWidth(baseWidth);
+  if (!safeRows.length) return <EmptyCanvas>没有可绘制的周期 K 线事实。</EmptyCanvas>;
+  const densityWidth = Math.ceil(pad.left + pad.right + safeRows.length * 8);
+  const width = Math.round(Math.max(viewportWidth, densityWidth) * zoom);
   const values = safeRows.flatMap(row => [Number(row.high), Number(row.low), ...MOVING_AVERAGES.map(item => Number(row[item.key])).filter(Number.isFinite)]);
   const min = Math.min(...values);
   const max = Math.max(...values);
@@ -222,8 +246,8 @@ const CandleCanvas = ({ rows, zoom, onZoomIn, onZoomOut, onReset }) => {
         <button type="button" aria-label="重置缩放" onClick={onReset} className="inline-flex items-center gap-1 rounded-full border px-3 text-xs font-bold dark:border-slate-700"><RotateCcw size={14} />重置</button>
       </div>
     </div>
-    <div data-testid="archive-trend-chart-scroll-kline" className="relative overflow-x-auto rounded-[1rem] border border-slate-200/70 bg-slate-50/70 p-2 dark:border-slate-700/60 dark:bg-slate-950/50">
-      <svg data-testid="archive-trend-kline-chart" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label="历史K线图" className="h-[380px] max-w-none cursor-crosshair" style={{ width: `${zoom * 100}%` }} onMouseMove={event => { setActiveIndex(getChartIndex(event, safeRows.length, width, pad)); setTooltipPosition(getTooltipPosition(event)); }} onMouseLeave={() => { setActiveIndex(null); setTooltipPosition(null); }}>
+    <div ref={containerRef} data-testid="archive-trend-chart-scroll-kline" className="relative overflow-x-auto rounded-[1rem] border border-slate-200/70 bg-slate-50/70 p-2 dark:border-slate-700/60 dark:bg-slate-950/50">
+      <svg data-testid="archive-trend-kline-chart" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label="历史K线图" className="h-[420px] max-w-none cursor-crosshair" style={{ width: `${width}px`, height: `${height}px`, aspectRatio: `${width} / ${height}` }} onMouseMove={event => { setActiveIndex(getChartIndex(event, safeRows.length, width, pad)); setTooltipPosition(getTooltipPosition(event)); }} onMouseLeave={() => { setActiveIndex(null); setTooltipPosition(null); }}>
         {[0, 1, 2, 3].map(index => { const value = max - range * index / 3; const yPos = y(value); return <g key={index}><line x1={pad.left} x2={width - pad.right} y1={yPos} y2={yPos} stroke="#cbd5e1" strokeDasharray="4 5" /><text x={pad.left - 8} y={yPos + 4} textAnchor="end" fontSize="11" fill="#64748b">{formatNumber(value, 3)}</text></g>; })}
         {safeRows.map((row, index) => { const rising = Number(row.close) >= Number(row.open); const color = rising ? '#e05252' : '#34a853'; const top = y(Math.max(row.open, row.close)); const bottom = y(Math.min(row.open, row.close)); return <g key={`${row.date}-${index}`}><line x1={x(index)} x2={x(index)} y1={y(row.high)} y2={y(row.low)} stroke={color} strokeWidth="1.5" /><rect x={x(index) - candleWidth / 2} y={top} width={candleWidth} height={Math.max(2, bottom - top)} rx="1" fill={color} /></g>; })}
         {MOVING_AVERAGES.map(item => {
@@ -255,6 +279,8 @@ export const ArchiveTrendModal = ({
   const range = '60';
   const [klineRange, setKlineRange] = useState('all');
   const [canvasZoom, setCanvasZoom] = useState(1);
+  const [klineZoom, setKlineZoom] = useState(1);
+  const [intradayZoom, setIntradayZoom] = useState(1);
   const [intradayLimit, setIntradayLimit] = useState(1);
   const [intradayMode, setIntradayMode] = useState('absolute');
   const [selectedSector, setSelectedSector] = useState('');
@@ -262,7 +288,13 @@ export const ArchiveTrendModal = ({
   const entries = useMemo(() => Array.isArray(trendState.entries) ? trendState.entries : [], [trendState.entries]);
   const trendData = useMemo(() => buildArchiveTrendData({ entries, selectedCode: selectedCode || trendState.selectedCode || '' }), [entries, selectedCode, trendState.selectedCode]);
   const activeSector = trendData.sectorSeries.find(series => String(series.code || series.name) === selectedSector) || trendData.sectorSeries[0];
-  const resetCanvas = () => setCanvasZoom(1);
+  const activeZoom = dataset === 'kline' ? klineZoom : dataset === 'intraday' ? intradayZoom : canvasZoom;
+  const setActiveZoom = updater => {
+    if (dataset === 'kline') setKlineZoom(updater);
+    else if (dataset === 'intraday') setIntradayZoom(updater);
+    else setCanvasZoom(updater);
+  };
+  const resetCanvas = () => setActiveZoom(1);
 
   const renderKline = () => {
     const daily = trendData.kline.day || [];
@@ -274,13 +306,13 @@ export const ArchiveTrendModal = ({
         : aggregateDailyBars(daily.map(row => ({ ...row, dayKey: row.date })), period).map(row => ({ ...row, date: row.periodKey }));
     const rows = limitRows(appendMovingAverages(derived), klineRange);
     const periodLabel = { day: '日K线', week: '周K线', month: '月K线' }[period];
-    return <div className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-black text-slate-900 dark:text-white">指数 K 线研究</h3><p className="mt-1 text-xs text-slate-500">新采集优先使用最多 120 根日、周、月 K 线；旧归档缺少周期事实时才由日线现场派生。</p></div><div className="flex flex-wrap gap-2"><Segmented items={[[ 'day', '日线' ], [ 'week', '周线' ], [ 'month', '月线' ]]} value={period} onChange={setPeriod} /><Segmented items={[[ '20', '近20根' ], [ '60', '近60根' ], [ 'all', '全部K线' ]]} value={klineRange} onChange={setKlineRange} /></div></div><CandleCanvas rows={rows} zoom={canvasZoom} onZoomIn={() => setCanvasZoom(value => Math.min(3, value + .25))} onZoomOut={() => setCanvasZoom(value => Math.max(1, value - .25))} onReset={resetCanvas} /><EvidenceTable label={`${periodLabel}明细`} rows={rows} rowKey={row => row.date} columns={[{ key: 'date', label: '日期' }, { key: 'open', label: '开盘', render: row => formatNumber(row.open, 3) }, { key: 'close', label: '收盘', render: row => formatNumber(row.close, 3) }, { key: 'high', label: '最高', render: row => formatNumber(row.high, 3) }, { key: 'low', label: '最低', render: row => formatNumber(row.low, 3) }, { key: 'volume', label: '成交量', render: row => formatNumber(row.volume, 2) }]} /></div>;
+    return <div className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-black text-slate-900 dark:text-white">指数 K 线研究</h3><p className="mt-1 text-xs text-slate-500">新采集优先使用最多 120 根日、周、月 K 线；旧归档缺少周期事实时才由日线现场派生。</p></div><div className="flex flex-wrap gap-2"><Segmented items={[[ 'day', '日线' ], [ 'week', '周线' ], [ 'month', '月线' ]]} value={period} onChange={setPeriod} /><Segmented items={[[ '20', '近20根' ], [ '60', '近60根' ], [ 'all', '全部K线' ]]} value={klineRange} onChange={setKlineRange} /></div></div><CandleCanvas rows={rows} zoom={klineZoom} onZoomIn={() => setKlineZoom(value => Math.min(3, value + .25))} onZoomOut={() => setKlineZoom(value => Math.max(1, value - .25))} onReset={resetCanvas} /><EvidenceTable label={`${periodLabel}明细`} rows={rows} rowKey={row => row.date} columns={[{ key: 'date', label: '日期' }, { key: 'open', label: '开盘', render: row => formatNumber(row.open, 3) }, { key: 'close', label: '收盘', render: row => formatNumber(row.close, 3) }, { key: 'high', label: '最高', render: row => formatNumber(row.high, 3) }, { key: 'low', label: '最低', render: row => formatNumber(row.low, 3) }, { key: 'volume', label: '成交量', render: row => formatNumber(row.volume, 2) }]} /></div>;
   };
 
   const renderIntraday = () => {
     const normalizedDays = trendData.intraday.map(day => ({ ...day, points: (day.points || []).map(point => ({ ...point, price: Number(point.price ?? point.value) })) }));
     const segments = selectIntradaySegments(normalizedDays, { limit: intradayLimit, mode: intradayMode });
-    return <div className="space-y-4"><div className="flex flex-wrap items-end justify-between gap-3"><div><h3 className="text-lg font-black text-slate-900 dark:text-white">一分钟连续分时</h3><p className="mt-1 text-xs text-slate-500">最多连接五个正式归档日；按日期从旧到新首尾相连，绝对价格保留隔夜跳空，归一化以整个可见区间首点为基准。</p></div><div className="space-y-2"><div className="flex items-center justify-end gap-2"><span className="text-xs font-bold text-slate-500">连续交易日</span><Segmented items={[[1, '连续 1 日'], [3, '连续 3 日'], [5, '连续 5 日']]} value={intradayLimit} onChange={setIntradayLimit} /></div><Segmented items={[[ 'absolute', '绝对价格' ], [ 'normalized', '归一化涨跌幅' ]]} value={intradayMode} onChange={setIntradayMode} /></div></div><div className="flex flex-wrap gap-3 text-xs text-slate-500">{segments.map(segment => <span key={segment.dayKey} className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-blue-500" />{segment.dayKey}<StatusBadge status={segment.status} /></span>)}</div><ContinuousIntradayCanvas segments={segments} normalized={intradayMode === 'normalized'} scale={canvasZoom} /></div>;
+    return <div className="space-y-4"><div className="flex flex-wrap items-end justify-between gap-3"><div><h3 className="text-lg font-black text-slate-900 dark:text-white">一分钟连续分时</h3><p className="mt-1 text-xs text-slate-500">最多连接五个正式归档日；按日期从旧到新首尾相连，绝对价格保留隔夜跳空，归一化以整个可见区间首点为基准。</p></div><div className="space-y-2"><div className="flex items-center justify-end gap-2"><span className="text-xs font-bold text-slate-500">连续交易日</span><Segmented items={[[1, '连续 1 日'], [3, '连续 3 日'], [5, '连续 5 日']]} value={intradayLimit} onChange={setIntradayLimit} /></div><Segmented items={[[ 'absolute', '绝对价格' ], [ 'normalized', '归一化涨跌幅' ]]} value={intradayMode} onChange={setIntradayMode} /></div></div><div className="flex flex-wrap gap-3 text-xs text-slate-500">{segments.map(segment => <span key={segment.dayKey} className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-blue-500" />{segment.dayKey}<StatusBadge status={segment.status} /></span>)}</div><ContinuousIntradayCanvas segments={segments} normalized={intradayMode === 'normalized'} scale={intradayZoom} /></div>;
   };
 
   const renderTurnover = () => { const rows = limitRows(trendData.turnover, range); const latest = latestOf(rows); return <div className="space-y-4"><h3 className="text-lg font-black text-slate-900 dark:text-white">成交额与VR趋势</h3><div className="grid gap-3 md:grid-cols-4"><Metric label="当日成交额（亿元）" value={formatNumber(latest.todayTurnoverYi)} /><Metric label="近5日均额（亿元）" value={formatNumber(latest.average5TurnoverYi ?? latest.fiveDayAverageTurnoverYi)} /><Metric label="近20日均额（亿元）" value={formatNumber(latest.average20TurnoverYi)} /><Metric label="VR" value={formatNumber(latest.vr, 4)} /></div><div className="grid gap-4 xl:grid-cols-2"><LineCanvas title="成交额" points={rows.map(row => ({ label: row.dayKey, value: row.todayTurnoverYi }))} scale={canvasZoom} /><LineCanvas title="VR" points={rows.map(row => ({ label: row.dayKey, value: row.vr }))} digits={4} color="#8b5cf6" scale={canvasZoom} /></div><EvidenceTable label="成交额与VR明细" rows={rows} rowKey={row => row.dayKey} columns={[{ key: 'dayKey', label: '归档日' }, { key: 'todayTurnoverYi', label: '成交额（亿元）', render: row => formatNumber(row.todayTurnoverYi) }, { key: 'vr', label: 'VR', render: row => formatNumber(row.vr, 4) }, { key: 'status', label: '状态', render: row => <StatusBadge status={row.status} /> }]} /></div>; };
@@ -297,7 +329,7 @@ export const ArchiveTrendModal = ({
         <aside className="min-h-0 overflow-y-auto border-r border-slate-200/60 bg-slate-50/80 p-4 dark:border-slate-700/50 dark:bg-slate-950/50"><h3 className="px-2 text-xs font-black uppercase tracking-[.18em] text-slate-400">数据图层</h3><nav className="mt-3 space-y-1">{TREND_DATASET_OPTIONS.map(option => { const Icon = DATASET_ICONS[option.key]; return <button key={option.key} type="button" aria-pressed={dataset === option.key} onClick={() => onDatasetChange(option.key)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold transition-colors ${dataset === option.key ? 'bg-slate-950 text-white shadow-lg dark:bg-white dark:text-slate-950' : 'text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-900'}`}><Icon size={17} />{option.label}</button>; })}</nav><div className="mt-6 rounded-xl border border-slate-200 bg-white p-3 text-xs leading-5 text-slate-500 dark:border-slate-700 dark:bg-slate-900"><strong className="block text-slate-800 dark:text-slate-100">证据范围</strong>{trendData.dayKeys.length} 个归档日<br />{entries.reduce((sum, entry) => sum + (entry.records?.length || 0), 0)} 条记录</div></aside>
         <main data-testid="archive-trend-scroll" className="min-h-0 overflow-y-auto bg-slate-100/60 p-5 custom-scrollbar dark:bg-slate-950/70">
           {trendState.error && <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"><AlertTriangle size={17} />{trendState.error}</div>}
-          <section className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-[1rem] border border-slate-200/70 bg-white px-4 py-3 dark:border-slate-700/60 dark:bg-slate-900"><div>{(dataset === 'kline' || dataset === 'intraday') && <div data-testid="archive-trend-index-controls" className="flex justify-start gap-3"><span className="self-center text-xs font-bold text-slate-500">研究标的</span>{trendData.availableIndices.length > 0 ? <div data-testid="archive-trend-index-select" className="inline-flex w-[156px] justify-center"><AppleSelect id="archive-trend-index" value={trendData.selectedCode} onChange={setSelectedCode} centerLabel hideChevron className="w-full" triggerClassName="min-h-9 justify-center rounded-xl border border-slate-200 bg-white px-3 text-[13px] font-bold dark:border-slate-700 dark:bg-slate-900" options={trendData.availableIndices.map(index => ({ value: index.code, label: index.name }))} /></div> : <span className="self-center text-xs text-amber-600">暂无已归档标的</span>}</div>}</div><div><h3 className="mb-2 text-right text-xs font-black uppercase tracking-[.18em] text-slate-400">画布工具</h3><div className="flex gap-1.5"><button type="button" aria-label="缩小画布" onClick={() => setCanvasZoom(value => Math.max(1, value - .25))} disabled={canvasZoom <= 1} className="rounded-full border p-2 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700"><ZoomOut size={16} /></button><button type="button" aria-label="放大画布" onClick={() => setCanvasZoom(value => Math.min(3, value + .25))} className="rounded-full border p-2 dark:border-slate-700"><ZoomIn size={16} /></button><button type="button" aria-label="适应画布" onClick={resetCanvas} className="inline-flex items-center gap-1.5 rounded-full border px-3 text-xs font-bold dark:border-slate-700"><Maximize2 size={15} />适应</button></div></div></section>
+          <section className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-[1rem] border border-slate-200/70 bg-white px-4 py-3 dark:border-slate-700/60 dark:bg-slate-900"><div>{(dataset === 'kline' || dataset === 'intraday') && <div data-testid="archive-trend-index-controls" className="flex justify-start gap-3"><span className="self-center text-xs font-bold text-slate-500">研究标的</span>{trendData.availableIndices.length > 0 ? <div data-testid="archive-trend-index-select" className="inline-flex w-[156px] justify-center"><AppleSelect id="archive-trend-index" value={trendData.selectedCode} onChange={setSelectedCode} centerLabel hideChevron className="w-full" triggerClassName="min-h-9 justify-center rounded-xl border border-slate-200 bg-white px-3 text-[13px] font-bold dark:border-slate-700 dark:bg-slate-900" options={trendData.availableIndices.map(index => ({ value: index.code, label: index.name }))} /></div> : <span className="self-center text-xs text-amber-600">暂无已归档标的</span>}</div>}</div><div><h3 className="mb-2 text-right text-xs font-black uppercase tracking-[.18em] text-slate-400">画布工具</h3><div className="flex gap-1.5"><button type="button" aria-label="缩小画布" onClick={() => setActiveZoom(value => Math.max(1, value - .25))} disabled={activeZoom <= 1} className="rounded-full border p-2 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700"><ZoomOut size={16} /></button><button type="button" aria-label="放大画布" onClick={() => setActiveZoom(value => Math.min(3, value + .25))} className="rounded-full border p-2 dark:border-slate-700"><ZoomIn size={16} /></button><button type="button" aria-label="适应画布" onClick={resetCanvas} className="inline-flex items-center gap-1.5 rounded-full border px-3 text-xs font-bold dark:border-slate-700"><Maximize2 size={15} />适应</button></div></div></section>
           <section className="rounded-[1.125rem] border border-slate-200/70 bg-white p-5 shadow-sm dark:border-slate-700/60 dark:bg-slate-900">{trendState.loading && entries.length === 0 ? <div className="grid min-h-72 place-items-center text-sm text-slate-400">正在读取正式归档证据…</div> : renderDataset()}</section>
         </main>
       </div>
