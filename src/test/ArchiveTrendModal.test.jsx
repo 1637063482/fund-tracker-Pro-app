@@ -148,9 +148,11 @@ describe('ArchiveTrendModal', () => {
     const chart = screen.getByRole('img', { name: '北向资金累计额趋势图' });
     expect(chart).toHaveAttribute('viewBox', '0 0 600 300');
     expect(chart).toHaveStyle({ aspectRatio: '600 / 300' });
+    expect(chart).toHaveAttribute('preserveAspectRatio', 'xMidYMid meet');
+    expect(chart).toHaveStyle({ width: '600px', height: '300px' });
     expect(chart.querySelectorAll('[data-testid="archive-trend-series-point"]')).toHaveLength(5);
     const dateLabels = [...chart.querySelectorAll('text')].filter(node => node.textContent.startsWith('2026-'));
-    expect(dateLabels).toHaveLength(5);
+    expect(dateLabels).toHaveLength(4);
     expect(dateLabels[0]).toHaveAttribute('text-anchor', 'start');
     expect(dateLabels.at(-1)).toHaveAttribute('text-anchor', 'end');
   });
@@ -180,20 +182,20 @@ describe('ArchiveTrendModal', () => {
 
     const chart = screen.getByRole('img', { name: '上涨家数趋势图' });
     expect(chart).toHaveAttribute('viewBox', '0 0 600 300');
-    expect(chart).toHaveStyle({ width: '100%' });
+    expect(chart).toHaveStyle({ width: '600px', height: '300px' });
     expect(chart.querySelectorAll('[data-testid="archive-trend-series-point"]')).toHaveLength(39);
-    expect([...chart.querySelectorAll('text')].filter(node => node.textContent.startsWith('2026-'))).toHaveLength(6);
+    expect([...chart.querySelectorAll('text')].filter(node => node.textContent.startsWith('2026-'))).toHaveLength(4);
 
     const zoomOut = screen.getByRole('button', { name: '缩小画布' });
     expect(zoomOut).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '放大画布' }));
     expect(chart).toHaveAttribute('viewBox', '0 0 750 300');
-    expect(chart).toHaveStyle({ width: '125%' });
+    expect(chart).toHaveStyle({ width: '750px', height: '300px' });
     expect(chart.querySelector('line')).toHaveAttribute('x1', '70');
     expect(zoomOut).toBeEnabled();
     fireEvent.click(zoomOut);
     expect(chart).toHaveAttribute('viewBox', '0 0 600 300');
-    expect(chart).toHaveStyle({ width: '100%' });
+    expect(chart).toHaveStyle({ width: '600px', height: '300px' });
   });
 
   it('展示行业资金流趋势，并突出净流入与净流出颜色', () => {
@@ -221,6 +223,55 @@ describe('ArchiveTrendModal', () => {
     fireEvent.click(screen.getByRole('button', { name: /展开最近归档行业明细/ }));
     expect(screen.getAllByText('12.5').find(element => element.classList.contains('positive-text'))).toBeTruthy();
     expect(screen.getAllByText('-8.2').find(element => element.classList.contains('negative-text'))).toBeTruthy();
+  });
+
+  it('所有历史趋势折线画布保持等比例，并为跨越正负的资金流显示零基准线', () => {
+    const entries = [
+      { dayKey: '2026-08-03', records: [
+        { kind: 'archive-turnover', status: 'READY', data: { todayTurnoverYi: 100, average5TurnoverYi: 90, average20TurnoverYi: 80, vr: 1.1 } },
+        { kind: 'archive-northbound', status: 'READY', data: { totalCumulativeYi: 20, shNetFlowYi: 3, szNetFlowYi: -1 } },
+        { kind: 'archive-breadth', status: 'READY', data: { upCount: 2500, downCount: 2200 } },
+        { kind: 'archive-sectorflow', status: 'READY', data: { sectors: [{ code: 'BK01', name: '电力设备', mainNetInflowYi: 10 }] } },
+      ] },
+      { dayKey: '2026-08-04', records: [
+        { kind: 'archive-turnover', status: 'READY', data: { todayTurnoverYi: 110, average5TurnoverYi: 95, average20TurnoverYi: 82, vr: 0.9 } },
+        { kind: 'archive-northbound', status: 'READY', data: { totalCumulativeYi: 24, shNetFlowYi: -2, szNetFlowYi: 1 } },
+        { kind: 'archive-breadth', status: 'READY', data: { upCount: 2200, downCount: 2500 } },
+        { kind: 'archive-sectorflow', status: 'READY', data: { sectors: [{ code: 'BK01', name: '电力设备', mainNetInflowYi: -8 }] } },
+      ] },
+    ];
+    const { rerender } = render(<ArchiveTrendModal trendState={{ dataset: 'turnover', entries }} onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);
+    const assertResponsiveLineCharts = () => {
+      screen.getAllByTestId('archive-trend-line-chart').forEach(chart => {
+        expect(chart).toHaveAttribute('preserveAspectRatio', 'xMidYMid meet');
+        expect(chart).toHaveStyle({ width: '600px', height: '300px' });
+      });
+    };
+    assertResponsiveLineCharts();
+
+    rerender(<ArchiveTrendModal trendState={{ dataset: 'northbound', entries }} onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);
+    assertResponsiveLineCharts();
+    rerender(<ArchiveTrendModal trendState={{ dataset: 'breadth', entries }} onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);
+    assertResponsiveLineCharts();
+    rerender(<ArchiveTrendModal trendState={{ dataset: 'sectorFlow', entries }} onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);
+    const sectorChart = screen.getByRole('img', { name: '电力设备主力净流入趋势图' });
+    expect(sectorChart).toHaveAttribute('preserveAspectRatio', 'xMidYMid meet');
+    expect(sectorChart).toHaveStyle({ width: '600px', height: '340px' });
+    expect(screen.getByTestId('archive-trend-zero-line')).toBeInTheDocument();
+  });
+
+  it('长日期横轴自动减少刻度，避免日期标签重叠', () => {
+    const entries = ['2026-08-03', '2026-08-04', '2026-08-05', '2026-08-06', '2026-08-10', '2026-08-11'].map((dayKey, index) => ({
+      dayKey,
+      records: [{ kind: 'archive-breadth', status: 'READY', data: { upCount: 2500 + index, downCount: 2200 - index } }],
+    }));
+    render(<ArchiveTrendModal trendState={{ dataset: 'breadth', entries }} onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);
+
+    const chart = screen.getAllByTestId('archive-trend-line-chart')[0];
+    const labels = [...chart.querySelectorAll('[data-testid="archive-trend-x-label"]')].map(label => label.textContent);
+    expect(labels.length).toBeLessThanOrEqual(4);
+    expect(labels[0]).toBe('2026-08-03');
+    expect(labels.at(-1)).toBe('2026-08-11');
   });
 
   it('使用项目自建选择器，并让指数选择器以紧凑尺寸居中', () => {
@@ -295,13 +346,48 @@ describe('ArchiveTrendModal', () => {
       onDatasetChange={vi.fn()}
     />);
 
-    expect(screen.getAllByText('2026-08-03').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('2026-08-03')).toHaveLength(1);
     expect(screen.getByText('09:30')).toBeInTheDocument();
     expect(screen.getByText('10:30')).toBeInTheDocument();
     expect(screen.getByTestId('archive-trend-chart-scroll-一分钟分时')).toHaveClass('overflow-x-auto');
     expect(screen.getAllByTestId('archive-trend-intraday-x-tick').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByRole('img', { name: '多日连续一分钟分时图' })).toHaveAttribute('preserveAspectRatio', 'xMidYMid meet');
     expect(screen.getByRole('img', { name: '多日连续一分钟分时图' })).toHaveClass('h-[340px]');
+    const tickLabels = screen.getAllByTestId('archive-trend-intraday-x-tick').map(tick => tick.textContent);
+    expect(tickLabels).toEqual(expect.arrayContaining(['09:30', '10:00', '10:30']));
+  });
+
+  it('历史研究画布压缩午休区间，并把端点刻度合并显示在图例区域之外', () => {
+    render(<ArchiveTrendModal
+      trendState={{
+        dataset: 'intraday',
+        entries: [{ dayKey: '2026-08-11', records: [{ kind: 'archive-market', status: 'READY', data: {
+          assets: [{ code: 'sh000001', name: '上证指数' }],
+          intraday: [{ code: 'sh000001', name: '上证指数', points: [
+            { time: '09:30', price: 3800 },
+            { time: '10:30', price: 3805 },
+            { time: '11:30', price: 3802 },
+            { time: '13:00', price: 3806 },
+            { time: '13:30', price: 3810 },
+            { time: '14:30', price: 3808 },
+            { time: '15:00', price: 3810 },
+          ] }],
+          klines: { day: [], week: [], month: [] },
+        } }] }],
+      }}
+      onClose={vi.fn()}
+      onRefresh={vi.fn()}
+      onDatasetChange={vi.fn()}
+    />);
+
+    const chart = screen.getByRole('img', { name: '多日连续一分钟分时图' });
+    const tickGroups = [...chart.querySelectorAll('[data-testid="archive-trend-intraday-x-tick"]')];
+    expect(tickGroups.map(group => group.textContent)).toEqual(expect.arrayContaining(['11:30/13:00', '13:30']));
+    expect(tickGroups.filter(group => group.textContent === '11:30/13:00')).toHaveLength(1);
+    expect(tickGroups.some(group => group.textContent === '13:00')).toBe(false);
+    const points = chart.querySelector('polyline').getAttribute('points').split(' ');
+    expect(points[2].split(',')[0]).toBe(points[3].split(',')[0]);
+    expect([...chart.querySelectorAll('text')].map(node => node.textContent)).not.toContain('2026-08-11');
   });
 
   it('在完整历史上派生 MA5、MA20、MA60，并在K线图例和悬浮信息中展示', () => {
@@ -396,13 +482,15 @@ describe('ArchiveTrendModal', () => {
       records: [{ kind: 'archive-sectorflow', status: 'READY', data: { topInflow: [{ code: 'BK01', name: '电力设备', mainNetInflowYi: 10 + index }], topOutflow: [] } }],
     }));
     const { rerender } = render(<ArchiveTrendModal trendState={{ dataset: 'sectorFlow', entries }} onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);
-    expect(screen.getByRole('img', { name: '电力设备主力净流入趋势图' })).toHaveAttribute('viewBox', '0 0 600 360');
+    expect(screen.getByRole('img', { name: '电力设备主力净流入趋势图' })).toHaveAttribute('viewBox', '0 0 600 340');
+    expect(screen.getByRole('img', { name: '电力设备主力净流入趋势图' })).toHaveAttribute('preserveAspectRatio', 'xMidYMid meet');
 
     rerender(<ArchiveTrendModal trendState={{ dataset: 'breadth', entries: [
       { dayKey: '2026-08-03', records: [{ kind: 'archive-breadth', status: 'READY', data: { upCount: 2500, downCount: 2200 } }] },
       { dayKey: '2026-08-04', records: [{ kind: 'archive-breadth', status: 'READY', data: { upCount: 2600, downCount: 2100 } }] },
     ] }} onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);
     expect(screen.getByRole('img', { name: '上涨家数趋势图' })).toHaveAttribute('viewBox', '0 0 600 300');
+    expect(screen.getByRole('img', { name: '上涨家数趋势图' })).toHaveAttribute('preserveAspectRatio', 'xMidYMid meet');
   });
 
   it('宏观数据明细可横向滚动且表头居中', () => {

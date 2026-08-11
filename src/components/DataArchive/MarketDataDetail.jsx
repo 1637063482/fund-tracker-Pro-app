@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { Activity, BarChart3, CandlestickChart, CheckCircle2, ChevronDown, ChevronUp, Clock3, Code2, FileSearch, Layers3, Maximize2, TrendingDown, TrendingUp, ZoomIn, ZoomOut } from 'lucide-react';
 import { AppleSelect } from '../UI/AppleSelect';
 import { buildMarketDetailData } from './marketDetail';
+import { useResponsiveChartWidth } from './chartLayout';
 import { appendMovingAverages } from '../../services/dataArchiveV2/projections';
 
 const MOVING_AVERAGES = [
@@ -76,27 +77,41 @@ const timeToMinutes = value => {
   return hour >= 0 && hour < 24 && minute >= 0 && minute < 60 ? hour * 60 + minute : null;
 };
 
-const getIntradayTickIndices = points => {
+const toTradingAxisMinutes = minutes => {
+  if (!Number.isFinite(minutes)) return null;
+  if (minutes <= 11 * 60 + 30) return minutes - (9 * 60 + 30);
+  if (minutes < 13 * 60) return 2 * 60;
+  return 2 * 60 + minutes - 13 * 60;
+};
+
+const formatIntradayTime = minutes => {
+  if (!Number.isFinite(minutes)) return '';
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+};
+
+const isLunchBreakMinute = minutes => minutes >= 12 * 60 && minutes < 13 * 60;
+
+const getIntradayTicks = points => {
   const minutes = points.map(point => timeToMinutes(point.label || point.time));
-  if (minutes.some(value => value === null)) return [0, points.length - 1].filter((value, index, list) => list.indexOf(value) === index);
-  const start = minutes[0];
-  const end = minutes[minutes.length - 1];
-  const indices = [];
-  for (let target = Math.ceil(start / 30) * 30; target <= end; target += 30) {
-    let nearestIndex = 0;
-    let nearestDistance = Infinity;
-    minutes.forEach((minute, index) => {
-      const distance = Math.abs(minute - target);
-      if (distance < nearestDistance) {
-        nearestDistance = distance;
-        nearestIndex = index;
-      }
-    });
-    if (!indices.includes(nearestIndex)) indices.push(nearestIndex);
+  const pointLabel = index => points[index].label || points[index].time;
+  if (minutes.some(value => value === null)) {
+    return [...new Set([0, points.length - 1])].map(index => ({ index, label: pointLabel(index) }));
   }
-  if (!indices.includes(0)) indices.unshift(0);
-  if (!indices.includes(points.length - 1)) indices.push(points.length - 1);
-  return indices;
+  const ticks = [];
+  const addTick = (index, label = formatIntradayTime(minutes[index])) => {
+    if (!ticks.some(tick => tick.index === index)) ticks.push({ index, label });
+  };
+  addTick(0);
+  const boundaryIndex = minutes.findIndex(value => value === 11 * 60 + 30 || value === 13 * 60);
+  minutes.forEach((minute, index) => {
+    if (minute === 11 * 60 + 30 || minute === 13 * 60) {
+      if (index === boundaryIndex) addTick(index, '11:30/13:00');
+      return;
+    }
+    if (minute % 30 === 0 && !isLunchBreakMinute(minute)) addTick(index);
+  });
+  addTick(points.length - 1);
+  return ticks.sort((left, right) => left.index - right.index);
 };
 
 const trendClass = (value) => {
@@ -161,14 +176,26 @@ const LineChart = ({ points, color = '#4f7cff', valueDigits = 2, zoom = 1 }) => 
   const [tooltipPosition, setTooltipPosition] = useState(null);
   const chartPoints = points.filter(point => Number.isFinite(Number(point.value ?? point.price)));
   const values = chartPoints.map(point => Number(point.value ?? point.price));
+  const baseWidth = 820;
+  const [containerRef, viewportWidth] = useResponsiveChartWidth(baseWidth);
   if (values.length < 2) return null;
-  const width = Math.round(820 * zoom);
+  const width = Math.round(viewportWidth * zoom);
   const height = 300;
   const pad = { top: 20, right: 18, bottom: 28, left: 78 };
+  const intradayMinutes = chartPoints.map(point => timeToMinutes(point.label || point.time));
+  const tradingAxisMinutes = intradayMinutes.map(toTradingAxisMinutes);
+  const hasIntradayAxis = tradingAxisMinutes.every(value => value !== null) && tradingAxisMinutes.length > 1;
+  const intradayStart = hasIntradayAxis ? tradingAxisMinutes[0] : 0;
+  const intradayRange = hasIntradayAxis ? Math.max(1, tradingAxisMinutes.at(-1) - intradayStart) : 1;
   const min = Math.min(...values);
   const max = Math.max(...values);
   const range = max - min || Math.max(Math.abs(max) * 0.01, 1);
-  const x = index => pad.left + (index / (values.length - 1)) * (width - pad.left - pad.right);
+  const x = index => {
+    const ratio = hasIntradayAxis
+      ? (tradingAxisMinutes[index] - intradayStart) / intradayRange
+      : index / (values.length - 1);
+    return pad.left + ratio * (width - pad.left - pad.right);
+  };
   const y = value => pad.top + ((max - value) / range) * (height - pad.top - pad.bottom);
   const polyline = values.map((value, index) => `${x(index)},${y(value)}`).join(' ');
   const activePoint = activeIndex === null ? null : chartPoints[activeIndex];
@@ -177,13 +204,13 @@ const LineChart = ({ points, color = '#4f7cff', valueDigits = 2, zoom = 1 }) => 
   const activeLabel = activePoint?.label || activePoint?.time || '当前点';
   const activeLabelName = activePoint?.time ? '时间' : '区间';
   return (
-    <div className="relative overflow-x-auto rounded-[0.75rem] border border-slate-200/70 bg-slate-50/70 p-2 dark:border-slate-700/60 dark:bg-slate-950/50">
+    <div ref={containerRef} className="relative overflow-x-auto rounded-[0.75rem] border border-slate-200/70 bg-slate-50/70 p-2 dark:border-slate-700/60 dark:bg-slate-950/50">
       <svg
         data-testid="evidence-line-chart"
         viewBox={`0 0 ${width} ${height}`}
-        preserveAspectRatio="none"
+        preserveAspectRatio="xMidYMid meet"
         className="h-[300px] max-w-none cursor-crosshair"
-        style={{ width: `${zoom * 100}%` }}
+        style={{ width: `${width}px`, height: `${height}px`, aspectRatio: `${width} / ${height}` }}
         role="img"
         aria-label="数据折线图"
         onMouseMove={event => { setActiveIndex(getChartIndex(event, width, pad, chartPoints.length)); setTooltipPosition(getPointerTooltipPosition(event)); }}
@@ -196,7 +223,7 @@ const LineChart = ({ points, color = '#4f7cff', valueDigits = 2, zoom = 1 }) => 
         })}
         <polyline fill="none" stroke={color} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" points={polyline} />
         <circle cx={x(values.length - 1)} cy={y(values[values.length - 1])} r="4" fill={color} />
-        {getIntradayTickIndices(chartPoints).map(index => <g key={`intraday-tick-${chartPoints[index].label || chartPoints[index].time}-${index}`} data-testid="market-detail-intraday-x-tick"><line x1={x(index)} x2={x(index)} y1={height - pad.bottom} y2={height - pad.bottom + 5} stroke="#94a3b8" /><text x={x(index)} y={height - 8} textAnchor="middle" fontSize="11" fill="#64748b">{chartPoints[index].label || chartPoints[index].time}</text></g>)}
+        {getIntradayTicks(chartPoints).map(tick => <g key={`intraday-tick-${tick.label}-${tick.index}`} data-testid="market-detail-intraday-x-tick"><line x1={x(tick.index)} x2={x(tick.index)} y1={height - pad.bottom} y2={height - pad.bottom + 5} stroke="#94a3b8" /><text x={x(tick.index)} y={height - 8} textAnchor="middle" fontSize="10" fill="#64748b">{tick.label}</text></g>)}
         {activePoint && activeX !== null && (
           <g pointerEvents="none">
             <line x1={activeX} x2={activeX} y1={pad.top} y2={height - pad.bottom} stroke="#64748b" strokeWidth="1" strokeDasharray="4 4" />
@@ -212,11 +239,14 @@ const LineChart = ({ points, color = '#4f7cff', valueDigits = 2, zoom = 1 }) => 
 const CandleChart = ({ rows, zoom = 1 }) => {
   const [activeIndex, setActiveIndex] = useState(null);
   const [tooltipPosition, setTooltipPosition] = useState(null);
+  const baseWidth = 820;
+  const [containerRef, viewportWidth] = useResponsiveChartWidth(baseWidth);
   if (!rows || rows.length === 0) return null;
   const chartRows = appendMovingAverages(rows);
-  const width = Math.round(820 * zoom);
   const height = 360;
   const pad = { top: 20, right: 18, bottom: 34, left: 78 };
+  const densityWidth = Math.ceil(pad.left + pad.right + chartRows.length * 8);
+  const width = Math.round(Math.max(viewportWidth, densityWidth) * zoom);
   const prices = chartRows.flatMap(row => [row.high, row.low, ...MOVING_AVERAGES.map(item => row[item.key])]).filter(Number.isFinite);
   const min = Math.min(...prices);
   const max = Math.max(...prices);
@@ -232,13 +262,13 @@ const CandleChart = ({ rows, zoom = 1 }) => {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-slate-600 dark:text-slate-300" aria-label="K线均线图例">
         {latestMovingAverages.map(item => <span key={item.key} className="inline-flex items-center gap-1.5"><i className="h-0.5 w-4 rounded-full" style={{ backgroundColor: item.color }} />{item.label} {Number.isFinite(Number(item.value)) ? formatNumber(item.value, 3) : '样本不足'}</span>)}
       </div>
-      <div className="relative overflow-x-auto rounded-[0.75rem] border border-slate-200/70 bg-slate-50/70 p-2 dark:border-slate-700/60 dark:bg-slate-950/50">
+      <div ref={containerRef} className="relative overflow-x-auto rounded-[0.75rem] border border-slate-200/70 bg-slate-50/70 p-2 dark:border-slate-700/60 dark:bg-slate-950/50">
       <svg
         data-testid="evidence-candle-chart"
         viewBox={`0 0 ${width} ${height}`}
-        preserveAspectRatio="none"
+        preserveAspectRatio="xMidYMid meet"
         className="h-[360px] max-w-none cursor-crosshair"
-        style={{ width: `${zoom * 100}%` }}
+        style={{ width: `${width}px`, height: `${height}px`, aspectRatio: `${width} / ${height}` }}
         role="img"
         aria-label="K线图"
         onMouseMove={event => { setActiveIndex(getChartIndex(event, width, pad, chartRows.length)); setTooltipPosition(getPointerTooltipPosition(event)); }}

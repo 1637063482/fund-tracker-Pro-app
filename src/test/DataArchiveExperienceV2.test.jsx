@@ -207,8 +207,11 @@ describe('数据归档中心 V2 完整界面', () => {
     const lineChart = screen.getAllByTestId('evidence-line-chart')[0];
     const axisLabelX = lineChart.querySelector('text').getAttribute('x');
     expect(lineChart).toHaveAttribute('viewBox', '0 0 820 300');
+    expect(lineChart).toHaveAttribute('preserveAspectRatio', 'xMidYMid meet');
+    expect(lineChart).toHaveStyle({ width: '820px', height: '300px' });
     fireEvent.click(screen.getByRole('button', { name: '放大图表' }));
     expect(lineChart).toHaveAttribute('viewBox', '0 0 984 300');
+    expect(lineChart).toHaveStyle({ width: '984px', height: '300px' });
     expect(lineChart.querySelector('text')).toHaveAttribute('x', axisLabelX);
     fireEvent.click(screen.getByRole('button', { name: '缩小图表' }));
     expect(lineChart).toHaveAttribute('viewBox', '0 0 820 300');
@@ -297,6 +300,8 @@ describe('数据归档中心 V2 完整界面', () => {
 
     const chart = screen.getByRole('img', { name: 'K线图' });
     expect(chart).toHaveAttribute('viewBox', '0 0 820 360');
+    expect(chart).toHaveAttribute('preserveAspectRatio', 'xMidYMid meet');
+    expect(chart).toHaveStyle({ width: '820px', height: '360px' });
     expect(chart).toHaveClass('h-[360px]');
     expect(screen.getByTestId('evidence-kline-ma-5')).toBeInTheDocument();
     expect(screen.getByTestId('evidence-kline-ma-20')).toBeInTheDocument();
@@ -308,5 +313,33 @@ describe('数据归档中心 V2 完整界面', () => {
     fireEvent.mouseMove(chart, { clientX: 320, clientY: 210 });
     expect(tooltip.style.left).not.toBe(firstLeft);
     expect(tooltip.style.top).toBe('198px');
+  });
+
+  it('证据画布的分时横轴压缩午休区间并合并端点刻度', () => {
+    const record = {
+      ...marketRecord,
+      data: {
+        ...marketRecord.data,
+        intraday: [{ code: 'sh000001', name: '上证指数', points: [
+          { time: '09:30', price: 3800 },
+          { time: '10:30', price: 3805 },
+          { time: '11:30', price: 3802 },
+          { time: '13:00', price: 3806 },
+          { time: '13:30', price: 3810 },
+          { time: '14:30', price: 3808 },
+          { time: '15:00', price: 3810 },
+        ] }],
+      },
+    };
+    render(<MarketDataDetail records={[record]} />);
+    fireEvent.click(screen.getByRole('tab', { name: '图表画布' }));
+
+    const chart = screen.getByTestId('evidence-line-chart');
+    const tickGroups = [...chart.querySelectorAll('[data-testid="market-detail-intraday-x-tick"]')];
+    expect(tickGroups.map(group => group.textContent)).toEqual(expect.arrayContaining(['11:30/13:00', '13:30']));
+    expect(tickGroups.filter(group => group.textContent === '11:30/13:00')).toHaveLength(1);
+    expect(tickGroups.some(group => group.textContent === '13:00')).toBe(false);
+    const points = chart.querySelector('polyline').getAttribute('points').split(' ');
+    expect(points[2].split(',')[0]).toBe(points[3].split(',')[0]);
   });
 });

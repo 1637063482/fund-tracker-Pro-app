@@ -1,5 +1,5 @@
 // 历史研究画布：以图层、画布和证据表格组织已发布归档数据
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -20,6 +20,7 @@ import { AnimatedModal } from '../UI/AnimatedModal';
 import { AppleSelect } from '../UI/AppleSelect';
 import { buildArchiveTrendData, TREND_DATASET_OPTIONS } from '../../services/archiveTrend';
 import { aggregateDailyBars, appendMovingAverages, projectMacroSteps, selectIntradaySegments } from '../../services/dataArchiveV2/projections';
+import { useResponsiveChartWidth } from './chartLayout';
 
 const STATUS_LABELS = { READY: '可用', DEGRADED: '降级', MISSING: '缺失', STALE: '过期', ERROR: '失败' };
 const MACRO_FIELDS = [
@@ -56,27 +57,6 @@ const formatRatio = value => isFiniteValue(value) ? `${(Number(value) * 100).toF
 const flowClass = value => Number(value) > 0 ? 'positive-text font-semibold' : Number(value) < 0 ? 'negative-text font-semibold' : 'text-slate-500';
 const latestOf = rows => rows?.[rows.length - 1] || {};
 const limitRows = (rows = [], range = '20') => range === 'all' ? rows : rows.slice(-Number(range || 20));
-
-const useResponsiveChartWidth = (fallbackWidth) => {
-  const containerRef = useRef(null);
-  const [viewportWidth, setViewportWidth] = useState(fallbackWidth);
-
-  useEffect(() => {
-    const element = containerRef.current;
-    if (!element) return undefined;
-    const updateWidth = () => {
-      const nextWidth = element.clientWidth > 0 ? element.clientWidth - 16 : fallbackWidth;
-      setViewportWidth(Math.max(fallbackWidth, Math.round(nextWidth)));
-    };
-    updateWidth();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(updateWidth);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [fallbackWidth]);
-
-  return [containerRef, viewportWidth];
-};
 
 const StatusBadge = ({ status }) => {
   const normalized = String(status || 'MISSING').toUpperCase();
@@ -122,10 +102,43 @@ const getChartIndex = (event, count, width, padding) => {
   return Math.round(ratio * Math.max(0, count - 1));
 };
 
-const tickIndices = count => {
+const tickIndices = (count, labels = []) => {
   if (count < 2) return count ? [0] : [];
-  const size = Math.min(6, count);
+  const hasLongLabels = labels.some(label => String(label || '').length >= 8);
+  const size = Math.min(hasLongLabels ? 4 : 6, count);
   return [...new Set(Array.from({ length: size }, (_, index) => Math.round(index * (count - 1) / (size - 1))))];
+};
+
+const timeToMinutes = value => {
+  const match = String(value || '').match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  return hour >= 0 && hour < 24 && minute >= 0 && minute < 60 ? hour * 60 + minute : null;
+};
+
+const toTradingAxisMinutes = minutes => {
+  if (!Number.isFinite(minutes)) return null;
+  if (minutes <= 11 * 60 + 30) return minutes - (9 * 60 + 30);
+  if (minutes < 13 * 60) return 2 * 60;
+  return 2 * 60 + minutes - 13 * 60;
+};
+
+const formatIntradayTime = minutes => {
+  if (!Number.isFinite(minutes)) return '';
+  const hour = Math.floor(minutes / 60);
+  const minute = minutes % 60;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+};
+
+const isLunchBreakMinute = minutes => minutes >= 12 * 60 && minutes < 13 * 60;
+
+const getNearestPointIndex = (event, points, width) => {
+  const rect = event.currentTarget.getBoundingClientRect();
+  const viewX = rect.width > 0 ? ((event.clientX - rect.left) / rect.width) * width : event.clientX;
+  return points.reduce((nearestIndex, point, index) => (
+    Math.abs(point.x - viewX) < Math.abs(points[nearestIndex].x - viewX) ? index : nearestIndex
+  ), 0);
 };
 
 const getTooltipPosition = event => {
@@ -145,9 +158,10 @@ const LineCanvas = ({ title, points = [], color = '#4f7cff', digits = 2, scale =
   const safePoints = points.filter(point => isFiniteValue(point.value));
   const [activeIndex, setActiveIndex] = useState(null);
   const [tooltipPosition, setTooltipPosition] = useState(null);
-  if (safePoints.length < 2) return <EmptyCanvas>至少需要两个有效归档日才能绘制趋势。</EmptyCanvas>;
   const baseWidth = 600;
-  const width = Math.round(baseWidth * scale);
+  const [containerRef, viewportWidth] = useResponsiveChartWidth(baseWidth);
+  if (safePoints.length < 2) return <EmptyCanvas>至少需要两个有效归档日才能绘制趋势。</EmptyCanvas>;
+  const width = Math.round(viewportWidth * scale);
   const pad = { top: 24, right: 24, bottom: 44, left: 70 };
   const values = safePoints.map(point => Number(point.value));
   const min = Math.min(...values);
@@ -157,12 +171,13 @@ const LineCanvas = ({ title, points = [], color = '#4f7cff', digits = 2, scale =
   const y = value => pad.top + ((max - value) / range) * (height - pad.top - pad.bottom);
   const active = activeIndex === null ? null : safePoints[activeIndex];
   return (
-    <div data-testid={`archive-trend-chart-scroll-${title}`} className="relative overflow-x-auto rounded-[1rem] border border-slate-200/70 bg-slate-50/70 p-2 dark:border-slate-700/60 dark:bg-slate-950/50">
-      <svg data-testid="archive-trend-line-chart" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={`${title}趋势图`} className="max-w-none cursor-crosshair" style={{ width: `${scale * 100}%`, height: `${height}px`, aspectRatio: `${width} / ${height}` }} onMouseMove={event => { setActiveIndex(getChartIndex(event, safePoints.length, width, pad)); setTooltipPosition(getTooltipPosition(event)); }} onMouseLeave={() => { setActiveIndex(null); setTooltipPosition(null); }}>
+    <div ref={containerRef} data-testid={`archive-trend-chart-scroll-${title}`} className="relative overflow-x-auto rounded-[1rem] border border-slate-200/70 bg-slate-50/70 p-2 dark:border-slate-700/60 dark:bg-slate-950/50">
+      <svg data-testid="archive-trend-line-chart" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`${title}趋势图`} className="max-w-none cursor-crosshair" style={{ width: `${width}px`, height: `${height}px`, aspectRatio: `${width} / ${height}` }} onMouseMove={event => { setActiveIndex(getChartIndex(event, safePoints.length, width, pad)); setTooltipPosition(getTooltipPosition(event)); }} onMouseLeave={() => { setActiveIndex(null); setTooltipPosition(null); }}>
         {[0, 1, 2, 3].map(index => { const value = max - range * index / 3; const yPos = y(value); return <g key={index}><line x1={pad.left} x2={width - pad.right} y1={yPos} y2={yPos} stroke="#cbd5e1" strokeDasharray="4 5" opacity=".65" /><text x={pad.left - 8} y={yPos + 4} textAnchor="end" fontSize="11" fill="#64748b">{formatNumber(value, digits)}</text></g>; })}
+        {min < 0 && max > 0 && <line data-testid="archive-trend-zero-line" x1={pad.left} x2={width - pad.right} y1={y(0)} y2={y(0)} stroke="#64748b" strokeDasharray="3 3" opacity=".85" />}
         <polyline fill="none" stroke={color} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" points={values.map((value, index) => `${x(index)},${y(value)}`).join(' ')} />
         {values.map((value, index) => <circle key={`series-point-${safePoints[index].label}-${index}`} data-testid="archive-trend-series-point" cx={x(index)} cy={y(value)} r="3.5" fill={color} stroke="white" strokeWidth="1.5" />)}
-        {tickIndices(safePoints.length).map((index, tickIndex, indices) => <text key={index} x={x(index)} y={height - 12} textAnchor={tickIndex === 0 ? 'start' : tickIndex === indices.length - 1 ? 'end' : 'middle'} fontSize="11" fill="#64748b">{safePoints[index].label}</text>)}
+        {tickIndices(safePoints.length, safePoints.map(point => point.label)).map((index, tickIndex, indices) => <text key={index} data-testid="archive-trend-x-label" x={x(index)} y={height - 12} textAnchor={tickIndex === 0 ? 'start' : tickIndex === indices.length - 1 ? 'end' : 'middle'} fontSize="11" fill="#64748b">{safePoints[index].label}</text>)}
         {active && <g><line x1={x(activeIndex)} x2={x(activeIndex)} y1={pad.top} y2={height - pad.bottom} stroke="#64748b" strokeDasharray="4 4" /><circle cx={x(activeIndex)} cy={y(active.value)} r="5" fill="white" stroke={color} strokeWidth="2.5" /></g>}
       </svg>
       {active && tooltipPosition && <div role="tooltip" style={tooltipPosition} className="pointer-events-none absolute z-10 whitespace-nowrap rounded-lg bg-slate-950 px-3 py-2 text-xs text-white shadow-xl"><div>{active.label}</div><strong>{title}：{formatNumber(active.value, digits)}</strong></div>}
@@ -172,38 +187,88 @@ const LineCanvas = ({ title, points = [], color = '#4f7cff', digits = 2, scale =
 
 const ContinuousIntradayCanvas = ({ segments, normalized, scale }) => {
   const drawableSegments = segments.map(segment => ({ ...segment, points: (segment.points || []).filter(point => isFiniteValue(point.value)) })).filter(segment => segment.points.length > 0);
-  const all = drawableSegments.flatMap(segment => segment.points.map(point => ({ ...point, dayKey: segment.dayKey })));
   const [activeIndex, setActiveIndex] = useState(null);
   const [tooltipPosition, setTooltipPosition] = useState(null);
   const baseWidth = 720;
   const height = 340;
-  const pad = { top: 22, right: 24, bottom: 42, left: 70 };
+  const pad = { top: 42, right: 24, bottom: 42, left: 70 };
   const [containerRef, viewportWidth] = useResponsiveChartWidth(baseWidth);
-  if (all.length < 2) return <EmptyCanvas>选定交易日没有足够的一分钟分时点。</EmptyCanvas>;
+  const pointCount = drawableSegments.reduce((total, segment) => total + segment.points.length, 0);
+  if (pointCount < 2) return <EmptyCanvas>选定交易日没有足够的一分钟分时点。</EmptyCanvas>;
   const width = Math.round(viewportWidth * scale);
+  const plotWidth = width - pad.left - pad.right;
+  const segmentWidth = plotWidth / drawableSegments.length;
+  const ranges = drawableSegments.map((segment, segmentIndex) => {
+    const minuteValues = segment.points.map(point => timeToMinutes(point.time));
+    const tradingMinuteValues = minuteValues.map(toTradingAxisMinutes);
+    const hasTimeAxis = tradingMinuteValues.every(value => value !== null) && tradingMinuteValues.length > 1;
+    const minuteStart = hasTimeAxis ? tradingMinuteValues[0] : null;
+    const minuteEnd = hasTimeAxis ? tradingMinuteValues[tradingMinuteValues.length - 1] : null;
+    const localX = localIndex => {
+      const ratio = hasTimeAxis && minuteEnd > minuteStart
+        ? (tradingMinuteValues[localIndex] - minuteStart) / (minuteEnd - minuteStart)
+        : localIndex / Math.max(1, segment.points.length - 1);
+      return pad.left + segmentIndex * segmentWidth + Math.max(0, Math.min(1, ratio)) * segmentWidth;
+    };
+    const startIndex = drawableSegments.slice(0, segmentIndex).reduce((total, item) => total + item.points.length, 0);
+    return {
+      ...segment,
+      startIndex,
+      endIndex: startIndex + segment.points.length - 1,
+      minuteStart,
+      minuteEnd,
+      localX,
+      points: segment.points.map((point, localIndex) => ({ ...point, dayKey: segment.dayKey, x: localX(localIndex) })),
+    };
+  });
+  const all = ranges.flatMap(segment => segment.points);
   const values = all.map(point => Number(point.value));
   const min = Math.min(...values);
   const max = Math.max(...values);
   const range = max - min || 1;
-  const x = index => pad.left + (index / Math.max(1, all.length - 1)) * (width - pad.left - pad.right);
+  const x = index => all[index]?.x ?? pad.left;
   const y = value => pad.top + ((max - value) / range) * (height - pad.top - pad.bottom);
-  const { ranges } = drawableSegments.reduce((result, segment) => {
-    const startIndex = result.nextIndex;
-    const endIndex = startIndex + segment.points.length - 1;
-    return { ranges: [...result.ranges, { ...segment, startIndex, endIndex }], nextIndex: endIndex + 1 };
-  }, { ranges: [], nextIndex: 0 });
   const active = activeIndex === null ? null : all[activeIndex];
+  const ticks = ranges.flatMap((segment, segmentIndex) => {
+    const addTick = (result, minutes) => {
+      if (!Number.isFinite(minutes) || isLunchBreakMinute(minutes)) return result;
+      const canonicalMinutes = minutes === 13 * 60 ? 11 * 60 + 30 : minutes;
+      if (result.some(tick => tick.minutes === canonicalMinutes)) return result;
+      const axisMinutes = toTradingAxisMinutes(minutes);
+      const ratio = segment.minuteStart !== null && segment.minuteEnd > segment.minuteStart
+        ? (axisMinutes - segment.minuteStart) / (segment.minuteEnd - segment.minuteStart)
+        : 0;
+      return [...result, {
+        minutes: canonicalMinutes,
+        label: canonicalMinutes === 11 * 60 + 30 ? '11:30/13:00' : formatIntradayTime(minutes),
+        x: pad.left + segmentIndex * segmentWidth + Math.max(0, Math.min(1, ratio)) * segmentWidth,
+      }];
+    };
+    const firstMinutes = timeToMinutes(segment.points[0].time);
+    const lastMinutes = timeToMinutes(segment.points[segment.points.length - 1].time);
+    if (ranges.length > 1) {
+      return segmentIndex === ranges.length - 1
+        ? addTick(addTick([], firstMinutes), lastMinutes)
+        : addTick([], firstMinutes);
+    }
+    if (firstMinutes === null || lastMinutes === null || lastMinutes <= firstMinutes) {
+      return addTick(addTick([], firstMinutes), lastMinutes);
+    }
+    let result = [];
+    for (let minutes = Math.ceil(firstMinutes / 30) * 30; minutes <= lastMinutes; minutes += 30) {
+      result = addTick(result, minutes);
+    }
+    return addTick(addTick(result, firstMinutes), lastMinutes).sort((left, right) => left.minutes - right.minutes);
+  });
   return (
     <div ref={containerRef} data-testid="archive-trend-chart-scroll-一分钟分时" className="relative overflow-x-auto rounded-[1rem] border border-slate-200/70 bg-slate-50/70 p-2 dark:border-slate-700/60 dark:bg-slate-950/50">
-      <svg data-testid="archive-trend-intraday-chart" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label="多日连续一分钟分时图" className="h-[340px] max-w-none cursor-crosshair" style={{ width: `${width}px`, height: `${height}px`, aspectRatio: `${width} / ${height}` }} onMouseMove={event => { setActiveIndex(getChartIndex(event, all.length, width, pad)); setTooltipPosition(getTooltipPosition(event)); }} onMouseLeave={() => { setActiveIndex(null); setTooltipPosition(null); }}>
+      <svg data-testid="archive-trend-intraday-chart" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label="多日连续一分钟分时图" className="h-[340px] max-w-none cursor-crosshair" style={{ width: `${width}px`, height: `${height}px`, aspectRatio: `${width} / ${height}` }} onMouseMove={event => { setActiveIndex(getNearestPointIndex(event, all, width)); setTooltipPosition(getTooltipPosition(event)); }} onMouseLeave={() => { setActiveIndex(null); setTooltipPosition(null); }}>
         {[0, 1, 2, 3].map(index => { const value = max - range * index / 3; const yPos = y(value); return <g key={index}><line x1={pad.left} x2={width - pad.right} y1={yPos} y2={yPos} stroke="#cbd5e1" strokeDasharray="4 5" /><text x={pad.left - 8} y={yPos + 4} textAnchor="end" fontSize="11" fill="#64748b">{formatNumber(value, normalized ? 2 : 3)}{normalized ? '%' : ''}</text></g>; })}
         {normalized && min < 0 && max > 0 && <line x1={pad.left} x2={width - pad.right} y1={y(0)} y2={y(0)} stroke="#94a3b8" />}
         {ranges.map((segment, index) => <g key={segment.dayKey} data-testid="archive-trend-intraday-segment">
           {index > 0 && <line x1={x(segment.startIndex)} x2={x(segment.startIndex)} y1={pad.top} y2={height - pad.bottom} stroke="#94a3b8" strokeDasharray="3 5" opacity=".7" />}
-          <text x={x((segment.startIndex + segment.endIndex) / 2)} y={pad.top + 12} textAnchor="middle" fontSize="11" fontWeight="700" fill="#64748b">{segment.dayKey}</text>
-          <g data-testid="archive-trend-intraday-x-tick"><line x1={x(segment.startIndex)} x2={x(segment.startIndex)} y1={height - pad.bottom} y2={height - pad.bottom + 5} stroke="#94a3b8" /><text x={x(segment.startIndex)} y={height - 10} textAnchor={index === 0 ? 'start' : 'middle'} fontSize="10" fill="#64748b">{segment.points[0].time}</text></g>
         </g>)}
-        <g data-testid="archive-trend-intraday-x-tick"><line x1={x(all.length - 1)} x2={x(all.length - 1)} y1={height - pad.bottom} y2={height - pad.bottom + 5} stroke="#94a3b8" /><text x={x(all.length - 1)} y={height - 10} textAnchor="end" fontSize="10" fill="#64748b">{all[all.length - 1].time}</text></g>
+        {ticks.map((tick, index) => <g key={`${tick.minutes}-${index}`} data-testid="archive-trend-intraday-x-tick"><line x1={tick.x} x2={tick.x} y1={height - pad.bottom} y2={height - pad.bottom + 5} stroke="#94a3b8" /><text x={tick.x} y={height - 10} textAnchor={index === 0 ? 'start' : index === ticks.length - 1 ? 'end' : 'middle'} fontSize="10" fill="#64748b">{tick.label}</text></g>)}
         <polyline fill="none" stroke="#4f7cff" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" points={all.map((point, index) => `${x(index)},${y(point.value)}`).join(' ')} />
         {active && <g><line x1={x(activeIndex)} x2={x(activeIndex)} y1={pad.top} y2={height - pad.bottom} stroke="#475569" strokeDasharray="4 4" /><circle cx={x(activeIndex)} cy={y(active.value)} r="4.5" fill="white" stroke="#4f7cff" strokeWidth="2.5" /></g>}
       </svg>
@@ -318,7 +383,7 @@ export const ArchiveTrendModal = ({
   const renderTurnover = () => { const rows = limitRows(trendData.turnover, range); const latest = latestOf(rows); return <div className="space-y-4"><h3 className="text-lg font-black text-slate-900 dark:text-white">成交额与VR趋势</h3><div className="grid gap-3 md:grid-cols-4"><Metric label="当日成交额（亿元）" value={formatNumber(latest.todayTurnoverYi)} /><Metric label="近5日均额（亿元）" value={formatNumber(latest.average5TurnoverYi ?? latest.fiveDayAverageTurnoverYi)} /><Metric label="近20日均额（亿元）" value={formatNumber(latest.average20TurnoverYi)} /><Metric label="VR" value={formatNumber(latest.vr, 4)} /></div><div className="grid gap-4 xl:grid-cols-2"><LineCanvas title="成交额" points={rows.map(row => ({ label: row.dayKey, value: row.todayTurnoverYi }))} scale={canvasZoom} /><LineCanvas title="VR" points={rows.map(row => ({ label: row.dayKey, value: row.vr }))} digits={4} color="#8b5cf6" scale={canvasZoom} /></div><EvidenceTable label="成交额与VR明细" rows={rows} rowKey={row => row.dayKey} columns={[{ key: 'dayKey', label: '归档日' }, { key: 'todayTurnoverYi', label: '成交额（亿元）', render: row => formatNumber(row.todayTurnoverYi) }, { key: 'vr', label: 'VR', render: row => formatNumber(row.vr, 4) }, { key: 'status', label: '状态', render: row => <StatusBadge status={row.status} /> }]} /></div>; };
   const renderNorthbound = () => { const rows = limitRows(trendData.northbound, range); const net = row => isFiniteValue(row.netFlowYi) ? Number(row.netFlowYi) : Number(row.shNetFlowYi || 0) + Number(row.szNetFlowYi || 0); return <div className="space-y-4"><h3 className="text-lg font-black text-slate-900 dark:text-white">北向资金趋势</h3><div className="grid gap-4 xl:grid-cols-2"><LineCanvas title="北向资金累计额" points={rows.map(row => ({ label: row.dayKey, value: row.totalCumulativeYi }))} digits={4} scale={canvasZoom} /><LineCanvas title="北向资金当日净流入" points={rows.map(row => ({ label: row.dayKey, value: net(row) }))} digits={4} color="#8b5cf6" scale={canvasZoom} /></div><EvidenceTable label="北向资金明细" rows={rows} rowKey={row => row.dayKey} columns={[{ key: 'dayKey', label: '归档日' }, { key: 'totalCumulativeYi', label: '累计额（亿元）', render: row => formatNumber(row.totalCumulativeYi, 4) }, { key: 'shNetFlowYi', label: '沪股通净流入', render: row => <span className={flowClass(row.shNetFlowYi)}>{formatNumber(row.shNetFlowYi, 4)}</span> }, { key: 'szNetFlowYi', label: '深股通净流入', render: row => <span className={flowClass(row.szNetFlowYi)}>{formatNumber(row.szNetFlowYi, 4)}</span> }]} /></div>; };
   const renderBreadth = () => { const rows = limitRows(trendData.breadth, range); const latest = latestOf(rows); const breadthTone = String(latest.breadthStatus || '').includes('上涨') ? 'positive-text' : String(latest.breadthStatus || '').includes('下跌') ? 'negative-text' : ''; return <div className="space-y-4"><h3 className="text-lg font-black text-slate-900 dark:text-white">涨跌家数与市场宽度趋势</h3><div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6"><Metric label="上涨家数" value={formatNumber(latest.upCount, 0)} tone="positive-text" /><Metric label="下跌家数" value={formatNumber(latest.downCount, 0)} tone="negative-text" /><Metric label="平盘家数" value={formatNumber(latest.flatCount, 0)} /><Metric label="涨停家数" value={formatNumber(latest.limitUpCount, 0)} tone="positive-text" /><Metric label="跌停家数" value={formatNumber(latest.limitDownCount, 0)} tone="negative-text" /><Metric label="市场宽度" value={latest.breadthStatus || '—'} tone={breadthTone} /></div><div className="grid gap-4 xl:grid-cols-2"><LineCanvas title="上涨家数" points={rows.map(row => ({ label: row.dayKey, value: row.upCount }))} digits={0} color="#e05252" scale={canvasZoom} /><LineCanvas title="下跌家数" points={rows.map(row => ({ label: row.dayKey, value: row.downCount }))} digits={0} color="#34a853" scale={canvasZoom} /></div><div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600 dark:bg-slate-950/60 dark:text-slate-300"><span>最新涨跌比 {formatRatio(latest.breadthRatio)}</span><span>·</span><span className="positive-text font-semibold">上涨占比 {formatRatio(latest.upRatio)}</span><span>·</span><span className="negative-text font-semibold">下跌占比 {formatRatio(latest.downRatio)}</span></div><EvidenceTable label="涨跌家数明细" rows={rows} rowKey={row => row.dayKey} columns={[{ key: 'dayKey', label: '归档日' }, { key: 'upCount', label: '上涨家数' }, { key: 'downCount', label: '下跌家数' }, { key: 'limitUpCount', label: '涨停家数' }, { key: 'limitDownCount', label: '跌停家数' }, { key: 'breadthStatus', label: '市场宽度' }]} /></div>; };
-  const renderSector = () => { const series = activeSector; const rows = limitRows(series?.points || [], range); const latest = latestOf(trendData.sectorFlow); const latestRows = [...(latest.topInflow || []).map(row => ({ ...row, direction: '净流入' })), ...(latest.topOutflow || []).map(row => ({ ...row, direction: '净流出' }))]; return <div className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-black text-slate-900 dark:text-white">行业资金流趋势</h3><p className="mt-1 text-xs text-slate-500">旧归档未保存完整行业时明确标记缺失，不用其他行业代替。</p></div>{trendData.sectorSeries.length > 0 && <AppleSelect id="archive-trend-sector" value={String(series?.code || series?.name || '')} onChange={setSelectedSector} centerLabel className="w-[190px]" triggerClassName="min-h-9 justify-center rounded-xl border border-slate-200 bg-white px-3 text-[13px] font-bold dark:border-slate-700 dark:bg-slate-900" options={trendData.sectorSeries.map(item => ({ value: String(item.code || item.name), label: item.name }))} />}</div>{series ? <LineCanvas title={`${series.name}主力净流入`} points={rows.map(row => ({ label: row.dayKey, value: row.value }))} digits={4} scale={canvasZoom} height={360} /> : <EmptyCanvas />}<EvidenceTable label="最近归档行业明细" rows={latestRows} rowKey={(row, index) => `${row.direction}-${row.code || index}`} columns={[{ key: 'direction', label: '方向' }, { key: 'name', label: '行业' }, { key: 'mainNetInflowYi', label: '主力净流入（亿元）', render: row => <span className={flowClass(row.mainNetInflowYi)}>{formatNumber(row.mainNetInflowYi, 4)}</span> }, { key: 'changePct', label: '行业涨跌幅', render: row => isFiniteValue(row.changePct) ? `${formatNumber(row.changePct)}%` : '—' }]} /></div>; };
+  const renderSector = () => { const series = activeSector; const rows = limitRows(series?.points || [], range); const latest = latestOf(trendData.sectorFlow); const latestRows = [...(latest.topInflow || []).map(row => ({ ...row, direction: '净流入' })), ...(latest.topOutflow || []).map(row => ({ ...row, direction: '净流出' }))]; return <div className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-black text-slate-900 dark:text-white">行业资金流趋势</h3><p className="mt-1 text-xs text-slate-500">旧归档未保存完整行业时明确标记缺失，不用其他行业代替。</p></div>{trendData.sectorSeries.length > 0 && <AppleSelect id="archive-trend-sector" value={String(series?.code || series?.name || '')} onChange={setSelectedSector} centerLabel className="w-[190px]" triggerClassName="min-h-9 justify-center rounded-xl border border-slate-200 bg-white px-3 text-[13px] font-bold dark:border-slate-700 dark:bg-slate-900" options={trendData.sectorSeries.map(item => ({ value: String(item.code || item.name), label: item.name }))} />}</div>{series ? <LineCanvas title={`${series.name}主力净流入`} points={rows.map(row => ({ label: row.dayKey, value: row.value }))} digits={4} scale={canvasZoom} height={340} /> : <EmptyCanvas />}<EvidenceTable label="最近归档行业明细" rows={latestRows} rowKey={(row, index) => `${row.direction}-${row.code || index}`} columns={[{ key: 'direction', label: '方向' }, { key: 'name', label: '行业' }, { key: 'mainNetInflowYi', label: '主力净流入（亿元）', render: row => <span className={flowClass(row.mainNetInflowYi)}>{formatNumber(row.mainNetInflowYi, 4)}</span> }, { key: 'changePct', label: '行业涨跌幅', render: row => isFiniteValue(row.changePct) ? `${formatNumber(row.changePct)}%` : '—' }]} /></div>; };
   const renderMacro = () => { const rows = limitRows(projectMacroSteps(trendData.macro.map(row => ({ ...row, publishedAt: row.publishedAt || row.capturedAt || row.dayKey }))), range); return <div className="space-y-4"><div><h3 className="text-lg font-black text-slate-900 dark:text-white">宏观数据阶梯序列</h3><p className="mt-1 text-xs text-slate-500">按指标实际发布日期排序；发布日期缺失时只展示证据表，不推断生效日。</p></div><EvidenceTable label="宏观数据明细" rows={rows} rowKey={row => row.dayKey} columns={[{ key: 'dayKey', label: '归档日' }, ...MACRO_FIELDS.map(([key, label]) => ({ key, label, render: row => formatNumber(row[key], 4) })), { key: 'status', label: '状态', render: row => <StatusBadge status={row.status} /> }]} /></div>; };
   const renderDataset = () => ({ kline: renderKline, intraday: renderIntraday, turnover: renderTurnover, northbound: renderNorthbound, breadth: renderBreadth, sectorFlow: renderSector, macro: renderMacro }[dataset] || renderKline)();
 
