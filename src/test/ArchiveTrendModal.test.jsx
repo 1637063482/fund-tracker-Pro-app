@@ -272,8 +272,8 @@ describe('ArchiveTrendModal', () => {
     expect(screen.getByRole('button', { name: '缩小' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '重置缩放' })).toBeInTheDocument();
     expect(screen.getByTestId('archive-trend-chart-scroll-kline')).toHaveClass('overflow-x-auto');
-    expect(screen.getByRole('img', { name: '历史K线图' })).toHaveAttribute('preserveAspectRatio', 'none');
-    expect(screen.getByRole('img', { name: '历史K线图' })).toHaveClass('h-[380px]');
+    expect(screen.getByRole('img', { name: '历史K线图' })).toHaveAttribute('preserveAspectRatio', 'xMidYMid meet');
+    expect(screen.getByRole('img', { name: '历史K线图' })).toHaveClass('h-[420px]');
   });
 
   it('为分时、成交额和宏观数据提供横轴刻度、横向滚动与居中表格', () => {
@@ -300,8 +300,8 @@ describe('ArchiveTrendModal', () => {
     expect(screen.getByText('10:30')).toBeInTheDocument();
     expect(screen.getByTestId('archive-trend-chart-scroll-一分钟分时')).toHaveClass('overflow-x-auto');
     expect(screen.getAllByTestId('archive-trend-intraday-x-tick').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByRole('img', { name: '多日连续一分钟分时图' })).toHaveAttribute('preserveAspectRatio', 'none');
-    expect(screen.getByRole('img', { name: '多日连续一分钟分时图' })).toHaveClass('h-[360px]');
+    expect(screen.getByRole('img', { name: '多日连续一分钟分时图' })).toHaveAttribute('preserveAspectRatio', 'xMidYMid meet');
+    expect(screen.getByRole('img', { name: '多日连续一分钟分时图' })).toHaveClass('h-[340px]');
   });
 
   it('在完整历史上派生 MA5、MA20、MA60，并在K线图例和悬浮信息中展示', () => {
@@ -334,7 +334,7 @@ describe('ArchiveTrendModal', () => {
     expect(screen.getByTestId('archive-kline-ma-20')).toBeInTheDocument();
     expect(screen.getByTestId('archive-kline-ma-60')).toBeInTheDocument();
     const chart = screen.getByRole('img', { name: '历史K线图' });
-    expect(chart).toHaveAttribute('viewBox', '0 0 760 380');
+    expect(chart).toHaveAttribute('viewBox', '0 0 760 420');
     fireEvent.mouseMove(chart, { clientX: 740, clientY: 120 });
     expect(screen.getByRole('tooltip')).toHaveTextContent('MA5 159');
     expect(screen.getByRole('tooltip')).toHaveTextContent('MA20 151.5');
@@ -343,6 +343,51 @@ describe('ArchiveTrendModal', () => {
     expect(screen.getByTestId('archive-kline-ma-60')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '月线' }));
     expect(screen.getByTestId('archive-kline-ma-60')).toBeInTheDocument();
+  });
+
+  it('K线与历史分时按数据密度扩展内部画布，并保持各自独立缩放', () => {
+    const klineRows = Array.from({ length: 121 }, (_, index) => ({
+      date: new Date(Date.UTC(2026, 0, 1 + index)).toISOString().slice(0, 10),
+      open: 100 + index,
+      close: 101 + index,
+      high: 102 + index,
+      low: 99 + index,
+      volume: 1000 + index,
+    }));
+    const entries = Array.from({ length: 5 }, (_, dayIndex) => ({
+      dayKey: `2026-08-0${dayIndex + 1}`,
+      records: [{ kind: 'archive-market', status: 'READY', data: {
+        assets: [{ code: 'sh000001', name: '上证指数' }],
+        intraday: [{ code: 'sh000001', name: '上证指数', points: Array.from({ length: 242 }, (_, index) => ({ time: `${String(9 + Math.floor((index + 30) / 60)).padStart(2, '0')}:${String((index + 30) % 60).padStart(2, '0')}`, price: 100 + dayIndex + index / 100 })) }],
+        klines: { day: [{ code: 'sh000001', name: '上证指数', rows: dayIndex === 0 ? klineRows : [] }], week: [], month: [] },
+      } }],
+    }));
+
+    const { rerender } = render(<ArchiveTrendModal trendState={{ dataset: 'kline', entries }} onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);
+    const kline = screen.getByRole('img', { name: '历史K线图' });
+    const klineViewBox = kline.getAttribute('viewBox').split(' ').map(Number);
+    expect(klineViewBox[2]).toBeGreaterThan(760);
+    expect(klineViewBox[3]).toBe(420);
+    expect(kline).toHaveStyle({ width: `${klineViewBox[2]}px`, height: '420px' });
+    fireEvent.click(screen.getByRole('button', { name: '放大画布' }));
+    const zoomedKlineWidth = Number(kline.getAttribute('viewBox').split(' ')[2]);
+    expect(zoomedKlineWidth).toBeGreaterThan(klineViewBox[2]);
+
+    fireEvent.click(screen.getByRole('button', { name: '历史分时' }));
+    rerender(<ArchiveTrendModal trendState={{ dataset: 'intraday', entries }} onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);
+    const intradayScroll = screen.getByTestId('archive-trend-chart-scroll-一分钟分时');
+    expect(intradayScroll).toHaveClass('overflow-x-auto');
+    fireEvent.click(screen.getByRole('button', { name: '连续 3 日' }));
+    const intraday = screen.getByRole('img', { name: '多日连续一分钟分时图' });
+    const intradayViewBox = intraday.getAttribute('viewBox').split(' ').map(Number);
+    expect(intradayViewBox[2]).toBe(720);
+    expect(intradayViewBox[3]).toBe(340);
+    expect(intraday).toHaveStyle({ width: `${intradayViewBox[2]}px` });
+
+    const threeDayWidth = intradayViewBox[2];
+    fireEvent.click(screen.getByRole('button', { name: '连续 5 日' }));
+    const fiveDayWidth = Number(intraday.getAttribute('viewBox').split(' ')[2]);
+    expect(fiveDayWidth).toBe(threeDayWidth);
   });
 
   it('全宽行业资金画布使用更舒展的比例，双栏趋势保持紧凑比例', () => {

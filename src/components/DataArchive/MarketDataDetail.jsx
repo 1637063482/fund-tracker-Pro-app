@@ -137,7 +137,7 @@ const DataTable = ({ columns, rows, rowKey }) => (
   </div>
 );
 
-const CollapsibleDataTable = ({ label, columns, rows, rowKey }) => {
+const CollapsibleDataTable = ({ label, columns, rows, rowKey, buttonClassName = 'self-end' }) => {
   const [open, setOpen] = useState(false);
   return (
     <div className="flex flex-col items-stretch gap-2">
@@ -145,7 +145,7 @@ const CollapsibleDataTable = ({ label, columns, rows, rowKey }) => {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(value => !value)}
-        className="inline-flex min-h-9 self-end items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition-colors hover:border-blue-300 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-900/50"
+        className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition-colors hover:border-blue-300 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-900/50 ${buttonClassName}`}
       >
         {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         {open ? `收起${label}` : `展开${label}`}
@@ -418,6 +418,67 @@ const EvidenceOverview = ({ records = [], selectedCode = '' }) => {
   );
 };
 
+const MarketEvidenceOverview = ({ records = [] }) => {
+  const [selectedAssetCode, setSelectedAssetCode] = useState('');
+  const data = useMemo(() => buildMarketDetailData(records), [records]);
+  const assetDetails = data.indices.map(asset => ({
+    ...asset,
+    intraday: data.intraday.filter(series => series.code === asset.code),
+    kline: Object.fromEntries(['day', 'week', 'month'].map(period => [
+      period,
+      groupKlineRows(data.kline[period] || []).filter(group => group.code === asset.code),
+    ])),
+  }));
+  const hasActualData = data.indices.length > 0 || assetDetails.some(asset => (
+    asset.intraday.length > 0 || Object.values(asset.kline).some(groups => groups.length > 0)
+  ));
+  const assetOptions = [{ value: '', label: '全部标的' }, ...assetDetails.map(asset => ({ value: asset.code, label: asset.name }))];
+  const visibleAssetDetails = selectedAssetCode
+    ? assetDetails.filter(asset => asset.code === selectedAssetCode)
+    : assetDetails;
+
+  return (
+    <div className="space-y-4" data-testid="market-overview">
+      {data.indices.length > 0 && <Section title="大盘指数" icon={Activity}>
+        <DataTable columns={[
+          { key: 'name', label: '指数' },
+          { key: 'price', label: '现价', render: row => formatNumber(row.price, 3) },
+          { key: 'change', label: '涨跌', render: row => <TrendValue value={row.change} digits={3} /> },
+          { key: 'percent', label: '涨跌幅', render: row => <TrendValue value={row.percent} percent /> },
+          { key: 'previousClose', label: '昨收', render: row => formatNumber(row.previousClose, 3) },
+          { key: 'open', label: '开盘', render: row => formatNumber(row.open, 3) },
+          { key: 'high', label: '最高', render: row => formatNumber(row.high, 3) },
+          { key: 'low', label: '最低', render: row => formatNumber(row.low, 3) },
+          { key: 'amountWan', label: '成交额（万）', render: row => formatNumber(row.amountWan, 2) },
+        ]} rows={data.indices} rowKey={row => row.code} />
+      </Section>}
+
+      {assetDetails.length > 0 && <Section title="标的具体数据" icon={FileSearch}>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[0.875rem] border border-blue-200/70 bg-blue-50/70 px-3 py-2.5 dark:border-blue-800/50 dark:bg-blue-950/30">
+          <div><div className="text-xs font-bold text-slate-800 dark:text-slate-100">选择详情标的</div><div className="mt-0.5 text-[11px] text-slate-500">只筛选下方具体数据，不影响上方大盘指数表格</div></div>
+          {assetOptions.length > 2 && <div data-testid="market-detail-asset-filter" className="w-full sm:w-[190px]"><AppleSelect id="market-detail-asset-filter-select" value={selectedAssetCode} onChange={setSelectedAssetCode} centerLabel hideChevron className="w-full" triggerClassName="min-h-9 justify-center rounded-xl border border-blue-200 bg-white px-3 text-[13px] font-bold text-slate-800 dark:border-blue-800 dark:bg-slate-900 dark:text-slate-100" options={assetOptions} /></div>}
+        </div>
+        <div className="grid gap-4">
+          {visibleAssetDetails.map(asset => (
+            <div key={asset.code || asset.name} data-testid={`market-asset-detail-${asset.code}`} className="rounded-[0.875rem] border border-slate-200/70 bg-slate-50/60 p-3 dark:border-slate-700/60 dark:bg-slate-950/40">
+              <h4 className="mb-3 text-sm font-black text-slate-800 dark:text-slate-100">{asset.name}</h4>
+              <div data-testid={`market-asset-detail-actions-${asset.code}`} className="space-y-2">
+                {asset.intraday.map(series => <CollapsibleDataTable key={`intraday-${series.code || series.name}`} label={`${series.name}分时时间价格`} buttonClassName="w-full justify-start" columns={[{ key: 'time', label: '时间' }, { key: 'price', label: '价格', render: row => formatNumber(row.price, 3) }]} rows={series.points} rowKey={row => row.time} />)}
+                {['day', 'week', 'month'].flatMap(period => (asset.kline[period] || []).map(group => {
+                  const title = { day: '日K线', week: '周K线', month: '月K线' }[period];
+                  return <CollapsibleDataTable key={`${period}-${group.code}`} label={`${group.name}${title}数据`} buttonClassName="w-full justify-start" columns={[{ key: 'date', label: '日期' }, { key: 'open', label: '开盘', render: row => formatNumber(row.open, 3) }, { key: 'close', label: '收盘', render: row => formatNumber(row.close, 3) }, { key: 'high', label: '最高', render: row => formatNumber(row.high, 3) }, { key: 'low', label: '最低', render: row => formatNumber(row.low, 3) }, { key: 'volume', label: '成交量', render: row => formatNumber(row.volume, 2) }]} rows={group.rows} rowKey={row => row.date} />;
+                }))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </Section>}
+
+      {!hasActualData && renderMissing('该数据域暂无可用实际数据')}
+    </div>
+  );
+};
+
 const EvidenceCharts = ({ records = [], zoom = 1, selectedCode = '' }) => {
   const data = useMemo(() => buildMarketDetailData(records), [records]);
   const turnoverPoints = toTurnoverPoints(data.turnover);
@@ -494,6 +555,7 @@ export const MarketDataDetail = ({ records = [] }) => {
     || null;
   const readyCount = records.filter(record => String(record?.status).toUpperCase() === 'READY').length;
   const issueCount = records.filter(record => String(record?.status).toUpperCase() !== 'READY').length;
+  const isMarketRecord = records.some(record => record?.kind === 'archive-market');
 
   return (
     <div className="overflow-hidden rounded-[1.125rem] border border-slate-200/70 bg-white shadow-sm dark:border-slate-700/60 dark:bg-slate-900">
@@ -523,8 +585,8 @@ export const MarketDataDetail = ({ records = [] }) => {
 
       {activeTab === 'overview' && (
         <section role="tabpanel" aria-label="数据概览" className="space-y-4 bg-slate-100/60 p-5 dark:bg-slate-950/70">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200/70 bg-blue-50 px-4 py-3 text-xs leading-5 text-blue-800 dark:border-blue-800/50 dark:bg-blue-950/30 dark:text-blue-300"><span>概览优先回答“采到了什么、值是多少、哪里缺失”。图形缩放和原始对象分别放在相邻页签中。</span>{chartAssetOptions.length > 1 && <div data-testid="evidence-overview-selected-asset" className="inline-flex items-center gap-2"><span className="font-bold text-slate-500">查看标的</span><AppleSelect id="evidence-overview-asset" value={selectedChartAssetCode} onChange={setChartAssetCode} centerLabel hideChevron className="w-[156px]" triggerClassName="min-h-9 justify-center rounded-xl border border-slate-200 bg-white px-3 text-[13px] font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" options={chartAssetOptions} /></div>}</div>
-          <EvidenceOverview records={records} selectedCode={selectedChartAssetCode} />
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200/70 bg-blue-50 px-4 py-3 text-xs leading-5 text-blue-800 dark:border-blue-800/50 dark:bg-blue-950/30"><span>概览优先回答“采到了什么、值是多少、哪里缺失”。完整图表和缩放工具放在“图表画布”页签中。</span>{!isMarketRecord && chartAssetOptions.length > 1 && <div data-testid="evidence-overview-selected-asset" className="inline-flex items-center gap-2"><span className="font-bold text-slate-500">查看标的</span><AppleSelect id="evidence-overview-asset" value={selectedChartAssetCode} onChange={setChartAssetCode} centerLabel hideChevron className="w-[156px]" triggerClassName="min-h-9 justify-center rounded-xl border border-slate-200 bg-white px-3 text-[13px] font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" options={chartAssetOptions} /></div>}</div>
+          {isMarketRecord ? <MarketEvidenceOverview records={records} /> : <EvidenceOverview records={records} selectedCode={selectedChartAssetCode} />}
         </section>
       )}
 
