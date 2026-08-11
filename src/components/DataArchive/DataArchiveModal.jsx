@@ -162,7 +162,7 @@ export const DataArchiveModal = ({
       </AnimatedModal>
 
       {degradedSaveOpen && (
-        <AnimatedModal onClose={() => setDegradedSaveOpen(false)} zIndex={85} className="mx-4 w-full max-w-md rounded-[1.25rem] border border-amber-200/70 bg-white p-6 shadow-apple-2xl dark:border-amber-800/50 dark:bg-slate-900">
+        <AnimatedModal onClose={() => setDegradedSaveOpen(false)} speed={speed} zIndex={85} className="mx-4 w-full max-w-md rounded-[1.25rem] border border-amber-200/70 bg-white p-6 shadow-apple-2xl dark:border-amber-800/50 dark:bg-slate-900">
           {(close) => (
             <div role="dialog" aria-modal="true" aria-label="确认降级保存">
               <h3 className="flex items-center gap-2 text-base font-black text-slate-900 dark:text-white"><AlertTriangle size={18} className="text-amber-500" />确认发布降级版本</h3>

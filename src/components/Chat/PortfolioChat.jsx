@@ -1,5 +1,6 @@
 // AI 投资对话组件：资产 Copilot 聊天面板，支持联网搜索、大盘雷达、文件上传解析、AI 参数调节与战略记忆库
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { MessageSquare, X, Send, RefreshCw, Trash2, Bot, User, Sparkles, Globe, Target, Brain, Activity, Paperclip, Edit, Check, SlidersHorizontal, Plus, ChevronDown, Share2, MessageCircle, Radar } from 'lucide-react';
 import { chatWithPortfolioAI } from '../../utils/ai';
 import { extractDataFromImage } from '../../services/fileParser';
@@ -58,7 +59,42 @@ const persistAutomaticMarketRecords = async (actions, user) => {
   for (const action of opportunityRecords) await handleMarketOpportunityRecord({ action, user });
 };
 
-export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAddTodo, onUpdateTodo, onDeleteTodo, onSaveSettings, todos }) => {
+const ModalFrame = ({ motion, focusRef, onClose, children, panelClassName = '', rootClassName = '', portal = false }) => {
+  const { overlayRef, backdropRef, panelRef, overlayStyle, backdropStyle, panelStyle, ariaHidden } = motion;
+  const setPanelRef = useCallback(node => {
+    panelRef.current = node;
+    if (focusRef) focusRef.current = node;
+  }, [focusRef, panelRef]);
+
+  if (!motion.isOpen) return null;
+
+  const content = (
+    <div
+      ref={overlayRef}
+      data-modal-root
+      style={overlayStyle}
+      className={rootClassName}
+      aria-hidden={ariaHidden}
+      onClick={onClose}
+    >
+      <div ref={backdropRef} data-modal-backdrop aria-hidden="true" style={backdropStyle} />
+      <div
+        ref={setPanelRef}
+        role="dialog"
+        aria-modal="true"
+        style={panelStyle}
+        className={panelClassName}
+        onClick={event => event.stopPropagation()}
+      >
+        {children}
+      </div>
+    </div>
+  );
+
+  return portal ? createPortal(content, document.body) : content;
+};
+
+export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpdateTodo, onDeleteTodo, onSaveSettings, todos }) => {
   // 🌟 核心修复：状态声明正确移入组件内部
   const [memos, setMemos] = useState([]);
   const [marketOpportunities, setMarketOpportunities] = useState([]);
@@ -79,7 +115,35 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
   const [chatTriggerRect, setChatTriggerRect] = useState(null);
   const [memoTriggerRect, setMemoTriggerRect] = useState(null);
   const [showButton, setShowButton] = useState(true);
-  const { isOpen, phase, open, close: animClose, overlayStyle, backdropStyle, panelStyle } = useModalAnimation(null, chatTriggerRect, settings.animationSpeed || 1.0);
+  const {
+    isOpen,
+    phase,
+    open,
+    close: animClose,
+    overlayStyle,
+    backdropStyle,
+    panelStyle,
+    overlayRef,
+    backdropRef,
+    panelRef,
+    ariaHidden,
+  } = useModalAnimation(
+    null,
+    chatTriggerRect,
+    settings.animationSpeed || 1.0,
+    undefined,
+    undefined,
+    false,
+    0,
+    null,
+    {
+      onCloseStart: () => {
+        setShowButton(true);
+        setShowAiParams(false);
+        setIsChatClosing(true);
+      },
+    },
+  );
 
   const handleOpen = useCallback((e) => {
     const triggerRect = e.currentTarget.getBoundingClientRect();
@@ -91,40 +155,53 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
   }, [open]);
 
   const handleClose = useCallback(() => {
-    setShowButton(true);
-    setShowAiParams(false);
-    setIsChatClosing(true);
     animClose();
   }, [animClose]);
   const focusRef = useFocusTrap(isOpen);
   const [useWebSearch, setUseWebSearch] = useState(true);
   const [enableMacroRadar, setEnableMacroRadar] = useState(false);
-  const [isMemoModalOpen, setIsMemoModalOpen] = useState(false);
+  const [, setIsMemoModalOpen] = useState(false);
+  const memoMotion = useModalAnimation(
+    () => setIsMemoModalOpen(false),
+    memoTriggerRect,
+    settings.animationSpeed || 1.0,
+    undefined,
+    60,
+    false,
+    0,
+    null,
+    { position: 'absolute' },
+  );
+  const { open: openMemoMotion, close: closeMemoMotion } = memoMotion;
+  const memoFocusRef = useFocusTrap(memoMotion.isOpen);
   const [isMarketOpportunityPoolOpen, setIsMarketOpportunityPoolOpen] = useState(false);
   const [marketOpportunityTriggerRect, setMarketOpportunityTriggerRect] = useState(null);
-  const [isMarketOpportunityPoolOpening, setIsMarketOpportunityPoolOpening] = useState(true);
-  const [isMarketOpportunityPoolClosing, setIsMarketOpportunityPoolClosing] = useState(false);
-  const marketOpportunityPoolCloseTimeoutRef = useRef(null);
-  const marketOpportunityPoolTransitionRef = useRef(0);
+  const [marketOpportunityOpenRequest, setMarketOpportunityOpenRequest] = useState(0);
   const [zoomedImage, setZoomedImage] = useState(null);
   // [attachment/previewUrl/fileInputRef/ocrEngine now provided by useFileUpload hook]
-  const { attachment, setAttachment, previewUrl, setPreviewUrl, ocrEngine, setOcrEngine, fileInputRef, handleFileChange, removeAttachment: removeAttachmentHook } = useFileUpload();
+  const { attachment, previewUrl, ocrEngine, setOcrEngine, fileInputRef, handleFileChange, removeAttachment: removeAttachmentHook } = useFileUpload();
   const [showAiParams, setShowAiParams] = useState(false);
   const [aiParamsTriggerRect, setAiParamsTriggerRect] = useState(null);
   const [isChatClosing, setIsChatClosing] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null);
   const [confirmTriggerRect, setConfirmTriggerRect] = useState(null);
   const [confirmOpenRequest, setConfirmOpenRequest] = useState(0);
-  const [isMemoClosing, setIsMemoClosing] = useState(false);
-  const [isMemoOpening, setIsMemoOpening] = useState(true);
-  const memoCloseTimeoutRef = useRef(null);
-  const memoTransitionRef = useRef(0);
   const [scoringHistory, setScoringHistory] = useState(null); // 当前展示的市场复核历史（null=面板关闭）
-  const [isScoringClosing, setIsScoringClosing] = useState(false);
-  const [isScoringOpening, setIsScoringOpening] = useState(true);
+  const [, setIsScoringModalOpen] = useState(false);
   const [scoringTriggerRect, setScoringTriggerRect] = useState(null);
-  const scoringCloseTimeoutRef = useRef(null);
-  const scoringTransitionRef = useRef(0);
+  const scoringMotion = useModalAnimation(
+    () => {
+      setIsScoringModalOpen(false);
+      setScoringHistory(null);
+    },
+    scoringTriggerRect,
+    settings.animationSpeed || 1.0,
+    undefined,
+    65,
+    false,
+  );
+  const { open: openScoringMotion, close: closeScoringMotion } = scoringMotion;
+  const scoringFocusRef = useFocusTrap(scoringMotion.isOpen);
   const [isScoringLoading, setIsScoringLoading] = useState(false);   // 硬加载（无缓存时显示 spinner）
   const [isScoringRefreshing, setIsScoringRefreshing] = useState(false); // 后台刷新中（有缓存时显示小指示器）
   const scoringCacheRef = useRef({ data: null, fetchedAt: 0 });     // 内存缓存
@@ -210,34 +287,6 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
     }
   }, [user]);
 
-  // FLIP calculation for desktop expand-from-button
-  const chatFlip = useMemo(() => {
-    if (!chatTriggerRect) return null;
-    const cx = window.innerWidth / 2;
-    const cy = window.innerHeight / 2;
-    const bx = chatTriggerRect.left + chatTriggerRect.width / 2;
-    const by = chatTriggerRect.top + chatTriggerRect.height / 2;
-    return { tx: bx - cx, ty: by - cy, scale: Math.max(chatTriggerRect.width / 600, 0.12) };
-  }, [chatTriggerRect]);
-
-  const memoFlip = useMemo(() => {
-    if (!memoTriggerRect) return null;
-    const cx = window.innerWidth / 2;
-    const cy = window.innerHeight / 2;
-    const bx = memoTriggerRect.left + memoTriggerRect.width / 2;
-    const by = memoTriggerRect.top + memoTriggerRect.height / 2;
-    return { tx: bx - cx, ty: by - cy, scale: Math.max(memoTriggerRect.width / 600, 0.12) };
-  }, [memoTriggerRect]);
-
-  const scoringFlip = useMemo(() => {
-    if (!scoringTriggerRect) return null;
-    const cx = window.innerWidth / 2;
-    const cy = window.innerHeight / 2;
-    const bx = scoringTriggerRect.left + scoringTriggerRect.width / 2;
-    const by = scoringTriggerRect.top + scoringTriggerRect.height / 2;
-    return { tx: bx - cx, ty: by - cy, scale: Math.max(scoringTriggerRect.width / 600, 0.12) };
-  }, [scoringTriggerRect]);
-
   // [handleFileChange/removeAttachment now provided by useFileUpload hook]
   const removeAttachment = removeAttachmentHook;
 
@@ -296,7 +345,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
   const handleTriggerInspection = useCallback(async () => {
       // 1. 关闭所有提示和弹窗
       setShowInspectionBanner(false);
-      setIsMemoModalOpen(false);
+      closeMemoMotion();
       
       // 2. 记录今天已巡检到 Firestore（跨设备同步），本周五不再弹黄条
       const todayStr = new Date().toISOString().split('T')[0];
@@ -315,148 +364,73 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
       setTimeout(() => {
           sendBtnRef.current?.click();
       }, 200);
-  }, []);
+  }, [closeMemoMotion, user]);
 
   // 多对话状态
   const [conversations, setConversations] = useState({}); // { convId: { title, createdAt, lastMessage } }
   const [activeConvId, setActiveConvId] = useState('default');
   const [conversationListReady, setConversationListReady] = useState(false);
-  const [showConvList, setShowConvList] = useState(false);
+  const [, setShowConvList] = useState(false);
   const [convListTriggerRect, setConvListTriggerRect] = useState(null);
-  const [isConvListOpening, setIsConvListOpening] = useState(true);
-  const [isConvListClosing, setIsConvListClosing] = useState(false);
-  const convListCloseTimeoutRef = useRef(null);
-  const convListTransitionRef = useRef(0);
+  const convMotion = useModalAnimation(
+    () => setShowConvList(false),
+    convListTriggerRect,
+    settings.animationSpeed || 1.0,
+    undefined,
+    60,
+    false,
+    0,
+    null,
+    { position: 'absolute' },
+  );
+  const { open: openConvMotion, close: closeConvMotion } = convMotion;
+  const convFocusRef = useFocusTrap(convMotion.isOpen);
   const [editingConvId, setEditingConvId] = useState(null);
   const [editTitleValue, setEditTitleValue] = useState('');
 
-  const nestedFlipCloseDuration = Math.round(780 * (settings.animationSpeed || 1) * 2.0);
-
   const openMemoModal = useCallback((e) => {
-    const transition = ++memoTransitionRef.current;
-    if (memoCloseTimeoutRef.current !== null) {
-      clearTimeout(memoCloseTimeoutRef.current);
-      memoCloseTimeoutRef.current = null;
-    }
-    setMemoTriggerRect(e.currentTarget.getBoundingClientRect());
+    const triggerRect = e.currentTarget.getBoundingClientRect();
+    setMemoTriggerRect(triggerRect);
     setIsMemoModalOpen(true);
-    setIsMemoClosing(false);
-    setIsMemoOpening(true);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (memoTransitionRef.current === transition) setIsMemoOpening(false);
-    }));
-  }, []);
+    openMemoMotion(triggerRect);
+  }, [openMemoMotion]);
 
   const closeMemoModal = useCallback(() => {
-    const transition = ++memoTransitionRef.current;
-    if (memoCloseTimeoutRef.current !== null) clearTimeout(memoCloseTimeoutRef.current);
-    setIsMemoClosing(true);
-    memoCloseTimeoutRef.current = setTimeout(() => {
-      memoCloseTimeoutRef.current = null;
-      if (memoTransitionRef.current !== transition) return;
-      setIsMemoModalOpen(false);
-      setIsMemoClosing(false);
-    }, nestedFlipCloseDuration);
-  }, [nestedFlipCloseDuration]);
+    closeMemoMotion();
+  }, [closeMemoMotion]);
 
   const openMarketOpportunityPool = useCallback((e) => {
-    const transition = ++marketOpportunityPoolTransitionRef.current;
-    if (marketOpportunityPoolCloseTimeoutRef.current !== null) {
-      clearTimeout(marketOpportunityPoolCloseTimeoutRef.current);
-      marketOpportunityPoolCloseTimeoutRef.current = null;
-    }
     setMarketOpportunityTriggerRect(e.currentTarget.getBoundingClientRect());
     setIsMarketOpportunityPoolOpen(true);
-    setIsMarketOpportunityPoolClosing(false);
-    setIsMarketOpportunityPoolOpening(true);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (marketOpportunityPoolTransitionRef.current === transition) setIsMarketOpportunityPoolOpening(false);
-    }));
+    setMarketOpportunityOpenRequest(request => request + 1);
   }, []);
 
   const closeMarketOpportunityPool = useCallback(() => {
-    const transition = ++marketOpportunityPoolTransitionRef.current;
-    if (marketOpportunityPoolCloseTimeoutRef.current !== null) clearTimeout(marketOpportunityPoolCloseTimeoutRef.current);
-    setIsMarketOpportunityPoolOpening(false);
-    setIsMarketOpportunityPoolClosing(true);
-    marketOpportunityPoolCloseTimeoutRef.current = setTimeout(() => {
-      marketOpportunityPoolCloseTimeoutRef.current = null;
-      if (marketOpportunityPoolTransitionRef.current !== transition) return;
-      setIsMarketOpportunityPoolOpen(false);
-      setIsMarketOpportunityPoolClosing(false);
-    }, nestedFlipCloseDuration);
-  }, [nestedFlipCloseDuration]);
+    setIsMarketOpportunityPoolOpen(false);
+  }, []);
 
   const openConvList = useCallback((e) => {
-    const transition = ++convListTransitionRef.current;
-    if (convListCloseTimeoutRef.current !== null) {
-      clearTimeout(convListCloseTimeoutRef.current);
-      convListCloseTimeoutRef.current = null;
-    }
-    setConvListTriggerRect(e.currentTarget.getBoundingClientRect());
+    const triggerRect = e.currentTarget.getBoundingClientRect();
+    setConvListTriggerRect(triggerRect);
     setShowConvList(true);
-    setIsConvListClosing(false);
-    setIsConvListOpening(true);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (convListTransitionRef.current === transition) setIsConvListOpening(false);
-    }));
-  }, []);
+    openConvMotion(triggerRect);
+  }, [openConvMotion]);
 
   const closeConvList = useCallback(() => {
-    const transition = ++convListTransitionRef.current;
-    if (convListCloseTimeoutRef.current !== null) clearTimeout(convListCloseTimeoutRef.current);
-    setIsConvListClosing(true);
-    convListCloseTimeoutRef.current = setTimeout(() => {
-      convListCloseTimeoutRef.current = null;
-      if (convListTransitionRef.current !== transition) return;
-      setShowConvList(false);
-      setIsConvListClosing(false);
-    }, nestedFlipCloseDuration);
-  }, [nestedFlipCloseDuration]);
+    closeConvMotion();
+  }, [closeConvMotion]);
 
   const openScoringHistory = useCallback((e) => {
-    const transition = ++scoringTransitionRef.current;
-    if (scoringCloseTimeoutRef.current !== null) {
-      clearTimeout(scoringCloseTimeoutRef.current);
-      scoringCloseTimeoutRef.current = null;
-    }
-    setScoringTriggerRect(e.currentTarget.getBoundingClientRect());
-    setIsScoringClosing(false);
-    setIsScoringOpening(true);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (scoringTransitionRef.current === transition) setIsScoringOpening(false);
-    }));
-  }, []);
+    const triggerRect = e.currentTarget.getBoundingClientRect();
+    setScoringTriggerRect(triggerRect);
+    setIsScoringModalOpen(true);
+    setScoringHistory(history => history || []);
+    openScoringMotion(triggerRect);
+  }, [openScoringMotion]);
 
   const closeScoringHistory = useCallback(() => {
-    const transition = ++scoringTransitionRef.current;
-    if (scoringCloseTimeoutRef.current !== null) clearTimeout(scoringCloseTimeoutRef.current);
-    setIsScoringClosing(true);
-    scoringCloseTimeoutRef.current = setTimeout(() => {
-      scoringCloseTimeoutRef.current = null;
-      if (scoringTransitionRef.current !== transition) return;
-      setScoringHistory(null);
-      setIsScoringClosing(false);
-    }, nestedFlipCloseDuration);
-  }, [nestedFlipCloseDuration]);
-
-  useEffect(() => {
-    return () => {
-      if (memoCloseTimeoutRef.current !== null) clearTimeout(memoCloseTimeoutRef.current);
-      if (marketOpportunityPoolCloseTimeoutRef.current !== null) clearTimeout(marketOpportunityPoolCloseTimeoutRef.current);
-      if (convListCloseTimeoutRef.current !== null) clearTimeout(convListCloseTimeoutRef.current);
-      if (scoringCloseTimeoutRef.current !== null) clearTimeout(scoringCloseTimeoutRef.current);
-    };
-  }, []);
-
-  const convListFlip = useMemo(() => {
-    if (!convListTriggerRect) return null;
-    const cx = window.innerWidth / 2;
-    const cy = window.innerHeight / 2;
-    const bx = convListTriggerRect.left + convListTriggerRect.width / 2;
-    const by = convListTriggerRect.top + convListTriggerRect.height / 2;
-    return { tx: bx - cx, ty: by - cy, scale: Math.max(convListTriggerRect.width / 600, 0.12) };
-  }, [convListTriggerRect]);
+    closeScoringMotion();
+  }, [closeScoringMotion]);
 
   const [messages, setMessages] = useState([
     { role: 'assistant', content: '您好！我是您的私人基金copilot。我已经读取了您当前的全部持仓和流水，以及您手握的空闲资金。请问有什么可以帮您？', timestamp: new Date().toISOString() }
@@ -761,19 +735,19 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
         lastActiveAt: createdAt
       }, { merge: true }).catch(err => console.error('❌ 新建对话写入失败:', err));
     }
-    setShowConvList(false);
-  }, [user]);
+    closeConvMotion();
+  }, [closeConvMotion, user]);
 
   const handleSwitchConversation = useCallback((convId) => {
-    if (convId === activeConvId) { setShowConvList(false); return; }
+    if (convId === activeConvId) { closeConvMotion(); return; }
     // 🌟 同步更新 ref（不用 useEffect，避免微任务时序问题）
     activeConvIdRef.current = convId;
     // 🌟 不再无条件清除 loading：如果切回有在途请求的对话，loading 指示器会恢复
     // loading 的显示由 pendingConvIdRef === activeConvId 控制
     setActiveConvId(convId);
     markConversationActive(convId).catch(err => console.warn('更新对话活跃时间失败:', err));
-    setShowConvList(false);
-  }, [activeConvId, markConversationActive]);
+    closeConvMotion();
+  }, [activeConvId, closeConvMotion, markConversationActive]);
 
   // 🌟 删除历史对话（含确认弹窗，复用全局 AnimatedModal 动效）
   const handleDeleteConversation = useCallback((convId, e) => {
@@ -1107,9 +1081,20 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
       </button>
 
       {/* 遮罩层 + 面板 — FLIP动画 */}
-      <div style={overlayStyle} onClick={handleClose} className={isChatClosing ? "pointer-events-none" : ""}>
-        <div data-modal-backdrop aria-hidden="true" style={backdropStyle} />
-        <div ref={focusRef} style={panelStyle} className="w-full h-[92dvh] sm:h-[98vh] sm:max-w-5xl bg-white dark:bg-slate-900 sm:rounded-[1.25rem] rounded-[1.75rem] shadow-apple-2xl flex flex-col overflow-hidden border border-slate-200/50 dark:border-slate-700/40 safe-top safe-bottom" onClick={e => e.stopPropagation()}>
+      {isOpen && createPortal(
+      <div ref={overlayRef} data-modal-root style={overlayStyle} aria-hidden={ariaHidden} onClick={handleClose} className={isChatClosing ? "pointer-events-none" : ""}>
+        <div ref={backdropRef} data-modal-backdrop aria-hidden="true" style={backdropStyle} />
+        <div
+          ref={node => {
+            panelRef.current = node;
+            focusRef.current = node;
+          }}
+          role="dialog"
+          aria-modal="true"
+          style={panelStyle}
+          className="w-full h-[92dvh] sm:h-[98vh] sm:max-w-5xl bg-white dark:bg-slate-900 sm:rounded-[1.25rem] rounded-[1.75rem] shadow-apple-2xl flex flex-col overflow-hidden border border-slate-200/50 dark:border-slate-700/40 safe-top safe-bottom"
+          onClick={e => e.stopPropagation()}
+        >
           
           {/* 头部 — Apple毛玻璃风格 */}
           <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-glass border-b border-slate-200/50 dark:border-slate-700/30 px-4 sm:px-6 py-3.5 sm:py-4 flex justify-between items-center shrink-0">
@@ -1335,22 +1320,14 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
           </div>
 
           {/* AI 战略记忆库弹窗 — Apple风格 */}
-          {isMemoModalOpen && (
-            <div
-              style={{ transition: `opacity ${0.2 * (settings.animationSpeed || 1) * (isMemoClosing ? 2.0 : 1)}s ease-out` }}
-              className={`absolute inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm ${isMemoOpening || isMemoClosing ? "pointer-events-none" : ""} ${isMemoOpening ? 'opacity-0' : isMemoClosing ? 'opacity-0' : 'opacity-100'}`}
-              onClick={closeMemoModal}
+          {memoMotion.isOpen && (
+            <ModalFrame
+              motion={memoMotion}
+              focusRef={memoFocusRef}
+              onClose={closeMemoModal}
+              rootClassName="z-[60]"
+              panelClassName="w-full max-w-xl bg-slate-50 dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl flex flex-col overflow-hidden border border-slate-200/60 dark:border-slate-700/40"
             >
-              <div
-                style={{
-                  transition: isMemoClosing
-                    ? `transform ${0.75 * (settings.animationSpeed || 1) * 2.0}s cubic-bezier(0.22, 1, 0.36, 1), opacity ${0.25 * (settings.animationSpeed || 1)}s ease-out`
-                    : `transform ${0.75 * (settings.animationSpeed || 1)}s cubic-bezier(0.22, 1, 0.36, 1), opacity ${0.75 * (settings.animationSpeed || 1)}s ease-out`,
-                  ...(memoFlip && (isMemoOpening || isMemoClosing) ? { transform: `translate(${memoFlip.tx}px, ${memoFlip.ty}px) scale(${memoFlip.scale})`, opacity: 0 } : {})
-                }}
-                className={`w-full max-w-xl bg-slate-50 dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl flex flex-col overflow-hidden border border-slate-200/60 dark:border-slate-700/40 ${isMemoOpening || isMemoClosing ? '' : 'scale-100 opacity-100'}`}
-                onClick={e => e.stopPropagation()}
-              >
 
                 <div className="p-4 border-b border-slate-200/60 dark:border-slate-700/40 flex justify-between items-center bg-white dark:bg-slate-800">
                   <h3 className="font-bold flex items-center text-slate-800 dark:text-slate-200">
@@ -1467,27 +1444,18 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                       ))
                   )}
                 </div>
-              </div>
-            </div>
+            </ModalFrame>
           )}
 
           {/* 历史对话弹窗 */}
-          {showConvList && (
-            <div
-              style={{ transition: `opacity ${0.2 * (settings.animationSpeed || 1) * (isConvListClosing ? 2.0 : 1)}s ease-out` }}
-              className={`absolute inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm ${isConvListOpening || isConvListClosing ? "pointer-events-none" : ""} ${isConvListOpening ? 'opacity-0' : isConvListClosing ? 'opacity-0' : 'opacity-100'}`}
-              onClick={closeConvList}
+          {convMotion.isOpen && (
+            <ModalFrame
+              motion={convMotion}
+              focusRef={convFocusRef}
+              onClose={closeConvList}
+              rootClassName="z-[60]"
+              panelClassName="w-full max-w-md max-h-[80vh] bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl flex flex-col overflow-hidden border border-slate-200/60 dark:border-slate-700/40"
             >
-              <div
-                style={{
-                  transition: isConvListClosing
-                    ? `transform ${0.75 * (settings.animationSpeed || 1) * 2.0}s cubic-bezier(0.22, 1, 0.36, 1), opacity ${0.25 * (settings.animationSpeed || 1)}s ease-out`
-                    : `transform ${0.75 * (settings.animationSpeed || 1)}s cubic-bezier(0.22, 1, 0.36, 1), opacity ${0.75 * (settings.animationSpeed || 1)}s ease-out`,
-                  ...(convListFlip && (isConvListOpening || isConvListClosing) ? { transform: `translate(${convListFlip.tx}px, ${convListFlip.ty}px) scale(${convListFlip.scale})`, opacity: 0 } : {})
-                }}
-                className="w-full max-w-md max-h-[80vh] bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl flex flex-col overflow-hidden border border-slate-200/60 dark:border-slate-700/40"
-                onClick={e => e.stopPropagation()}
-              >
                 <div className="p-4 border-b border-slate-200/60 dark:border-slate-700/40 flex justify-between items-center bg-white dark:bg-slate-800">
                   <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm">历史对话</h3>
                     <button onClick={closeConvList} aria-label="关闭历史对话" className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full transition-colors"><X size={16} /></button>
@@ -1548,11 +1516,12 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                       ))
                   )}
                 </div>
-              </div>
-            </div>
+            </ModalFrame>
           )}
         </div> {/* 整个聊天框大界面的 div 闭合处 */}
-      </div> {/* 遮罩层的 div 闭合处 */}
+      </div>,
+      document.body,
+      )}
 
       {/* AI 参数设置面板 — 毛玻璃效果，fixed 定位在齿轮按钮上方 */}
       {showAiParams && isOpen && (
@@ -1672,22 +1641,15 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
         </div>
       )}
       {/* 市场复核历史查看面板（手动拉取，按需展示） — Apple FLIP 动画 */}
-      {scoringHistory !== null && (
-        <div
-          style={{ transition: `opacity ${0.2 * (settings.animationSpeed || 1) * (isScoringClosing ? 2.0 : 1)}s ease-out` }}
-          className={`fixed inset-0 z-[65] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm ${isScoringOpening || isScoringClosing ? "pointer-events-none" : ""} ${isScoringOpening ? 'opacity-0' : isScoringClosing ? 'opacity-0' : 'opacity-100'}`}
-          onClick={closeScoringHistory}
+      {scoringMotion.isOpen && (
+        <ModalFrame
+          motion={scoringMotion}
+          focusRef={scoringFocusRef}
+          onClose={closeScoringHistory}
+          rootClassName="z-[65]"
+          panelClassName="w-full max-w-lg max-h-[80vh] bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl flex flex-col overflow-hidden border border-slate-200/60 dark:border-slate-700/40"
+          portal
         >
-          <div
-            style={{
-              transition: isScoringClosing
-                ? `transform ${0.75 * (settings.animationSpeed || 1) * 2.0}s cubic-bezier(0.22, 1, 0.36, 1), opacity ${0.25 * (settings.animationSpeed || 1)}s ease-out`
-                : `transform ${0.75 * (settings.animationSpeed || 1)}s cubic-bezier(0.22, 1, 0.36, 1), opacity ${0.75 * (settings.animationSpeed || 1)}s ease-out`,
-              ...(scoringFlip && (isScoringOpening || isScoringClosing) ? { transform: `translate(${scoringFlip.tx}px, ${scoringFlip.ty}px) scale(${scoringFlip.scale})`, opacity: 0 } : {})
-            }}
-            className="w-full max-w-lg max-h-[80vh] bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl flex flex-col overflow-hidden border border-slate-200/60 dark:border-slate-700/40"
-            onClick={e => e.stopPropagation()}
-          >
             <div className="p-4 border-b border-slate-200/60 dark:border-slate-700/40 flex justify-between items-center bg-white dark:bg-slate-800 shrink-0">
               <h3 className="font-bold flex items-center text-slate-800 dark:text-slate-200 text-sm">
                 <Activity className="mr-2 text-indigo-500" size={18} />
@@ -1701,10 +1663,10 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
             <div className="p-4 overflow-y-auto custom-scrollbar space-y-3">
               {isScoringLoading ? (
                 <div className="text-center text-slate-400 py-12 text-sm min-h-[200px] flex flex-col items-center justify-center"><RefreshCw size={20} className="animate-spin mx-auto mb-2 text-indigo-500" />加载中...</div>
-              ) : scoringHistory.length === 0 ? (
+              ) : (scoringHistory || []).length === 0 ? (
                 <div className="text-center text-slate-400 py-8 text-sm">暂无市场复核记录</div>
               ) : (
-                scoringHistory.map((s, i) => {
+                (scoringHistory || []).map((s, i) => {
                   const assessment = s.decisionSummary || buildMarketReviewDigest(s);
                   return (
                   <div key={s.id} className="bg-slate-50 dark:bg-slate-800/50 rounded-[0.875rem] p-3.5 border border-slate-100 dark:border-slate-700/30">
@@ -1825,8 +1787,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
                 })
               )}
             </div>
-          </div>
-        </div>
+        </ModalFrame>
       )}
 
       {/* 图片放大查看器 */}
@@ -1843,8 +1804,7 @@ export const PortfolioChat = ({ portfolioStats, settings, marketData, user, onAd
         isOpen={isMarketOpportunityPoolOpen}
         onClose={closeMarketOpportunityPool}
         triggerRect={marketOpportunityTriggerRect}
-        isOpening={isMarketOpportunityPoolOpening}
-        isClosing={isMarketOpportunityPoolClosing}
+        openRequest={marketOpportunityOpenRequest}
         speed={settings.animationSpeed || 1.0}
       />
 

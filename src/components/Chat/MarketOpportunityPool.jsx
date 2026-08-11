@@ -1,6 +1,9 @@
 // 市场机会池：展示由每日市场复核持续维护的独立研究记录，不承载用户待办或自动交易。
-import React, { useMemo } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Radar, Target, X } from 'lucide-react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useModalAnimation } from '../../hooks/useModalAnimation';
 
 const ACTIVE_STATUSES = new Set(['WATCHING', 'ARMED', 'ENTERABLE']);
 
@@ -26,37 +29,60 @@ export const MarketOpportunityPool = ({
   isOpen,
   onClose,
   triggerRect = null,
-  isOpening = false,
-  isClosing = false,
   speed = 1.0,
+  openRequest = 0,
 }) => {
-  const flip = useMemo(() => {
-    if (!triggerRect) return null;
-    const cx = window.innerWidth / 2;
-    const cy = window.innerHeight / 2;
-    const bx = triggerRect.left + triggerRect.width / 2;
-    const by = triggerRect.top + triggerRect.height / 2;
-    return { tx: bx - cx, ty: by - cy, scale: Math.max(triggerRect.width / 600, 0.12) };
-  }, [triggerRect]);
+  const motion = useModalAnimation(onClose, triggerRect, speed, 2.0, 65, false, 0, null);
+  const {
+    isOpen: motionIsOpen,
+    phase: motionPhase,
+    open: openMotion,
+    close: closeMotion,
+    overlayRef,
+    backdropRef,
+    panelRef,
+    overlayStyle,
+    backdropStyle,
+    panelStyle,
+    ariaHidden,
+  } = motion;
+  const focusRef = useFocusTrap(motionIsOpen);
+  const previousOpenRequestRef = useRef(openRequest);
+  const previousIsOpenRef = useRef(isOpen);
+  const hasMountedRef = useRef(false);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    const requestChanged = previousOpenRequestRef.current !== openRequest;
+    previousOpenRequestRef.current = openRequest;
+    const shouldOpen = isOpen && (
+      requestChanged
+      || !previousIsOpenRef.current
+      || (!hasMountedRef.current && motionPhase === 'closed')
+    );
+    if (shouldOpen) openMotion(triggerRect);
+    previousIsOpenRef.current = isOpen;
+    hasMountedRef.current = true;
+  }, [isOpen, motionPhase, openMotion, openRequest, triggerRect]);
+
+  useEffect(() => {
+    if (!isOpen && motionIsOpen) closeMotion();
+  }, [closeMotion, isOpen, motionIsOpen]);
+
+  if (!motionIsOpen) return null;
   const activeOpportunities = getActiveMarketOpportunities(opportunities);
-  const flipActive = flip && (isOpening || isClosing);
 
-  return (
-    <div
-      style={{ transition: `opacity ${0.2 * speed * (isClosing ? 2.0 : 1)}s ease-out` }}
-      className={`fixed inset-0 z-[65] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm ${isOpening || isClosing ? 'pointer-events-none' : ''} ${isOpening || isClosing ? 'opacity-0' : 'opacity-100'}`}
-      onClick={onClose}
-    >
+  return createPortal(
+    <div ref={overlayRef} data-modal-root style={overlayStyle} aria-hidden={ariaHidden} onClick={closeMotion}>
+      <div ref={backdropRef} data-modal-backdrop aria-hidden="true" style={backdropStyle} />
       <section
-        style={{
-          transition: isClosing
-            ? `transform ${0.75 * speed * 2.0}s cubic-bezier(0.22, 1, 0.36, 1), opacity ${0.25 * speed}s ease-out`
-            : `transform ${0.75 * speed}s cubic-bezier(0.22, 1, 0.36, 1), opacity ${0.75 * speed}s ease-out`,
-          ...(flipActive ? { transform: `translate(${flip.tx}px, ${flip.ty}px) scale(${flip.scale})`, opacity: 0 } : {}),
+        ref={node => {
+          panelRef.current = node;
+          focusRef.current = node;
         }}
-        className={`w-full max-w-lg overflow-hidden rounded-[1.25rem] border border-slate-200/60 bg-white shadow-apple-2xl dark:border-slate-700/40 dark:bg-slate-900 ${isOpening || isClosing ? '' : 'scale-100 opacity-100'}`}
+        role="dialog"
+        aria-modal="true"
+        style={panelStyle}
+        className="w-full max-w-lg overflow-hidden rounded-[1.25rem] border border-slate-200/60 bg-white shadow-apple-2xl dark:border-slate-700/40 dark:bg-slate-900"
         onClick={event => event.stopPropagation()}
         aria-label="市场机会池"
       >
@@ -65,7 +91,7 @@ export const MarketOpportunityPool = ({
             <h3 className="flex items-center text-sm font-bold text-slate-800 dark:text-slate-100"><Radar className="mr-2 text-rose-500" size={18} />市场机会池</h3>
             <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">每日市场复核持续维护；仅提示条件，不会自动建仓。</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="关闭市场机会池" className="rounded-full p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-300"><X size={18} /></button>
+          <button type="button" onClick={closeMotion} aria-label="关闭市场机会池" className="rounded-full p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-300"><X size={18} /></button>
         </header>
         <div className="max-h-[70vh] space-y-3 overflow-y-auto p-4 custom-scrollbar">
           {activeOpportunities.length === 0 ? (
@@ -89,6 +115,7 @@ export const MarketOpportunityPool = ({
           })}
         </div>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 };

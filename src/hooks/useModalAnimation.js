@@ -1,159 +1,451 @@
-// 模态框 FLIP 动画 Hook：计算触发按钮到面板中心的位移与缩放，实现弹出/关闭弹性过渡
-// speed: 0.5 = faster, 1.0 = normal, 2.0 = slower
-//
-// FLIP 动画原理：
-//   opening 阶段将 panel 定位到触发按钮位置（First），浏览器 paint 后通过
-//   双 rAF 切换到居中状态（Last），CSS transition 在两个 paint 之间自动插值。
-//   关闭时 panel 已在居中状态绘制多帧，直接切到 closing → closed 即可反向过渡。
-//   关键：必须使用双 rAF 而非 useLayoutEffect 同步切换，因为条件渲染的模态框
-//   DOM 是全新插入的——浏览器需要至少一帧来"建立"元素，否则 transition 被跳过。
+// 模态框 FLIP 动画 Hook：支持 body 级与局部容器级、可中断反向播放及 WAAPI/CSS 降级
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useScrollLock } from './useScrollLock';
 
-export function useModalAnimation(onClose, triggerRect, speed = 1.0, closeMultiplier = 2.0, zIndex = 50, autoOpen = false, openRequest = 0, onOpenComplete = null) {
-  // autoOpen: 模态框挂载即自动播放 FLIP（初始 phase = 'opening'），
-  // 确保首次 DOM commit 就是起始位置，消除额外一帧 "closed" 导致的动画丢失。
+const EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const BACKDROP_OPEN_DURATION_RATIO = 0.12;
+
+function readComputedValue(element, computed, property, fallback) {
+  const computedValue = computed?.[property];
+  if (computedValue && computedValue !== 'none') return computedValue;
+
+  const inlineValue = element?.style?.[property];
+  if (inlineValue) return inlineValue;
+
+  return computedValue || fallback;
+}
+
+function getAnimationFinished(animation) {
+  if (animation?.finished && typeof animation.finished.then === 'function') {
+    return Promise.resolve(animation.finished).catch(() => undefined);
+  }
+
+  if (typeof animation?.addEventListener === 'function') {
+    return new Promise(resolve => {
+      animation.addEventListener('finish', resolve, { once: true });
+    });
+  }
+
+  return Promise.resolve();
+}
+
+export function useModalAnimation(
+  onClose,
+  triggerRect,
+  speed = 1.0,
+  closeMultiplier = 2.0,
+  zIndex = 50,
+  autoOpen = false,
+  openRequest = 0,
+  onOpenComplete = null,
+  options = {},
+) {
+  const { position = 'fixed', closeOnEscape = true, onCloseStart = null } = options;
   const [phase, setPhase] = useState(autoOpen ? 'opening' : 'closed');
   const [mounted, setMounted] = useState(autoOpen);
   const [activeTriggerRect, setActiveTriggerRect] = useState(triggerRect);
-  const closeTimeoutRef = useRef(null);
-  const rafRef = useRef(null);
-  const openRequestRef = useRef(openRequest);
-  const openCompleteTimeoutRef = useRef(null);
+  const [renderFrame, setRenderFrame] = useState(null);
+  const [motionRequest, setMotionRequest] = useState(0);
 
-  const scrollActive = phase === 'open' || phase === 'opening';
-  useScrollLock(scrollActive);
+  const phaseRef = useRef(phase);
+  const mountedRef = useRef(mounted);
+  const activeTriggerRectRef = useRef(triggerRect);
+  const openRequestRef = useRef(openRequest);
+  const sequenceRef = useRef(0);
+  const motionRef = useRef(null);
+  const overlayRef = useRef(null);
+  const backdropRef = useRef(null);
+  const panelRef = useRef(null);
+  const triggerElementRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  const onCloseStartRef = useRef(onCloseStart);
+  const onOpenCompleteRef = useRef(onOpenComplete);
 
   const openDur = 0.75 * speed;
   const closeDur = 0.75 * speed * closeMultiplier;
-  const closeTimeout = Math.round(780 * speed * closeMultiplier);
-
-  // ====================== cleanup ======================
-  const cleanup = useCallback(() => {
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-    if (closeTimeoutRef.current !== null) {
-      clearTimeout(closeTimeoutRef.current);
-      closeTimeoutRef.current = null;
-    }
-    if (openCompleteTimeoutRef.current !== null) {
-      clearTimeout(openCompleteTimeoutRef.current);
-      openCompleteTimeoutRef.current = null;
-    }
-  }, []);
+  const openDurMs = Math.max(1, Math.round(openDur * 1000));
+  const closeDurMs = Math.max(1, Math.round(closeDur * 1000));
+  // Open the veil quickly so background text becomes unreadable before the panel settles.
+  // Closing remains on the panel's full timeline to avoid a delayed veil.
+  const backdropOpenDurMs = Math.max(1, Math.round(BACKDROP_OPEN_DURATION_RATIO * speed * 1000));
 
   useEffect(() => {
-    return () => { cleanup(); };
-  }, [cleanup]);
-
-  // ====================== open ======================
-  // 仅 autoOpen=false（PortfolioChat 聊天框手动触发）时使用，
-  // autoOpen=true 的模态框已在 useState 初始值中设置为 'opening'，无需再调用。
-  const open = useCallback((nextTriggerRect = triggerRect) => {
-    cleanup();
-    setActiveTriggerRect(nextTriggerRect);
-    setMounted(true);
-    setPhase('opening');
-    // 后续由 useEffect 检测到 phase==='opening' 后通过双 rAF 完成 FLIP
-  }, [cleanup, triggerRect]);
-
-  // 外部每次点击触发按钮都应生成新的请求，即使父组件的 open 状态仍为 true。
-  // 这样关闭动画可以被同一个入口打断，并且不会依赖共享 triggerRect 的对象变化。
-  useEffect(() => {
-    if (openRequestRef.current === openRequest) return;
-    openRequestRef.current = openRequest;
-    if (phase !== 'closing' && phase !== 'closed') return;
-
-    // 让当前提交先完成，再切回 opening，避免在 effect 中同步触发级联渲染。
-    const reopenTimer = setTimeout(open, 0);
-    return () => clearTimeout(reopenTimer);
-  }, [openRequest, phase, open]);
-
-  // phase 变为 'opening' 时，使用双 rAF 确保浏览器至少 paint 一帧起始状态
-  // 再切换到 'open'。不能用 useLayoutEffect 同步切换——条件渲染的模态框 DOM
-  // 是全新插入的，浏览器需要一帧来"建立"元素，否则 CSS transition 会被跳过。
-  useEffect(() => {
-    if (phase !== 'opening') return;
-
-    // 取消上一轮可能残留的 rAF
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-    }
-
-    rafRef.current = requestAnimationFrame(() => {
-      rafRef.current = requestAnimationFrame(() => {
-        rafRef.current = null;
-        setPhase('open');
-      });
-    });
-
-    return () => {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-    };
+    phaseRef.current = phase;
   }, [phase]);
 
   useEffect(() => {
-    if (phase !== 'open') return undefined;
+    mountedRef.current = mounted;
+  }, [mounted]);
 
-    if (openCompleteTimeoutRef.current !== null) {
-      clearTimeout(openCompleteTimeoutRef.current);
-    }
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
-    openCompleteTimeoutRef.current = setTimeout(() => {
-      openCompleteTimeoutRef.current = null;
-      onOpenComplete?.();
-    }, Math.round(openDur * 1000));
+  useEffect(() => {
+    onCloseStartRef.current = onCloseStart;
+  }, [onCloseStart]);
 
-    return () => {
-      if (openCompleteTimeoutRef.current !== null) {
-        clearTimeout(openCompleteTimeoutRef.current);
-        openCompleteTimeoutRef.current = null;
-      }
-    };
-  }, [onOpenComplete, openDur, phase]);
-
-  // ====================== close ======================
-  const close = useCallback(() => {
-    cleanup();
-    setPhase('closing');
-    closeTimeoutRef.current = setTimeout(() => {
-      closeTimeoutRef.current = null;
-      setPhase('closed');
-      setMounted(false);
-      if (onClose) onClose();
-    }, closeTimeout);
-  }, [onClose, closeTimeout, cleanup]);
-
-  // 兜底：外部未调用 open() 但 mounted 被设为 true 时自动触发
-  // ====================== 样式 ======================
-  const isOpen = mounted && phase !== 'closed';
+  useEffect(() => {
+    onOpenCompleteRef.current = onOpenComplete;
+  }, [onOpenComplete]);
 
   const flip = useMemo(() => {
     if (!activeTriggerRect) return { tx: 0, ty: 0, scale: 0.45 };
-    const cx = window.innerWidth / 2;
-    const cy = window.innerHeight / 2;
+
+    const viewportWidth = typeof window === 'undefined' ? 0 : window.innerWidth;
+    const viewportHeight = typeof window === 'undefined' ? 0 : window.innerHeight;
+    const cx = viewportWidth / 2;
+    const cy = viewportHeight / 2;
     const bx = activeTriggerRect.left + activeTriggerRect.width / 2;
     const by = activeTriggerRect.top + activeTriggerRect.height / 2;
     const tx = bx - cx;
     const ty = by - cy;
     const btnScale = Math.min(activeTriggerRect.width / 600, 0.5);
+
     return { tx, ty, scale: Math.max(btnScale, 0.3) };
   }, [activeTriggerRect]);
 
+  const defaultDialogTransform = `translate(${flip.tx}px, ${flip.ty}px) scale(${flip.scale})`;
+  const centerDialogTransform = 'translate(0, 0) scale(1)';
+
+  const cancelMotion = useCallback(() => {
+    const activeMotion = motionRef.current;
+    if (!activeMotion) return;
+
+    activeMotion.cleanup?.();
+    activeMotion.animations?.forEach(animation => {
+      try {
+        animation.cancel?.();
+      } catch {
+        // 已结束或已被浏览器回收的动画无需再次处理。
+      }
+    });
+    motionRef.current = null;
+  }, []);
+
+  const captureFrame = useCallback(() => {
+    if (!mountedRef.current || phaseRef.current === 'closed') return null;
+
+    const panel = panelRef.current;
+    const backdrop = backdropRef.current;
+    if (!panel || !backdrop) return null;
+
+    const panelComputed = window.getComputedStyle(panel);
+    const backdropComputed = window.getComputedStyle(backdrop);
+
+    return {
+      dialog: {
+        transform: readComputedValue(panel, panelComputed, 'transform', centerDialogTransform),
+        opacity: readComputedValue(panel, panelComputed, 'opacity', '1'),
+      },
+      backdrop: {
+        opacity: readComputedValue(backdrop, backdropComputed, 'opacity', '1'),
+      },
+    };
+  }, [centerDialogTransform]);
+
+  const commitFrame = useCallback(frame => {
+    if (!frame) return;
+
+    if (panelRef.current) {
+      panelRef.current.style.transition = 'none';
+      panelRef.current.style.transform = frame.dialog.transform;
+      panelRef.current.style.opacity = frame.dialog.opacity;
+      panelRef.current.style.visibility = 'visible';
+    }
+    if (backdropRef.current) {
+      backdropRef.current.style.transition = 'none';
+      backdropRef.current.style.opacity = frame.backdrop.opacity;
+    }
+  }, []);
+
+  const restoreFocus = useCallback(() => {
+    const trigger = triggerElementRef.current;
+    triggerElementRef.current = null;
+    if (!trigger?.isConnected || typeof trigger.focus !== 'function') return;
+
+    try {
+      trigger.focus({ preventScroll: true });
+    } catch {
+      trigger.focus();
+    }
+  }, []);
+
+  const finishMotion = useCallback((kind, token) => {
+    if (sequenceRef.current !== token) return;
+
+    const activeMotion = motionRef.current;
+    activeMotion?.cleanup?.();
+    activeMotion?.animations?.forEach(animation => {
+      try {
+        animation.cancel?.();
+      } catch {
+        // 动画已经结束时 cancel 可能由浏览器拒绝，忽略即可。
+      }
+    });
+    motionRef.current = null;
+
+    if (kind === 'open') {
+      if (panelRef.current) {
+        panelRef.current.style.transform = centerDialogTransform;
+        panelRef.current.style.opacity = '1';
+      }
+      if (backdropRef.current) backdropRef.current.style.opacity = '1';
+
+      phaseRef.current = 'open';
+      setRenderFrame(null);
+      setPhase('open');
+      onOpenCompleteRef.current?.();
+      return;
+    }
+
+    if (panelRef.current) {
+      panelRef.current.style.transform = defaultDialogTransform;
+      panelRef.current.style.opacity = '0';
+    }
+    if (backdropRef.current) backdropRef.current.style.opacity = '0';
+
+    phaseRef.current = 'closed';
+    mountedRef.current = false;
+    setRenderFrame(null);
+    setPhase('closed');
+    setMounted(false);
+    restoreFocus();
+    onCloseRef.current?.();
+  }, [centerDialogTransform, defaultDialogTransform, restoreFocus]);
+
+  const runCssFallback = useCallback((kind, startFrame, token) => {
+    const panel = panelRef.current;
+    const backdrop = backdropRef.current;
+    if (!panel || !backdrop) return;
+
+    const isOpening = kind === 'open';
+    const panelStart = startFrame?.dialog || {
+      transform: defaultDialogTransform,
+      opacity: '0',
+    };
+    const backdropStart = startFrame?.backdrop || { opacity: '0' };
+    const panelEnd = {
+      transform: isOpening ? centerDialogTransform : defaultDialogTransform,
+      opacity: isOpening ? '1' : '0',
+    };
+    const backdropEnd = { opacity: isOpening ? '1' : '0' };
+    const duration = isOpening ? openDurMs : closeDurMs;
+    const timeout = setTimeout(() => finishMotion(kind, token), duration + 80);
+    let panelDone = false;
+    let backdropDone = false;
+    const onTransitionEnd = event => {
+      if (event.target !== panel && event.target !== backdrop) return;
+      if (event.propertyName !== 'transform' && event.propertyName !== 'opacity') return;
+      if (event.target === panel) panelDone = true;
+      if (event.target === backdrop) backdropDone = true;
+      if (panelDone && backdropDone) finishMotion(kind, token);
+    };
+
+    panel.style.transition = 'none';
+    backdrop.style.transition = 'none';
+    panel.style.transform = panelStart.transform;
+    panel.style.opacity = panelStart.opacity;
+    backdrop.style.opacity = backdropStart.opacity;
+    panel.addEventListener('transitionend', onTransitionEnd);
+    backdrop.addEventListener('transitionend', onTransitionEnd);
+    void panel.offsetWidth;
+
+    const frame = () => {
+      if (sequenceRef.current !== token) return;
+
+      panel.style.transition = `transform ${duration}ms ${EASING}, opacity ${duration}ms ${EASING}`;
+      backdrop.style.transition = `opacity ${isOpening ? backdropOpenDurMs : duration}ms ${EASING}`;
+      panel.style.transform = panelEnd.transform;
+      panel.style.opacity = panelEnd.opacity;
+      backdrop.style.opacity = backdropEnd.opacity;
+    };
+    const frameId = requestAnimationFrame(frame);
+
+    motionRef.current = {
+      animations: [],
+      cleanup: () => {
+        clearTimeout(timeout);
+        cancelAnimationFrame(frameId);
+        panel.removeEventListener('transitionend', onTransitionEnd);
+        backdrop.removeEventListener('transitionend', onTransitionEnd);
+      },
+    };
+  }, [backdropOpenDurMs, centerDialogTransform, closeDurMs, defaultDialogTransform, finishMotion, openDurMs]);
+
+  const startMotion = useCallback((kind, capturedFrame, token) => {
+    const panel = panelRef.current;
+    const backdrop = backdropRef.current;
+    if (sequenceRef.current !== token) return;
+
+    if (!panel || !backdrop) {
+      const timeout = setTimeout(
+        () => finishMotion(kind, token),
+        kind === 'open' ? Math.min(openDurMs, 32) : closeDurMs,
+      );
+      motionRef.current = {
+        animations: [],
+        cleanup: () => clearTimeout(timeout),
+      };
+      return;
+    }
+
+    const isOpening = kind === 'open';
+    const startFrame = capturedFrame || (isOpening ? {
+      // A normal open must be opaque from its first painted frame so the page
+      // underneath never shows through the dialog while FLIP settles.
+      dialog: { transform: defaultDialogTransform, opacity: '1' },
+      // The veil must already cover the page on the first painted frame.
+      backdrop: { opacity: '1' },
+    } : {
+      dialog: { transform: centerDialogTransform, opacity: '1' },
+      backdrop: { opacity: '1' },
+    });
+    const endFrame = isOpening ? {
+      dialog: { transform: centerDialogTransform, opacity: '1' },
+      backdrop: { opacity: '1' },
+    } : {
+      dialog: { transform: defaultDialogTransform, opacity: '0' },
+      backdrop: { opacity: '0' },
+    };
+
+    panel.style.visibility = 'visible';
+    panel.style.transition = 'none';
+    panel.style.transform = startFrame.dialog.transform;
+    panel.style.opacity = startFrame.dialog.opacity;
+    backdrop.style.opacity = startFrame.backdrop.opacity;
+
+    const supportsWaapi = typeof panel.animate === 'function' && typeof backdrop.animate === 'function';
+    if (!supportsWaapi) {
+      runCssFallback(kind, startFrame, token);
+      return;
+    }
+
+    const panelKeyframes = [
+      { transform: startFrame.dialog.transform, opacity: startFrame.dialog.opacity },
+      { transform: endFrame.dialog.transform, opacity: endFrame.dialog.opacity },
+    ];
+    const backdropKeyframes = [
+      { opacity: startFrame.backdrop.opacity },
+      { opacity: endFrame.backdrop.opacity },
+    ];
+
+    let panelAnimation;
+    let backdropAnimation;
+    try {
+      panelAnimation = panel.animate(panelKeyframes, {
+        duration: isOpening ? openDurMs : closeDurMs,
+        easing: EASING,
+        fill: 'both',
+      });
+      backdropAnimation = backdrop.animate(backdropKeyframes, {
+        duration: isOpening ? backdropOpenDurMs : closeDurMs,
+        easing: EASING,
+        fill: 'both',
+      });
+    } catch {
+      runCssFallback(kind, startFrame, token);
+      return;
+    }
+
+    motionRef.current = { animations: [panelAnimation, backdropAnimation] };
+    Promise.all([
+      getAnimationFinished(panelAnimation),
+      getAnimationFinished(backdropAnimation),
+    ]).then(() => finishMotion(kind, token));
+  }, [backdropOpenDurMs, centerDialogTransform, closeDurMs, defaultDialogTransform, finishMotion, openDurMs, runCssFallback]);
+
+  const open = useCallback((nextTriggerRect = triggerRect) => {
+    const capturedFrame = captureFrame();
+    commitFrame(capturedFrame);
+    sequenceRef.current += 1;
+    cancelMotion();
+
+    const activeElement = typeof document === 'undefined' ? null : document.activeElement;
+    if (activeElement && activeElement !== document.body && activeElement !== overlayRef.current) {
+      triggerElementRef.current = activeElement;
+    }
+
+    activeTriggerRectRef.current = nextTriggerRect;
+    setActiveTriggerRect(nextTriggerRect);
+    setRenderFrame(capturedFrame);
+    mountedRef.current = true;
+    phaseRef.current = 'opening';
+    setMounted(true);
+    setPhase('opening');
+    setMotionRequest(request => request + 1);
+  }, [captureFrame, cancelMotion, commitFrame, triggerRect]);
+
+  const close = useCallback(() => {
+    if (!mountedRef.current || phaseRef.current === 'closed' || phaseRef.current === 'closing') return;
+
+    const capturedFrame = captureFrame();
+    commitFrame(capturedFrame);
+    sequenceRef.current += 1;
+    cancelMotion();
+    onCloseStartRef.current?.();
+    setRenderFrame(capturedFrame);
+    phaseRef.current = 'closing';
+    setPhase('closing');
+    setMotionRequest(request => request + 1);
+  }, [captureFrame, cancelMotion, commitFrame]);
+
+  useEffect(() => {
+    if (!mounted || (phase !== 'opening' && phase !== 'closing')) return undefined;
+
+    const token = sequenceRef.current;
+    startMotion(phase === 'opening' ? 'open' : 'close', renderFrame, token);
+    return undefined;
+  }, [motionRequest, mounted, phase, renderFrame, startMotion]);
+
+  useEffect(() => {
+    if (autoOpen && !triggerElementRef.current) {
+      const activeElement = document.activeElement;
+      if (activeElement && activeElement !== document.body) triggerElementRef.current = activeElement;
+    }
+  }, [autoOpen]);
+
+  useEffect(() => {
+    if (openRequestRef.current === openRequest) return undefined;
+    openRequestRef.current = openRequest;
+    if (phaseRef.current !== 'closing' && phaseRef.current !== 'closed') return undefined;
+
+    const reopenTimer = setTimeout(() => open(triggerRect), 0);
+    return () => clearTimeout(reopenTimer);
+  }, [openRequest, open, triggerRect]);
+
+  useEffect(() => {
+    if (!closeOnEscape || !mounted) return undefined;
+
+    const handleKeyDown = event => {
+      if (event.key !== 'Escape' || phaseRef.current === 'closed') return;
+      event.preventDefault();
+      close();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [close, closeOnEscape, mounted]);
+
+  useEffect(() => {
+    return () => {
+      sequenceRef.current += 1;
+      cancelMotion();
+    };
+  }, [cancelMotion]);
+
+  useScrollLock(mounted && phase !== 'closed');
+
+  const isOpen = mounted && phase !== 'closed';
+  const ariaHidden = phase !== 'open';
   const overlayStyle = {
-    pointerEvents: (phase === 'open' || phase === 'opening') ? 'auto' : 'none',
-    position: 'fixed',
+    pointerEvents: phase === 'closing' ? 'none' : isOpen ? 'auto' : 'none',
+    position,
     inset: 0,
     zIndex,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
+    display: 'grid',
+    placeItems: 'center',
     padding: '1rem',
+    visibility: isOpen ? 'visible' : 'hidden',
   };
 
   const backdropStyle = {
@@ -162,29 +454,33 @@ export function useModalAnimation(onClose, triggerRect, speed = 1.0, closeMultip
     backgroundColor: 'rgba(0, 0, 0, 0.4)',
     backdropFilter: 'blur(4px)',
     WebkitBackdropFilter: 'blur(4px)',
-    opacity: phase === 'open' ? 1 : 0,
+    opacity: phase === 'open' ? 1 : renderFrame?.backdrop?.opacity ?? (phase === 'opening' ? 1 : 0),
     pointerEvents: 'none',
-    transition: phase === 'closing'
-      ? `opacity ${0.15 * speed}s ease-in`
-      : `opacity ${0.4 * speed}s ease-out`,
+    transition: `opacity ${phase === 'closing' ? closeDurMs : backdropOpenDurMs}ms ${EASING}`,
   };
-
-  const panelTransition = phase === 'opening'
-    ? 'none'
-    : phase === 'closing'
-    ? `transform ${closeDur}s cubic-bezier(0.22, 1, 0.36, 1), opacity ${0.25 * speed}s ease-out`
-    : `transform ${openDur}s cubic-bezier(0.22, 1, 0.36, 1), opacity ${openDur}s ease-out`;
 
   const panelStyle = {
     position: 'relative',
     zIndex: 1,
-    transition: panelTransition,
+    transition: 'none',
     transform: phase === 'open'
-      ? 'translate(0, 0) scale(1)'
-      : `translate(${flip.tx}px, ${flip.ty}px) scale(${flip.scale})`,
-    opacity: (phase === 'open' || phase === 'opening') ? 1 : 0,
-    visibility: (phase === 'open' || phase === 'opening' || phase === 'closing') ? 'visible' : 'hidden',
+      ? centerDialogTransform
+      : renderFrame?.dialog?.transform ?? defaultDialogTransform,
+    opacity: phase === 'open' ? 1 : renderFrame?.dialog?.opacity ?? (phase === 'opening' ? 1 : 0),
+    visibility: isOpen ? 'visible' : 'hidden',
   };
 
-  return { isOpen, phase, open, close, overlayStyle, backdropStyle, panelStyle };
+  return {
+    isOpen,
+    phase,
+    open,
+    close,
+    overlayStyle,
+    backdropStyle,
+    panelStyle,
+    overlayRef,
+    backdropRef,
+    panelRef,
+    ariaHidden,
+  };
 }

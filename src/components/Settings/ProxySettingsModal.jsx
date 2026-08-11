@@ -1,5 +1,6 @@
 // 设置面板组件：全局配置中心，管理 AI 供应商、API 密钥、代理模式、数据源、行情刷新等参数
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Settings, X, Database, PieChart, Cloud, Sparkles, Bell, Plus } from 'lucide-react';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { AppleSelect } from '../UI/AppleSelect';
@@ -29,8 +30,22 @@ export const ProxySettingsModal = ({ settings, onSave, onClose, triggerRect, ope
   const [cfWorkerSecret, setCfWorkerSecret] = useState(settings.cfWorkerSecret || '');
   const [animSpeed, setAnimSpeed] = useState(settings.animationSpeed || 1.0);
   const [saveError, setSaveError] = useState('');
-  const { isOpen, phase, close: animClose, overlayStyle, backdropStyle, panelStyle } = useModalAnimation(onClose, triggerRect, animSpeed, undefined, undefined, true, openRequest);
-  const focusRef = useFocusTrap(phase === 'open');
+  const {
+    isOpen,
+    close: animClose,
+    overlayStyle,
+    backdropStyle,
+    panelStyle,
+    overlayRef,
+    backdropRef,
+    panelRef,
+    ariaHidden,
+  } = useModalAnimation(onClose, triggerRect, animSpeed, undefined, undefined, true, openRequest);
+  const focusRef = useFocusTrap(isOpen);
+  const setPanelRef = node => {
+    panelRef.current = node;
+    focusRef.current = node;
+  };
 
   // 自定义 AI 提供商
   const [customProviders, setCustomProviders] = useState(settings.customAiProviders || []);
@@ -92,10 +107,10 @@ export const ProxySettingsModal = ({ settings, onSave, onClose, triggerRect, ope
 
   if (!isOpen) return null;
 
-  return (
-    <div style={overlayStyle} onClick={handleClose}>
-      <div data-modal-backdrop aria-hidden="true" style={backdropStyle} />
-      <div ref={focusRef} style={panelStyle} className="bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl w-full max-w-4xl overflow-hidden border border-slate-200/60 dark:border-slate-700/40" onClick={e => e.stopPropagation()}>
+  return createPortal(
+    <div ref={overlayRef} data-modal-root style={overlayStyle} aria-hidden={ariaHidden} onClick={handleClose}>
+      <div ref={backdropRef} data-modal-backdrop aria-hidden="true" style={backdropStyle} />
+      <div ref={setPanelRef} role="dialog" aria-modal="true" style={panelStyle} className="bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl w-full max-w-4xl overflow-hidden border border-slate-200/60 dark:border-slate-700/40" onClick={e => e.stopPropagation()}>
         
         <div className="flex justify-between items-center p-6 border-b border-slate-200/60 dark:border-slate-700/40 bg-white/80 dark:bg-slate-900/80 backdrop-blur-glass">
           <h3 className="text-lg font-bold flex items-center text-slate-800 dark:text-white tracking-tight"><Settings className="mr-2 text-blue-500 transition-transform hover:rotate-90 duration-500" size={20} /> 系统全局设置</h3>
@@ -361,6 +376,7 @@ export const ProxySettingsModal = ({ settings, onSave, onClose, triggerRect, ope
           <button type="button" onClick={handleSave} className="px-6 py-2.5 rounded-full bg-blue-500 hover:bg-blue-600 text-white font-medium shadow-apple-sm transition-all active:scale-[0.97]">保存设置</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

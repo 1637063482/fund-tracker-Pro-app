@@ -1,5 +1,6 @@
 // 基金详情弹窗组件：展示单只基金的 AI 深度分析报告，支持从 Firestore 缓存读取或重新生成
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { RefreshCw, X, BarChart2, Award, User, PieChart, Calendar, TrendingDown, Target, Activity, Sparkles, AlertTriangle, Send, Check } from 'lucide-react';
 import { renderMarkdown } from '../../utils/renderMarkdown';
 import { analyzeFundWithAI } from '../../utils/ai';
@@ -8,8 +9,22 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useModalAnimation } from '../../hooks/useModalAnimation';
 
 export const FundProfileModal = ({ fund, profile, marketData, settings, onClose, triggerRect, openRequest = 0 }) => {
-  const { isOpen, close, overlayStyle, backdropStyle, panelStyle } = useModalAnimation(onClose, triggerRect, settings.animationSpeed || 1.0, undefined, undefined, true, openRequest);
+  const {
+    isOpen,
+    close,
+    overlayStyle,
+    backdropStyle,
+    panelStyle,
+    overlayRef,
+    backdropRef,
+    panelRef,
+    ariaHidden,
+  } = useModalAnimation(onClose, triggerRect, settings.animationSpeed || 1.0, undefined, undefined, true, openRequest);
   const focusRef = useFocusTrap(isOpen);
+  const setPanelRef = useCallback(node => {
+    panelRef.current = node;
+    focusRef.current = node;
+  }, [focusRef, panelRef]);
   const[aiReport, setAiReport] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
@@ -17,10 +32,7 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, onClose,
   const[isPushing, setIsPushing] = useState(false);
   const [pushSuccess, setPushSuccess] = useState(false);
 
-  const handleClose = () => {
-    setIsClosing(true);
-    setTimeout(onClose, 250); 
-  };
+  const handleClose = () => close();
 
   const handleRunAiAnalysis = async () => {
     if (!settings.aiApiKey && !settings.geminiApiKey && !settings.deepseekApiKey && !settings.siliconflowApiKey) {
@@ -98,14 +110,15 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, onClose,
   };
 
   if (!profile) {
-    return (
-      <div style={overlayStyle} onClick={close}>
-        <div data-modal-backdrop aria-hidden="true" style={backdropStyle} />
-        <div style={panelStyle} className="bg-white dark:bg-slate-900 p-8 rounded-[1.25rem] flex flex-col items-center shadow-apple-2xl" onClick={e => e.stopPropagation()}>
+    return createPortal(
+      <div ref={overlayRef} data-modal-root style={overlayStyle} aria-hidden={ariaHidden} onClick={close}>
+        <div ref={backdropRef} data-modal-backdrop aria-hidden="true" style={backdropStyle} />
+        <div ref={setPanelRef} role="dialog" aria-modal="true" style={panelStyle} className="bg-white dark:bg-slate-900 p-8 rounded-[1.25rem] flex flex-col items-center shadow-apple-2xl" onClick={e => e.stopPropagation()}>
           <RefreshCw size={32} className="animate-spin text-blue-500 mb-4" />
           <p className="text-slate-500 dark:text-slate-400 font-medium">正在深度解析底层配置...</p>
         </div>
-      </div>
+      </div>,
+      document.body,
     );
   }
 
@@ -133,10 +146,10 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, onClose,
   const aiName = settings.aiProvider === 'siliconflow' ? 'SiliconFlow (DeepSeek)'
                : (settings.aiProvider === 'deepseek' ? 'DeepSeek 官方' : 'Google Gemini');
 
-  return (
-    <div style={overlayStyle} onClick={close}>
-      <div data-modal-backdrop aria-hidden="true" style={backdropStyle} />
-      <div ref={focusRef} style={panelStyle} className="bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col border border-slate-200/60 dark:border-slate-700/40" onClick={e => e.stopPropagation()}>
+  return createPortal(
+    <div ref={overlayRef} data-modal-root style={overlayStyle} aria-hidden={ariaHidden} onClick={close}>
+      <div ref={backdropRef} data-modal-backdrop aria-hidden="true" style={backdropStyle} />
+      <div ref={setPanelRef} role="dialog" aria-modal="true" style={panelStyle} className="bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col border border-slate-200/60 dark:border-slate-700/40" onClick={e => e.stopPropagation()}>
         
         <div className="shrink-0 bg-gradient-to-r from-blue-600 to-indigo-600 p-5 sm:p-6 text-white relative overflow-hidden">
           <div className="absolute right-0 top-0 opacity-10 transform scale-150 -translate-y-4 translate-x-4">
@@ -292,6 +305,7 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, onClose,
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

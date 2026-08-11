@@ -1,5 +1,6 @@
 // 投资组合分析弹窗组件：AI 驱动的全盘持仓体检，包含 X 光透视、风险评级、相关性分析与优化建议
 import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Sparkles, RefreshCw, AlertTriangle, PieChart, Send, Check, Layers, AlertOctagon, Search, Play } from 'lucide-react';
 import { analyzePortfolioWithAI } from '../../utils/ai';
 import { toFeishuMarkdown } from '../../utils/feishuMarkdown';
@@ -16,8 +17,23 @@ export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, f
   const [aiReport, setAiReport] = useState(null);
   const[aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
-  const { isOpen, open, close, overlayStyle, backdropStyle, panelStyle } = useModalAnimation(onClose, triggerRect, settings.animationSpeed || 1.0, undefined, undefined, false, openRequest);
+  const {
+    isOpen,
+    open,
+    close,
+    overlayStyle,
+    backdropStyle,
+    panelStyle,
+    overlayRef,
+    backdropRef,
+    panelRef,
+    ariaHidden,
+  } = useModalAnimation(onClose, triggerRect, settings.animationSpeed || 1.0, undefined, undefined, false, openRequest);
   const focusRef = useFocusTrap(isOpen);
+  const setPanelRef = node => {
+    panelRef.current = node;
+    focusRef.current = node;
+  };
 
   useEffect(() => { open(); }, []);
 
@@ -90,10 +106,10 @@ export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, f
   
   const aiName = settings.aiProvider === 'siliconflow' ? 'SiliconFlow (DeepSeek)' : (settings.aiProvider === 'deepseek' ? 'DeepSeek 官方' : 'Google Gemini');
 
-  return (
-    <div style={overlayStyle} onClick={handleClose}>
-      <div data-modal-backdrop aria-hidden="true" style={backdropStyle} />
-      <div ref={focusRef} style={panelStyle} className="bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl w-full max-w-3xl max-h-[90vh] overflow-hidden flex flex-col border border-slate-200/60 dark:border-slate-700/40" onClick={e => e.stopPropagation()}>
+  return createPortal(
+    <div ref={overlayRef} data-modal-root style={overlayStyle} aria-hidden={ariaHidden} onClick={handleClose}>
+      <div ref={backdropRef} data-modal-backdrop aria-hidden="true" style={backdropStyle} />
+      <div ref={setPanelRef} role="dialog" aria-modal="true" style={panelStyle} className="bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl w-full max-w-3xl max-h-[90vh] overflow-hidden flex flex-col border border-slate-200/60 dark:border-slate-700/40" onClick={e => e.stopPropagation()}>
         
         <div className="flex justify-between items-center p-6 border-b border-slate-200/60 dark:border-slate-700/40 bg-white/80 dark:bg-slate-900/80 backdrop-blur-glass shrink-0">
           <h3 className="text-lg font-bold flex items-center text-slate-800 dark:text-white tracking-tight">
@@ -105,7 +121,7 @@ export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, f
         <div className="p-6 overflow-y-auto custom-scrollbar flex-1 bg-white dark:bg-slate-900">
             
             {!aiReport && !aiLoading && !aiError && (
-               <div className="animate-in fade-in zoom-in">
+               <div>
                  
                  <div className="apple-card p-5 mb-8">
                     <div className="flex items-center justify-between mb-4">
@@ -239,6 +255,7 @@ export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, f
             )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
