@@ -141,6 +141,37 @@ describe('analysis modal integration with the test flag enabled', () => {
     expect(analysisSpies.fund).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the configured OpenAI and custom provider labels in the analysis action', () => {
+    const { unmount } = render(
+      <FundProfileModal
+        fund={fund}
+        profile={profile}
+        marketData={[]}
+        settings={settings}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /OpenAI/ })).toBeInTheDocument();
+    unmount();
+
+    render(
+      <FundProfileModal
+        fund={fund}
+        profile={profile}
+        marketData={[]}
+        settings={{
+          ...settings,
+          aiProvider: 'custom_local',
+          customAiProviders: [{ id: 'custom_local', name: 'Local LLM', key: 'custom-key' }],
+        }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /Local LLM/ })).toBeInTheDocument();
+  });
+
   it('allows cancelling an in-flight single-fund analysis request', async () => {
     let resolveAnalysis;
     analysisSpies.fund.mockImplementation((_settings, _fund, _profile, _marketData, options) => {
@@ -230,7 +261,11 @@ describe('analysis modal integration with the test flag enabled', () => {
   });
 
   it('surfaces provider and degraded-snapshot failures in both entry paths', async () => {
-    analysisSpies.fund.mockRejectedValue(new Error('前置行情 DEGRADED：market data missing'));
+    analysisSpies.fund.mockRejectedValue(Object.assign(new Error('前置行情 DEGRADED：market data missing'), {
+      code: 'AI_MARKET_DATA_UNAVAILABLE',
+      status: 'DEGRADED',
+      reason: 'market data missing',
+    }));
     const { unmount } = render(
       <FundProfileModal
         fund={fund}
@@ -241,7 +276,7 @@ describe('analysis modal integration with the test flag enabled', () => {
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: /召唤/ }));
-    expect(await screen.findByText(/前置行情 DEGRADED/)).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/行情数据 DEGRADED/);
     unmount();
 
     analysisSpies.portfolio.mockRejectedValue(new Error('provider unavailable'));

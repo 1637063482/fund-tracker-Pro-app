@@ -1,6 +1,20 @@
 // AI 供应商配置解析模块：统一解析各 AI 供应商的 API Key、模型名称与端点地址，消除多处重复代码
 const getProviderId = (settings = {}) => settings.aiProvider || 'gemini';
 
+export const getProviderLabel = (settings = {}) => {
+  const providerId = getProviderId(settings);
+  if (providerId.startsWith('custom_')) {
+    const custom = (settings.customAiProviders || []).find(provider => provider.id === providerId);
+    return custom?.name || `自定义兼容 provider (${providerId})`;
+  }
+  return {
+    gemini: 'Google Gemini',
+    deepseek: 'DeepSeek 官方',
+    siliconflow: 'SiliconFlow (DeepSeek)',
+    openai: 'OpenAI',
+  }[providerId] || providerId;
+};
+
 export const hasConfiguredProviderKey = (settings = {}) => {
   const providerId = getProviderId(settings);
   if (providerId.startsWith('custom_')) {

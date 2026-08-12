@@ -13,9 +13,42 @@ const PBC_LPR_INDEX_URL = 'https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/1
 
 const STATUS_VALUES = new Set(['READY', 'MISSING', 'STALE', 'DEGRADED', 'DISABLED']);
 
-const requestOptions = () => {
+const createAbortError = reason => {
+  if (reason?.name === 'AbortError') return reason;
+  const error = new Error('请求已取消');
+  error.name = 'AbortError';
+  if (reason !== undefined) error.cause = reason;
+  return error;
+};
+
+const throwIfAborted = signal => {
+  if (signal?.aborted) throw createAbortError(signal.reason);
+};
+
+const withAbort = (promise, signal) => {
+  if (!signal) return promise;
+  throwIfAborted(signal);
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(createAbortError(signal.reason));
+    signal.addEventListener('abort', onAbort, { once: true });
+    Promise.resolve(promise).then(
+      value => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      error => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+};
+
+const requestOptions = signal => {
   const options = { cache: 'no-store' };
-  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+  if (signal) {
+    options.signal = signal;
+  } else if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
     options.signal = AbortSignal.timeout(10000);
   }
   return options;
@@ -164,7 +197,7 @@ const unwrapJson = (raw) => {
   return parsed?.contents != null ? unwrapJson(parsed.contents) : parsed;
 };
 
-const fetchJsonWithFallback = async (settings, targetUrl) => {
+const fetchJsonWithFallback = async (settings, targetUrl, signal) => {
   const candidates = [];
   if (settings.proxyMode === 'custom' && settings.customProxyUrl) {
     candidates.push({ source: 'custom-proxy', url: buildProxyUrl(settings, targetUrl) });
@@ -174,12 +207,14 @@ const fetchJsonWithFallback = async (settings, targetUrl) => {
 
   const errors = [];
   for (const candidate of candidates) {
+    throwIfAborted(signal);
     try {
-      const response = await fetch(candidate.url, requestOptions());
+      const response = await fetch(candidate.url, requestOptions(signal));
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const raw = await response.text();
       return { data: unwrapJson(raw), source: candidate.source };
     } catch (error) {
+      if (signal?.aborted) throw createAbortError(signal.reason);
       errors.push(`${candidate.source}: ${error.message}`);
     }
   }
@@ -196,7 +231,7 @@ const unwrapText = (raw) => {
   }
 };
 
-const fetchTextWithFallback = async (settings, targetUrl) => {
+const fetchTextWithFallback = async (settings, targetUrl, signal) => {
   const candidates = [];
   if (settings.proxyMode === 'custom' && settings.customProxyUrl) {
     candidates.push({ source: 'custom-proxy', url: buildProxyUrl(settings, targetUrl) });
@@ -206,11 +241,13 @@ const fetchTextWithFallback = async (settings, targetUrl) => {
 
   const errors = [];
   for (const candidate of candidates) {
+    throwIfAborted(signal);
     try {
-      const response = await fetch(candidate.url, requestOptions());
+      const response = await fetch(candidate.url, requestOptions(signal));
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return { text: unwrapText(await response.text()), source: candidate.source };
     } catch (error) {
+      if (signal?.aborted) throw createAbortError(signal.reason);
       errors.push(`${candidate.source}: ${error.message}`);
     }
   }
@@ -319,11 +356,11 @@ export const parsePbcMacroReport = (html, source, title) => {
   };
 };
 
-const fetchPbcMacroReport = async (settings) => {
-  const index = await fetchTextWithFallback(settings, PBC_DATA_INDEX_URL);
+const fetchPbcMacroReport = async (settings, signal) => {
+  const index = await fetchTextWithFallback(settings, PBC_DATA_INDEX_URL, signal);
   const article = findLatestPbcArticle(index.text, PBC_DATA_INDEX_URL, title => title.includes('金融统计数据报告'));
   if (!article) throw new Error('央行数据解读页未找到最新金融统计数据报告');
-  const report = await fetchTextWithFallback(settings, article.url);
+  const report = await fetchTextWithFallback(settings, article.url, signal);
   return {
     ...parsePbcMacroReport(report.text, `PBC official report (${report.source})`, article.title),
     reportUrl: article.url,
@@ -343,18 +380,19 @@ export const parseLprReport = (html, source, title) => {
   };
 };
 
-const fetchPbcLprReport = async (settings) => {
-  const index = await fetchTextWithFallback(settings, PBC_LPR_INDEX_URL);
+const fetchPbcLprReport = async (settings, signal) => {
+  const index = await fetchTextWithFallback(settings, PBC_LPR_INDEX_URL, signal);
   const article = findLatestPbcArticle(index.text, PBC_LPR_INDEX_URL, title => title.includes('贷款市场报价利率'));
   if (!article) throw new Error('央行LPR页面未找到最新公告');
-  const report = await fetchTextWithFallback(settings, article.url);
+  const report = await fetchTextWithFallback(settings, article.url, signal);
   return {
     ...parseLprReport(report.text, `PBC official LPR (${report.source})`, article.title),
     reportUrl: article.url,
   };
 };
 
-const fetchMacroSnapshot = async (settings, fetchedAt) => {
+const fetchMacroSnapshot = async (settings, fetchedAt, signal) => {
+  throwIfAborted(signal);
   const values = {};
   const errors = [];
   const requests = [
@@ -364,13 +402,14 @@ const fetchMacroSnapshot = async (settings, fetchedAt) => {
 
   const eastmoneyResults = await Promise.all(requests.map(async ([key, url, candidates, label]) => {
     try {
-      const result = await fetchJsonWithFallback(settings, url);
+      const result = await fetchJsonWithFallback(settings, url, signal);
       const report = parseMacroReport(result.data, `Eastmoney ${result.source}`, candidates, label);
       return { key, report };
     } catch (error) {
       return { label, error };
     }
   }));
+  throwIfAborted(signal);
   for (const item of eastmoneyResults) {
     if (item.error) {
       errors.push(`${item.label}: ${item.error.message}`);
@@ -382,9 +421,10 @@ const fetchMacroSnapshot = async (settings, fetchedAt) => {
   }
 
   const [pbcResult, lprResult] = await Promise.allSettled([
-    fetchPbcMacroReport(settings),
-    fetchPbcLprReport(settings),
+    fetchPbcMacroReport(settings, signal),
+    fetchPbcLprReport(settings, signal),
   ]);
+  throwIfAborted(signal);
   if (pbcResult.status === 'fulfilled') {
     const pbc = pbcResult.value;
     Object.assign(values, pbc.values);
@@ -420,22 +460,25 @@ const fetchMacroSnapshot = async (settings, fetchedAt) => {
   });
 };
 
-const loadPriorTurnover = async (firestoreContext, excludeDate) => {
+const loadPriorTurnover = async (firestoreContext, excludeDate, signal) => {
   if (!firestoreContext?.db || !firestoreContext.userId || !firestoreContext.appId) return [];
 
   const collections = ['market_quant_snapshots', 'market_assessments', 'legacy_scoring_snapshots', 'scoring_snapshots'];
   const rows = [];
   for (const collectionName of collections) {
+    throwIfAborted(signal);
     try {
       const ref = collection(firestoreContext.db, 'artifacts', firestoreContext.appId, 'users', firestoreContext.userId, collectionName);
       let snapshot;
       try {
-        snapshot = await getDocs(query(ref, orderBy('fetchedAt', 'desc'), limit(30)));
+        snapshot = await withAbort(getDocs(query(ref, orderBy('fetchedAt', 'desc'), limit(30))), signal);
       } catch {
         // Old collections may not have fetchedAt or a usable index. A bounded
         // unordered read still lets the snapshot explain whether VR is ready.
-        snapshot = await getDocs(query(ref, limit(30)));
+        throwIfAborted(signal);
+        snapshot = await withAbort(getDocs(query(ref, limit(30))), signal);
       }
+      throwIfAborted(signal);
       snapshot.forEach(docSnap => {
         const data = docSnap.data();
         const value = data?.features?.turnover?.todayTurnoverYi
@@ -448,6 +491,7 @@ const loadPriorTurnover = async (firestoreContext, excludeDate) => {
       // 某些旧集合没有 fetchedAt 索引或权限时，继续检查下一个集合并保留缺失状态。
     }
   }
+  throwIfAborted(signal);
   return [...new Map(rows
     .filter(row => !excludeDate || String(row.date) !== String(excludeDate))
     .map(row => [row.date, row])).values()]
@@ -455,7 +499,8 @@ const loadPriorTurnover = async (firestoreContext, excludeDate) => {
     .map(row => row.value);
 };
 
-export const persistQuantitativeSnapshot = async (snapshot, firestoreContext) => {
+export const persistQuantitativeSnapshot = async (snapshot, firestoreContext, signal) => {
+  throwIfAborted(signal);
   if (!snapshot || !firestoreContext?.db || !firestoreContext.userId || !firestoreContext.appId) {
     return { persisted: false, reason: 'missing_firestore_context' };
   }
@@ -465,11 +510,12 @@ export const persistQuantitativeSnapshot = async (snapshot, firestoreContext) =>
   const persistedSnapshot = { ...snapshot };
   delete persistedSnapshot.text;
   delete persistedSnapshot.marketText;
-  await setDoc(doc(firestoreContext.db, ...path), {
+  await withAbort(setDoc(doc(firestoreContext.db, ...path), {
     ...persistedSnapshot,
     date,
     persistedAt: new Date().toISOString(),
-  }, { merge: true });
+  }, { merge: true }), signal);
+  throwIfAborted(signal);
   return { persisted: true, date };
 };
 
@@ -519,9 +565,10 @@ export const createDisabledQuantitativeSnapshot = (reason = '本轮未开启大�
   return { ...snapshot, text: formatQuantitativeSnapshot(snapshot) };
 };
 
-const fetchSectorFlowSnapshot = async (settings, fetchedAt) => {
+const fetchSectorFlowSnapshot = async (settings, fetchedAt, signal) => {
   try {
-    const result = await fetchJsonWithFallback(settings, SECTOR_FLOW_URL);
+    throwIfAborted(signal);
+    const result = await fetchJsonWithFallback(settings, SECTOR_FLOW_URL, signal);
     const rows = result.data?.data?.diff || [];
     const parsed = rows.map(row => ({
       code: row.f12 || null,
@@ -549,6 +596,7 @@ const fetchSectorFlowSnapshot = async (settings, fetchedAt) => {
       },
     });
   } catch (error) {
+    if (signal?.aborted) throw createAbortError(signal.reason);
     return createDatasetStatus('MISSING', {
       source: 'Eastmoney push2delay sector flow + custom proxy + AllOrigins',
       sourceUrl: SECTOR_FLOW_URL,
@@ -559,6 +607,8 @@ const fetchSectorFlowSnapshot = async (settings, fetchedAt) => {
 };
 
 export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => {
+  const { signal } = options;
+  throwIfAborted(signal);
   const fetchedAt = new Date().toISOString();
   const marketEnabled = options.marketEnabled !== false;
   const marketQuoteUrl = `https://qt.gtimg.cn/q=${buildMarketQuoteQuery()}`;
@@ -575,9 +625,10 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
   let marketResult = null;
   try {
     if (marketEnabled) {
-      marketResult = await fetchAdvancedMarketSnapshot(settings, options.depth || 'full');
+      marketResult = await fetchAdvancedMarketSnapshot(settings, options.depth || 'full', { signal });
     }
   } catch (error) {
+    if (signal?.aborted) throw createAbortError(signal.reason);
     emptyMarket.reason = `行情雷达失败：${error.message}`;
   }
 
@@ -590,7 +641,8 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
     market?.limitDownCount,
   );
   const todayTurnover = market?.todayTurnoverYi ?? null;
-  const priorTurnover = await loadPriorTurnover(options.firestoreContext, shanghaiDate(fetchedAt));
+  throwIfAborted(signal);
+  const priorTurnover = await loadPriorTurnover(options.firestoreContext, shanghaiDate(fetchedAt), signal);
   const turnoverFeatures = calculateTurnoverFeatures(todayTurnover, priorTurnover);
   const turnover = createDatasetStatus(turnoverFeatures.status, {
     source: 'Tencent index quote + persisted market snapshots',
@@ -606,9 +658,11 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
 
   let northbound;
   try {
-    const result = await fetchJsonWithFallback(settings, NORTHBOUND_URL);
+    throwIfAborted(signal);
+    const result = await fetchJsonWithFallback(settings, NORTHBOUND_URL, signal);
     northbound = parseNorthbound(result.data, result.source, fetchedAt);
   } catch (error) {
+    if (signal?.aborted) throw createAbortError(signal.reason);
     northbound = createDatasetStatus('MISSING', {
       source: 'Eastmoney push2delay + custom proxy + AllOrigins',
       sourceUrl: NORTHBOUND_URL,
@@ -617,8 +671,9 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
     });
   }
 
-  const macro = await fetchMacroSnapshot(settings, fetchedAt);
-  const sectorFlow = await fetchSectorFlowSnapshot(settings, fetchedAt);
+  const macro = await fetchMacroSnapshot(settings, fetchedAt, signal);
+  const sectorFlow = await fetchSectorFlowSnapshot(settings, fetchedAt, signal);
+  throwIfAborted(signal);
 
   const marketDataset = marketResult
     ? createDatasetStatus(market.status || 'READY', {

@@ -8,7 +8,7 @@ import { toFeishuMarkdown } from '../../utils/feishuMarkdown';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useModalAnimation } from '../../hooks/useModalAnimation';
 import { ENABLE_AI_ANALYSIS_REGENERATION } from '../../config/featureFlags';
-import { hasConfiguredProviderKey } from '../../utils/ai/providers';
+import { getProviderLabel, hasConfiguredProviderKey } from '../../utils/ai/providers';
 
 export const FundProfileModal = ({ fund, profile, marketData, settings, cachedReport, onSaveReport, onClose, triggerRect, openRequest = 0 }) => {
   const {
@@ -61,7 +61,11 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, cachedRe
       setAiReport(report);
       void onSaveReport?.('fund', fund?.fundCode || fund?.id || fund?.name, report);
     } catch (err) {
-      setAiError(controller.signal.aborted || err.code === 'AI_REQUEST_CANCELLED' ? '分析已取消' : err.message);
+      setAiError(controller.signal.aborted || err.code === 'AI_REQUEST_CANCELLED'
+        ? '分析已取消'
+        : err.code === 'AI_MARKET_DATA_UNAVAILABLE'
+          ? `行情数据 ${err.status || 'MISSING'}，已阻止分析生成。${err.reason || err.message}`
+          : err.message);
     } finally {
       if (analysisAbortRef.current === controller) analysisAbortRef.current = null;
       setAiLoading(false);
@@ -166,8 +170,7 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, cachedRe
   const yieldHistory = derived.yield_history ||[];
   const investTarget = profile.invest_target || profile.invest_orientation || '这只基金的基金经理很懒，什么都没写。';
   
-  const aiName = settings.aiProvider === 'siliconflow' ? 'SiliconFlow (DeepSeek)'
-               : (settings.aiProvider === 'deepseek' ? 'DeepSeek 官方' : 'Google Gemini');
+  const aiName = getProviderLabel(settings);
 
   return createPortal(
     <div ref={overlayRef} data-modal-root style={overlayStyle} aria-hidden={ariaHidden} onClick={handleClose}>
@@ -220,7 +223,7 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, cachedRe
              )}
 
              {aiError && (
-               <div className="bg-red-50 dark:bg-red-900/20 p-4 rounded-[0.875rem] text-red-600 dark:text-red-400 text-sm flex items-start border border-red-200/60 dark:border-red-800/40">
+               <div role="alert" className="bg-red-50 dark:bg-red-900/20 p-4 rounded-[0.875rem] text-red-600 dark:text-red-400 text-sm flex items-start border border-red-200/60 dark:border-red-800/40">
                  <AlertTriangle size={18} className="mr-2 shrink-0 mt-0.5" />
                  <div>
                     <span className="font-bold">{aiError === '分析已取消' ? '分析已取消' : '分析失败：'}</span>{aiError === '分析已取消' ? null : aiError}

@@ -1,3 +1,4 @@
+// 行情请求取消信号测试
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchIntradayTrend, fetchMultiPeriodKLines, parseLlmLimitEventCounts } from '../utils/ai/market-data';
 
@@ -40,5 +41,19 @@ describe('结构化行情历史抓取', () => {
     expect(parseLlmLimitEventCounts({
       data: { ydlist: [{ t: 4, ct: 97 }, { t: 8, ct: 1 }] },
     })).toEqual({ limitUpCount: 97, limitDownCount: 1 });
+  });
+
+  it('stops an intraday request when the analysis signal is cancelled', async () => {
+    const controller = new AbortController();
+    const fetchSpy = vi.fn().mockImplementation(() => {
+      controller.abort();
+      return Promise.reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await expect(fetchIntradayTrend('sh000001', {}, {
+      includeStructured: true,
+      signal: controller.signal,
+    })).rejects.toMatchObject({ name: 'AbortError' });
   });
 });

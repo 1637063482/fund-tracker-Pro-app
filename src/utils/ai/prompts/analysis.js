@@ -17,6 +17,12 @@ const numberOrMissing = value => {
   return Number.isFinite(number) ? String(number) : 'MISSING';
 };
 
+const finiteNumberOrNull = value => {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
+
 const readSnapshotField = (text, label) => {
   const match = String(text || '').match(new RegExp(`${label}\\s*[=:]\\s*([^\\s|]+)`));
   return match?.[1] || 'MISSING';
@@ -57,18 +63,18 @@ export const buildFundAnalysisPrompt = (fund, profile, settings, marketEnv, sear
   const netInvested = valueOrMissing(safeFund.netInvested);
   const currentValue = valueOrMissing(safeFund.currentValue);
   const profit = valueOrMissing(safeFund.profit);
-  const totalInvested = Number(safeFund.totalInvested);
-  const profitValue = Number(safeFund.profit);
-  const profitRate = Number.isFinite(totalInvested) && totalInvested > 0 && Number.isFinite(profitValue)
+  const totalInvested = finiteNumberOrNull(safeFund.totalInvested);
+  const profitValue = finiteNumberOrNull(safeFund.profit);
+  const profitRate = totalInvested != null && totalInvested > 0 && profitValue != null
     ? ((profitValue / totalInvested) * 100).toFixed(2)
     : 'MISSING';
   const cashFlows = formatCashFlows(safeFund.transactions);
   const cashFlowEvidence = safeFund.transactions?.length > 0 ? cashFlows : 'MISSING（未提供交易流水）';
   const idleFunds = numberOrMissing(safeSettings.idleFunds);
-  const fundXirrValue = Number(safeFund.xirr);
-  const fundSimpleReturnValue = Number(safeFund.simpleReturn);
-  const fundXirr = Number.isFinite(fundXirrValue) ? `${(fundXirrValue * 100).toFixed(2)}%` : 'MISSING';
-  const fundSimpleReturn = Number.isFinite(fundSimpleReturnValue) ? `${(fundSimpleReturnValue * 100).toFixed(2)}%` : 'MISSING';
+  const fundXirrValue = finiteNumberOrNull(safeFund.xirr);
+  const fundSimpleReturnValue = finiteNumberOrNull(safeFund.simpleReturn);
+  const fundXirr = fundXirrValue != null ? `${(fundXirrValue * 100).toFixed(2)}%` : 'MISSING';
+  const fundSimpleReturn = fundSimpleReturnValue != null ? `${(fundSimpleReturnValue * 100).toFixed(2)}%` : 'MISSING';
 
   return `【分析角色】
 你是基于证据的基金分析助手。只使用下方注入的固定快照，不把推测写成事实；先标注证据状态，再给出克制、可复核的风险分析。
@@ -113,41 +119,39 @@ ${cashFlowEvidence}
 export const buildPortfolioAnalysisPrompt = (portfolioStats, settings, marketEnv, searchContext) => {
   const safeStats = portfolioStats || {};
   const safeSettings = settings || {};
-  const overallXirrValue = Number(safeStats.overallXirr);
-  const overallSimpleReturnValue = Number(safeStats.overallSimpleReturn);
-  const alphaValue = Number(safeStats.alpha);
-  const deviationValue = Number(safeStats.deviationAmount);
-  const overallXirr = Number.isFinite(overallXirrValue) ? (overallXirrValue * 100).toFixed(2) : 'MISSING';
-  const overallSimpleReturn = Number.isFinite(overallSimpleReturnValue) ? (overallSimpleReturnValue * 100).toFixed(2) : 'MISSING';
-  const alpha = Number.isFinite(alphaValue) ? (alphaValue * 100).toFixed(2) : 'MISSING';
-  const deviation = Number.isFinite(deviationValue) ? deviationValue.toFixed(2) : 'MISSING';
-  const totalCurrentValue = Number.isFinite(Number(safeStats.totalCurrentValue))
-    ? Number(safeStats.totalCurrentValue)
-    : null;
+  const overallXirrValue = finiteNumberOrNull(safeStats.overallXirr);
+  const overallSimpleReturnValue = finiteNumberOrNull(safeStats.overallSimpleReturn);
+  const alphaValue = finiteNumberOrNull(safeStats.alpha);
+  const deviationValue = finiteNumberOrNull(safeStats.deviationAmount);
+  const overallXirr = overallXirrValue != null ? (overallXirrValue * 100).toFixed(2) : 'MISSING';
+  const overallSimpleReturn = overallSimpleReturnValue != null ? (overallSimpleReturnValue * 100).toFixed(2) : 'MISSING';
+  const alpha = alphaValue != null ? (alphaValue * 100).toFixed(2) : 'MISSING';
+  const deviation = deviationValue != null ? deviationValue.toFixed(2) : 'MISSING';
+  const totalCurrentValue = finiteNumberOrNull(safeStats.totalCurrentValue);
 
   const allocSummary = totalCurrentValue != null && totalCurrentValue > 0 && (safeStats.assetAllocationData || []).length > 0
     ? safeStats.assetAllocationData
       .map(a => {
-        const value = Number(a.value);
-        const ratio = Number.isFinite(value) ? (value / totalCurrentValue) * 100 : null;
+        const value = finiteNumberOrNull(a.value);
+        const ratio = value != null ? (value / totalCurrentValue) * 100 : null;
         return `${valueOrMissing(a.name)}: ${ratio == null ? 'MISSING' : ratio.toFixed(1)}%`;
       })
       .join('｜')
     : 'MISSING';
 
   const activeFundsStr = (safeStats.computedFundsWithMetrics || [])
-    .filter(f => f.currentValue > 0 && !f.isArchived)
+    .filter(f => finiteNumberOrNull(f.currentValue) != null && finiteNumberOrNull(f.currentValue) > 0 && !f.isArchived)
     .map(f => {
-      const invested = Number(f.totalInvested);
-      const profit = Number(f.profit);
-      const currentValue = Number(f.currentValue);
-      const profitRate = Number.isFinite(invested) && invested > 0 && Number.isFinite(profit)
+      const invested = finiteNumberOrNull(f.totalInvested);
+      const profit = finiteNumberOrNull(f.profit);
+      const currentValue = finiteNumberOrNull(f.currentValue);
+      const profitRate = invested != null && invested > 0 && profit != null
         ? ((profit / invested) * 100).toFixed(2)
         : 'MISSING';
-      const xirr = Number(f.xirr);
-      const xirrStr = Number.isFinite(xirr) ? `${(xirr * 100).toFixed(2)}%` : 'MISSING';
+      const xirr = finiteNumberOrNull(f.xirr);
+      const xirrStr = xirr != null ? `${(xirr * 100).toFixed(2)}%` : 'MISSING';
       const cashFlows = f.transactions?.length > 0 ? formatCashFlows(f.transactions) : 'MISSING';
-      const weight = totalCurrentValue != null && totalCurrentValue > 0 && Number.isFinite(currentValue)
+      const weight = totalCurrentValue != null && totalCurrentValue > 0 && currentValue != null
         ? ((currentValue / totalCurrentValue) * 100).toFixed(1)
         : 'MISSING';
       return `\n- 【DERIVED】资产：${valueOrMissing(f.name)}（代码: ${valueOrMissing(f.fundCode)}｜类型: ${classifyAssetClass(f.name || '')}｜占比: ${weight}%）

@@ -41,7 +41,8 @@ export async function orchestratorChat(input) {
       stateWrapper: analysisPrompt,
       history: [],
       toolRegistry: null,
-      useWebSearch: input.useWebSearch === true,
+      // single-shot 分析只消费前置固定快照，联网能力仅属于普通聊天管道。
+      useWebSearch: false,
       portfolioStats: portfolioStats || {},
       firestoreContext,
       fullDateTimeStr: fullDateTimeStr(),

@@ -1,6 +1,5 @@
 ﻿// AI core dialog engine - delegates to orchestrator
 import { fetchQuantitativeSnapshot, persistQuantitativeSnapshot } from './market-snapshot';
-import { fetchTavilySearch } from './search-engines';
 import { buildFundAnalysisPrompt, buildPortfolioAnalysisPrompt } from './prompts/index';
 import { orchestratorChat } from './orchestrator';
 import { debugLog } from '../debugLog';
@@ -11,12 +10,30 @@ const getFirestoreContext = () => auth.currentUser?.uid
   ? { db, appId, userId: auth.currentUser.uid }
   : null;
 
-const getQuantitativeMarketText = async (settings, depth = 'full') => {
+const createMarketDataUnavailableError = dataset => {
+  const status = dataset?.status || 'MISSING';
+  const error = new Error(`前置行情 ${status}：${dataset?.reason || '行情快照不可用于单次分析'}`);
+  error.code = 'AI_MARKET_DATA_UNAVAILABLE';
+  error.status = status;
+  error.reason = dataset?.reason || null;
+  return error;
+};
+
+const getQuantitativeMarketText = async (settings, depth = 'full', signal) => {
   const firestoreContext = getFirestoreContext();
-  const snapshot = await fetchQuantitativeSnapshot(settings, { depth, marketEnabled: true, firestoreContext });
+  const snapshot = await fetchQuantitativeSnapshot(settings, {
+    depth,
+    marketEnabled: true,
+    firestoreContext,
+    signal,
+  });
+  if (snapshot.datasets?.market?.status !== 'READY') {
+    throw createMarketDataUnavailableError(snapshot.datasets?.market);
+  }
   try {
-    await persistQuantitativeSnapshot(snapshot, firestoreContext);
+    await persistQuantitativeSnapshot(snapshot, firestoreContext, signal);
   } catch (error) {
+    if (signal?.aborted) throw error;
     console.warn('[量化快照] 分析模式历史持久化失败:', error.message);
   }
   return [snapshot.marketText, snapshot.text].filter(Boolean).join('\n');
@@ -27,16 +44,8 @@ const getQuantitativeMarketText = async (settings, depth = 'full') => {
 // ============================================================================
 export const analyzeFundWithAI = async (settings, fund, profile, _marketData, options = {}) => {
   assertAiAnalysisEnabled();
-  const marketEnv = await getQuantitativeMarketText(settings, 'full');
-  let searchContext = '';
-  if (options.useWebSearch === true && settings.tavilyApiKey) {
-    const isBondFund = (fund?.name || '').includes('债');
-    const marketFocus = isBondFund ? '中国债券市场 央行公开市场操作 市场利率走势' : 'A股走势 宏观经济';
-    const query = '今日 ' + marketFocus + ' ' + (fund?.name || '') + ' 最新新闻 利空 利好';
-    const res = await fetchTavilySearch(settings.tavilyApiKey, query, 'news', settings, 'd1', settings.searchResultCount);
-    if (res) searchContext = '\n【实时联网搜索结果(来自 Tavily Search)】\n' + res + '\n';
-  }
-  const analysisPrompt = buildFundAnalysisPrompt(fund, profile, settings, marketEnv, searchContext);
+  const marketEnv = await getQuantitativeMarketText(settings, 'full', options.signal);
+  const analysisPrompt = buildFundAnalysisPrompt(fund, profile, settings, marketEnv, '');
   const analysisSystem = '你是基于证据的单基分析助手。只使用注入的固定快照，区分 VERIFIED、DERIVED、STALE、MISSING；缺证时只能给出数据缺口和条件式建议。';
 
   return await orchestratorChat({
@@ -47,7 +56,7 @@ export const analyzeFundWithAI = async (settings, fund, profile, _marketData, op
     portfolioStats: {},
     newMessage: analysisPrompt,
     firestoreContext: getFirestoreContext(),
-    useWebSearch: options.useWebSearch === true,
+    useWebSearch: false,
     signal: options.signal,
   });
 };
@@ -57,18 +66,12 @@ export const analyzeFundWithAI = async (settings, fund, profile, _marketData, op
 // ============================================================================
 export const analyzePortfolioWithAI = async (settings, portfolioStats, marketData, options = {}) => {
   assertAiAnalysisEnabled();
-  const injectedMarket = await getQuantitativeMarketText(settings, 'full');
+  const injectedMarket = await getQuantitativeMarketText(settings, 'full', options.signal);
   const legacyMarket = marketData && marketData.length > 0
     ? '\n【旧版基准行情补充】\n' + marketData.map(m => '- ' + m.name + ': ' + m.price + ' (' + (m.change > 0 ? '+' : '') + (m.percent * 100).toFixed(2) + '%)').join('\n')
     : '';
   const marketEnv = injectedMarket + legacyMarket;
-  let searchContext = '';
-  if (options.useWebSearch === true && settings.tavilyApiKey) {
-    const query = '当前中国央行货币政策 债券市场走势 A股大盘走势 美联储降息预期 宏观经济';
-    const res = await fetchTavilySearch(settings.tavilyApiKey, query, 'news', settings, 'd1', settings.searchResultCount);
-    if (res) searchContext = '\n【实时联网搜索结果(来自 Tavily Search)】\n' + res + '\n';
-  }
-  const analysisPrompt = buildPortfolioAnalysisPrompt(portfolioStats, settings, marketEnv, searchContext);
+  const analysisPrompt = buildPortfolioAnalysisPrompt(portfolioStats, settings, marketEnv, '');
   const analysisSystem = '你是基于证据的组合分析助手。只使用注入的固定快照，区分 VERIFIED、DERIVED、STALE、MISSING；缺证时只能给出数据缺口和条件式建议。';
 
   return await orchestratorChat({
@@ -79,7 +82,7 @@ export const analyzePortfolioWithAI = async (settings, portfolioStats, marketDat
     portfolioStats,
     newMessage: analysisPrompt,
     firestoreContext: getFirestoreContext(),
-    useWebSearch: options.useWebSearch === true,
+    useWebSearch: false,
     signal: options.signal,
   });
 };

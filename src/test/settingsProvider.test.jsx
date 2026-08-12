@@ -1,4 +1,4 @@
-// AI provider settings coverage
+// AI provider 设置界面测试
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';

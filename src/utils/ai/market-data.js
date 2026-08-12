@@ -13,6 +13,35 @@ const DEFAULT_MARKET_ASSETS = Object.freeze([
 
 const EASTMONEY_LIMIT_EVENT_URL = 'https://push2ex.eastmoney.com/getStockCountChanges?type=4,8,16,32,64,128,8193,8194,8201,8202,8203,8204,8207,8208,8209,8210,8211,8212,8213,8214,8215,8216&ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wzchanges';
 
+const createAbortError = reason => {
+  if (reason?.name === 'AbortError') return reason;
+  const error = new Error('请求已取消');
+  error.name = 'AbortError';
+  if (reason !== undefined) error.cause = reason;
+  return error;
+};
+
+const throwIfAborted = signal => {
+  if (signal?.aborted) throw createAbortError(signal.reason);
+};
+
+const createRequestSignal = (signal, timeoutMs = 10000) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const abortFromCaller = () => controller.abort(signal.reason);
+  if (signal) {
+    if (signal.aborted) abortFromCaller();
+    else signal.addEventListener('abort', abortFromCaller, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abortFromCaller);
+    },
+  };
+};
+
 export const buildMarketQuoteQuery = (assets = DEFAULT_MARKET_ASSETS) => {
   const selectedAssets = Array.isArray(assets) && assets.length > 0 ? assets : DEFAULT_MARKET_ASSETS;
   return selectedAssets
@@ -46,7 +75,7 @@ export const parseLlmLimitEventCounts = (payload) => {
   return { limitUpCount, limitDownCount };
 };
 
-const fetchLlmLimitEventCounts = async (settings = {}) => {
+const fetchLlmLimitEventCounts = async (settings = {}, signal) => {
   const sourceUrl = `${EASTMONEY_LIMIT_EVENT_URL}&_=${Date.now()}`;
   const candidates = [];
   if (settings.proxyMode === 'custom' && settings.customProxyUrl) {
@@ -57,13 +86,18 @@ const fetchLlmLimitEventCounts = async (settings = {}) => {
 
   const errors = [];
   for (const candidate of candidates) {
+    throwIfAborted(signal);
+    const requestSignal = createRequestSignal(signal);
     try {
-      const response = await fetch(candidate.url, { cache: 'no-store' });
+      const response = await fetch(candidate.url, { cache: 'no-store', signal: requestSignal.signal });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const counts = parseLlmLimitEventCounts(unwrapLlmJson(await response.text()));
       return { ...counts, source: candidate.source, sourceUrl: EASTMONEY_LIMIT_EVENT_URL };
     } catch (error) {
+      if (signal?.aborted) throw createAbortError(signal.reason);
       errors.push(`${candidate.source}: ${error.message}`);
+    } finally {
+      requestSignal.cleanup();
     }
   }
   throw new Error(errors.join(' | '));
@@ -86,14 +120,15 @@ export const formatCashFlows = (transactions) => {
 
 // 分时路径压缩器：M15 采样 + 自适应波动阈值
 export const fetchIntradayTrend = async (code, settings, options = {}) => {
+  const requestSignal = createRequestSignal(options.signal);
   try {
+    throwIfAborted(options.signal);
     const url = `https://ifzq.gtimg.cn/appstock/app/minute/query?code=${code}`;
     const fetchUrl = buildProxyUrl(settings, url);
 
-    const ctrl = new AbortController();
-	    const timer = setTimeout(() => ctrl.abort(), 10000);
-	    const res = await fetch(fetchUrl, { cache: "no-store", signal: ctrl.signal }).finally(() => clearTimeout(timer));
+    const res = await fetch(fetchUrl, { cache: "no-store", signal: requestSignal.signal });
     const resData = await res.json();
+    throwIfAborted(options.signal);
 
     const minuteData = resData?.data?.[code]?.data?.data;
     if (!minuteData || !Array.isArray(minuteData) || minuteData.length === 0) return "分时暂无";
@@ -146,21 +181,27 @@ export const fetchIntradayTrend = async (code, settings, options = {}) => {
     return options.includeStructured ? result : result.text;
   } catch (e) {
     console.warn(`[分时探针] 获取 ${code} 分时失败:`, e);
+    if (options.signal?.aborted) throw createAbortError(options.signal.reason);
     return options.includeStructured
       ? { text: '分时数据抓取失败', data: null, reason: e.message }
       : "分时数据抓取失败";
+  } finally {
+    requestSignal.cleanup();
   }
 };
 
 // 多周期 K 线轨迹提取器：收盘价序列+极值区间+预计算均线，注入 AI 上下文
 // 均线配置: { period: 均线周期, label: 标签 }，如 [{period:20, label:'20MA'}, {period:60, label:'60MA'}]
 export const fetchMultiPeriodKLines = async (code, period = 'day', count = 20, settings, maConfig = null, options = {}) => {
+  const requestSignal = createRequestSignal(options.signal);
   try {
+    throwIfAborted(options.signal);
     const url = `https://ifzq.gtimg.cn/appstock/app/kline/kline?param=${code},${period},,,${count},`;
     const fetchUrl = buildProxyUrl(settings, url);
 
-    const res = await fetch(fetchUrl, { cache: 'no-store' });
+    const res = await fetch(fetchUrl, { cache: 'no-store', signal: requestSignal.signal });
     const resData = await res.json();
+    throwIfAborted(options.signal);
 
     const dayData = resData?.data?.[code]?.[period] || resData?.data?.[code]?.[`qfq${period}`];
 
@@ -245,15 +286,20 @@ export const fetchMultiPeriodKLines = async (code, period = 'day', count = 20, s
     return options.includeStructured ? result : result.text;
   } catch (e) {
     console.warn(`[多周期探针] 获取 ${code} 的 ${period} K线失败:`, e);
+    if (options.signal?.aborted) throw createAbortError(options.signal.reason);
     return options.includeStructured
       ? { text: '', data: null, reason: e.message }
       : "";
+  } finally {
+    requestSignal.cleanup();
   }
 };
 
 // 全息盘口探针：腾讯量价 + 多周期共振 + 东财情绪
 // depth='full' → 完整探针(含分时/多周期K线), depth='summary' → 仅核心行情摘要(零额外fetch)
-export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full') => {
+export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', options = {}) => {
+  const { signal } = options;
+  throwIfAborted(signal);
   const fetchedAt = new Date().toISOString();
   const marketAssets = DEFAULT_MARKET_ASSETS;
   const marketQuery = buildMarketQuoteQuery(marketAssets);
@@ -283,6 +329,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full') => {
   {
     const emUrl = 'https://push2.eastmoney.com/api/qt/ulist.np/get?secids=1.000001,0.399001&fields=f104,f105,f106';
     let actualEmData = null;
+    throwIfAborted(signal);
 
     // 策略 1：JSONP 脚本注入（优先：直连最快，完全不受代理故障影响）
     // 关键修复：移除 referrerPolicy='no-referrer'，让浏览器发送正常 Referer
@@ -292,20 +339,34 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full') => {
       const jsonpResult = await new Promise((resolve, reject) => {
         const callbackName = `jQuery${Date.now()}_${Math.random().toString(36).slice(2,8)}`;
         const script = document.createElement('script');
+        const onAbort = () => {
+          clearTimeout(timer);
+          script.remove();
+          delete window[callbackName];
+          reject(createAbortError(signal.reason));
+        };
         const timer = setTimeout(() => {
+          signal?.removeEventListener('abort', onAbort);
           script.remove();
           delete window[callbackName];
           reject(new Error('JSONP 超时 (8s)'));
         }, 8000);
 
+        if (signal) {
+          if (signal.aborted) return onAbort();
+          signal.addEventListener('abort', onAbort, { once: true });
+        }
+
         window[callbackName] = (data) => {
           clearTimeout(timer);
+          signal?.removeEventListener('abort', onAbort);
           script.remove();
           delete window[callbackName];
           resolve(data);
         };
         script.onerror = () => {
           clearTimeout(timer);
+          signal?.removeEventListener('abort', onAbort);
           script.remove();
           delete window[callbackName];
           reject(new Error('JSONP 脚本加载失败'));
@@ -323,6 +384,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full') => {
 
     // 策略 2：旧版可靠路径 —— 自定义代理 或 allorigins.win/get
     // 这是重构前已验证稳定的方案，allorigins.win/get 兼容性最好
+    throwIfAborted(signal);
     if (!actualEmData) {
       try {
         let emFetchUrl;
@@ -334,10 +396,9 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full') => {
           debugLog('🔍 [情绪探针-2] 尝试 allorigins.win/get...');
         }
 
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 10000);
-        const emRes = await fetch(emFetchUrl, { cache: 'no-store', signal: ctrl.signal });
-        clearTimeout(timer);
+        const requestSignal = createRequestSignal(signal);
+        const emRes = await fetch(emFetchUrl, { cache: 'no-store', signal: requestSignal.signal });
+        requestSignal.cleanup();
 
         if (!emRes.ok) throw new Error(`HTTP ${emRes.status}`);
 
@@ -366,6 +427,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full') => {
     }
 
     // 解析最终结果
+    throwIfAborted(signal);
     if (actualEmData?.data?.diff && Array.isArray(actualEmData.data.diff)) {
       actualEmData.data.diff.forEach((market) => {
         upCount += market.f104 || 0;
@@ -382,7 +444,8 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full') => {
 
   // LLM 专用涨跌停采集：独立请求和解析，不读取数据归档中心记录或代码。
   try {
-    const limitCounts = await fetchLlmLimitEventCounts(settings);
+    throwIfAborted(signal);
+    const limitCounts = await fetchLlmLimitEventCounts(settings, signal);
     limitUpCount = limitCounts.limitUpCount;
     limitDownCount = limitCounts.limitDownCount;
     limitCountsSourceUrl = limitCounts.sourceUrl;
@@ -390,6 +453,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full') => {
     limitCountsReason = limitCountsStatus === 'READY' ? null : '涨停或跌停家数只有部分字段可用';
     debugLog(`📊 [LLM涨跌停探针] 涨停 ${limitUpCount ?? 'MISSING'} / 跌停 ${limitDownCount ?? 'MISSING'}`);
   } catch (error) {
+    if (signal?.aborted) throw createAbortError(signal.reason);
     limitCountsStatus = 'MISSING';
     limitCountsReason = `涨跌停家数获取失败：${error.message}`;
     console.warn('⚠️ [LLM涨跌停探针] 获取失败:', error.message);
@@ -397,6 +461,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full') => {
 
   // 动作 2：抓取核心宽基量价形态 + 异步多周期探针
   try {
+    throwIfAborted(signal);
     const tencentUrl = `https://qt.gtimg.cn/q=${marketQuery}`;
 
     const res = await fetch(tencentUrl, { cache: 'no-store' });
@@ -512,7 +577,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full') => {
             const ifzqCode = marketAsset?.code || prefix + code;
 
             // 分时路径：所有非 summary 模式都必须拉取
-            const intradayResult = await fetchIntradayTrend(ifzqCode, settings, { includeStructured: true });
+            const intradayResult = await fetchIntradayTrend(ifzqCode, settings, { includeStructured: true, signal });
             const pathStr = intradayResult.text;
             structuredIntraday.push({
               ...(intradayResult.data || { code: ifzqCode, points: [] }),
@@ -523,7 +588,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full') => {
             if (pathStr) intradayPathDesc = `\n   📍 日内分时: ${pathStr}`;
 
             // 日K（60根含 20MA/60MA）：radar 和 full 都拉
-            const dailyResult = await fetchMultiPeriodKLines(ifzqCode, 'day', 60, settings, [{period:20, label:'20MA'}, {period:60, label:'60MA'}], { includeStructured: true });
+            const dailyResult = await fetchMultiPeriodKLines(ifzqCode, 'day', 60, settings, [{period:20, label:'20MA'}, {period:60, label:'60MA'}], { includeStructured: true, signal });
             dailyKLineDesc = dailyResult.text || '';
             structuredKlines.day.push({
               ...(dailyResult.data || { code: ifzqCode, period: 'day', rows: [] }),
@@ -534,8 +599,8 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full') => {
 
             // 周K + 月K：仅 full 模式拉取（radar 跳过以节省 ~10 次 HTTP）
             if (depth === 'full') {
-              const weeklyResult = await fetchMultiPeriodKLines(ifzqCode, 'week', 20, settings, [{period:20, label:'20周MA'}], { includeStructured: true });
-              const monthlyResult = await fetchMultiPeriodKLines(ifzqCode, 'month', 12, settings, null, { includeStructured: true });
+              const weeklyResult = await fetchMultiPeriodKLines(ifzqCode, 'week', 20, settings, [{period:20, label:'20周MA'}], { includeStructured: true, signal });
+              const monthlyResult = await fetchMultiPeriodKLines(ifzqCode, 'month', 12, settings, null, { includeStructured: true, signal });
               const weeklyStr = weeklyResult.text || '';
               const monthlyStr = monthlyResult.text || '';
               if (weeklyStr || monthlyStr) dailyKLineDesc += `${weeklyStr}${monthlyStr}`;
@@ -577,6 +642,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full') => {
       }
     }
   } catch (e) {
+    if (signal?.aborted) throw createAbortError(signal.reason);
     console.error(`❌ [量价探针] 腾讯接口致命崩溃:`, e);
   }
 

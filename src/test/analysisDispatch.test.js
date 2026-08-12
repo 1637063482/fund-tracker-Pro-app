@@ -124,7 +124,7 @@ describe('analysis single-shot dispatch', () => {
     expect(body.generationConfig).toMatchObject({ temperature: 0.2, topP: 0.3, maxOutputTokens: 256 });
   });
 
-  it('enables Gemini native search only when the explicit web-search capability is enabled', async () => {
+  it('never enables Gemini native search for single-shot analysis even when requested', async () => {
     const fetchSpy = vi.fn().mockResolvedValue(response({
       candidates: [{ content: { parts: [{ text: 'searched response' }] } }],
     }));
@@ -137,7 +137,7 @@ describe('analysis single-shot dispatch', () => {
     }, { useWebSearch: true })).resolves.toBe('searched response');
 
     const body = JSON.parse(fetchSpy.mock.calls[0][1].body);
-    expect(body.tools).toEqual([{ googleSearch: {} }]);
+    expect(body.tools).toEqual([]);
   });
 
   it('defaults analysis single-shot dispatch to no web search', async () => {

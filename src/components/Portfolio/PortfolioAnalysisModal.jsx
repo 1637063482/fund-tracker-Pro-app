@@ -9,7 +9,7 @@ import { calculatePortfolioXRay } from '../../utils/helpers';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useModalAnimation } from '../../hooks/useModalAnimation';
 import { ENABLE_AI_ANALYSIS_REGENERATION } from '../../config/featureFlags';
-import { hasConfiguredProviderKey } from '../../utils/ai/providers';
+import { getProviderLabel, hasConfiguredProviderKey } from '../../utils/ai/providers';
 
 export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, cachedReport, onSaveReport, onClose, triggerRect, openRequest = 0 }) => {
   const [aiReport, setAiReport] = useState(() => cachedReport?.text || null);
@@ -88,7 +88,11 @@ export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, c
       setAiReport(report);
       void onSaveReport?.('portfolio', 'portfolio', report);
     } catch (err) {
-      setAiError(controller.signal.aborted || err.code === 'AI_REQUEST_CANCELLED' ? '分析已取消' : err.message);
+      setAiError(controller.signal.aborted || err.code === 'AI_REQUEST_CANCELLED'
+        ? '分析已取消'
+        : err.code === 'AI_MARKET_DATA_UNAVAILABLE'
+          ? `行情数据 ${err.status || 'MISSING'}，已阻止分析生成。${err.reason || err.message}`
+          : err.message);
     } finally {
       if (analysisAbortRef.current === controller) analysisAbortRef.current = null;
       setAiLoading(false);
@@ -130,7 +134,7 @@ export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, c
     }
   };
   
-  const aiName = settings.aiProvider === 'siliconflow' ? 'SiliconFlow (DeepSeek)' : (settings.aiProvider === 'deepseek' ? 'DeepSeek 官方' : 'Google Gemini');
+  const aiName = getProviderLabel(settings);
 
   return createPortal(
     <div ref={overlayRef} data-modal-root style={overlayStyle} aria-hidden={ariaHidden} onClick={handleClose}>
@@ -261,7 +265,7 @@ export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, c
             )}
 
             {aiError && (
-               <div className="bg-red-50 dark:bg-red-900/20 p-5 rounded-xl text-red-600 dark:text-red-400 flex items-start border border-red-100 dark:border-red-800/50">
+               <div role="alert" className="bg-red-50 dark:bg-red-900/20 p-5 rounded-xl text-red-600 dark:text-red-400 flex items-start border border-red-100 dark:border-red-800/50">
                  <AlertTriangle size={20} className="mr-3 shrink-0 mt-0.5" />
                  <div><span className="font-bold">{aiError === '分析已取消' ? '分析已取消' : '诊断失败：'}</span>{aiError === '分析已取消' ? null : aiError} {aiError !== '分析已取消' && <button onClick={() => setAiError('')} className="ml-3 underline hover:text-red-700">重试</button>}</div>
                </div>
