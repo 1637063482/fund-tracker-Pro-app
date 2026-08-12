@@ -82,6 +82,9 @@ export const buildFundAnalysisPrompt = (fund, profile, settings, marketEnv, sear
 ${buildEvidenceContract(marketEnv, searchContext)}
 【VERIFIED｜调用方注入的基金资料原值】
 名称：${valueOrMissing(safeFund.name)} (${valueOrMissing(safeFund.fundCode)})
+
+【DERIVED + STALE｜基金资料指标】
+以下字段来自调用方的基金资料或其 fund_derived 结果，来源及更新时间未注入；只能作为待复核的历史线索，不能支持当前交易动作。
 类型：${valueOrMissing(safeProfile.type_desc)}
 近1年同类排名：${valueOrMissing(rank1y)}
 近3年同类排名：${valueOrMissing(rank3y)}

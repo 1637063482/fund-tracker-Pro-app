@@ -199,6 +199,37 @@ describe('analysis single-shot dispatch', () => {
     expect(error.message).not.toContain('undefined');
   });
 
+  it.each([
+    {
+      label: 'API base',
+      provider: { id: 'custom_missing_base', key: 'custom-secret', model: 'custom-model', apiBase: '' },
+      expectedMessage: 'API 端点',
+    },
+    {
+      label: 'model',
+      provider: { id: 'custom_missing_model', key: 'custom-secret', model: '', apiBase: 'https://llm.example/v1' },
+      expectedMessage: '模型',
+    },
+    {
+      label: 'HTTPS endpoint',
+      provider: { id: 'custom_http', key: 'custom-secret', model: 'custom-model', apiBase: 'http://llm.example/v1' },
+      expectedMessage: 'HTTPS',
+    },
+  ])('rejects a custom provider missing a safe $label before dispatch', async ({ provider, expectedMessage }) => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const error = await runAnalysis({
+      aiProvider: provider.id,
+      customAiProviders: [provider],
+    }).catch(value => value);
+
+    expect(error).toMatchObject({ provider: 'openai', stage: 'config', code: 'AI_CONFIGURATION_ERROR' });
+    expect(error.message).toContain(expectedMessage);
+    expect(error.message).not.toContain('custom-secret');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it('normalizes empty responses and cancellation at the public dispatch boundary', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ choices: [{ message: { content: '' } }] })));
     const emptyError = await runAnalysis({

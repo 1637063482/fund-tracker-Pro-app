@@ -97,6 +97,26 @@ describe('single-shot analysis evidence contract', () => {
     expect(prompt).not.toContain('现价/净值低于多少');
   });
 
+  it('does not promote derived fund profile metrics with unknown freshness to VERIFIED', () => {
+    const prompt = buildFundAnalysisPrompt(fund, {
+      ...profile,
+      sec_header_base_data: [{ data_name: '最大回撤', data_value_str: '-12.34%' }],
+      fund_derived: {
+        srank_l1y: '12/100',
+        srank_l3y: '30/100',
+        yield_history: [{ name: '近1月', yield: '2.5' }],
+      },
+    }, {}, '数据截至=2026-08-12T09:30:00+08:00 | 抓取时间=2026-08-12T09:31:00+08:00', '');
+
+    const verifiedSection = prompt.split('【VERIFIED｜调用方注入的基金资料原值】')[1]
+      .split('【DERIVED + STALE｜基金资料指标】')[0];
+    expect(verifiedSection).not.toMatch(/同类排名|最大回撤|阶段表现/);
+    expect(prompt).toContain('【DERIVED + STALE｜基金资料指标】');
+    expect(prompt).toContain('来源及更新时间未注入');
+    expect(prompt).toContain('近1年同类排名：12/100');
+    expect(prompt).toContain('最大回撤：-12.34%');
+  });
+
   it('turns missing evidence into a data gap and does not authorize invented precision', () => {
     const prompt = buildPortfolioAnalysisPrompt({
       ...portfolioStats,
@@ -133,6 +153,20 @@ describe('single-shot analysis evidence contract', () => {
     expect(coreSpies.orchestrator.mock.calls[1][0].useWebSearch).toBe(false);
   });
 
+  it('does not inject legacy market values without evidence metadata', async () => {
+    await analyzePortfolioWithAI({}, portfolioStats, [{
+      name: 'legacy market quote',
+      price: 123,
+      change: 0,
+      percent: null,
+    }]);
+
+    const analysisPrompt = coreSpies.orchestrator.mock.calls[0][0].analysisPrompt;
+    expect(analysisPrompt).not.toContain('旧版基准行情补充');
+    expect(analysisPrompt).not.toContain('legacy market quote');
+    expect(analysisPrompt).not.toMatch(/legacy market quote:[^\n]*0\.00%/);
+  });
+
   it('blocks provider dispatch and exposes the market data status when the snapshot is degraded', async () => {
     coreSpies.fetchSnapshot.mockResolvedValue({
       marketText: 'market snapshot',
@@ -160,18 +194,31 @@ describe('single-shot analysis evidence contract', () => {
     expect(coreSpies.orchestrator.mock.calls[0][0].signal).toBe(controller.signal);
   });
 
-  it('does not continue to provider dispatch when snapshot persistence is cancelled', async () => {
+  it('does not issue a Firestore snapshot write for cancellable analysis', async () => {
     const controller = new AbortController();
-    coreSpies.persistSnapshot.mockImplementation(async (_snapshot, _context, signal) => {
-      expect(signal).toBe(controller.signal);
+
+    await analyzeFundWithAI({}, fund, profile, undefined, { signal: controller.signal });
+
+    expect(coreSpies.persistSnapshot).not.toHaveBeenCalled();
+    expect(coreSpies.orchestrator).toHaveBeenCalledOnce();
+  });
+
+  it('does not continue to provider dispatch when cancellable prefetch is aborted', async () => {
+    const controller = new AbortController();
+    coreSpies.fetchSnapshot.mockImplementation(async () => {
       controller.abort();
-      throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+      return {
+        marketText: 'market snapshot',
+        text: 'market snapshot',
+        datasets: { market: { status: 'READY' } },
+      };
     });
 
     const error = await analyzeFundWithAI({}, fund, profile, undefined, { signal: controller.signal })
       .catch(value => value);
 
     expect(error).toMatchObject({ name: 'AbortError' });
+    expect(coreSpies.persistSnapshot).not.toHaveBeenCalled();
     expect(coreSpies.orchestrator).not.toHaveBeenCalled();
   });
 

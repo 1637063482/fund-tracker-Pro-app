@@ -6,23 +6,28 @@ const marketDataSpies = vi.hoisted(() => ({
   fetchAdvancedMarketSnapshot: vi.fn(),
 }));
 
-vi.mock('../utils/ai/market-data', () => marketDataSpies);
-
-vi.mock('firebase/firestore', () => ({
+const firestoreSpies = vi.hoisted(() => ({
   collection: vi.fn(),
   doc: vi.fn(),
   getDocs: vi.fn(),
+  getDocsFromCache: vi.fn(),
   limit: vi.fn(),
   orderBy: vi.fn(),
   query: vi.fn(),
   setDoc: vi.fn(),
 }));
 
+vi.mock('../utils/ai/market-data', () => marketDataSpies);
+
+vi.mock('firebase/firestore', () => firestoreSpies);
+
 import { fetchQuantitativeSnapshot } from '../utils/ai/market-snapshot';
 
 describe('analysis market prefetch cancellation', () => {
   beforeEach(() => {
     marketDataSpies.fetchAdvancedMarketSnapshot.mockReset();
+    firestoreSpies.getDocs.mockReset();
+    firestoreSpies.getDocsFromCache.mockReset();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network disabled in test')));
   });
 
@@ -58,5 +63,30 @@ describe('analysis market prefetch cancellation', () => {
 
     expect(marketDataSpies.fetchAdvancedMarketSnapshot).not.toHaveBeenCalled();
     expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+  });
+
+  it('uses cache-only Firestore reads for cancellable analysis prefetch', async () => {
+    const controller = new AbortController();
+    let resolveCache;
+    marketDataSpies.fetchAdvancedMarketSnapshot.mockResolvedValue({
+      text: 'market snapshot',
+      snapshot: { status: 'READY', asOf: '2026-08-12T09:30:00+08:00' },
+    });
+    firestoreSpies.getDocsFromCache.mockReturnValue(new Promise(resolve => {
+      resolveCache = resolve;
+    }));
+
+    const result = fetchQuantitativeSnapshot({}, {
+      depth: 'full',
+      marketEnabled: true,
+      firestoreContext: { db: {}, appId: 'test-app', userId: 'user-1' },
+      signal: controller.signal,
+    });
+
+    await vi.waitFor(() => expect(firestoreSpies.getDocsFromCache).toHaveBeenCalled());
+    expect(firestoreSpies.getDocs).not.toHaveBeenCalled();
+    controller.abort();
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+    resolveCache({ forEach: vi.fn() });
   });
 });

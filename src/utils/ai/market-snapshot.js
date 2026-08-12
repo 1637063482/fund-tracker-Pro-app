@@ -1,5 +1,5 @@
 // 量化交易数据快照：统一状态、来源、时间和预计算特征，供 LLM 只读判断
-import { collection, doc, getDocs, limit, orderBy, query, setDoc } from 'firebase/firestore';
+import { collection, doc, getDocs, getDocsFromCache, limit, orderBy, query, setDoc } from 'firebase/firestore';
 import { buildAllOriginsUrl, buildProxyUrl } from './proxy';
 import { buildMarketQuoteQuery, fetchAdvancedMarketSnapshot } from './market-data';
 import { RESULT_PROVENANCE, formatResultProvenance } from './result-provenance';
@@ -43,6 +43,9 @@ const withAbort = (promise, signal) => {
     );
   });
 };
+
+// Firebase getDocs 不接受 AbortSignal；可取消的分析只读本地缓存，避免取消后仍发出不可撤回的网络读取。
+const readFirestoreQuery = (queryRef, signal) => signal ? getDocsFromCache(queryRef) : getDocs(queryRef);
 
 const requestOptions = signal => {
   const options = { cache: 'no-store' };
@@ -471,12 +474,12 @@ const loadPriorTurnover = async (firestoreContext, excludeDate, signal) => {
       const ref = collection(firestoreContext.db, 'artifacts', firestoreContext.appId, 'users', firestoreContext.userId, collectionName);
       let snapshot;
       try {
-        snapshot = await withAbort(getDocs(query(ref, orderBy('fetchedAt', 'desc'), limit(30))), signal);
+        snapshot = await withAbort(readFirestoreQuery(query(ref, orderBy('fetchedAt', 'desc'), limit(30)), signal), signal);
       } catch {
         // Old collections may not have fetchedAt or a usable index. A bounded
         // unordered read still lets the snapshot explain whether VR is ready.
         throwIfAborted(signal);
-        snapshot = await withAbort(getDocs(query(ref, limit(30))), signal);
+        snapshot = await withAbort(readFirestoreQuery(query(ref, limit(30)), signal), signal);
       }
       throwIfAborted(signal);
       snapshot.forEach(docSnap => {

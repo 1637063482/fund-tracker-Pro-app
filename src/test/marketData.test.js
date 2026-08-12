@@ -1,9 +1,17 @@
 // 行情请求取消信号测试
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchIntradayTrend, fetchMultiPeriodKLines, parseLlmLimitEventCounts } from '../utils/ai/market-data';
+import {
+  fetchAdvancedMarketSnapshot,
+  fetchIntradayTrend,
+  fetchMultiPeriodKLines,
+  parseLlmLimitEventCounts,
+} from '../utils/ai/market-data';
 
 describe('结构化行情历史抓取', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   it('LLM分时仅保留15分钟采样点，不暴露每分钟原始点', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
@@ -55,5 +63,119 @@ describe('结构化行情历史抓取', () => {
       includeStructured: true,
       signal: controller.signal,
     })).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('routes the core Tencent quote through a CORS proxy and preserves cancellation', async () => {
+    const controller = new AbortController();
+    let coreRequestSignal;
+    const fetchSpy = vi.fn().mockImplementation(async (url, options = {}) => {
+      if (url.includes('allorigins.win/get') && decodeURIComponent(url).includes('https://qt.gtimg.cn/q=')) {
+        coreRequestSignal = options.signal;
+        controller.abort();
+        throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+      }
+      if (url.includes('allorigins.win/get')) {
+        return {
+          ok: true,
+          text: async () => JSON.stringify({ contents: JSON.stringify({ data: { diff: [{ f104: 100, f105: 50 }] } }) }),
+        };
+      }
+      if (url.includes('getStockCountChanges')) {
+        return {
+          ok: true,
+          text: async () => JSON.stringify({ data: { ydlist: [{ t: 4, ct: 1 }, { t: 8, ct: 2 }] } }),
+        };
+      }
+      throw new Error(`unexpected request: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    vi.spyOn(document.head, 'appendChild').mockImplementation(script => {
+      script.onerror?.();
+      return script;
+    });
+
+    await expect(fetchAdvancedMarketSnapshot({}, 'summary', { signal: controller.signal }))
+      .rejects.toMatchObject({ name: 'AbortError' });
+    expect(coreRequestSignal?.aborted).toBe(true);
+    expect(fetchSpy.mock.calls.some(([url]) => url.startsWith('https://qt.gtimg.cn/q='))).toBe(false);
+  });
+
+  it('marks a full market snapshot degraded when required intraday or K-line data is missing', async () => {
+    const fieldsFor = (name, code) => {
+      const fields = Array(40).fill('');
+      fields[1] = name;
+      fields[2] = code;
+      fields[3] = '100';
+      fields[4] = '99';
+      fields[5] = '99';
+      fields[32] = '1';
+      fields[33] = '101';
+      fields[34] = '98';
+      fields[37] = '10000';
+      return `v_${code}="${fields.join('~')}";`;
+    };
+    const rawTencent = [
+      fieldsFor('上证指数', '000001'),
+      fieldsFor('深证成指', '399001'),
+      fieldsFor('创业板指', '399006'),
+      fieldsFor('国债ETF', '511260'),
+      fieldsFor('国债ETF', '511090'),
+    ].join('');
+    const fetchSpy = vi.fn().mockImplementation(async url => {
+      if (url.includes('allorigins.win/get') && decodeURIComponent(url).includes('https://qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => JSON.stringify({ contents: rawTencent }) };
+      }
+      if (url.includes('allorigins.win/get')) {
+        return {
+          ok: true,
+          text: async () => JSON.stringify({ contents: JSON.stringify({ data: { diff: [{ f104: 100, f105: 50 }] } }) }),
+        };
+      }
+      if (url.includes('getStockCountChanges')) {
+        return {
+          ok: true,
+          text: async () => JSON.stringify({ data: { ydlist: [{ t: 4, ct: 1 }, { t: 8, ct: 2 }] } }),
+        };
+      }
+      if (url.includes('ifzq.gtimg.cn')) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: {
+              sh000001: { data: { data: ['malformed'] }, day: [['malformed']], week: [['malformed']], month: [['malformed']] },
+              sz399001: { data: { data: ['malformed'] }, day: [['malformed']], week: [['malformed']], month: [['malformed']] },
+              sz399006: { data: { data: ['malformed'] }, day: [['malformed']], week: [['malformed']], month: [['malformed']] },
+              sh511260: { data: { data: ['malformed'] }, day: [['malformed']], week: [['malformed']], month: [['malformed']] },
+              sh511090: { data: { data: ['malformed'] }, day: [['malformed']], week: [['malformed']], month: [['malformed']] },
+            },
+          }),
+        };
+      }
+      throw new Error(`unexpected request: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    vi.spyOn(document.head, 'appendChild').mockImplementation(script => {
+      script.onerror?.();
+      return script;
+    });
+
+    const result = await fetchAdvancedMarketSnapshot({}, 'full');
+
+    expect(result.snapshot.status).toBe('DEGRADED');
+    expect(result.snapshot.reason).toMatch(/分时|K/);
+    expect(result.snapshot.intraday.some(item => item.status === 'MISSING')).toBe(true);
+    expect(result.snapshot.klines.day.some(item => item.status === 'MISSING')).toBe(true);
+  });
+
+  it('keeps a completely unavailable core quote marked as missing', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network unavailable')));
+    vi.spyOn(document.head, 'appendChild').mockImplementation(script => {
+      script.onerror?.();
+      return script;
+    });
+
+    const result = await fetchAdvancedMarketSnapshot({}, 'full');
+
+    expect(result.snapshot.status).toBe('MISSING');
   });
 });

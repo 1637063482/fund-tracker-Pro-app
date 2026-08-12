@@ -103,6 +103,38 @@ const fetchLlmLimitEventCounts = async (settings = {}, signal) => {
   throw new Error(errors.join(' | '));
 };
 
+const fetchTencentQuoteText = async (settings = {}, targetUrl, signal) => {
+  const candidates = [];
+  if (settings.proxyMode === 'custom' && settings.customProxyUrl) {
+    candidates.push({ source: 'custom-proxy', url: buildProxyUrl(settings, targetUrl) });
+  }
+  candidates.push({ source: 'allorigins', url: buildAllOriginsUrl(targetUrl) });
+
+  const errors = [];
+  for (const candidate of candidates) {
+    throwIfAborted(signal);
+    const requestSignal = createRequestSignal(signal);
+    try {
+      const response = await fetch(candidate.url, { cache: 'no-store', signal: requestSignal.signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (candidate.source === 'allorigins') {
+        const wrapper = JSON.parse(await response.text());
+        const text = typeof wrapper?.contents === 'string' ? wrapper.contents : '';
+        if (!text) throw new Error('代理响应未包含行情正文');
+        return { text, source: candidate.source };
+      }
+      const buffer = await response.arrayBuffer();
+      return { text: new TextDecoder('gbk').decode(buffer), source: candidate.source };
+    } catch (error) {
+      if (signal?.aborted) throw createAbortError(signal.reason);
+      errors.push(`${candidate.source}: ${error.message}`);
+    } finally {
+      requestSignal.cleanup();
+    }
+  }
+  throw new Error(errors.join(' | '));
+};
+
 // 格式化现金流数据
 export const formatCashFlows = (transactions) => {
   if (!transactions || transactions.length === 0) return "无交易记录";
@@ -317,6 +349,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
   let limitCountsStatus = 'MISSING';
   let limitCountsReason = '涨跌停接口尚未获取';
   let limitCountsSourceUrl = EASTMONEY_LIMIT_EVENT_URL;
+  let quoteTransport = 'MISSING';
   const structuredIntraday = [];
   const structuredKlines = { day: [], week: [], month: [] };
   const missingAssetCodes = [];
@@ -464,12 +497,9 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
     throwIfAborted(signal);
     const tencentUrl = `https://qt.gtimg.cn/q=${marketQuery}`;
 
-    const res = await fetch(tencentUrl, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`腾讯接口 HTTP ${res.status}`);
-
-    const buffer = await res.arrayBuffer();
-    const decoder = new TextDecoder('gbk');
-    const rawText = decoder.decode(buffer);
+    const quoteResponse = await fetchTencentQuoteText(settings, tencentUrl, signal);
+    const rawText = quoteResponse.text;
+    quoteTransport = quoteResponse.source;
 
     if (rawText && rawText.includes('v_')) {
       const lines = rawText.split(';').filter(line => line.trim().length > 0);
@@ -505,7 +535,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
           change: cur - prevClose,
           pct,
           amountWan,
-          status: 'READY',
+          status: [cur, prevClose, open, high, low, pct].every(Number.isFinite) ? 'READY' : 'MISSING',
         });
       });
 
@@ -579,42 +609,50 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
             // 分时路径：所有非 summary 模式都必须拉取
             const intradayResult = await fetchIntradayTrend(ifzqCode, settings, { includeStructured: true, signal });
             const pathStr = intradayResult.text;
+            const intradayReady = Array.isArray(intradayResult?.data?.points)
+              && intradayResult.data.points.length > 0;
             structuredIntraday.push({
               ...(intradayResult.data || { code: ifzqCode, points: [] }),
               code: ifzqCode,
-              status: intradayResult.data ? 'READY' : 'MISSING',
-              reason: intradayResult.reason || null,
+              status: intradayReady ? 'READY' : 'MISSING',
+              reason: intradayReady ? (intradayResult.reason || null) : (intradayResult.reason || '分时数据缺少有效采样点'),
             });
             if (pathStr) intradayPathDesc = `\n   📍 日内分时: ${pathStr}`;
 
             // 日K（60根含 20MA/60MA）：radar 和 full 都拉
             const dailyResult = await fetchMultiPeriodKLines(ifzqCode, 'day', 60, settings, [{period:20, label:'20MA'}, {period:60, label:'60MA'}], { includeStructured: true, signal });
             dailyKLineDesc = dailyResult.text || '';
+            const dailyReady = Array.isArray(dailyResult?.data?.rows)
+              && dailyResult.data.rows.length > 0;
             structuredKlines.day.push({
               ...(dailyResult.data || { code: ifzqCode, period: 'day', rows: [] }),
               code: ifzqCode,
-              status: dailyResult.data ? 'READY' : 'MISSING',
-              reason: dailyResult.reason || null,
+              status: dailyReady ? 'READY' : 'MISSING',
+              reason: dailyReady ? (dailyResult.reason || null) : (dailyResult.reason || '日K数据缺少有效行'),
             });
 
             // 周K + 月K：仅 full 模式拉取（radar 跳过以节省 ~10 次 HTTP）
             if (depth === 'full') {
               const weeklyResult = await fetchMultiPeriodKLines(ifzqCode, 'week', 20, settings, [{period:20, label:'20周MA'}], { includeStructured: true, signal });
               const monthlyResult = await fetchMultiPeriodKLines(ifzqCode, 'month', 12, settings, null, { includeStructured: true, signal });
+              const weeklyReady = Array.isArray(weeklyResult?.data?.rows)
+                && weeklyResult.data.rows.length > 0;
+              const monthlyReady = Array.isArray(monthlyResult?.data?.rows)
+                && monthlyResult.data.rows.length > 0;
               const weeklyStr = weeklyResult.text || '';
               const monthlyStr = monthlyResult.text || '';
               if (weeklyStr || monthlyStr) dailyKLineDesc += `${weeklyStr}${monthlyStr}`;
               structuredKlines.week.push({
                 ...(weeklyResult.data || { code: ifzqCode, period: 'week', rows: [] }),
                 code: ifzqCode,
-                status: weeklyResult.data ? 'READY' : 'MISSING',
-                reason: weeklyResult.reason || null,
+                status: weeklyReady ? 'READY' : 'MISSING',
+                reason: weeklyReady ? (weeklyResult.reason || null) : (weeklyResult.reason || '周K数据缺少有效行'),
               });
               structuredKlines.month.push({
                 ...(monthlyResult.data || { code: ifzqCode, period: 'month', rows: [] }),
                 code: ifzqCode,
-                status: monthlyResult.data ? 'READY' : 'MISSING',
-                reason: monthlyResult.reason || null,
+                status: monthlyReady ? 'READY' : 'MISSING',
+                reason: monthlyReady ? (monthlyResult.reason || null) : (monthlyResult.reason || '月K数据缺少有效行'),
               });
             }
           }
@@ -671,13 +709,33 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
     });
   }
 
+  if (depth !== 'summary') {
+    const requiredDomains = [
+      ['分时', structuredIntraday],
+      ['日K', structuredKlines.day],
+      ...(depth === 'full'
+        ? [['周K', structuredKlines.week], ['月K', structuredKlines.month]]
+        : []),
+    ];
+    const missingDomains = requiredDomains
+      .filter(([, rows]) => rows.length !== marketAssets.length || rows.some(row => row.status !== 'READY'))
+      .map(([label]) => label);
+    if (missingDomains.length > 0) {
+      if (marketStatus === 'READY') marketStatus = 'DEGRADED';
+      marketReason = [
+        marketReason,
+        `必需行情子域缺失：${missingDomains.join('、')}`,
+      ].filter(Boolean).join('；');
+    }
+  }
+
   const dHeader = depth === 'summary' ? `\n【今日大盘行情摘要】\n` : `\n【今日大盘全息盘口与资金面 (已过滤噪音)】\n`;
   const text = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}${dHeader}${marketDataStr}\n`;
   return {
     text,
       snapshot: {
       status: marketStatus,
-      source: 'Tencent quote + Eastmoney breadth',
+      source: `Tencent quote (${quoteTransport}) + Eastmoney breadth`,
       asOf: fetchedAt,
       fetchedAt,
       reason: marketReason,

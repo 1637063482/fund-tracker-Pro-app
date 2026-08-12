@@ -1,4 +1,4 @@
-﻿// AI core dialog engine - delegates to orchestrator
+// AI 核心对话与单次分析入口，统一委托给编排器
 import { fetchQuantitativeSnapshot, persistQuantitativeSnapshot } from './market-snapshot';
 import { buildFundAnalysisPrompt, buildPortfolioAnalysisPrompt } from './prompts/index';
 import { orchestratorChat } from './orchestrator';
@@ -9,6 +9,18 @@ import { assertAiAnalysisEnabled } from '../../config/featureFlags';
 const getFirestoreContext = () => auth.currentUser?.uid
   ? { db, appId, userId: auth.currentUser.uid }
   : null;
+
+const createAbortError = reason => {
+  if (reason?.name === 'AbortError') return reason;
+  const error = new Error('请求已取消');
+  error.name = 'AbortError';
+  if (reason !== undefined) error.cause = reason;
+  return error;
+};
+
+const throwIfAborted = signal => {
+  if (signal?.aborted) throw createAbortError(signal.reason);
+};
 
 const createMarketDataUnavailableError = dataset => {
   const status = dataset?.status || 'MISSING';
@@ -27,14 +39,16 @@ const getQuantitativeMarketText = async (settings, depth = 'full', signal) => {
     firestoreContext,
     signal,
   });
+  throwIfAborted(signal);
   if (snapshot.datasets?.market?.status !== 'READY') {
     throw createMarketDataUnavailableError(snapshot.datasets?.market);
   }
-  try {
-    await persistQuantitativeSnapshot(snapshot, firestoreContext, signal);
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    console.warn('[量化快照] 分析模式历史持久化失败:', error.message);
+  if (!signal) {
+    try {
+      await persistQuantitativeSnapshot(snapshot, firestoreContext);
+    } catch (error) {
+      console.warn('[量化快照] 分析模式历史持久化失败:', error.message);
+    }
   }
   return [snapshot.marketText, snapshot.text].filter(Boolean).join('\n');
 };
@@ -64,14 +78,10 @@ export const analyzeFundWithAI = async (settings, fund, profile, _marketData, op
 // ============================================================================
 // 2. Full portfolio analysis - delegates to orchestrator
 // ============================================================================
-export const analyzePortfolioWithAI = async (settings, portfolioStats, marketData, options = {}) => {
+export const analyzePortfolioWithAI = async (settings, portfolioStats, _marketData, options = {}) => {
   assertAiAnalysisEnabled();
   const injectedMarket = await getQuantitativeMarketText(settings, 'full', options.signal);
-  const legacyMarket = marketData && marketData.length > 0
-    ? '\n【旧版基准行情补充】\n' + marketData.map(m => '- ' + m.name + ': ' + m.price + ' (' + (m.change > 0 ? '+' : '') + (m.percent * 100).toFixed(2) + '%)').join('\n')
-    : '';
-  const marketEnv = injectedMarket + legacyMarket;
-  const analysisPrompt = buildPortfolioAnalysisPrompt(portfolioStats, settings, marketEnv, '');
+  const analysisPrompt = buildPortfolioAnalysisPrompt(portfolioStats, settings, injectedMarket, '');
   const analysisSystem = '你是基于证据的组合分析助手。只使用注入的固定快照，区分 VERIFIED、DERIVED、STALE、MISSING；缺证时只能给出数据缺口和条件式建议。';
 
   return await orchestratorChat({

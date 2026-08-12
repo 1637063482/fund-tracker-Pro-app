@@ -1,6 +1,22 @@
 // AI 供应商配置解析模块：统一解析各 AI 供应商的 API Key、模型名称与端点地址，消除多处重复代码
 const getProviderId = (settings = {}) => settings.aiProvider || 'gemini';
 
+const normalizeCustomApiBase = value => {
+  const apiBase = String(value || '').trim();
+  if (!apiBase) throw new Error('自定义 provider 必须配置 API 端点');
+  let parsed;
+  try {
+    parsed = new URL(apiBase);
+  } catch {
+    throw new Error('自定义 provider 的 API 端点格式无效');
+  }
+  const isLocalHttp = parsed.protocol === 'http:' && ['localhost', '127.0.0.1', '::1'].includes(parsed.hostname);
+  if (parsed.protocol !== 'https:' && !isLocalHttp) {
+    throw new Error('自定义 provider 的 API 端点必须使用 HTTPS；仅本机地址允许 HTTP');
+  }
+  return apiBase.replace(/\/+$/, '');
+};
+
 export const getProviderLabel = (settings = {}) => {
   const providerId = getProviderId(settings);
   if (providerId.startsWith('custom_')) {
@@ -32,11 +48,15 @@ export const resolveProvider = (settings = {}) => {
     const customs = settings.customAiProviders || [];
     const custom = customs.find(p => p.id === providerId);
     if (custom) {
+      const apiKey = String(custom.key || '').trim();
+      const targetModel = String(custom.model || '').trim();
+      if (!apiKey) throw new Error('自定义 provider 必须配置 API Key');
+      if (!targetModel) throw new Error('自定义 provider 必须配置模型');
       return {
         provider: 'openai',
-        apiKey: custom.key || '',
-        targetModel: custom.model || '',
-        apiBase: custom.apiBase || ''
+        apiKey,
+        targetModel,
+        apiBase: normalizeCustomApiBase(custom.apiBase)
       };
     }
   }
