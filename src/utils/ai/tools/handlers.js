@@ -347,90 +347,7 @@ function calcRSI(klineData, period = 14) {
   }
   const last = rsiSeq.length > 0 ? rsiSeq[rsiSeq.length - 1].rsi : 50;
   const recentRSI = rsiSeq.slice(-5).map(r => r.rsi);
-  // 底背离检测：近5日价格低点 vs RSI低点
-  const last5Prices = klineData.slice(-5).map(d => d.close);
-  const priceMin = Math.min(...last5Prices);
-  const priceMinIdx = last5Prices.indexOf(priceMin);
-  const rsiAtPriceMin = recentRSI[priceMinIdx];
-  const rsiEarlier = recentRSI.slice(0, priceMinIdx);
-  const divergence = rsiEarlier.length > 0 && rsiAtPriceMin > Math.min(...rsiEarlier) ? '疑似底背离(价格新低但RSI未新低)' : '';
-  return { rsi: Math.round(last * 10) / 10, recentRSI, divergence };
-}
-
-function calcMACD(klineData) {
-  if (klineData.length < 26) return {};
-  const closes = klineData.map(d => d.close);
-  const ema12 = calcEMA(closes, 12);
-  const ema26 = calcEMA(closes, 26);
-  // 逐点 MACD 用于输出最新值
-  let ema12v = closes.slice(0, 12).reduce((a, b) => a + b, 0) / 12;
-  let ema26v = closes.slice(0, 26).reduce((a, b) => a + b, 0) / 26;
-  let dea = 0, dif = 0, macdBar = 0;
-  for (let i = 26; i < closes.length; i++) {
-    const k12 = 2 / 13, k26 = 2 / 27;
-    ema12v = closes[i] * k12 + ema12v * (1 - k12);
-    ema26v = closes[i] * k26 + ema26v * (1 - k26);
-    dif = ema12v - ema26v;
-    dea = dif * (2 / 10) + dea * (1 - 2 / 10);
-    macdBar = (dif - dea) * 2;
-  }
-  return { dif: dif.toFixed(3), dea: dea.toFixed(3), macdBar: macdBar.toFixed(3) };
-}
-
-function calcBollingerBands(klineData, period = 20) {
-  if (klineData.length < period) return null;
-  const closes = klineData.slice(-period).map(d => d.close);
-  const sma = closes.reduce((a, b) => a + b, 0) / period;
-  const variance = closes.reduce((s, c) => s + (c - sma) ** 2, 0) / period;
-  const stddev = Math.sqrt(variance);
-  const upper = sma + 2 * stddev;
-  const lower = sma - 2 * stddev;
-  const bandwidth = sma > 0 ? ((upper - lower) / sma * 100) : 0;
-  // Check historical bandwidth range for squeeze detection
-  let bwMin = bandwidth, bwMax = bandwidth;
-  for (let i = period; i <= klineData.length; i++) {
-    const slice = klineData.slice(i - period, i);
-    if (slice.length < period) continue;
-    const c = slice.map(d => d.close);
-    const s = c.reduce((a, b) => a + b, 0) / period;
-    const v = c.reduce((a, b) => a + (b - s) ** 2, 0) / period;
-    const sd = Math.sqrt(v);
-    const bw = s > 0 ? ((s + 2*sd - (s - 2*sd)) / s * 100) : 0;
-    if (bw < bwMin) bwMin = bw;
-    if (bw > bwMax) bwMax = bw;
-  }
-  const bwPercentile = bwMax > bwMin ? ((bandwidth - bwMin) / (bwMax - bwMin) * 100) : 50;
-  return {
-    middle: sma.toFixed(1), upper: upper.toFixed(1), lower: lower.toFixed(1),
-    bandwidth: bandwidth.toFixed(2), bwPercentile: bwPercentile.toFixed(0),
-    squeeze: bandwidth < 1.5 ? '⚠️带宽极窄，变盘窗口临近' : (bandwidth < 2.5 ? '带宽偏窄' : '正常')
-  };
-}
-
-function calcVolumeProfile(klineData, currentPrice) {
-  if (klineData.length < 60) return '';
-  const zones = {};
-  let totalVol = 0;
-  for (const d of klineData) {
-    const vol = d.volume || 0;
-    if (vol <= 0) continue;
-    totalVol += vol;
-    // 按 2% 宽度分桶
-    const bucket = d.close > 0 ? Math.round(d.close / (d.close * 0.02)) * (d.close * 0.02) : Math.round(d.close);
-    const key = bucket.toFixed(0);
-    zones[key] = (zones[key] || 0) + vol;
-  }
-  if (Object.keys(zones).length === 0) return '';
-  const sorted = Object.entries(zones).sort((a, b) => b[1] - a[1]);
-  const poc = parseFloat(sorted[0][0]);
-  // 70% 成交量区间
-  let cumVol = 0;
-  const vaPrices = [];
-  for (const [p, v] of sorted) { cumVol += v; vaPrices.push(parseFloat(p)); if (cumVol / totalVol > 0.7) break; }
-  const vaLow = Math.min(...vaPrices);
-  const vaHigh = Math.max(...vaPrices);
-  const pos = currentPrice > vaHigh ? '上方' : currentPrice < vaLow ? '下方' : '内部';
-  return `POC(最大成交量价): ${poc} | VA(70%成交量): ${vaLow}-${vaHigh} | 当前价在VA${pos}`;
+  return { rsi: Math.round(last * 10) / 10, recentRSI };
 }
 
 // ============================================================================
@@ -480,33 +397,12 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
 	      if ((period === 'day' || period === 'week') && n >= 14) {
 	        const atrInfo = calcATR(bars);
 	        const rsiInfo = calcRSI(bars);
-	        const macdInfo = calcMACD(bars);
-	        const bbInfo = calcBollingerBands(bars);
-	        const lastPrice = bars[n - 1].close;
-	        const label = period === 'week' ? '周线' : '';
-	        output += `\n【${label}量化指标】\n`;
-	        output += `ATR(14): ${atrInfo.atr.toFixed(3)} (${atrInfo.atrPct.toFixed(2)}%) | 1.5×ATR=${(atrInfo.atr*1.5).toFixed(3)}\n`;
-	        output += `RSI(14): ${rsiInfo.rsi} | 近5根: [${rsiInfo.recentRSI.join(', ')}]`;
-	        if (rsiInfo.divergence) output += ` | ⚠️ ${rsiInfo.divergence}`;
-	        output += '\n';
-	        if (macdInfo.dif) {
-	          output += `MACD(12,26,9): DIF=${macdInfo.dif} DEA=${macdInfo.dea} 柱=${macdInfo.macdBar}`;
-	          if (period === 'week') {
-	            const dif = parseFloat(macdInfo.dif), dea = parseFloat(macdInfo.dea);
-	            if (dif > dea) output += ' | 🟢金叉状态';
-	            else output += ' | 🔴死叉状态';
-	          }
-	          output += '\n';
-	        }
-	        if (bbInfo) {
-	          output += `布林带(20,2): 上轨=${bbInfo.upper} 中轨=${bbInfo.middle} 下轨=${bbInfo.lower} | 带宽${bbInfo.bandwidth}%(${bbInfo.squeeze}) | 1年分位${bbInfo.bwPercentile}%\n`;
-	        }
-	        // 筹码分布（仅日线≥120根）
-	        if (period === 'day' && n >= 120 && hasVol) {
-	          const vp = calcVolumeProfile(bars, lastPrice);
-	          if (vp) output += `【年筹码】${vp}\n`;
-	        }
-	      }
+        const label = period === 'week' ? '周线' : '';
+        output += `\n【${label}量化指标】\n`;
+        output += `ATR(14): ${atrInfo.atr.toFixed(3)} (${atrInfo.atrPct.toFixed(2)}%) | 1.5×ATR=${(atrInfo.atr*1.5).toFixed(3)}\n`;
+        output += `RSI(14): ${rsiInfo.rsi} | 近5根: [${rsiInfo.recentRSI.join(', ')}]\n`;
+        output += '【未经验证技术派生判断：DISABLED】\n原因：当前派生算法未通过可靠性验证；日线 OHLCV 不能解释为真实 volume-at-price。\n恢复条件：只有完成独立算法验证，并接入或验证逐笔/价位成交量数据后才能恢复。\n';
+      }
 
       // 逐根 OHLC（只展示最近 30 根，控制输出长度）
       const showBars = bars.slice(-30);

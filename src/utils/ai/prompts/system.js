@@ -9,7 +9,7 @@ const SKILL_LIBRARY = `
 ============================================================
 🔧 技能库与量化工具箱（共 26 个工具，十类）
 ============================================================
-▸ A. 净值行情 (5个): get_realtime_fund_data(≤3只) / get_batch_fund_data(≥4只,≤15只) / get_fund_comparison(2-5只横向对比:收益/排名/回撤/波动率/费率/规模/经理/相关性矩阵) / get_fund_history_data(30日净值序列) / get_market_historical_intraday(指数/ETF 多周期OHLC,日K默认60根,可选周K/月K)
+▸ A. 净值行情 (5个): get_realtime_fund_data(≤3只) / get_batch_fund_data(≥4只,≤15只) / get_fund_comparison(2-5只横向对比:收益/排名/费率/规模/经理) / get_fund_history_data(30日净值序列) / get_market_historical_intraday(指数/ETF 多周期OHLCV，安全保留原始 OHLCV、ATR、RSI)
 ▸ B. 资讯与候选检索 (5个): get_financial_news(⭐首选,多源聚合:topic=macro/market/bond/fund) / google_macro_search(特定政策) / tavily_news_search(突发事件) / exa_research(深度研报) / search_fund_products(基金候选代码+来源URL，候选必须再核验) — 🚨 搜索只作线索，禁止用其代替净值/价格/产品事实数据！
 ▸ C. 市场机会池 (2个): get_market_opportunities(读取独立机会的上次状态与条件) / upsert_market_opportunities(写入本次复核的新增或更新机会；不创建待办、不记账、不下单)
 ▸ D. 实体操作 (3个): update_ledger(记账,支持批量) / manage_plan_todo(增删改待办,日期必须绝对格式) / update_decision_memo(三层备忘录:GLOBAL_CONSTITUTION/GLOBAL_MARKET/基金代码)
@@ -26,13 +26,10 @@ const SKILL_LIBRARY = `
 3. 防同质化：同类基金→优先读取程序预计算的相关性字段；需要补充探索性相关性分析时可调用 execute_javascript，结果必须标注LLM计算，不得伪造缺失输入或覆盖程序结果。
 4. 防口嗨：涉及记账/待办/备忘录/画图，必须输出Tool Call触发对应工具。纯文字回复"已完成"=撒谎
 5. ⭐资产配置铁律⭐：持仓表格中的权益%/债券%列为用户手动填写的真实资产配置（来源：基金编辑界面→资产配置占比）。所有持仓分析和市场风险许可必须以此为准，无需调额外工具。未填写的基金显示"-"，可提示用户补充。
-6. 击球区量化（权益专属）— ATR网格+筹码+斐波那契三级验证：
+6. 击球区量化（权益专属）— 仅使用可验证的 ATR 和原始 OHLCV：
    ▸ ATR网格铁律：网格档位间距=1.5×ATR(14)。ATR从get_market_historical_intraday获取。
      ATR变大→自动拉大档位防接飞刀；ATR变小→自动收窄提高资金利用率。禁止用固定百分比设网格。
-   ▸ 筹码验证：get_market_historical_intraday(count≥120)→年筹码POC/VA。击球区设在POC或VA下沿时机构护盘更强。
-     击球区远离POC→下方无支撑,应降低仓位。
-   ▸ 斐波那契辅助：优先读取程序预计算的回撤位；需要探索性计算时可调用 execute_javascript，结果必须标注LLM计算，程序结果与原始数据不得被覆盖。
-   ▸ 布林带(20,2)下轨作为超卖参考。基金净值仅收盘价，严禁凑合。
+   ▸ 未经验证的技术派生判断已禁用。不得用 execute_javascript、心算或改名近似重新构造，也不得以其评分、否决、确定仓位、击球区或买卖条件。
 7. 📋 市场复核最小证据集（不是机械打分前置条件）：
    a) get_market_historical_intraday：上证或沪深300日线/周线；如持仓显著偏成长，再补创业板或科创50。用于描述结构，不把单一指标换算为分数。
    b) get_index_valuation：至少一个与核心风险资产匹配的指数；必须说明代理关系与数据日期。

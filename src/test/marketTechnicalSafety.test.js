@@ -1,0 +1,43 @@
+// 市场技术指标工具的不可靠派生信号安全边界测试
+import { describe, expect, it, vi } from 'vitest';
+
+import { buildFullSystemPrompt } from '../utils/ai/prompts/system';
+import { defineTools } from '../utils/ai/tools-definitions';
+import { HANDLER_MAP } from '../utils/ai/tools/handlers';
+
+const dailyBars = Array.from({ length: 120 }, (_, index) => {
+  const base = 100 + index;
+  return [`2026-01-${String((index % 28) + 1).padStart(2, '0')}`, String(base), String(base + 1), String(base + 2), String(base - 1), String(1000 + index)];
+});
+
+describe('get_market_historical_intraday', () => {
+  it('keeps raw OHLCV, ATR, and RSI while disabling invalid MACD and volume-profile signals', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      json: async () => ({ data: { sh000001: { day: dailyBars } } }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_market_historical_intraday')({
+      args: { code: 'sh000001', period: 'day', count: 120 },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+    });
+
+    expect(result.output).toContain('DISABLED');
+    expect(result.output).toContain('日线 OHLCV 不能解释为真实 volume-at-price');
+    expect(result.output).toContain('ATR(14)');
+    expect(result.output).toContain('RSI(14)');
+    expect(result.output).toContain('逐根OHLC');
+    expect(result.output).toContain('量');
+    expect(result.output).not.toMatch(/MACD|DIF|DEA|金叉|死叉|背离|POC|\bVA\b|Value Area|筹码|机构护盘/);
+  });
+
+  it('does not advertise disabled technical signals or request their reconstruction', () => {
+    const tool = defineTools({}).find(item => item.function.name === 'get_market_historical_intraday');
+    const prompt = buildFullSystemPrompt();
+
+    expect(tool.function.description).toContain('DISABLED');
+    expect(tool.function.description).toContain('原始 OHLCV、ATR、RSI');
+    expect(tool.function.description).toContain('日线 OHLCV 不能解释为真实 volume-at-price');
+    expect(prompt).not.toMatch(/MACD|DIF|DEA|金叉|死叉|背离|POC|\bVA\b|Value Area|筹码|机构护盘/);
+    expect(prompt).toContain('不得用 execute_javascript、心算或改名近似重新构造');
+  });
+});

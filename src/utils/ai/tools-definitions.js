@@ -56,13 +56,13 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_market_historical_intraday",
-      description: "获取指数/ETF多周期OHLC(开高低收)K线，日K含ATR/RSI/MACD/筹码分布等量化指标。日K上线250根(1年)。",
+      description: "获取指数/ETF多周期 OHLCV。安全保留原始 OHLCV、ATR、RSI；【技术派生判断：DISABLED】日线 OHLCV 不能解释为真实 volume-at-price，只有完成独立算法验证并接入或验证逐笔/价位成交量数据后才能恢复。日K上线250根(1年)。",
       parameters: {
         type: "object",
         properties: {
           code: { type: "string", description: "sh000001(上证)/sh511260(国债ETF)/sz399006(创业板)等" },
           period: { type: "string", enum: ["day", "week", "month"], description: "day默认60根/week=20根/month=12根" },
-          count: { type: "number", description: "返回根数，日K最大250(筹码分析用≥120根)" }
+          count: { type: "number", description: "返回根数，日K最大250" }
         },
         required: ["code"]
       }
