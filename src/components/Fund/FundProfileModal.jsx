@@ -33,8 +33,6 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, onClose,
   const[isPushing, setIsPushing] = useState(false);
   const [pushSuccess, setPushSuccess] = useState(false);
 
-  const handleClose = () => close();
-
   const handleRunAiAnalysis = async () => {
     if (!ENABLE_AI_ANALYSIS_REGENERATION) return;
     if (!settings.aiApiKey && !settings.geminiApiKey && !settings.deepseekApiKey && !settings.siliconflowApiKey) {
@@ -140,11 +138,6 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, onClose,
   const yieldHistory = derived.yield_history ||[];
   const investTarget = profile.invest_target || profile.invest_orientation || '这只基金的基金经理很懒，什么都没写。';
   
-  const annualPerformance = (derived.annual_performance_list ||[])
-    .filter(a => !a.period.includes('以来'))
-    .slice(0, 5)
-    .reverse();
-
   const aiName = settings.aiProvider === 'siliconflow' ? 'SiliconFlow (DeepSeek)'
                : (settings.aiProvider === 'deepseek' ? 'DeepSeek 官方' : 'Google Gemini');
 

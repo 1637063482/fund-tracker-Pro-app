@@ -10,11 +10,7 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useModalAnimation } from '../../hooks/useModalAnimation';
 import { ENABLE_AI_ANALYSIS_REGENERATION } from '../../config/featureFlags';
 
-import { collection, getDocs } from 'firebase/firestore';
-import { db, appId } from '../../config/firebase';
-import { getAuth } from 'firebase/auth'; // 用于获取当前用户
-
-export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, fundProfiles, onClose, triggerRect, openRequest = 0 }) => {
+export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, onClose, triggerRect, openRequest = 0 }) => {
   const [aiReport, setAiReport] = useState(null);
   const[aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
@@ -36,7 +32,7 @@ export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, f
     focusRef.current = node;
   };
 
-  useEffect(() => { open(); }, []);
+  useEffect(() => { open(); }, [open]);
 
   const [isPushing, setIsPushing] = useState(false);
   const [pushSuccess, setPushSuccess] = useState(false);

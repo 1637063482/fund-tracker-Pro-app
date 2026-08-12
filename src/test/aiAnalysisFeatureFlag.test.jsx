@@ -6,12 +6,31 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const analysisSpies = vi.hoisted(() => ({
   fund: vi.fn(),
   portfolio: vi.fn(),
-  calls: [],
+}));
+
+const coreBoundarySpies = vi.hoisted(() => ({
+  fetchSnapshot: vi.fn(),
+  persistSnapshot: vi.fn(),
+  tavily: vi.fn(),
+  orchestrator: vi.fn(),
 }));
 
 vi.mock('../utils/ai', () => ({
   analyzeFundWithAI: analysisSpies.fund,
   analyzePortfolioWithAI: analysisSpies.portfolio,
+}));
+
+vi.mock('../utils/ai/market-snapshot', () => ({
+  fetchQuantitativeSnapshot: coreBoundarySpies.fetchSnapshot,
+  persistQuantitativeSnapshot: coreBoundarySpies.persistSnapshot,
+}));
+
+vi.mock('../utils/ai/search-engines', () => ({
+  fetchTavilySearch: coreBoundarySpies.tavily,
+}));
+
+vi.mock('../utils/ai/orchestrator', () => ({
+  orchestratorChat: coreBoundarySpies.orchestrator,
 }));
 
 vi.mock('../hooks/useFocusTrap', () => ({
@@ -52,6 +71,8 @@ vi.mock('firebase/auth', () => ({
 
 import { FundProfileModal } from '../components/Fund/FundProfileModal';
 import { PortfolioAnalysisModal } from '../components/Portfolio/PortfolioAnalysisModal';
+import { analyzeFundWithAI, analyzePortfolioWithAI } from '../utils/ai/core';
+import { ENABLE_AI_ANALYSIS_REGENERATION } from '../config/featureFlags';
 
 const settings = {
   animationSpeed: 1,
@@ -84,8 +105,24 @@ describe('AI analysis regeneration feature flag', () => {
     analysisSpies.portfolio.mockReset();
     analysisSpies.fund.mockResolvedValue('new fund report');
     analysisSpies.portfolio.mockResolvedValue('new portfolio report');
-    analysisSpies.calls.length = 0;
+    coreBoundarySpies.fetchSnapshot.mockReset().mockResolvedValue({ marketText: '', text: '' });
+    coreBoundarySpies.persistSnapshot.mockReset().mockResolvedValue({ persisted: false });
+    coreBoundarySpies.tavily.mockReset().mockResolvedValue('');
+    coreBoundarySpies.orchestrator.mockReset().mockResolvedValue('report');
     vi.stubGlobal('fetch', vi.fn(() => { throw new Error('external request must not happen'); }));
+  });
+
+  it('keeps the deployment default closed and blocks direct analysis services before prefetch', async () => {
+    expect(ENABLE_AI_ANALYSIS_REGENERATION).toBe(false);
+
+    const fundError = await analyzeFundWithAI({ tavilyApiKey: 'tavily-key' }, fund, profile).catch(value => value);
+    const portfolioError = await analyzePortfolioWithAI({ tavilyApiKey: 'tavily-key' }, portfolioStats, []).catch(value => value);
+
+    expect(fundError).toMatchObject({ code: 'AI_ANALYSIS_DISABLED' });
+    expect(portfolioError).toMatchObject({ code: 'AI_ANALYSIS_DISABLED' });
+    expect(coreBoundarySpies.fetchSnapshot).not.toHaveBeenCalled();
+    expect(coreBoundarySpies.tavily).not.toHaveBeenCalled();
+    expect(coreBoundarySpies.orchestrator).not.toHaveBeenCalled();
   });
 
   it('keeps both one-click analysis entry points disabled by default', () => {
@@ -117,17 +154,4 @@ describe('AI analysis regeneration feature flag', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
-  it('continues to render and push an existing cached report while regeneration is disabled', () => {
-    render(
-      <FundProfileModal
-        fund={fund}
-        profile={profile}
-        marketData={[]}
-        settings={{ ...settings, ntfyTopic: 'test-topic' }}
-        onClose={vi.fn()}
-      />,
-    );
-
-    expect(screen.queryByTestId('report')).not.toBeInTheDocument();
-  });
 });

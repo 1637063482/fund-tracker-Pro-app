@@ -27,6 +27,10 @@ vi.mock('../config/firebase', () => ({
   db: {},
 }));
 
+vi.mock('../config/featureFlags', () => ({
+  ENABLE_AI_ANALYSIS_REGENERATION: true,
+}));
+
 import { analyzeFundWithAI, analyzePortfolioWithAI } from '../utils/ai/core';
 import { buildFundAnalysisPrompt, buildPortfolioAnalysisPrompt } from '../utils/ai/prompts/analysis';
 

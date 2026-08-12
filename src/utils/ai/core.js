@@ -5,10 +5,18 @@ import { buildFundAnalysisPrompt, buildPortfolioAnalysisPrompt } from './prompts
 import { orchestratorChat } from './orchestrator';
 import { debugLog } from '../debugLog';
 import { auth, appId, db } from '../../config/firebase';
+import { ENABLE_AI_ANALYSIS_REGENERATION } from '../../config/featureFlags';
 
 const getFirestoreContext = () => auth.currentUser?.uid
   ? { db, appId, userId: auth.currentUser.uid }
   : null;
+
+const assertAnalysisEnabled = () => {
+  if (ENABLE_AI_ANALYSIS_REGENERATION) return;
+  const error = new Error('分析链路维护中');
+  error.code = 'AI_ANALYSIS_DISABLED';
+  throw error;
+};
 
 const getQuantitativeMarketText = async (settings, depth = 'full') => {
   const firestoreContext = getFirestoreContext();
@@ -25,6 +33,7 @@ const getQuantitativeMarketText = async (settings, depth = 'full') => {
 // 1. Single fund analysis - delegates to orchestrator
 // ============================================================================
 export const analyzeFundWithAI = async (settings, fund, profile) => {
+  assertAnalysisEnabled();
   const marketEnv = await getQuantitativeMarketText(settings, 'full');
   let searchContext = '';
   if (settings.tavilyApiKey) {
@@ -52,6 +61,7 @@ export const analyzeFundWithAI = async (settings, fund, profile) => {
 // 2. Full portfolio analysis - delegates to orchestrator
 // ============================================================================
 export const analyzePortfolioWithAI = async (settings, portfolioStats, marketData) => {
+  assertAnalysisEnabled();
   const injectedMarket = await getQuantitativeMarketText(settings, 'full');
   const legacyMarket = marketData && marketData.length > 0
     ? '\n【旧版基准行情补充】\n' + marketData.map(m => '- ' + m.name + ': ' + m.price + ' (' + (m.change > 0 ? '+' : '') + (m.percent * 100).toFixed(2) + '%)').join('\n')

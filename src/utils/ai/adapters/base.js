@@ -11,32 +11,32 @@ export class AIAdapter {
   }
 
   // 构建完整请求: { url, headers, body }
-  buildRequest(ctx) {
+  buildRequest() {
     throw new Error('subclass must implement buildRequest');
   }
 
   // 从响应提取最终文本
-  parseText(data) {
+  parseText() {
     throw new Error('subclass must implement parseText');
   }
 
   // 从响应提取推理过程
-  parseReasoning(data) {
+  parseReasoning() {
     return null;  // optional
   }
 
   // 检查是否有工具调用
-  hasToolCalls(data) {
+  hasToolCalls() {
     return false;
   }
 
   // 提取工具调用 → [{ id, name, args }]
-  extractToolCalls(data) {
+  extractToolCalls() {
     return [];
   }
 
   // 将工具结果写入 body 供下一轮使用
-  applyToolResults(body, toolCallResults, prevData) {
+  applyToolResults() {
     // subclass implements
   }
 
