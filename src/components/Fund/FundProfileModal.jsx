@@ -7,6 +7,7 @@ import { analyzeFundWithAI } from '../../utils/ai';
 import { toFeishuMarkdown } from '../../utils/feishuMarkdown';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useModalAnimation } from '../../hooks/useModalAnimation';
+import { ENABLE_AI_ANALYSIS_REGENERATION } from '../../config/featureFlags';
 
 export const FundProfileModal = ({ fund, profile, marketData, settings, onClose, triggerRect, openRequest = 0 }) => {
   const {
@@ -35,6 +36,7 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, onClose,
   const handleClose = () => close();
 
   const handleRunAiAnalysis = async () => {
+    if (!ENABLE_AI_ANALYSIS_REGENERATION) return;
     if (!settings.aiApiKey && !settings.geminiApiKey && !settings.deepseekApiKey && !settings.siliconflowApiKey) {
       setAiError("请先在页面右上角设置中心配置 AI 模型 API Key");
       return;
@@ -175,9 +177,15 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, onClose,
           {/* AI 诊断面板区域 */}
           <div className="p-4 sm:p-6 bg-gradient-to-b from-purple-50 to-white dark:from-purple-900/20 dark:to-slate-900 border-b border-slate-100 dark:border-slate-700">
              {!aiReport && !aiLoading && !aiError && (
-               <button onClick={handleRunAiAnalysis} className="w-full py-3.5 bg-purple-600 hover:bg-purple-700 text-white rounded-full font-bold text-sm shadow-apple-sm transition-all active:scale-[0.97] flex items-center justify-center">
-                 <Sparkles size={18} className="mr-2" /> 召唤 {aiName} 全息诊断 (含现金流轨迹)
-               </button>
+               ENABLE_AI_ANALYSIS_REGENERATION ? (
+                 <button onClick={handleRunAiAnalysis} className="w-full py-3.5 bg-purple-600 hover:bg-purple-700 text-white rounded-full font-bold text-sm shadow-apple-sm transition-all active:scale-[0.97] flex items-center justify-center">
+                   <Sparkles size={18} className="mr-2" /> 召唤 {aiName} 全息诊断 (含现金流轨迹)
+                 </button>
+               ) : (
+                 <button type="button" disabled className="w-full py-3.5 bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded-full font-bold text-sm flex items-center justify-center cursor-not-allowed">
+                   <AlertTriangle size={18} className="mr-2" /> 分析链路维护中
+                 </button>
+               )
              )}
              
              {aiLoading && (

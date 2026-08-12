@@ -8,6 +8,7 @@ import { renderMarkdown } from '../../utils/renderMarkdown';
 import { calculatePortfolioXRay } from '../../utils/helpers';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useModalAnimation } from '../../hooks/useModalAnimation';
+import { ENABLE_AI_ANALYSIS_REGENERATION } from '../../config/featureFlags';
 
 import { collection, getDocs } from 'firebase/firestore';
 import { db, appId } from '../../config/firebase';
@@ -59,6 +60,7 @@ export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, f
   const handleClose = () => close();
 
   const handleRunAiAnalysis = async () => {
+    if (!ENABLE_AI_ANALYSIS_REGENERATION) return;
     if (!settings.aiApiKey && !settings.geminiApiKey && !settings.deepseekApiKey && !settings.siliconflowApiKey) {
       setAiError("请先在系统设置中配置 AI 模型的 API Key");
       return;
@@ -210,9 +212,15 @@ export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, f
                    <p className="text-slate-500 dark:text-slate-400 text-sm mb-6 max-w-md mx-auto">
                       AI 将读取您的持仓权重、盈亏分布与交易流水，为您出具专业的资产配置报告。
                    </p>
-                   <button onClick={handleRunAiAnalysis} className="px-8 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full font-bold text-sm shadow-apple-sm transition-all active:scale-[0.97] flex items-center justify-center mx-auto">
-                      <Sparkles size={18} className="mr-2" /> 立即唤醒 {aiName} 全盘诊断
-                   </button>
+                   {ENABLE_AI_ANALYSIS_REGENERATION ? (
+                     <button onClick={handleRunAiAnalysis} className="px-8 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full font-bold text-sm shadow-apple-sm transition-all active:scale-[0.97] flex items-center justify-center mx-auto">
+                        <Sparkles size={18} className="mr-2" /> 立即唤醒 {aiName} 全盘诊断
+                     </button>
+                   ) : (
+                     <button type="button" disabled className="px-8 py-3.5 bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded-full font-bold text-sm flex items-center justify-center mx-auto cursor-not-allowed">
+                        <AlertTriangle size={18} className="mr-2" /> 全盘分析链路维护中
+                     </button>
+                   )}
                  </div>
 
                </div>
