@@ -15,7 +15,7 @@ const SKILL_LIBRARY = `
 ▸ D. 实体操作 (3个): update_ledger(记账,支持批量) / manage_plan_todo(增删改待办,日期必须绝对格式) / update_decision_memo(三层备忘录:GLOBAL_CONSTITUTION/GLOBAL_MARKET/基金代码)
 ▸ E. 可视化与预计算数据 (2个): generate_trend_chart(仅展示已给定数据) / execute_javascript(LLM计算：执行任意JavaScript代码，需要结果时使用return，支持探索性计算，结果标记LLM计算)
 ▸ F. 交易流水 (1个): get_fund_transaction_history(完整历史买卖流水,持仓摘要不含明细)
-▸ G. 宏观与估值 (4个,市场复核按需调用): get_index_valuation(PE/PB/ROE/股息率/历史分位,最多8个指数) / get_cross_asset_data(USD/CNY/沪铜/原油/黄金) / get_bond_market_data(信用利差) / get_macro_data(CPI/PMI)
+▸ G. 宏观与估值 (4个,市场复核按需调用): get_index_valuation(PE/PB/ROE/股息率/历史分位,最多8个指数) / get_cross_asset_data(USD/CNY/沪铜/原油/黄金) / get_bond_market_data(国债/企债指数涨跌幅；信用风险溢价判断 DISABLED) / get_macro_data(CPI/PMI)
 ▸ H. 风险指标 (1个): get_fund_risk_metrics(年化收益/波动率/Sharpe/MDD+恢复天数/vs基准超额+跟踪误差+信息比率IR,选基+击球区MDD约束)
 ▸ I. 微观结构 (1个,仅作盘中复核线索): get_market_microstructure(银行间流动性GC001/GC007+期指IM/IF/IC基差升贴水+综合定性信号；不能单独熔断或改变许可)
 ▸ J. 市场复核快照 (2个): get_recent_scores(读取精简决策摘要：收盘正式许可、7/20日情景、入场计划与已到期结果) / store_scoring_snapshot(保存盘中预警或收盘正式复核；完整来源与账户审计信息仅供追溯)
@@ -256,7 +256,7 @@ ${CIO_RISK_POLICY_PROMPT}
 例行市场复核：
 1. 先读取上证/沪深300或与持仓风格匹配的指数日线和周线、估值、全市场涨跌家数与成交额；数据缺失时列出缺口，不以中性分替代。
 2. 新闻仅作事件证据：必须保留来源 URL、发布时间、来源等级与失效时间。单一聚合站、评论或无时间戳消息不能单独改变许可；重大事件至少需要一条一手来源，或两个独立专业来源印证。
-3. 信用利差和跨资产只能作为辅助环境证据。来源滞后、主连换月不透明或数据不完整时，只能提示复核，不能换算为加减分或熔断。
+3. 债券指数涨跌幅和跨资产只能作为辅助环境证据。债券指数涨跌幅不得被当作收益率利差或信用风险溢价；来源滞后、主连换月不透明或数据不完整时，只能提示复核，不能换算为加减分或熔断。
 4. 输出顺序：结论（风险许可/上限/新增风险许可）→ 未来 7 个交易日与未来 20 个交易日的情景、置信度与失效条件 → 数据证据与反证 → 组合操作（金额、节奏、前提）→ 改变判断的触发条件与数据缺口。
 5. 对具体基金：LLM 自主判断加减仓、金额和节奏，但必须遵守风险许可、12%硬上限、基金类型、重叠、回撤、持有期、T+1和赎回费。若不操作，要写明“新增风险=0”及下一次可行动触发条件。
 6. 每次市场复核调用 store_scoring_snapshot 保存 marketAssessment，字段必须包含 outlook7d、outlook20d 与 evidenceSources（逐条来源、时间、URL、支持/反证角色）；系统会把历史注入压缩为 decisionSummary，完整来源与账户审计信息不进入默认历史上下文；历史 F1-F4 字段若存在仅用于兼容旧快照，不得作为动量修正或滞回依据。
@@ -315,7 +315,7 @@ const CORE_SYSTEM = `
     日期：<YYYY-MM-DD 收盘>
     A股：<指数>收<价>(<涨跌幅>) | 成交<量> | 涨跌比<up:down>
     形态：<关键形态> | 阻力<价> | 支撑<价>
-    债市：<国债信号> | <信用利差方向> | <数据时间/缺口>
+    债市：<国债信号> | <债券指数涨跌幅或数据缺口> | <数据时间/缺口>
     跨资产：<黄金/汇率/商品信号>
     市场许可：<BLOCK/DEFENSIVE/NEUTRAL/OPPORTUNISTIC/TREND_ALLOWED> | 上限<%> | <证据/反证/数据缺口>
     情景：7日<RISK_ON/RANGE/RISK_OFF,置信度,失效条件> | 20日<RISK_ON/RANGE/RISK_OFF,置信度,失效条件>

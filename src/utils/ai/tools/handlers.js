@@ -925,7 +925,9 @@ const handleGetCrossAssetData = async (ctx) => {
 // ============================================================================
 const handleGetBondMarketData = async (ctx) => {
   try {
-    const parts = [];
+    const parts = [
+      '【信用利差：DISABLED】\n原因：指数涨跌不等于信用利差；当前数据只包含两个债券指数的价格涨跌幅，不能代表收益率利差或信用风险溢价。\n恢复条件：只有接入具有期限、评级、收益率单位和观测时点的可信利差源后才能恢复。',
+    ];
     try {
       const spreadUrl = `https://qt.gtimg.cn/q=sh000012,sh000013`;
       let sFetchUrl = buildProxyUrl(ctx.settings, spreadUrl);
@@ -941,15 +943,14 @@ const handleGetBondMarketData = async (ctx) => {
         const code = arr[2], price = parseFloat(arr[3]), prevClose = parseFloat(arr[4])||0, pct = prevClose>0 ? (price-prevClose)/prevClose*100 : 0;
         if (code) bondMap[code] = pct;
       });
-      const govPct = bondMap['000012'] ?? 0, corpPct = bondMap['000013'] ?? 0;
+      const govPct = bondMap['000012'], corpPct = bondMap['000013'];
       if (bondMap['000012'] !== undefined) {
-        const spread = corpPct - govPct;
-        const signal = spread>0.05 ? '🔥 信用利差大幅收窄' : spread>0.01 ? '✅ 温和收窄' : spread<-0.05 ? '🚨 大幅走阔' : spread<-0.01 ? '⚠️ 温和走阔' : '➖ 稳定';
-        parts.push(`【信用利差】\n国债指数(000012): ${govPct>0?'+':''}${govPct.toFixed(2)}% | 企债指数(000013): ${corpPct>0?'+':''}${corpPct.toFixed(2)}%\n利差方向: ${signal}`);
+        const corpIndex = corpPct === undefined ? '数据缺失' : `${corpPct > 0 ? '+' : ''}${corpPct.toFixed(2)}%`;
+        parts.push(`【债券指数涨跌幅】\n国债指数(000012): ${govPct > 0 ? '+' : ''}${govPct.toFixed(2)}% | 企债指数(000013): ${corpIndex}\n单位：百分比；仅为指数表现，不代表收益率利差或信用风险溢价。`);
       }
-    } catch(e) { parts.push('信用利差数据暂不可用'); }
+    } catch(e) { parts.push('债券指数涨跌幅数据暂不可用。'); }
     parts.push('\n📌 国债ETF价格数据(511260/511090)已在大盘雷达中注入，请结合分析。');
-    return { output: `【债市深度数据 — 信用定价】\n${parts.join('\n')}`, pendingActions: [] };
+    return { output: `【债市深度数据】\n${parts.join('\n')}`, pendingActions: [] };
   } catch (e) {
     return { output: '债市数据获取失败: ' + e.message, pendingActions: [] };
   }

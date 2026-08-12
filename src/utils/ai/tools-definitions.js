@@ -374,7 +374,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_bond_market_data",
-      description: "获取国债指数(000012)与企债指数(000013)走势，输出信用利差方向和风险偏好信号。固收打分前必须调用。",
+      description: "获取国债指数(000012)与企债指数(000013)的涨跌幅（百分比）。【信用利差：DISABLED】指数涨跌不等于信用利差；只有接入具有期限、评级、收益率单位和观测时点的可信利差源后才能恢复。",
       parameters: { type: "object", properties: {}, required: [] }
     }
   });
