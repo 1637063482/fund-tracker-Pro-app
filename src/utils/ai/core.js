@@ -5,18 +5,11 @@ import { buildFundAnalysisPrompt, buildPortfolioAnalysisPrompt } from './prompts
 import { orchestratorChat } from './orchestrator';
 import { debugLog } from '../debugLog';
 import { auth, appId, db } from '../../config/firebase';
-import { ENABLE_AI_ANALYSIS_REGENERATION } from '../../config/featureFlags';
+import { assertAiAnalysisEnabled } from '../../config/featureFlags';
 
 const getFirestoreContext = () => auth.currentUser?.uid
   ? { db, appId, userId: auth.currentUser.uid }
   : null;
-
-const assertAnalysisEnabled = () => {
-  if (ENABLE_AI_ANALYSIS_REGENERATION) return;
-  const error = new Error('分析链路维护中');
-  error.code = 'AI_ANALYSIS_DISABLED';
-  throw error;
-};
 
 const getQuantitativeMarketText = async (settings, depth = 'full') => {
   const firestoreContext = getFirestoreContext();
@@ -32,11 +25,11 @@ const getQuantitativeMarketText = async (settings, depth = 'full') => {
 // ============================================================================
 // 1. Single fund analysis - delegates to orchestrator
 // ============================================================================
-export const analyzeFundWithAI = async (settings, fund, profile) => {
-  assertAnalysisEnabled();
+export const analyzeFundWithAI = async (settings, fund, profile, _marketData, options = {}) => {
+  assertAiAnalysisEnabled();
   const marketEnv = await getQuantitativeMarketText(settings, 'full');
   let searchContext = '';
-  if (settings.tavilyApiKey) {
+  if (options.useWebSearch === true && settings.tavilyApiKey) {
     const isBondFund = (fund?.name || '').includes('债');
     const marketFocus = isBondFund ? '中国债券市场 央行公开市场操作 市场利率走势' : 'A股走势 宏观经济';
     const query = '今日 ' + marketFocus + ' ' + (fund?.name || '') + ' 最新新闻 利空 利好';
@@ -53,22 +46,24 @@ export const analyzeFundWithAI = async (settings, fund, profile) => {
     analysisSystem,
     portfolioStats: {},
     newMessage: analysisPrompt,
-    firestoreContext: getFirestoreContext()
+    firestoreContext: getFirestoreContext(),
+    useWebSearch: options.useWebSearch === true,
+    signal: options.signal,
   });
 };
 
 // ============================================================================
 // 2. Full portfolio analysis - delegates to orchestrator
 // ============================================================================
-export const analyzePortfolioWithAI = async (settings, portfolioStats, marketData) => {
-  assertAnalysisEnabled();
+export const analyzePortfolioWithAI = async (settings, portfolioStats, marketData, options = {}) => {
+  assertAiAnalysisEnabled();
   const injectedMarket = await getQuantitativeMarketText(settings, 'full');
   const legacyMarket = marketData && marketData.length > 0
     ? '\n【旧版基准行情补充】\n' + marketData.map(m => '- ' + m.name + ': ' + m.price + ' (' + (m.change > 0 ? '+' : '') + (m.percent * 100).toFixed(2) + '%)').join('\n')
     : '';
   const marketEnv = injectedMarket + legacyMarket;
   let searchContext = '';
-  if (settings.tavilyApiKey) {
+  if (options.useWebSearch === true && settings.tavilyApiKey) {
     const query = '当前中国央行货币政策 债券市场走势 A股大盘走势 美联储降息预期 宏观经济';
     const res = await fetchTavilySearch(settings.tavilyApiKey, query, 'news', settings, 'd1', settings.searchResultCount);
     if (res) searchContext = '\n【实时联网搜索结果(来自 Tavily Search)】\n' + res + '\n';
@@ -83,7 +78,9 @@ export const analyzePortfolioWithAI = async (settings, portfolioStats, marketDat
     analysisSystem,
     portfolioStats,
     newMessage: analysisPrompt,
-    firestoreContext: getFirestoreContext()
+    firestoreContext: getFirestoreContext(),
+    useWebSearch: options.useWebSearch === true,
+    signal: options.signal,
   });
 };
 

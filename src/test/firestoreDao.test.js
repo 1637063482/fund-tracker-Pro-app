@@ -138,5 +138,15 @@ describe('firestoreDao', () => {
       expect(scoringDao).toHaveProperty('delete');
     });
   });
+
+  describe('analysisReportsDao', () => {
+    it('should expose owner-scoped cache read and save methods', async () => {
+      const { analysisReportsDao } = await import('../services/firestoreDao');
+      expect(analysisReportsDao).toHaveProperty('getAll');
+      expect(analysisReportsDao).toHaveProperty('save');
+      expect(analysisReportsDao.getAll).toBeInstanceOf(Function);
+      expect(analysisReportsDao.save).toBeInstanceOf(Function);
+    });
+  });
 });
 

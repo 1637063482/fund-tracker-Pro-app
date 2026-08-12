@@ -2,6 +2,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { orchestratorChat } from '../utils/ai/orchestrator';
 
+vi.mock('../config/featureFlags', () => ({
+  ENABLE_AI_ANALYSIS_REGENERATION: true,
+  assertAiAnalysisEnabled: vi.fn(),
+}));
+
 const analysisInput = {
   analysisMode: true,
   analysisSystem: 'system contract',
@@ -135,6 +140,21 @@ describe('analysis single-shot dispatch', () => {
     expect(body.tools).toEqual([{ googleSearch: {} }]);
   });
 
+  it('defaults analysis single-shot dispatch to no web search', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(response({
+      candidates: [{ content: { parts: [{ text: 'fixed snapshot response' }] } }],
+    }));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await expect(runAnalysis({
+      aiProvider: 'gemini',
+      geminiApiKey: 'gem-key',
+      geminiModel: 'gem-test',
+    })).resolves.toBe('fixed snapshot response');
+
+    expect(JSON.parse(fetchSpy.mock.calls[0][1].body).tools).toEqual([]);
+  });
+
   it('returns parsed reasoning together with provider text', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({
       choices: [{ message: { reasoning_content: 'reasoning response', content: 'final response' } }],
@@ -166,6 +186,17 @@ describe('analysis single-shot dispatch', () => {
     expect(error).toMatchObject({ provider: 'openai', stage: 'execute', code: 'AI_PROVIDER_ERROR' });
     expect(error.message).toContain('invalid key');
     expect(error.message).not.toContain('secret-key');
+  });
+
+  it('normalizes missing provider configuration at the public boundary', async () => {
+    const error = await runAnalysis({
+      aiProvider: 'openai',
+      openaiApiKey: '',
+      openaiModel: 'gpt-test',
+    }).catch(value => value);
+
+    expect(error).toMatchObject({ provider: 'openai', stage: 'config', code: 'AI_CONFIGURATION_ERROR' });
+    expect(error.message).not.toContain('undefined');
   });
 
   it('normalizes empty responses and cancellation at the public dispatch boundary', async () => {

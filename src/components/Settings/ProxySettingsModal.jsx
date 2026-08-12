@@ -14,11 +14,13 @@ export const ProxySettingsModal = ({ settings, onSave, onClose, triggerRect, ope
   const[aiProvider, setAiProvider] = useState(settings.aiProvider || 'gemini');
   const [geminiKey, setGeminiKey] = useState(settings.geminiApiKey || '');
   const[geminiModel, setGeminiModel] = useState(settings.geminiModel || 'gemini-2.5-pro');
+  const [openaiKey, setOpenaiKey] = useState(settings.openaiApiKey || settings.aiApiKey || '');
+  const [openaiModel, setOpenaiModel] = useState(settings.openaiModel || 'gpt-4o');
   const [deepseekKey, setDeepseekKey] = useState(settings.deepseekApiKey || '');
   const [deepseekModel, setDeepseekModel] = useState(settings.deepseekModel || 'deepseek-v4-pro');
   const[siliconflowKey, setSiliconflowKey] = useState(settings.siliconflowApiKey || '');
   const[siliconflowModel, setSiliconflowModel] = useState(settings.siliconflowModel || 'deepseek-ai/DeepSeek-V3');
-  const[reasoningEffort, setReasoningEffort] = useState(settings.reasoningEffort || 'max');
+  const reasoningEffort = settings.reasoningEffort || 'max';
   const[marketRefreshInterval, setMarketRefreshInterval] = useState(settings.marketRefreshInterval || 5000);
   const[autoLogoutMinutes, setAutoLogoutMinutes] = useState(String(settings.autoLogoutMinutes ?? 15));
   const[searchResultCount, setSearchResultCount] = useState(settings.searchResultCount || 6);
@@ -68,6 +70,8 @@ export const ProxySettingsModal = ({ settings, onSave, onClose, triggerRect, ope
       aiProvider,
       geminiApiKey: geminiKey,
       geminiModel: geminiModel,
+      openaiApiKey: openaiKey,
+      openaiModel,
       deepseekApiKey: deepseekKey,
       deepseekModel: deepseekModel,
       siliconflowApiKey: siliconflowKey,
@@ -88,7 +92,7 @@ export const ProxySettingsModal = ({ settings, onSave, onClose, triggerRect, ope
 
     // 剔除所有空字符串的敏感字段，避免 merge:true 覆盖 Firestore 中的真实值
     const sensitiveKeys = [
-      'customProxyUrl', 'geminiApiKey', 'deepseekApiKey', 'siliconflowApiKey',
+      'customProxyUrl', 'geminiApiKey', 'openaiApiKey', 'deepseekApiKey', 'siliconflowApiKey',
       'tavilyApiKey', 'exaApiKey', 'serperApiKey', 'cfWorkerUrl', 'cfWorkerSecret', 'ntfyTopic'
     ];
     const cleaned = {};
@@ -139,12 +143,14 @@ export const ProxySettingsModal = ({ settings, onSave, onClose, triggerRect, ope
                        triggerClassName="px-2 py-4 text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[0.75rem] text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 shadow-inner"
                        options={[
                          { value: 'gemini', label: 'Google Gemini' },
+                         { value: 'openai', label: 'OpenAI' },
                          { value: 'deepseek', label: 'DeepSeek 官方' },
                          { value: 'siliconflow', label: '硅基流动 (免费版)' },
                          ...customProviders.map(p => ({ value: p.id, label: p.name })),
                        ]}
                     />
                     {aiProvider === 'gemini' && <input type="text" value={geminiModel} onChange={e => setGeminiModel(e.target.value)} placeholder="gemini-2.5-pro" className="flex-1 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[0.75rem] text-sm focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 outline-none font-mono text-slate-800 dark:text-slate-200 shadow-inner" />}
+                    {aiProvider === 'openai' && <input type="text" value={openaiModel} onChange={e => setOpenaiModel(e.target.value)} placeholder="gpt-4o" className="flex-1 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[0.75rem] text-sm focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 outline-none font-mono text-slate-800 dark:text-slate-200 shadow-inner" />}
                     {aiProvider === 'deepseek' && <input type="text" value={deepseekModel} onChange={e => setDeepseekModel(e.target.value)} placeholder="如: deepseek-v4-pro" className="flex-1 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[0.75rem] text-sm focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 outline-none font-mono text-slate-800 dark:text-slate-200 shadow-inner" />}
                     {aiProvider === 'siliconflow' && <input type="text" value={siliconflowModel} onChange={e => setSiliconflowModel(e.target.value)} placeholder="deepseek-ai/DeepSeek-V3" className="flex-1 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[0.75rem] text-sm focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 outline-none font-mono text-slate-800 dark:text-slate-200 shadow-inner" />}
                     {customProviders.find(p => p.id === aiProvider) && (
@@ -153,6 +159,7 @@ export const ProxySettingsModal = ({ settings, onSave, onClose, triggerRect, ope
                  </div>
 
                  {aiProvider === 'gemini' && <input type="password" value={geminiKey} onChange={e => setGeminiKey(e.target.value)} placeholder="输入 Google Gemini API Key" className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[0.75rem] text-sm focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 outline-none font-mono text-slate-800 dark:text-slate-200 shadow-inner" />}
+                 {aiProvider === 'openai' && <input type="password" value={openaiKey} onChange={e => setOpenaiKey(e.target.value)} placeholder="输入 OpenAI API Key" className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[0.75rem] text-sm focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 outline-none font-mono text-slate-800 dark:text-slate-200 shadow-inner" />}
                  {aiProvider === 'deepseek' && <input type="password" value={deepseekKey} onChange={e => setDeepseekKey(e.target.value)} placeholder="输入 DeepSeek 官方 API Key (需充值)" className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[0.75rem] text-sm focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 outline-none font-mono text-slate-800 dark:text-slate-200 shadow-inner" />}
                  {aiProvider === 'siliconflow' && <input type="password" value={siliconflowKey} onChange={e => setSiliconflowKey(e.target.value)} placeholder="输入 SiliconFlow 免费 API Key" className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[0.75rem] text-sm focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 outline-none font-mono text-slate-800 dark:text-slate-200 shadow-inner" />}
                  {customProviders.find(p => p.id === aiProvider) && (

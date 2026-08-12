@@ -134,10 +134,10 @@ export const createAIRequestError = ({ provider, stage, code, message, request }
   message: redactRequestSecrets(message, request),
 });
 
-export const normalizeAIError = (error, { provider, stage, request }) => createAIRequestError({
+export const normalizeAIError = (error, { provider, stage, request, code = 'AI_REQUEST_FAILED' }) => createAIRequestError({
   provider,
   stage,
-  code: 'AI_REQUEST_FAILED',
+  code,
   message: error?.message || 'AI 请求失败',
   request,
 });

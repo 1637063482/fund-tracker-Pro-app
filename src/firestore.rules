@@ -86,6 +86,18 @@ service cloud.firestore {
         allow read, write: if isOwner(userId);
       }
 
+      // ---------- 10. AI 分析历史报告（单基/组合） ----------
+      match /ai_analysis_reports/{reportId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.kind in ['fund', 'portfolio']
+          && request.resource.data.key is string
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 100000
+          && request.resource.data.generatedAt is string;
+        allow delete: if isOwner(userId);
+      }
+
       // ---------- 9. 数据归档中心：按日清单、来源记录与大响应分片 ----------
       match /data_archive_days/{dayId} {
         allow read, create, update: if isOwner(userId);

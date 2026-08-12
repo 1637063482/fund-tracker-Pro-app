@@ -1,6 +1,17 @@
 // AI 供应商配置解析模块：统一解析各 AI 供应商的 API Key、模型名称与端点地址，消除多处重复代码
-export const resolveProvider = (settings) => {
-  const providerId = settings.aiProvider || 'gemini';
+const getProviderId = (settings = {}) => settings.aiProvider || 'gemini';
+
+export const hasConfiguredProviderKey = (settings = {}) => {
+  const providerId = getProviderId(settings);
+  if (providerId.startsWith('custom_')) {
+    return Boolean((settings.customAiProviders || []).find(p => p.id === providerId)?.key);
+  }
+  if (providerId === 'openai') return Boolean(settings.openaiApiKey || settings.aiApiKey);
+  return Boolean(settings[`${providerId}ApiKey`]);
+};
+
+export const resolveProvider = (settings = {}) => {
+  const providerId = getProviderId(settings);
 
   // 自定义提供商（ID 以 custom_ 开头）
   if (providerId.startsWith('custom_')) {
@@ -30,7 +41,7 @@ export const resolveProvider = (settings) => {
     apiKey = settings.siliconflowApiKey;
     targetModel = settings.siliconflowModel || 'deepseek-ai/DeepSeek-V3';
   } else if (provider === 'openai') {
-    apiKey = settings.openaiApiKey;
+    apiKey = settings.openaiApiKey || settings.aiApiKey;
     targetModel = settings.openaiModel || 'gpt-4o';
   }
 

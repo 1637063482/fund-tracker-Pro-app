@@ -11,28 +11,28 @@
 
 | Task | RED evidence | GREEN evidence | Commit |
 | --- | --- | --- | --- |
-| 0.1 | UI test failed because both modals rendered generation buttons and had no maintenance gate. | `aiAnalysisFeatureFlag.test.jsx`: disabled default, zero analyzer/fetch calls; 2 tests passed. | `d57f938` |
-| 0.2 | Dispatch test reproduced `TypeError: adapter.sendMessage is not a function` at `orchestrator.js:28`. | `analysisDispatch.test.js`: four provider families, request contracts, web-search capability, reasoning/text, API/empty/cancel errors; 10 tests passed. | `be600e9` |
-| 0.3 | Prompt tests found `Ground Truth`, `交易执行引擎`, false certainty, and exact execution language. | `analysisPrompt.test.js`: evidence states, snapshot timestamps, no-tool boundary, missing idle-funds handling, safe core system contract; 3 tests passed. | `40af219` |
-| 0.4 | Direct core-entry test returned a mock report instead of `AI_ANALYSIS_DISABLED`; enabled modal test initially exposed the fixture's missing legacy `aiApiKey`. | Core guard blocks prefetch/search/provider calls when closed; enabled single-fund/portfolio success and failure paths pass; existing report render/push/close path is covered. | final Batch 0 delivery commit |
+| 0.1 | Initial UI test found both modals exposed regeneration without a maintenance gate; repair test then failed because cached reports had no persisted read path. | `aiAnalysisFeatureFlag.test.jsx`: default-off single/portfolio gates, zero analyzer/fetch calls, and cached report rendering; 3 tests passed. Owner-scoped cache hook/DAO/rules tests also pass. | `d57f938` + repair commit |
+| 0.2 | Dispatch test reproduced `TypeError: adapter.sendMessage is not a function`; repair test also caught missing OpenAI/custom credential resolution and analysis web-search defaulting on. | `analysisDispatch.test.js` plus direct flag test: Gemini, DeepSeek, OpenAI, SiliconFlow/custom OpenAI-compatible request/response contracts, reasoning/text, API/empty/cancel/config errors, and central closed-flag guard; all pass. | `be600e9` + repair commit |
+| 0.3 | Prompt tests found false certainty, unsupported precise execution language, and non-finite/missing-value paths that could still produce numeric allocation output. | `analysisPrompt.test.js`: VERIFIED/DERIVED/STALE/MISSING states, no-tool boundary, conditional advice, and finite numeric boundaries; 6 tests passed. | `40af219` + repair commit |
+| 0.4 | Direct analysis dispatch bypassed the UI gate; modal integration had no abort/cancel contract and could not prove persisted report handoff. | Central dispatch guard, owner-scoped report save/read, single/portfolio success/failure/cancel integration, and maintenance-state UI all pass. | `92124ea` + repair commit |
 
 ## Automated gates
 
-- [x] Batch 0 focused tests pass: 4 files / 19 tests.
-- [x] Full Vitest suite passes serially: 53 files / 272 tests.
-- [x] `npm run build` passes: Vite 8 production build.
-- [x] Scoped ESLint passes for all modified source and test files: 0 issues.
+- [x] Batch 0 focused tests pass: 9 files / 45 tests.
+- [x] Full Vitest suite passes serially: 56 files / 286 tests.
+- [x] `npm run build` passes: Vite 8 production build (existing large-chunk warning only).
+- [x] Scoped ESLint passes for all modified source and test files: 0 new issues; `App.jsx` retains its baseline 15 errors / 3 warnings, unchanged by this batch.
 - [x] `git diff --check` passes for each staged task and final staged diff.
 - [x] Production flag is confirmed false in the build environment: process env absent and code default is false.
 
-Full `npm run lint` remains a repository-wide baseline failure: 516 problems across generated Android assets, `_patch-pchat.mjs`, and unrelated existing files. It is not a failure in the modified-file scoped lint gate.
+Full `npm run lint` remains a repository-wide baseline failure: 515 problems across generated Android assets, `_patch-pchat.mjs`, and unrelated existing files. It is not a failure in the modified-file scoped lint gate; one pre-existing unused setter in the touched settings file was removed without changing behavior.
 
 ## Evidence boundaries
 
 - Closed-flag zero-request evidence covers the analysis entry points and direct core service boundary. General application market refreshes outside these entry points are not disabled by this flag.
-- The current repository has no persisted analysis-report field or Firestore report reader; `aiReport` is modal-local state. This batch preserves its existing render, push, and close branches but does not claim historical persisted-cache acceptance.
+- Analysis reports now use the owner-scoped `ai_analysis_reports` Firestore collection and are readable while regeneration remains disabled. The repository had no prior persisted report reader/field, so this repair adds the cache path for newly saved reports; it does not claim migration of nonexistent legacy report records.
 - Provider tests use mocked HTTP responses. No real Gemini, DeepSeek, OpenAI, SiliconFlow, custom endpoint, Firestore, or production account was used.
-- No browser visual acceptance, deployment, remote push, or production flag enablement was performed.
+- Modal cancellation is covered by an in-flight AbortController integration test; no browser visual acceptance, deployment, remote push, or production flag enablement was performed.
 
 ## Deployment gate
 

@@ -29,6 +29,7 @@ vi.mock('../config/firebase', () => ({
 
 vi.mock('../config/featureFlags', () => ({
   ENABLE_AI_ANALYSIS_REGENERATION: true,
+  assertAiAnalysisEnabled: vi.fn(),
 }));
 
 import { analyzeFundWithAI, analyzePortfolioWithAI } from '../utils/ai/core';
@@ -117,5 +118,58 @@ describe('single-shot analysis evidence contract', () => {
       expect(input.analysisSystem).not.toMatch(/Ground Truth|交易执行引擎|禁止质疑/);
       expect(input.analysisSystem).toMatch(/证据|条件式/);
     }
+  });
+
+  it('keeps analysis web search opt-in and passes the explicit switch to dispatch', async () => {
+    await analyzeFundWithAI({ tavilyApiKey: 'tavily-key' }, fund, profile);
+
+    expect(coreSpies.tavily).not.toHaveBeenCalled();
+    expect(coreSpies.orchestrator.mock.calls[0][0].useWebSearch).toBe(false);
+
+    await analyzeFundWithAI({ tavilyApiKey: 'tavily-key' }, fund, profile, undefined, { useWebSearch: true });
+
+    expect(coreSpies.tavily).toHaveBeenCalledTimes(1);
+    expect(coreSpies.orchestrator.mock.calls[1][0].useWebSearch).toBe(true);
+  });
+
+  it('does not derive precise allocation or non-finite values from missing inputs', () => {
+    const prompt = buildPortfolioAnalysisPrompt({
+      totalCurrentValue: null,
+      totalInvested: null,
+      computedFundsWithMetrics: [{
+        name: '缺失资产',
+        currentValue: 100,
+        totalInvested: Infinity,
+        profit: NaN,
+        transactions: [],
+      }],
+      assetAllocationData: [{ name: '未知', value: 100 }],
+    }, {}, '', '');
+
+    expect(prompt).toContain('大类资产配置：MISSING');
+    expect(prompt).toContain('当前市值：100元');
+    expect(prompt).toContain('累计盈亏率：MISSING%');
+    expect(prompt).not.toContain('NaN');
+    expect(prompt).not.toContain('Infinity');
+  });
+
+  it('renders non-finite single-fund values as MISSING', () => {
+    const prompt = buildFundAnalysisPrompt({
+      ...fund,
+      netInvested: NaN,
+      currentValue: Infinity,
+      profit: NaN,
+      totalInvested: Infinity,
+      xirr: NaN,
+      simpleReturn: Infinity,
+    }, profile, {}, '', '');
+
+    expect(prompt).toContain('总投入本金：MISSING元');
+    expect(prompt).toContain('当前持仓市值：MISSING元');
+    expect(prompt).toContain('当前累计盈亏：MISSING元');
+    expect(prompt).toContain('盈亏率：MISSING%');
+    expect(prompt).toContain('年化 XIRR：MISSING');
+    expect(prompt).not.toContain('NaN');
+    expect(prompt).not.toContain('Infinity');
   });
 });

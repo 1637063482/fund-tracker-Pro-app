@@ -165,6 +165,24 @@ export const scoringDao = {
   }
 };
 
+// ===== AI Analysis Reports DAO =====
+export const analysisReportsDao = {
+  getAll(userId, onData) {
+    return onSnapshot(query(colRef(userId, 'ai_analysis_reports')), (snapshot) => {
+      const data = {};
+      snapshot.forEach(d => {
+        data[d.id] = { id: d.id, ...d.data() };
+      });
+      onData(data);
+    }, (err) => {
+      console.error('analysisReportsDao.getAll error:', err);
+    });
+  },
+  async save(userId, reportId, data) {
+    return setDoc(docRef(userId, 'ai_analysis_reports', reportId), data, { merge: true });
+  }
+};
+
 // ===== Conversations DAO =====
 export const conversationsDao = {
   getAll(userId, onData) {

@@ -154,4 +154,30 @@ describe('AI analysis regeneration feature flag', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
+  it('keeps cached single-fund and portfolio reports readable while regeneration is disabled', () => {
+    render(
+      <>
+        <FundProfileModal
+          fund={fund}
+          profile={profile}
+          marketData={[]}
+          settings={{ ...settings, ntfyTopic: 'test-topic' }}
+          cachedReport={{ kind: 'fund', key: '000001', text: 'cached fund report' }}
+          onClose={vi.fn()}
+        />
+        <PortfolioAnalysisModal
+          portfolioStats={portfolioStats}
+          settings={{ ...settings, ntfyTopic: 'test-topic' }}
+          marketData={[]}
+          cachedReport={{ kind: 'portfolio', key: 'portfolio', text: 'cached portfolio report' }}
+          onClose={vi.fn()}
+        />
+      </>,
+    );
+
+    expect(screen.getAllByTestId('report')).toHaveLength(2);
+    expect(screen.getByText('cached fund report')).toBeInTheDocument();
+    expect(screen.getByText('cached portfolio report')).toBeInTheDocument();
+  });
+
 });

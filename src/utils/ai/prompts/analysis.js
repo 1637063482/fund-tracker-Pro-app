@@ -4,7 +4,11 @@ import { classifyAssetClass } from '../../fundClassifier';
 import { fullDateTimeStr } from './wrapper';
 
 const valueOrMissing = value => (
-  value === null || value === undefined || value === '' ? 'MISSING' : String(value)
+  value === null || value === undefined || value === ''
+    || (typeof value === 'number' && !Number.isFinite(value))
+    || (typeof value === 'string' && ['NaN', 'Infinity', '-Infinity'].includes(value.trim()))
+    ? 'MISSING'
+    : String(value)
 );
 
 const numberOrMissing = value => {
@@ -53,14 +57,18 @@ export const buildFundAnalysisPrompt = (fund, profile, settings, marketEnv, sear
   const netInvested = valueOrMissing(safeFund.netInvested);
   const currentValue = valueOrMissing(safeFund.currentValue);
   const profit = valueOrMissing(safeFund.profit);
-  const profitRate = safeFund.totalInvested > 0
-    ? ((safeFund.profit / safeFund.totalInvested) * 100).toFixed(2)
+  const totalInvested = Number(safeFund.totalInvested);
+  const profitValue = Number(safeFund.profit);
+  const profitRate = Number.isFinite(totalInvested) && totalInvested > 0 && Number.isFinite(profitValue)
+    ? ((profitValue / totalInvested) * 100).toFixed(2)
     : 'MISSING';
   const cashFlows = formatCashFlows(safeFund.transactions);
   const cashFlowEvidence = safeFund.transactions?.length > 0 ? cashFlows : 'MISSING（未提供交易流水）';
   const idleFunds = numberOrMissing(safeSettings.idleFunds);
-  const fundXirr = safeFund.xirr != null ? `${(safeFund.xirr * 100).toFixed(2)}%` : 'MISSING';
-  const fundSimpleReturn = safeFund.simpleReturn != null ? `${(safeFund.simpleReturn * 100).toFixed(2)}%` : 'MISSING';
+  const fundXirrValue = Number(safeFund.xirr);
+  const fundSimpleReturnValue = Number(safeFund.simpleReturn);
+  const fundXirr = Number.isFinite(fundXirrValue) ? `${(fundXirrValue * 100).toFixed(2)}%` : 'MISSING';
+  const fundSimpleReturn = Number.isFinite(fundSimpleReturnValue) ? `${(fundSimpleReturnValue * 100).toFixed(2)}%` : 'MISSING';
 
   return `【分析角色】
 你是基于证据的基金分析助手。只使用下方注入的固定快照，不把推测写成事实；先标注证据状态，再给出克制、可复核的风险分析。
@@ -105,27 +113,45 @@ ${cashFlowEvidence}
 export const buildPortfolioAnalysisPrompt = (portfolioStats, settings, marketEnv, searchContext) => {
   const safeStats = portfolioStats || {};
   const safeSettings = settings || {};
-  const overallXirr = safeStats.overallXirr != null ? (safeStats.overallXirr * 100).toFixed(2) : 'MISSING';
-  const overallSimpleReturn = safeStats.overallSimpleReturn != null ? (safeStats.overallSimpleReturn * 100).toFixed(2) : 'MISSING';
-  const alpha = safeStats.alpha != null ? (safeStats.alpha * 100).toFixed(2) : 'MISSING';
-  const deviation = Number.isFinite(safeStats.deviationAmount) ? safeStats.deviationAmount.toFixed(2) : 'MISSING';
-  const totalCurrentValue = Number(safeStats.totalCurrentValue) || 0;
+  const overallXirrValue = Number(safeStats.overallXirr);
+  const overallSimpleReturnValue = Number(safeStats.overallSimpleReturn);
+  const alphaValue = Number(safeStats.alpha);
+  const deviationValue = Number(safeStats.deviationAmount);
+  const overallXirr = Number.isFinite(overallXirrValue) ? (overallXirrValue * 100).toFixed(2) : 'MISSING';
+  const overallSimpleReturn = Number.isFinite(overallSimpleReturnValue) ? (overallSimpleReturnValue * 100).toFixed(2) : 'MISSING';
+  const alpha = Number.isFinite(alphaValue) ? (alphaValue * 100).toFixed(2) : 'MISSING';
+  const deviation = Number.isFinite(deviationValue) ? deviationValue.toFixed(2) : 'MISSING';
+  const totalCurrentValue = Number.isFinite(Number(safeStats.totalCurrentValue))
+    ? Number(safeStats.totalCurrentValue)
+    : null;
 
-  const allocSummary = (safeStats.assetAllocationData || []).length > 0
+  const allocSummary = totalCurrentValue != null && totalCurrentValue > 0 && (safeStats.assetAllocationData || []).length > 0
     ? safeStats.assetAllocationData
-      .map(a => `${valueOrMissing(a.name)}: ${(a.value / (totalCurrentValue || 1) * 100).toFixed(1)}%`)
+      .map(a => {
+        const value = Number(a.value);
+        const ratio = Number.isFinite(value) ? (value / totalCurrentValue) * 100 : null;
+        return `${valueOrMissing(a.name)}: ${ratio == null ? 'MISSING' : ratio.toFixed(1)}%`;
+      })
       .join('｜')
     : 'MISSING';
 
   const activeFundsStr = (safeStats.computedFundsWithMetrics || [])
     .filter(f => f.currentValue > 0 && !f.isArchived)
     .map(f => {
-      const profitRate = f.totalInvested > 0 ? ((f.profit / f.totalInvested) * 100).toFixed(2) : 'MISSING';
-      const xirrStr = f.xirr != null ? `${(f.xirr * 100).toFixed(2)}%` : 'MISSING';
+      const invested = Number(f.totalInvested);
+      const profit = Number(f.profit);
+      const currentValue = Number(f.currentValue);
+      const profitRate = Number.isFinite(invested) && invested > 0 && Number.isFinite(profit)
+        ? ((profit / invested) * 100).toFixed(2)
+        : 'MISSING';
+      const xirr = Number(f.xirr);
+      const xirrStr = Number.isFinite(xirr) ? `${(xirr * 100).toFixed(2)}%` : 'MISSING';
       const cashFlows = f.transactions?.length > 0 ? formatCashFlows(f.transactions) : 'MISSING';
-      const weight = totalCurrentValue > 0 ? ((f.currentValue / totalCurrentValue) * 100).toFixed(1) : 'MISSING';
+      const weight = totalCurrentValue != null && totalCurrentValue > 0 && Number.isFinite(currentValue)
+        ? ((currentValue / totalCurrentValue) * 100).toFixed(1)
+        : 'MISSING';
       return `\n- 【DERIVED】资产：${valueOrMissing(f.name)}（代码: ${valueOrMissing(f.fundCode)}｜类型: ${classifyAssetClass(f.name || '')}｜占比: ${weight}%）
-  当前市值：${valueOrMissing(f.currentValue)}元｜累计盈亏率：${profitRate}%｜年化 XIRR：${xirrStr}
+  当前市值：${Number.isFinite(currentValue) ? String(currentValue) : 'MISSING'}元｜累计盈亏率：${profitRate}%｜年化 XIRR：${xirrStr}
   【VERIFIED】操作流水：
   ${cashFlows.split('\n').join('\n  ')}`;
     }).join('\n') || 'MISSING（未提供当前持仓明细）';

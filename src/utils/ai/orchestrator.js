@@ -10,14 +10,27 @@ import { downsampleHistory } from './context/history';
 import { ToolRegistry } from './tools/registry';
 import { runChatPipeline } from './pipelines/chat-pipeline';
 import { runAnalysisPipeline } from './pipelines/analysis-pipeline';
+import { normalizeAIError } from './adapters/base';
 import { buildFullSystemPrompt, buildLatestStateWrapper, fullDateTimeStr } from './prompts/index';
+import { assertAiAnalysisEnabled } from '../../config/featureFlags';
 
 export async function orchestratorChat(input) {
   const { settings, portfolioStats, chatHistory, newMessage, marketData, todos, memos, onStatus, firestoreContext, useWebSearch = true } = input;
-  const provider = resolveProvider(settings);
 
   // === Analysis Mode (single-shot, no tool loops) ===
   if (input.analysisMode) {
+    assertAiAnalysisEnabled();
+    const providerId = settings?.aiProvider || 'gemini';
+    let provider;
+    try {
+      provider = resolveProvider(settings);
+    } catch (error) {
+      throw normalizeAIError(error, {
+        provider: providerId.startsWith('custom_') ? 'openai' : providerId,
+        stage: 'config',
+        code: 'AI_CONFIGURATION_ERROR',
+      });
+    }
     const analysisPrompt = input.analysisPrompt || newMessage;
     const analysisSystem = input.analysisSystem || buildFullSystemPrompt();
     const adapter = getAdapter(provider.provider);
@@ -28,7 +41,7 @@ export async function orchestratorChat(input) {
       stateWrapper: analysisPrompt,
       history: [],
       toolRegistry: null,
-      useWebSearch,
+      useWebSearch: input.useWebSearch === true,
       portfolioStats: portfolioStats || {},
       firestoreContext,
       fullDateTimeStr: fullDateTimeStr(),
@@ -37,6 +50,7 @@ export async function orchestratorChat(input) {
   }
 
   // === Normal Chat Mode ===
+  const provider = resolveProvider(settings);
   const systemPrompt = buildFullSystemPrompt();
   const cache = getDataCache(portfolioStats, settings);
   const isLight = isLightMessage(newMessage);

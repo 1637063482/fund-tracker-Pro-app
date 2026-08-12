@@ -1,5 +1,5 @@
 // 投资组合分析弹窗组件：AI 驱动的全盘持仓体检，包含 X 光透视、风险评级、相关性分析与优化建议
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Sparkles, RefreshCw, AlertTriangle, PieChart, Send, Check, Layers, AlertOctagon, Search, Play } from 'lucide-react';
 import { analyzePortfolioWithAI } from '../../utils/ai';
@@ -9,11 +9,19 @@ import { calculatePortfolioXRay } from '../../utils/helpers';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useModalAnimation } from '../../hooks/useModalAnimation';
 import { ENABLE_AI_ANALYSIS_REGENERATION } from '../../config/featureFlags';
+import { hasConfiguredProviderKey } from '../../utils/ai/providers';
 
-export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, onClose, triggerRect, openRequest = 0 }) => {
-  const [aiReport, setAiReport] = useState(null);
+export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, cachedReport, onSaveReport, onClose, triggerRect, openRequest = 0 }) => {
+  const [aiReport, setAiReport] = useState(() => cachedReport?.text || null);
   const[aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
+  const analysisAbortRef = useRef(null);
+
+  useEffect(() => {
+    setAiReport(cachedReport?.text || null);
+  }, [cachedReport?.text]);
+
+  useEffect(() => () => analysisAbortRef.current?.abort(), []);
   const {
     isOpen,
     open,
@@ -53,24 +61,42 @@ export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, o
     };
   }, [portfolioStats]);
 
-  const handleClose = () => close();
+  const handleClose = () => {
+    analysisAbortRef.current?.abort();
+    close();
+  };
 
   const handleRunAiAnalysis = async () => {
     if (!ENABLE_AI_ANALYSIS_REGENERATION) return;
-    if (!settings.aiApiKey && !settings.geminiApiKey && !settings.deepseekApiKey && !settings.siliconflowApiKey) {
+    if (!hasConfiguredProviderKey(settings)) {
       setAiError("请先在系统设置中配置 AI 模型的 API Key");
       return;
     }
+    analysisAbortRef.current?.abort();
+    const controller = new AbortController();
+    analysisAbortRef.current = controller;
     setAiLoading(true);
     setAiError('');
     try {
-      const report = await analyzePortfolioWithAI(settings, portfolioStats, marketData);
+      const report = await analyzePortfolioWithAI(settings, portfolioStats, marketData, {
+        useWebSearch: false,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
       setAiReport(report);
+      void onSaveReport?.('portfolio', 'portfolio', report);
     } catch (err) {
-      setAiError(err.message);
+      setAiError(controller.signal.aborted || err.code === 'AI_REQUEST_CANCELLED' ? '分析已取消' : err.message);
     } finally {
+      if (analysisAbortRef.current === controller) analysisAbortRef.current = null;
       setAiLoading(false);
     }
+  };
+
+  const handleCancelAiAnalysis = () => {
+    analysisAbortRef.current?.abort();
+    setAiLoading(false);
+    setAiError('分析已取消');
   };
 
   const handlePushToNtfy = async () => {
@@ -226,18 +252,26 @@ export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, o
                <div className="flex flex-col items-center justify-center py-16 animate-pulse text-indigo-600 dark:text-indigo-400">
                  <RefreshCw size={36} className="animate-spin mb-4" />
                  <p className="font-medium text-sm">AI 正在调取全球宏观数据并透视您的资产负债表...</p>
+                 <button type="button" onClick={handleCancelAiAnalysis} className="mt-3 px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-600 rounded-lg">
+                   取消分析
+                 </button>
                </div>
             )}
 
             {aiError && (
                <div className="bg-red-50 dark:bg-red-900/20 p-5 rounded-xl text-red-600 dark:text-red-400 flex items-start border border-red-100 dark:border-red-800/50">
                  <AlertTriangle size={20} className="mr-3 shrink-0 mt-0.5" />
-                 <div><span className="font-bold">诊断失败：</span>{aiError} <button onClick={() => setAiError('')} className="ml-3 underline hover:text-red-700">重试</button></div>
+                 <div><span className="font-bold">{aiError === '分析已取消' ? '分析已取消' : '诊断失败：'}</span>{aiError === '分析已取消' ? null : aiError} {aiError !== '分析已取消' && <button onClick={() => setAiError('')} className="ml-3 underline hover:text-red-700">重试</button>}</div>
                </div>
             )}
 
             {aiReport && (
                <div className="bg-indigo-50/50 dark:bg-slate-800 p-6 rounded-2xl border border-indigo-100 dark:border-indigo-800/50 shadow-sm animate-in slide-in-from-bottom-4 duration-500 relative">
+                 {!ENABLE_AI_ANALYSIS_REGENERATION && (
+                   <div role="status" className="mb-3 text-xs font-medium text-slate-500 dark:text-slate-400">
+                     分析链路维护中，当前展示历史报告
+                   </div>
+                 )}
                  <div className="absolute -top-3 -left-3 bg-gradient-to-r from-indigo-500 to-blue-500 text-white p-1.5 rounded-full shadow-md"><Sparkles size={16} /></div>
                  <h3 className="text-sm font-black text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-blue-600 mb-2 pl-3">
                     {aiName} 首席配置报告

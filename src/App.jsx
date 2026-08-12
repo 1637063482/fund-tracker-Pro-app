@@ -34,6 +34,7 @@ import { useThemeSettings } from './hooks/useThemeSettings';
 import { useAutoLogout } from './hooks/useAutoLogout';
 import { useMarketPolling } from './hooks/useMarketPolling';
 import { useFirestoreFunds } from './hooks/useFirestoreFunds';
+import { useAnalysisReports } from './hooks/useAnalysisReports';
 import { useTodoManager } from './hooks/useTodoManager';
 import { useAutoDismissNotice } from './hooks/useAutoDismissNotice';
 import { debugLog } from './utils/debugLog';
@@ -192,6 +193,7 @@ export default function App() {
 
   // ── Hooks: extracted state management ──
   const { settings, setSettings, settingsReady, theme, setTheme, toggleTheme, showAmounts, togglePrivacy, handleSaveSettings, fmt } = useThemeSettings(user);
+  const { getReport, saveReport } = useAnalysisReports(user);
   const archivePreviewBundleRef = useRef(null);
   const { marketData, marketError, isAutoRefresh, setIsAutoRefresh, manualFetch, manualFetchCount, activeProxyIndex } = useMarketPolling(user, settings, settingsReady);
   const { funds, fundNavs, setFundNavs, fetchingNavCodes, setFetchingNavCodes, handleDeleteFund, deleteConfirm, setDeleteConfirm, confirmDeleteFund } = useFirestoreFunds(user);
@@ -1079,6 +1081,8 @@ export default function App() {
            profile={fundProfiles[viewingProfileCode]}
            marketData={marketData}
            settings={settings}
+           cachedReport={getReport('fund', viewingProfileCode)}
+           onSaveReport={saveReport}
            onClose={() => setViewingProfileCode(null)}
            triggerRect={modalTriggerRect}
            openRequest={profileOpenRequest}
@@ -1090,6 +1094,8 @@ export default function App() {
            portfolioStats={portfolioStats}
            settings={settings}
            marketData={marketData}
+           cachedReport={getReport('portfolio', 'portfolio')}
+           onSaveReport={saveReport}
            fundProfiles={fundProfiles}
            onClose={() => setPortfolioModalOpen(false)}
            triggerRect={modalTriggerRect}

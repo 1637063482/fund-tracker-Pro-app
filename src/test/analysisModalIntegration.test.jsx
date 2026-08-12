@@ -102,6 +102,49 @@ describe('analysis modal integration with the test flag enabled', () => {
 
   it('shows the single-fund report after the enabled entry succeeds', async () => {
     analysisSpies.fund.mockResolvedValue('fund report');
+    const saveReport = vi.fn().mockResolvedValue(true);
+
+    render(
+      <FundProfileModal
+        fund={fund}
+        profile={profile}
+        marketData={[]}
+        settings={settings}
+        onSaveReport={saveReport}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /召唤/ }));
+    await waitFor(() => expect(screen.getByTestId('report')).toHaveTextContent('fund report'));
+    expect(analysisSpies.fund).toHaveBeenCalledTimes(1);
+    expect(saveReport).toHaveBeenCalledWith('fund', '000001', 'fund report');
+  });
+
+  it('accepts the provider-specific OpenAI key without the legacy aiApiKey field', async () => {
+    analysisSpies.fund.mockResolvedValue('openai report');
+
+    render(
+      <FundProfileModal
+        fund={fund}
+        profile={profile}
+        marketData={[]}
+        settings={{ ...settings, aiApiKey: '', openaiApiKey: 'openai-key' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /召唤/ }));
+    await waitFor(() => expect(screen.getByTestId('report')).toHaveTextContent('openai report'));
+    expect(analysisSpies.fund).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows cancelling an in-flight single-fund analysis request', async () => {
+    let resolveAnalysis;
+    analysisSpies.fund.mockImplementation((_settings, _fund, _profile, _marketData, options) => {
+      resolveAnalysis = options.signal;
+      return new Promise(() => {});
+    });
 
     render(
       <FundProfileModal
@@ -114,8 +157,11 @@ describe('analysis modal integration with the test flag enabled', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /召唤/ }));
-    await waitFor(() => expect(screen.getByTestId('report')).toHaveTextContent('fund report'));
-    expect(analysisSpies.fund).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(resolveAnalysis).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: '取消分析' }));
+
+    expect(resolveAnalysis.aborted).toBe(true);
+    expect(screen.getByText(/分析已取消/)).toBeInTheDocument();
   });
 
   it('keeps an existing report renderable, pushable, and closable after generation', async () => {
@@ -143,12 +189,14 @@ describe('analysis modal integration with the test flag enabled', () => {
 
   it('shows the portfolio report after the enabled entry succeeds', async () => {
     analysisSpies.portfolio.mockResolvedValue('portfolio report');
+    const saveReport = vi.fn().mockResolvedValue(true);
 
     render(
       <PortfolioAnalysisModal
         portfolioStats={portfolioStats}
         settings={settings}
         marketData={[]}
+        onSaveReport={saveReport}
         fundProfiles={{}}
         onClose={vi.fn()}
       />,
@@ -157,6 +205,7 @@ describe('analysis modal integration with the test flag enabled', () => {
     fireEvent.click(screen.getByRole('button', { name: /立即唤醒/ }));
     await waitFor(() => expect(screen.getByTestId('report')).toHaveTextContent('portfolio report'));
     expect(analysisSpies.portfolio).toHaveBeenCalledTimes(1);
+    expect(saveReport).toHaveBeenCalledWith('portfolio', 'portfolio', 'portfolio report');
   });
 
   it('surfaces provider and degraded-snapshot failures in both entry paths', async () => {
