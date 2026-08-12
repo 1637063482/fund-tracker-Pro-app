@@ -10,6 +10,7 @@ const analysisSpies = vi.hoisted(() => ({
 
 const modalSpies = vi.hoisted(() => ({
   close: vi.fn(),
+  open: vi.fn(),
 }));
 
 vi.mock('../utils/ai', () => ({
@@ -24,7 +25,7 @@ vi.mock('../hooks/useFocusTrap', () => ({
 vi.mock('../hooks/useModalAnimation', () => ({
   useModalAnimation: () => ({
     isOpen: true,
-    open: vi.fn(),
+    open: (...args) => modalSpies.open(...args),
     close: modalSpies.close,
     overlayStyle: {},
     backdropStyle: {},
@@ -97,6 +98,7 @@ describe('analysis modal integration with the test flag enabled', () => {
     analysisSpies.fund.mockReset();
     analysisSpies.portfolio.mockReset();
     modalSpies.close.mockReset();
+    modalSpies.open.mockReset();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }));
   });
 
@@ -206,6 +208,25 @@ describe('analysis modal integration with the test flag enabled', () => {
     await waitFor(() => expect(screen.getByTestId('report')).toHaveTextContent('portfolio report'));
     expect(analysisSpies.portfolio).toHaveBeenCalledTimes(1);
     expect(saveReport).toHaveBeenCalledWith('portfolio', 'portfolio', 'portfolio report');
+  });
+
+  it('does not reopen the portfolio modal when only the trigger rectangle changes', () => {
+    const firstTriggerRect = { left: 10, top: 20, width: 120, height: 40 };
+    const nextTriggerRect = { left: 80, top: 120, width: 160, height: 48 };
+    const props = {
+      portfolioStats,
+      settings,
+      marketData: [],
+      fundProfiles: {},
+      onClose: vi.fn(),
+    };
+
+    const { rerender } = render(<PortfolioAnalysisModal {...props} triggerRect={firstTriggerRect} />);
+    expect(modalSpies.open).toHaveBeenCalledTimes(1);
+
+    rerender(<PortfolioAnalysisModal {...props} triggerRect={nextTriggerRect} />);
+
+    expect(modalSpies.open).toHaveBeenCalledTimes(1);
   });
 
   it('surfaces provider and degraded-snapshot failures in both entry paths', async () => {

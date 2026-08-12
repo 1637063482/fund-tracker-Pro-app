@@ -40,7 +40,9 @@ export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, c
     focusRef.current = node;
   };
 
-  useEffect(() => { open(); }, [open]);
+  // 首次挂载时只打开一次；共享 triggerRect 变化不应重新启动当前弹窗的 FLIP。
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { open(); }, []);
 
   const [isPushing, setIsPushing] = useState(false);
   const [pushSuccess, setPushSuccess] = useState(false);
