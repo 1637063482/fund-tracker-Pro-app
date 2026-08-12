@@ -1,0 +1,454 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "Fund Tracker Pro：LLM 数据注入与市场分析能力审计",
+    "description": "基于当前工作树的静态调用链、计算逻辑、工具实现和针对性测试，区分已注入、按需工具、仅提示词声明与缺失能力。",
+    "generatedAt": "2026-08-09T23:10:00+08:00",
+    "blocks": [
+      {
+        "id": "executive_summary",
+        "type": "markdown",
+        "body": "# 结论先行\n\n当前系统已经具备一个**个人基金账户决策支持助手**的骨架：能看到持仓、收益、交易流水、备忘录、计划，并可按需调用基金、A 股大盘、宏观、新闻和技术指标工具。\n\n但它尚不足以作为可自动采信的市场择时或交易建议系统。普通对话默认关闭大盘雷达，此时没有自动市场快照；单基/组合一键分析又是无工具单次调用，却把传入数据称为绝对 Ground Truth，并要求给出精确仓位和触发点。更严重的是，若干衍生指标存在定义或实现错误：基金相关性、风险指标代理解析与日期对齐、MACD、成交量分布，以及用债券指数单日涨跌差冒充“信用利差”。这些错误会直接改变模型的判断。\n\n**总评：个性化账户复盘可用，雷达开启后的市场环境研判中等可用，精确择时/配置/交易执行不具备决策级可靠性。** DeepSeek v4 Flash 可以组织证据，但不能纠正被错误命名或错误计算的数据。"
+      },
+      {
+        "id": "mode_heading",
+        "type": "markdown",
+        "body": "## 一、四种运行路径的真实能力边界\n\n是否能分析市场，首先取决于调用路径，而不是 system prompt 写了什么。"
+      },
+      {
+        "id": "mode_table_block",
+        "type": "table",
+        "tableId": "mode_table"
+      },
+      {
+        "id": "injection_heading",
+        "type": "markdown",
+        "body": "## 二、真正进入 LLM 上下文的数据\n\n下表只列运行时代码实际注入的内容；提示词中的能力声明不等于数据已经存在。状态分为：始终注入、条件注入、工具按需、未注入。"
+      },
+      {
+        "id": "injection_table_block",
+        "type": "table",
+        "tableId": "injection_table"
+      },
+      {
+        "id": "tool_heading",
+        "type": "markdown",
+        "body": "## 三、26 个工具：模型能主动再取什么\n\n定义与 handler 数量当前一一对应，共 26 个；其中 3 个搜索工具只有配置对应 API Key 才会注册，所以模型实际可见数是 23–26 个。工具结果会作为下一轮 tool message 回灌给模型。"
+      },
+      {
+        "id": "tool_table_block",
+        "type": "table",
+        "tableId": "tool_table"
+      },
+      {
+        "id": "quality_heading",
+        "type": "markdown",
+        "body": "## 四、数据质量与实现缺陷\n\n严重度含义：P0 会导致方向性错误或无约束交易建议；P1 会造成显著过时、缺证或能力错配；P2 为覆盖与可解释性不足。"
+      },
+      {
+        "id": "defect_severity_chart_block",
+        "type": "chart",
+        "chartId": "defect_severity_chart"
+      },
+      {
+        "id": "defect_table_block",
+        "type": "table",
+        "tableId": "defect_table"
+      },
+      {
+        "id": "capability_heading",
+        "type": "markdown",
+        "body": "## 五、是否足以支撑市场分析与建议\n\n这里的“可用”指适合作为人类决策前的证据整理与风险提示，不等于可据此直接交易。"
+      },
+      {
+        "id": "capability_table_block",
+        "type": "table",
+        "tableId": "capability_table"
+      },
+      {
+        "id": "missing_heading",
+        "type": "markdown",
+        "body": "## 六、仍然缺失的关键数据\n\n对个人基金助手而言，最大的缺口不是再加更多新闻，而是补足与基金风险真正相关、可验证且带时间戳的数据。"
+      },
+      {
+        "id": "missing_table_block",
+        "type": "table",
+        "tableId": "missing_table"
+      },
+      {
+        "id": "priority_heading",
+        "type": "markdown",
+        "body": "## 七、建议修复顺序\n\n在 P0 完成前，应把产品定位保持为“分析助手”，并禁止模型把相关性、信用利差、量价分布或无工具分析结果作为确定性交易依据。"
+      },
+      {
+        "id": "priority_table_block",
+        "type": "table",
+        "tableId": "priority_table"
+      },
+      {
+        "id": "verification_notes",
+        "type": "markdown",
+        "body": "## 八、验证范围与限制\n\n- 已执行 10 个相关测试文件，共 58 个测试，全部通过。它们覆盖提示词政策、快照状态、VR 缺口、工具结果通道、工具预算和市场机会等既有合同。\n- 这些测试没有覆盖本报告指出的相关性、风险指标、MACD、成交量分布、伪信用利差、DeepSeek 联网开关和缓存失效问题；通过不能反证这些缺陷。\n- 中国人民银行数据页与 LPR 索引在审计日做了在线核验；腾讯、东财、雪球/蛋卷等具体行情接口本次仅做代码级检查，未把线上可用性视为已验证。\n- 当前 archive V2 / data_archive_days 路径与 LLM 市场快照链路相互独立；历史归档不会自动进入模型。\n- 本报告是静态代码与合同审计，没有发送真实 DeepSeek 请求，也没有执行真实交易、Firestore 写入或生产端到端行情回放。\n- 本报告不使用图表：核心证据是离散的数据契约、调用路径与缺陷映射，表格比定量图更准确，避免把定性严重度伪装成统计量。"
+      }
+    ],
+    "charts": [
+      {
+        "id": "defect_severity_chart",
+        "title": "已确认或高置信缺陷的严重度分布",
+        "description": "21 项代码级发现；P0=会造成方向性错误或无约束交易建议，P1=显著过时、缺证或能力错配，P2=覆盖与可解释性不足。",
+        "type": "bar",
+        "dataset": "defect_summary",
+        "source": {
+          "id": "defect_summary_literal",
+          "label": "已复核缺陷登记汇总",
+          "query": {
+            "engine": "duckdb",
+            "description": "对本次代码级缺陷登记按严重度汇总；VALUES 与报告中 21 项已复核发现一一对应。",
+            "sql": "SELECT severity, count, definition FROM (VALUES ('P0', 5, '方向性错误或无约束交易建议'), ('P1', 12, '显著过时、缺证或能力错配'), ('P2', 4, '覆盖与可解释性不足')) AS defect_summary(severity, count, definition)",
+            "tables_used": ["artifact_snapshot.defects"]
+          }
+        },
+        "encodings": {
+          "x": { "field": "severity", "type": "nominal" },
+          "y": { "field": "count", "type": "quantitative" }
+        }
+      }
+    ],
+    "tables": [
+      {
+        "id": "mode_table",
+        "title": "运行路径与数据可见性",
+        "description": "同一个界面中的四类调用有不同的数据和工具边界。",
+        "dataset": "modes",
+        "source": { "id": "mode_table_source", "label": "对话运行链路审计", "path": "src/utils/ai/orchestrator.js", "query": { "engine": "artifact_snapshot", "description": "读取基于运行链路静态审计形成的模式清单。", "sql": "SELECT * FROM artifact_snapshot.modes ORDER BY order", "tables_used": ["artifact_snapshot.modes"] } },
+        "columns": [
+          { "field": "order", "label": "#" },
+          { "field": "mode", "label": "路径" },
+          { "field": "automatic_context", "label": "自动上下文" },
+          { "field": "tools", "label": "工具" },
+          { "field": "market_ability", "label": "市场分析能力" },
+          { "field": "key_risk", "label": "主要风险" }
+        ],
+        "defaultSort": { "field": "order", "direction": "asc" }
+      },
+      {
+        "id": "injection_table",
+        "title": "上下文注入清单",
+        "description": "进入 system/history/state wrapper 或分析 prompt 的实际信息。",
+        "dataset": "injections",
+        "source": { "id": "injection_table_source", "label": "上下文注入静态审计", "path": "src/utils/ai/context-manager.js", "query": { "engine": "artifact_snapshot", "description": "读取基于上下文链路静态审计形成的注入清单。", "sql": "SELECT * FROM artifact_snapshot.injections ORDER BY order", "tables_used": ["artifact_snapshot.injections"] } },
+        "columns": [
+          { "field": "order", "label": "#" },
+          { "field": "domain", "label": "数据域" },
+          { "field": "delivery", "label": "进入方式" },
+          { "field": "fields", "label": "主要字段" },
+          { "field": "freshness", "label": "时效/来源状态" },
+          { "field": "limitations", "label": "缺陷或边界" }
+        ],
+        "defaultSort": { "field": "order", "direction": "asc" }
+      },
+      {
+        "id": "tool_table",
+        "title": "LLM Function Calling 工具清单",
+        "description": "工具定义、主要来源、结果用途和当前可靠性问题。",
+        "dataset": "tools",
+        "source": { "id": "tool_table_source", "label": "工具定义与执行器静态审计", "path": "src/utils/ai/tools-definitions.js", "query": { "engine": "artifact_snapshot", "description": "读取逐一复核 26 个工具后形成的工具清单。", "sql": "SELECT * FROM artifact_snapshot.tools ORDER BY order", "tables_used": ["artifact_snapshot.tools"] } },
+        "columns": [
+          { "field": "order", "label": "#" },
+          { "field": "tool", "label": "工具" },
+          { "field": "category", "label": "类别" },
+          { "field": "returns", "label": "返回信息" },
+          { "field": "source", "label": "主要来源" },
+          { "field": "assessment", "label": "审计结论" }
+        ],
+        "defaultSort": { "field": "order", "direction": "asc" }
+      },
+      {
+        "id": "defect_table",
+        "title": "缺陷与误导风险",
+        "description": "优先展示会改变投资判断的计算错误和能力错配。",
+        "dataset": "defects",
+        "source": { "id": "defect_table_source", "label": "计算与数据质量静态审计", "path": "src/utils/ai/tools/handlers.js", "query": { "engine": "artifact_snapshot", "description": "读取按严重度排序的代码级发现。", "sql": "SELECT * FROM artifact_snapshot.defects ORDER BY rank", "tables_used": ["artifact_snapshot.defects"] } },
+        "columns": [
+          { "field": "rank", "label": "顺序" },
+          { "field": "severity", "label": "级别" },
+          { "field": "component", "label": "组件/数据" },
+          { "field": "finding", "label": "发现" },
+          { "field": "impact", "label": "可能影响" },
+          { "field": "confidence", "label": "置信度" }
+        ],
+        "defaultSort": { "field": "rank", "direction": "asc" }
+      },
+      {
+        "id": "capability_table",
+        "title": "能力适用性矩阵",
+        "description": "对用户最关心的分析任务给出当前可用性判断。",
+        "dataset": "capabilities",
+        "source": { "id": "capability_table_source", "label": "能力边界综合评估", "path": "src/utils/ai/", "query": { "engine": "artifact_snapshot", "description": "读取由注入、工具与质量审计综合形成的能力评级。", "sql": "SELECT * FROM artifact_snapshot.capabilities ORDER BY order", "tables_used": ["artifact_snapshot.capabilities"] } },
+        "columns": [
+          { "field": "order", "label": "#" },
+          { "field": "capability", "label": "任务" },
+          { "field": "rating", "label": "当前评级" },
+          { "field": "why", "label": "依据" },
+          { "field": "safe_use", "label": "安全用法" }
+        ],
+        "defaultSort": { "field": "order", "direction": "asc" }
+      },
+      {
+        "id": "missing_table",
+        "title": "关键缺失数据",
+        "description": "缺口按对基金组合判断的实际影响排序。",
+        "dataset": "missing_data",
+        "source": { "id": "missing_table_source", "label": "缺失数据综合评估", "path": "src/utils/ai/", "query": { "engine": "artifact_snapshot", "description": "读取基于现有数据合同对照形成的缺失项清单。", "sql": "SELECT * FROM artifact_snapshot.missing_data ORDER BY order", "tables_used": ["artifact_snapshot.missing_data"] } },
+        "columns": [
+          { "field": "order", "label": "#" },
+          { "field": "gap", "label": "缺失项" },
+          { "field": "why_needed", "label": "为何重要" },
+          { "field": "current_state", "label": "当前替代物" },
+          { "field": "recommended_contract", "label": "建议数据合同" }
+        ],
+        "defaultSort": { "field": "order", "direction": "asc" }
+      },
+      {
+        "id": "priority_table",
+        "title": "整改优先级",
+        "description": "先修正错误数据，再扩展覆盖面。",
+        "dataset": "priorities",
+        "source": { "id": "priority_table_source", "label": "整改优先级综合评估", "path": "src/utils/ai/", "query": { "engine": "artifact_snapshot", "description": "读取按风险排序的整改与验收清单。", "sql": "SELECT * FROM artifact_snapshot.priorities ORDER BY order", "tables_used": ["artifact_snapshot.priorities"] } },
+        "columns": [
+          { "field": "order", "label": "顺序" },
+          { "field": "priority", "label": "优先级" },
+          { "field": "action", "label": "动作" },
+          { "field": "acceptance", "label": "验收标准" }
+        ],
+        "defaultSort": { "field": "order", "direction": "asc" }
+      }
+    ],
+    "sources": [
+      {
+        "id": "runtime_chain",
+        "label": "对话运行链路",
+        "path": "src/utils/ai/orchestrator.js",
+        "description": "静态检查 PortfolioChat、core、orchestrator、adapter 和 chat pipeline 的真实调用路径。"
+      },
+      {
+        "id": "context_chain",
+        "label": "上下文与持仓派生数据",
+        "path": "src/utils/ai/context-manager.js",
+        "description": "静态检查 state wrapper、备忘录、待办、持仓表、预计算告警和投资组合统计。"
+      },
+      {
+        "id": "system_prompt",
+        "label": "运行时 system prompt",
+        "path": "src/utils/ai/prompts/system.js",
+        "description": "静态核对运行时拼装的防幻觉、工具纪律、市场巡检和量化数据规则。"
+      },
+      {
+        "id": "market_snapshot",
+        "label": "自动市场快照",
+        "path": "src/utils/ai/market-snapshot.js",
+        "description": "静态检查雷达快照、历史成交额、VR、北向、宏观、板块资金流与市场数据聚合状态。"
+      },
+      {
+        "id": "tool_chain",
+        "label": "26 个工具定义与执行器",
+        "path": "src/utils/ai/tools-definitions.js",
+        "description": "静态逐一核对工具 schema、handler、注册、结果回灌和可选搜索工具。"
+      },
+      {
+        "id": "quality_audit",
+        "label": "计算与数据质量审计",
+        "path": "src/utils/ai/tools/handlers.js",
+        "description": "静态复核衍生指标公式、代理响应解析、日期对齐、状态/时间戳/来源语义和建议边界。"
+      },
+      {
+        "id": "analysis_mode",
+        "label": "单基与组合一键分析",
+        "path": "src/utils/ai/prompts/analysis.js",
+        "description": "静态检查无工具分析路径、Ground Truth 声明以及精确交易建议要求。"
+      },
+      {
+        "id": "targeted_tests",
+        "label": "针对性 Vitest 验证",
+        "path": "src/test/",
+        "description": "2026-08-09 执行 10 个相关测试文件；58 个测试全部通过。"
+      }
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "generatedAt": "2026-08-09T23:10:00+08:00",
+    "status": "ready",
+    "datasets": {
+      "defect_summary": [
+        { "severity": "P0", "count": 5, "definition": "方向性错误或无约束交易建议" },
+        { "severity": "P1", "count": 12, "definition": "显著过时、缺证或能力错配" },
+        { "severity": "P2", "count": 4, "definition": "覆盖与可解释性不足" }
+      ],
+      "modes": [
+        { "order": 1, "mode": "普通对话：雷达关闭（默认）", "automatic_context": "账户状态、持仓表、备忘录、待办、告警；市场字段明确写为未拉取", "tools": "有，模型可按需调用 23–26 个", "market_ability": "只有模型主动调用后才有市场证据；不能把默认上下文当实时行情", "key_risk": "用户以为聊天已掌握大盘，但实际没有自动快照" },
+        { "order": 2, "mode": "普通对话：雷达开启", "automatic_context": "上述账户信息 + A 股指数/分时/K 线/成交额/宽度/涨跌停/北向/宏观/板块流 + 美股隔夜三指数", "tools": "有", "market_ability": "可做较完整的市场环境与风险情景分析", "key_risk": "聚合状态与真实行情时点不严；若干下游指标有错误" },
+        { "order": 3, "mode": "单基深度分析", "automatic_context": "单基档案、账户持仓与完整交易流水、一次预抓取市场快照、可选搜索摘要", "tools": "无，单次调用", "market_ability": "只能使用调用前固定下来的快照", "key_risk": "Prompt 称全部数据为绝对 Ground Truth，却要求精确 NAV 触发与交易建议" },
+        { "order": 4, "mode": "组合全盘分析", "automatic_context": "组合汇总、分类配置、每只基金收益/XIRR/交易流水、一次预抓取快照、可选搜索摘要", "tools": "无，单次调用", "market_ability": "适合静态组合复盘，不适合补查缺失证据", "key_risk": "无法在发现数据缺口时追问工具，仍被要求给出精确金额和动作" }
+      ],
+      "injections": [
+        { "order": 1, "domain": "System Prompt", "delivery": "始终注入", "fields": "防幻觉协议、工具纪律、新闻证据门槛、风险权限、T+7/T+20 情景、市场巡检流程", "freshness": "静态代码；运行时由四个 prompt 段拼装", "limitations": "静态声称 26 工具，但运行时可能只有 23；旧计分体系常量未进入运行时" },
+        { "order": 2, "domain": "物理时间", "delivery": "始终注入", "fields": "Asia/Shanghai 当前日期与时间", "freshness": "每轮生成", "limitations": "只能说明抓取时间，不等于行情对应时间" },
+        { "order": 3, "domain": "账户总览", "delivery": "非轻量问题始终注入；轻量路由仍保留汇总", "fields": "总市值、总收益、XIRR、简单收益率、目标金额、目标年化、剩余月数、月需新增收益、Alpha、偏离、闲置资金", "freshness": "来自前端当前状态", "limitations": "没有统一 source/asOf；目标缺口公式疑似把目标财富与累计利润相减" },
+        { "order": 4, "domain": "持仓表", "delivery": "非轻量问题始终注入", "fields": "名称、代码、份额、市值、收益率、XIRR、权重、类型、股债比例、短持标记", "freshness": "当前 React 派生状态", "limitations": "自动基金可回退 lastNav，手动基金直接用手填市值；LLM 看不到 NAV 日期、来源和回退标记" },
+        { "order": 5, "domain": "交易与费用风险", "delivery": "摘要告警始终；完整流水需工具或一键分析", "fields": "7 日短持惩罚提示、当前持仓、净投入、完整交易列表", "freshness": "本地账户数据", "limitations": "预计算缓存键不能反映同日持仓结构和交易变化" },
+        { "order": 6, "domain": "投资备忘录", "delivery": "非轻量问题条件注入", "fields": "全局纪律、全局市场备忘、最多 30 个单基决策/NAV 锚/网格/止盈止损/仓位/相关性/红线", "freshness": "Firestore 当前内容", "limitations": "超过 30 个会压缩/省略；用户填写内容不等于市场事实" },
+        { "order": 7, "domain": "计划与待办", "delivery": "非轻量问题条件注入", "fields": "AI 计划的 active/frozen/completed、金额、条件；手动未完成待办", "freshness": "Firestore 当前内容", "limitations": "已完成仅保留近 30 天且最多 20 条" },
+        { "order": 8, "domain": "预计算告警", "delivery": "非轻量问题始终注入", "fields": "赎回费陷阱、闲置资金超过 30%", "freshness": "按缓存键复用", "limitations": "集中度风险虽被计算，却没有写入 alerts；缓存可能陈旧" },
+        { "order": 9, "domain": "A 股市场快照", "delivery": "仅雷达开启或一键分析预抓取", "fields": "上证/深证/创业板/10 年国债 ETF/30 年国债 ETF 报价，M15，日周月 K 线，均线，成交额，涨跌家数，涨跌停", "freshness": "抓取时生成 fetchedAt", "limitations": "asOf 使用抓取时间而非报价时间；总状态可在嵌套 K 线/分时缺失时仍为 READY" },
+        { "order": 10, "domain": "成交额历史", "delivery": "仅雷达开启或一键分析预抓取", "fields": "当日、此前 5 日、此前 20 日、均值、量比 VR", "freshness": "当前行情 + Firestore 历史快照", "limitations": "历史快照未严格验证为官方收盘；不足 5 个完整日时 VR 缺失是正确降级" },
+        { "order": 11, "domain": "北向/宏观/板块资金", "delivery": "仅雷达开启或一键分析预抓取", "fields": "北向五字段；CPI/PMI/M2/社融/LPR；行业流入流出 Top10", "freshness": "东财 + 央行页面抓取", "limitations": "北向字段语义未充分验证；macro READY 不要求 CPI/PMI；板块流只有截面无历史" },
+        { "order": 12, "domain": "美股隔夜", "delivery": "仅雷达开启的普通对话", "fields": "纳斯达克、标普 500、道琼斯报价", "freshness": "腾讯抓取", "limitations": "无 VIX；工具文案却声称 VIX 已注入" },
+        { "order": 13, "domain": "历史对话", "delivery": "始终按设置降采样", "fields": "当日原始消息 + 跨日摘要", "freshness": "当前会话存储", "limitations": "UI 称消息条数，但实现按轮次再乘 2 切片，含义不一致" },
+        { "order": 14, "domain": "OCR 文件内容", "delivery": "用户确认后注入", "fields": "图片/PDF OCR 文本，标成已确认 Ground Truth", "freshness": "用户当次确认", "limitations": "该重调用遗漏 firestoreContext/onStatus，历史 VR 和机会工具可能失去上下文" },
+        { "order": 15, "domain": "Archive V2 历史归档", "delivery": "未注入", "fields": "data_archive_days、归档详情与趋势", "freshness": "与 AI 链路独立", "limitations": "模型无法直接利用归档中心做跨日复盘，除非新增只读工具" }
+      ],
+      "tools": [
+        { "order": 1, "tool": "get_realtime_fund_data", "category": "基金", "returns": "最新净值/日期、类型、风险、规模、经理、最大回撤、费率、阶段收益", "source": "蛋卷，经自定义代理或 AllOrigins", "assessment": "单源且代理脆弱；失败提示让模型转向网页搜索，与 NAV 必须由结构化工具获取的规则冲突" },
+        { "order": 2, "tool": "get_batch_fund_data", "category": "基金", "returns": "多基金实时资料", "source": "蛋卷", "assessment": "适合批量概览；继承单源/代理问题" },
+        { "order": 3, "tool": "get_fund_comparison", "category": "基金", "returns": "详情、30 日波动率、Sharpe 代理、相关性矩阵、费率估计", "source": "蛋卷 + 天天基金", "assessment": "不可靠：相关性用 NAV 水平且不按日期对齐；Sharpe 跨期口径混用；管理费是类型硬编码估计" },
+        { "order": 4, "tool": "get_fund_history_data", "category": "基金", "returns": "近 30 个净值点", "source": "天天基金", "assessment": "可做短期走势；工具文案提 QuickChart，与实际 generate_trend_chart 工具名不一致" },
+        { "order": 5, "tool": "get_market_historical_intraday", "category": "市场技术", "returns": "日/周/月 K 线、均线、ATR、MACD、RSI、布林、量价分布", "source": "腾讯", "assessment": "名称称 intraday 但只返回 K 线；MACD 初始化、布林“1 年分位”和 2% 价格桶实现有错误" },
+        { "order": 6, "tool": "get_financial_news", "category": "新闻", "returns": "新浪快讯与多搜索源新闻，含事件证据评估", "source": "新浪 + Tavily/Exa/Serper", "assessment": "证据门槛设计较好；事件聚类基于标题/内容前缀，可能漏掉同一事件的不同标题" },
+        { "order": 7, "tool": "search_fund_products", "category": "搜索", "returns": "基金产品候选资料", "source": "Serper 或 Exa", "assessment": "工具始终注册但无 Key 时不可用；Exa/Serper 适配器输出丢失 URL，候选无法完整溯源" },
+        { "order": 8, "tool": "google_macro_search", "category": "搜索", "returns": "Google 宏观搜索摘要", "source": "Serper", "assessment": "仅有 Serper Key 时注册；输出缺 URL" },
+        { "order": 9, "tool": "tavily_news_search", "category": "搜索", "returns": "Tavily 新闻/网页结果", "source": "Tavily", "assessment": "仅有 Key 时注册；能保留 URL，优于另两种搜索适配器" },
+        { "order": 10, "tool": "exa_research", "category": "搜索", "returns": "Exa 研究摘要", "source": "Exa", "assessment": "仅有 Key 时注册；输出缺 URL，不能满足可核验来源要求" },
+        { "order": 11, "tool": "get_market_opportunities", "category": "机会池", "returns": "持久化市场机会及状态", "source": "Firestore market_opportunities", "assessment": "可读；OCR 确认后的重调用缺 firestoreContext 时不可用" },
+        { "order": 12, "tool": "upsert_market_opportunities", "category": "机会池", "returns": "写入/更新机会", "source": "Firestore", "assessment": "属于可持久化动作；自动机会写入路径存在，应严格限制为证据充分的候选" },
+        { "order": 13, "tool": "update_ledger", "category": "账户写入", "returns": "生成账本更新操作卡", "source": "账户状态 + 用户确认", "assessment": "不是直接静默写入，需确认，设计合理" },
+        { "order": 14, "tool": "manage_plan_todo", "category": "计划写入", "returns": "生成待办增删改操作卡", "source": "Firestore + 用户确认", "assessment": "需确认，设计合理" },
+        { "order": 15, "tool": "update_decision_memo", "category": "备忘写入", "returns": "生成决策备忘更新卡", "source": "Firestore + 用户确认", "assessment": "需确认；应避免把模型判断写成市场事实" },
+        { "order": 16, "tool": "generate_trend_chart", "category": "展示", "returns": "趋势图配置/链接", "source": "工具输入数据", "assessment": "展示能力，不新增事实；依赖上游数据正确" },
+        { "order": 17, "tool": "execute_javascript", "category": "计算", "returns": "沙箱 JS 计算结果", "source": "模型生成代码", "assessment": "适合临时计算；不是可信金融数据源，结果需可复核" },
+        { "order": 18, "tool": "get_fund_transaction_history", "category": "账户", "returns": "完整交易流水、当前市值/收益/净投入", "source": "当前 portfolio state", "assessment": "个性化分析价值高；仍缺统一数据时间戳" },
+        { "order": 19, "tool": "get_index_valuation", "category": "估值", "returns": "指数 PE/PB/分位 + 腾讯价格", "source": "蛋卷 + 腾讯", "assessment": "有用但无统一状态/asOf/来源 URL；部分失败会静默形成不完整输出" },
+        { "order": 20, "tool": "get_cross_asset_data", "category": "跨资产", "returns": "USD/CNY、EUR/CNY、黄金、铜、原油", "source": "腾讯 + 新浪", "assessment": "无时间戳/状态；可能空结果；错误声称美股/VIX 已在上下文注入" },
+        { "order": 21, "tool": "get_bond_market_data", "category": "债券", "returns": "国债/企债指数表现与所谓信用利差", "source": "腾讯债券指数", "assessment": "严重错误：企业债指数日涨跌减国债指数日涨跌不是信用利差" },
+        { "order": 22, "tool": "get_macro_data", "category": "宏观", "returns": "CPI、PMI，并提示模型读取上下文中的 M2/社融/LPR", "source": "东财 + 预注入快照", "assessment": "部分可用；不是一个完整自足的宏观结果包" },
+        { "order": 23, "tool": "get_fund_risk_metrics", "category": "风险", "returns": "波动率、最大回撤、恢复天数、Beta、Sharpe、Sortino", "source": "天天基金 + 基准指数", "assessment": "高风险：默认 AllOrigins wrapper 未解包；基金与基准按尾部长度而非日期对齐；回撤起点/恢复逻辑错误" },
+        { "order": 24, "tool": "get_recent_scores", "category": "评估回溯", "returns": "近期官方收盘评分摘要与 T+7/T+20 结果", "source": "Firestore market_assessments", "assessment": "适合回测模型判断；完整来源审计并非默认注入" },
+        { "order": 25, "tool": "store_scoring_snapshot", "category": "评估持久化", "returns": "保存评分与来源审计", "source": "Firestore", "assessment": "持久化设计可用；必须保证上游指标和证据状态正确" },
+        { "order": 26, "tool": "get_market_microstructure", "category": "微观结构", "returns": "GC001/GC007、IM/IF/IC 基差", "source": "Cloudflare Worker", "assessment": "把自动 Worker 数据标成 HUMAN_REVIEW，来源分类错误；缺合约月份、时间戳和原始来源" }
+      ],
+      "defects": [
+        { "rank": 1, "severity": "P0", "component": "债券/信用利差", "finding": "用企业债指数单日涨跌幅减国债指数单日涨跌幅，并命名为信用利差", "impact": "会把价格表现差错当成信用风险溢价，方向和单位均错误", "confidence": "已确认" },
+        { "rank": 2, "severity": "P0", "component": "基金相关性", "finding": "对 NAV 水平直接求相关，且按数组位置而非交易日期连接", "impact": "相关性常被趋势共同抬高，组合分散判断失真", "confidence": "已确认" },
+        { "rank": 3, "severity": "P0", "component": "基金风险指标", "finding": "默认代理返回 wrapper 未解包；基金与基准按尾部长度对齐；最大回撤与恢复逻辑有误", "impact": "Beta、回撤、恢复天数、Sharpe/Sortino 可能为空或错误", "confidence": "已确认" },
+        { "rank": 4, "severity": "P0", "component": "技术指标", "finding": "MACD 初始化未连续更新 EMA12；成交量分布分桶公式退化为按每个收盘价分桶；布林“1 年分位”只基于请求窗口", "impact": "趋势、POC/价值区和低位高位判断可被系统性误导", "confidence": "已确认" },
+        { "rank": 5, "severity": "P0", "component": "一键分析模式", "finding": "无工具、固定快照，却宣称全部数据为绝对 Ground Truth，并要求精确金额/NAV 触发", "impact": "模型无法补证却被诱导给出过度精确的交易指令", "confidence": "已确认" },
+        { "rank": 6, "severity": "P1", "component": "DeepSeek 联网开关", "finding": "useWebSearch 传入 orchestrator，但 OpenAI/DeepSeek adapter 不使用；工具是否出现只取决于 API Key", "impact": "用户关闭联网不一定关闭搜索能力，开启也不保证生效", "confidence": "已确认" },
+        { "rank": 7, "severity": "P1", "component": "工具轮次预算", "finding": "UI 允许 4/8/12/20，底层硬上限为 6；上层终止提醒仍按用户配置比较", "impact": "复杂巡检在第 6 轮提前停止且可能没有预期告警", "confidence": "已确认" },
+        { "rank": 8, "severity": "P1", "component": "持仓预计算缓存", "finding": "缓存键只有总市值、基金数、日期", "impact": "同日换仓、费用、股债配置变化但总值不变时，模型继续看到旧表和旧告警", "confidence": "已确认" },
+        { "rank": 9, "severity": "P1", "component": "净值时效", "finding": "自动基金可回退 lastNav、手动基金使用手填市值，但注入表没有 source/date/stale/manual 标记", "impact": "旧净值被当作当前市值和收益基础", "confidence": "已确认" },
+        { "rank": 10, "severity": "P1", "component": "目标进度", "finding": "目标缺口计算为 targetAmount - portfolioTotalProfit，而 UI 语义是总目标金额", "impact": "月需新增收益可能严重高估", "confidence": "高；需产品语义最终确认" },
+        { "rank": 11, "severity": "P1", "component": "市场快照状态", "finding": "顶层 READY 只依赖报价/宽度/涨跌停，不依赖每个资产的分时和 K 线完整度", "impact": "模型看到 READY，却可能缺失趋势证据", "confidence": "已确认" },
+        { "rank": 12, "severity": "P1", "component": "行情时间", "finding": "市场 asOf 使用 fetchedAt，而非交易所报价时间", "impact": "周末、盘后或停牌数据可能被标成刚刚发生", "confidence": "已确认" },
+        { "rank": 13, "severity": "P1", "component": "历史成交额/VR", "finding": "历史集合按日期去重，但未严格验证快照属于完整官方收盘", "impact": "盘中快照可能污染后续日的 5/20 日均值与 VR", "confidence": "已确认" },
+        { "rank": 14, "severity": "P1", "component": "北向资金", "finding": "五个 f136–f140 字段只因可转数字就标 READY，语义与时点未独立校验", "impact": "错误字段映射会直接影响资金方向判断", "confidence": "高；需接口样本/官方字典验证" },
+        { "rank": 15, "severity": "P1", "component": "跨资产", "finding": "输出无状态、时间戳和来源 URL，且声称 VIX 已注入但代码未注入 VIX", "impact": "模型可能据不存在的波动率证据推理", "confidence": "已确认" },
+        { "rank": 16, "severity": "P1", "component": "搜索溯源", "finding": "Exa 和 Serper 适配器不把 URL 写入结果", "impact": "新闻/产品/宏观候选无法按 prompt 要求核验原文", "confidence": "已确认" },
+        { "rank": 17, "severity": "P1", "component": "微观结构来源", "finding": "自动 Worker 数据被标成 HUMAN_REVIEW", "impact": "把机器抓取伪装成人工复核，证据等级偏高", "confidence": "已确认" },
+        { "rank": 18, "severity": "P2", "component": "宏观状态", "finding": "macro READY 的 required 列表不要求 CPI/PMI", "impact": "宏观快照可能缺两项仍显示完整", "confidence": "已确认" },
+        { "rank": 19, "severity": "P2", "component": "轻量路由", "finding": "问候会清空大部分上下文，但 wrapper 仍注入账户汇总和完整 system prompt", "impact": "不必要暴露个人账户信息并浪费 token", "confidence": "已确认" },
+        { "rank": 20, "severity": "P2", "component": "OCR 确认重调用", "finding": "确认后的 chatWithPortfolioAI 没有传 firestoreContext/onStatus", "impact": "历史成交额、机会池和持久化能力与普通对话不一致", "confidence": "已确认" },
+        { "rank": 21, "severity": "P2", "component": "归档中心", "finding": "archive V2 与 LLM 快照路径相互独立", "impact": "模型无法调用长期归档做跨日证据回溯", "confidence": "已确认；属于当前设计边界" }
+      ],
+      "capabilities": [
+        { "order": 1, "capability": "个人账户收益与交易复盘", "rating": "较强，但需时效标记", "why": "持仓、XIRR、收益、净投入、交易流水、备忘录和待办较完整", "safe_use": "用于复盘、发现费用风险、形成待核验清单" },
+        { "order": 2, "capability": "持仓纪律与计划跟踪", "rating": "较强", "why": "全局/单基备忘、计划条件和确认式写入流程齐全", "safe_use": "把模型建议写成候选计划，由用户确认" },
+        { "order": 3, "capability": "A 股整体市场环境", "rating": "中等，仅雷达开启", "why": "覆盖报价、K 线、宽度、成交额、板块流、宏观；但状态与时点不严", "safe_use": "做风险偏好、趋势和情景判断，不做精确点位" },
+        { "order": 4, "capability": "新闻与事件研判", "rating": "中等", "why": "有多源、时间窗、来源分层与证据门槛；部分搜索源丢 URL", "safe_use": "只采信带 URL、时间和多源验证的事件" },
+        { "order": 5, "capability": "宏观环境", "rating": "中等", "why": "央行 M2/社融/LPR 路径相对可靠，并有 CPI/PMI；完整性状态仍需修正", "safe_use": "用于背景与风险条件，不能替代官方核对" },
+        { "order": 6, "capability": "基金横向比较与组合分散", "rating": "不可靠", "why": "相关性、Sharpe 代理和日期对齐存在实质错误", "safe_use": "修复前仅看原始收益/费率字段，不采信相关矩阵" },
+        { "order": 7, "capability": "单基风险量化", "rating": "不可靠", "why": "代理响应、日期连接、回撤与恢复算法有问题", "safe_use": "修复和回归测试前不用于仓位建议" },
+        { "order": 8, "capability": "债券与信用风险", "rating": "不可用", "why": "所谓信用利差不是利差", "safe_use": "禁用该字段；改接真实收益率与信用利差" },
+        { "order": 9, "capability": "技术择时与买卖点", "rating": "不可用作决定依据", "why": "部分技术指标实现错误，且基金净值/行情时间戳不完整", "safe_use": "只能生成待人工复核的情景，不给确定性点位" },
+        { "order": 10, "capability": "自动执行投资建议", "rating": "不应支持", "why": "数据错误、缺失与工具模式差异足以改变建议；项目定位本就是个人决策支持", "safe_use": "所有写入和交易保持人工确认，明确不构成投资建议" }
+      ],
+      "missing_data": [
+        { "order": 1, "gap": "统一的证据元数据", "why_needed": "模型必须知道数据是否新鲜、是否降级、是原始还是计算值", "current_state": "只有自动快照部分使用 READY/DEGRADED 等状态，多数工具是纯文本", "recommended_contract": "status/source/sourceUrl/observedAt/fetchedAt/freshness/unit/grain/rawOrDerived/methodVersion/reason" },
+        { "order": 2, "gap": "每只基金 NAV 的来源、净值日与陈旧标记", "why_needed": "基金周末、QDII、停牌和 lastNav 回退都可能造成时间错位", "current_state": "只把市值和收益结果传给 LLM", "recommended_contract": "nav/navDate/source/fetchedAt/isFallback/isManual/lagDays" },
+        { "order": 3, "gap": "真实债券收益率曲线与信用利差", "why_needed": "债基判断依赖久期、收益率变化与信用风险，而非指数单日涨跌", "current_state": "国债/企债指数和错误的涨跌差", "recommended_contract": "期限点收益率、评级利差、期限利差、单位 bp、官方日期" },
+        { "order": 4, "gap": "基金官方持仓与穿透重叠", "why_needed": "组合分散应基于底层行业/股票/债券暴露，而非基金名称或 NAV 相关性", "current_state": "名称/类型启发式与用户股债比例", "recommended_contract": "报告期、十大持仓、行业、资产类别、穿透权重、披露滞后" },
+        { "order": 5, "gap": "基金交易规则与最新公告", "why_needed": "申购状态、限额、赎回费、分红、经理变更会改变可执行性", "current_state": "部分费率/短持规则和搜索候选", "recommended_contract": "官方公告 URL、生效日期、限购/暂停、费率阶梯、确认时点" },
+        { "order": 6, "gap": "基金基准与风格暴露", "why_needed": "Alpha/Beta 必须对正确基准，QDII/商品/债券不能共用单一 A 股基准", "current_state": "风险工具的通用基准和名称分类", "recommended_contract": "benchmarkCode、风格因子、币种、市场、hedged 状态" },
+        { "order": 7, "gap": "QDII/海外净值时差和汇率暴露", "why_needed": "海外基金净值可能滞后一至多个交易日，汇率贡献显著", "current_state": "只有部分汇率与美股隔夜指数", "recommended_contract": "underlyingMarketDate/navDate/fxPair/fxAsOf/navLagDays" },
+        { "order": 8, "gap": "VIX/QVIX 等真实波动率指标", "why_needed": "系统文案已把 VIX 当作存在，但数据链路没有", "current_state": "仅三大美股指数；A 股也无正式 QVIX", "recommended_contract": "指数值、历史分位、交易日、官方或可核验来源" },
+        { "order": 9, "gap": "可供 LLM 只读查询的 Archive V2", "why_needed": "长期复盘和当时可得信息审计需要跨日原始快照", "current_state": "归档 UI 与 LLM 独立", "recommended_contract": "按 dayKey、字段、来源、可得时间查询；默认不全量注入" }
+      ],
+      "priorities": [
+        { "order": 1, "priority": "P0", "action": "立即删除或禁用伪信用利差，接入真实收益率/利差后再恢复", "acceptance": "单位为 bp；来源、期限、评级、日期明确；测试包含方向和单位" },
+        { "order": 2, "priority": "P0", "action": "重写基金比较：按日期 inner join 后对收益率求相关；统一 Sharpe 周期", "acceptance": "对错位日期、常数序列、缺口和已知样例有单元测试" },
+        { "order": 3, "priority": "P0", "action": "修复风险工具的代理解包、基准日期连接、最大回撤与未恢复语义", "acceptance": "默认代理与自定义代理均通过；结果可由原始序列复算" },
+        { "order": 4, "priority": "P0", "action": "修复 MACD 与量价分布；更名布林窗口分位", "acceptance": "与可信库/手工基准对照；修复前不向 LLM输出 POC/VA" },
+        { "order": 5, "priority": "P0", "action": "一键分析改成可调工具，或移除绝对 Ground Truth 与精确交易要求", "acceptance": "缺证时只能给补证清单和条件式建议" },
+        { "order": 6, "priority": "P1", "action": "实现统一 EvidenceEnvelope 并应用到快照和所有读工具", "acceptance": "每项都有状态、观测时间、抓取时间、来源 URL、单位、粒度、算法版本和降级原因" },
+        { "order": 7, "priority": "P1", "action": "修复持仓缓存键，向模型注入 NAV 日期/来源/回退/手工标志；确认目标缺口公式", "acceptance": "同日等市值换仓能失效；旧 NAV 明确 STALE；目标公式有产品测试" },
+        { "order": 8, "priority": "P1", "action": "让 DeepSeek adapter 真正尊重联网开关，并统一 UI/底层工具轮次", "acceptance": "关闭时 schema 不含搜索工具；开启时按 Key 显示；终止原因始终显式" },
+        { "order": 9, "priority": "P1", "action": "顶层市场状态包含所有必需的分时/K 线；asOf 使用行情时间", "acceptance": "任一必需子数据缺失时整体 DEGRADED；盘后不伪装为实时" },
+        { "order": 10, "priority": "P1", "action": "验证北向字段映射；Exa/Serper 保留 URL；修正 Worker 来源标签和 VIX 文案", "acceptance": "字段有样本/文档证据；所有搜索结果可点击溯源；机器源不标人工复核" },
+        { "order": 11, "priority": "P2", "action": "接入基金持仓穿透、官方交易规则、真实债券/汇率/波动率数据", "acceptance": "每个新源先定义可用时间、滞后、频率、单位和降级路径" },
+        { "order": 12, "priority": "P2", "action": "为 Archive V2 增加按需只读查询工具，而非全量自动注入", "acceptance": "可按日期/字段追溯，保留当时可得时间，不扩大默认 token" },
+        { "order": 13, "priority": "P2", "action": "补齐本次缺陷对应的回归测试和少量真实响应契约样本", "acceptance": "测试覆盖相关性、风险、技术指标、信用利差、搜索开关、缓存与时间戳" }
+      ]
+    }
+  },
+  "sources": [
+    {
+      "id": "runtime_chain",
+      "label": "对话运行链路",
+      "path": "src/utils/ai/orchestrator.js",
+      "description": "PortfolioChat 到 DeepSeek/OpenAI 兼容 pipeline 的静态调用链。"
+    },
+    {
+      "id": "context_chain",
+      "label": "上下文与持仓派生数据",
+      "path": "src/utils/ai/context-manager.js",
+      "description": "账户、持仓、备忘录、待办、预计算与 state wrapper。"
+    },
+    {
+      "id": "system_prompt",
+      "label": "运行时 system prompt",
+      "path": "src/utils/ai/prompts/system.js",
+      "description": "运行时 system prompt 与分析 prompt。"
+    },
+    {
+      "id": "market_snapshot",
+      "label": "自动市场快照",
+      "path": "src/utils/ai/market-snapshot.js",
+      "description": "市场快照和各外部市场数据聚合。"
+    },
+    {
+      "id": "tool_chain",
+      "label": "26 个工具定义与执行器",
+      "path": "src/utils/ai/tools-definitions.js",
+      "description": "26 个工具定义、handler、注册与结果回灌。"
+    },
+    {
+      "id": "quality_audit",
+      "label": "计算与数据质量审计",
+      "path": "src/utils/ai/tools/handlers.js",
+      "description": "衍生指标、响应解析、日期对齐、来源与时间语义静态审计。"
+    },
+    {
+      "id": "analysis_mode",
+      "label": "单基与组合一键分析",
+      "path": "src/utils/ai/prompts/analysis.js",
+      "description": "无工具单基/组合分析边界。"
+    },
+    {
+      "id": "targeted_tests",
+      "label": "针对性 Vitest 验证",
+      "path": "src/test/",
+      "description": "10 个相关测试文件，58 个测试通过。"
+    }
+  ]
+}
