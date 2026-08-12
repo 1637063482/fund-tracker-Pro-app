@@ -1,0 +1,117 @@
+// 单次分析 Prompt 证据与建议边界测试
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const coreSpies = vi.hoisted(() => ({
+  orchestrator: vi.fn(),
+  fetchSnapshot: vi.fn(),
+  persistSnapshot: vi.fn(),
+  tavily: vi.fn(),
+}));
+
+vi.mock('../utils/ai/orchestrator', () => ({
+  orchestratorChat: coreSpies.orchestrator,
+}));
+
+vi.mock('../utils/ai/market-snapshot', () => ({
+  fetchQuantitativeSnapshot: coreSpies.fetchSnapshot,
+  persistQuantitativeSnapshot: coreSpies.persistSnapshot,
+}));
+
+vi.mock('../utils/ai/search-engines', () => ({
+  fetchTavilySearch: coreSpies.tavily,
+}));
+
+vi.mock('../config/firebase', () => ({
+  auth: { currentUser: null },
+  appId: 'test-app',
+  db: {},
+}));
+
+import { analyzeFundWithAI, analyzePortfolioWithAI } from '../utils/ai/core';
+import { buildFundAnalysisPrompt, buildPortfolioAnalysisPrompt } from '../utils/ai/prompts/analysis';
+
+const profile = {
+  fd_name: '测试基金',
+  type_desc: '混合型',
+  sec_header_base_data: [],
+  fund_derived: {},
+};
+
+const fund = {
+  name: '测试基金',
+  fundCode: '000001',
+  netInvested: 1000,
+  totalInvested: 1000,
+  currentValue: 1050,
+  profit: 50,
+  transactions: [],
+};
+
+const portfolioStats = {
+  overallXirr: 0.1,
+  overallSimpleReturn: 0.05,
+  alpha: 0.02,
+  deviationAmount: 10,
+  totalInvested: 1000,
+  totalCurrentValue: 1050,
+  totalProfit: 50,
+  computedFundsWithMetrics: [],
+  assetAllocationData: [],
+};
+
+describe('single-shot analysis evidence contract', () => {
+  beforeEach(() => {
+    coreSpies.orchestrator.mockReset().mockResolvedValue('report');
+    coreSpies.fetchSnapshot.mockReset().mockResolvedValue({
+      marketText: '数据截至=2026-08-12T09:30:00+08:00 | 抓取时间=2026-08-12T09:31:00+08:00',
+      text: 'market snapshot',
+    });
+    coreSpies.persistSnapshot.mockReset().mockResolvedValue({ persisted: false });
+    coreSpies.tavily.mockReset().mockResolvedValue('');
+  });
+
+  it('labels evidence states and forbids false certainty or precise unsupported trade execution', () => {
+    const prompt = buildFundAnalysisPrompt(
+      fund,
+      profile,
+      { idleFunds: 500 },
+      '数据截至=2026-08-12T09:30:00+08:00 | 抓取时间=2026-08-12T09:31:00+08:00',
+      '',
+    );
+
+    expect(prompt).toContain('VERIFIED');
+    expect(prompt).toContain('DERIVED');
+    expect(prompt).toContain('STALE');
+    expect(prompt).toContain('MISSING');
+    expect(prompt).toContain('观察时间');
+    expect(prompt).toContain('抓取时间');
+    expect(prompt).toContain('本轮 single-shot 不调用工具');
+    expect(prompt).toContain('条件式建议');
+    expect(prompt).not.toMatch(/绝对真实|Ground Truth|交易执行引擎|明确到金额|确定买卖点/);
+    expect(prompt).not.toContain('现价/净值低于多少');
+  });
+
+  it('turns missing evidence into a data gap and does not authorize invented precision', () => {
+    const prompt = buildPortfolioAnalysisPrompt({
+      ...portfolioStats,
+      computedFundsWithMetrics: [],
+    }, {}, '', '');
+
+    expect(prompt).toContain('MISSING');
+    expect(prompt).toContain('数据缺口');
+    expect(prompt).toContain('只能给出数据缺口和条件式建议');
+    expect(prompt).toContain('空闲资金记录：MISSING元');
+    expect(prompt).not.toMatch(/精确金额|确定买入|确定卖出|目标净值/);
+  });
+
+  it('passes a safe system contract to both core analysis entry points', async () => {
+    await analyzeFundWithAI({ tavilyApiKey: '' }, fund, profile);
+    await analyzePortfolioWithAI({ tavilyApiKey: '' }, portfolioStats, []);
+
+    expect(coreSpies.orchestrator).toHaveBeenCalledTimes(2);
+    for (const [input] of coreSpies.orchestrator.mock.calls) {
+      expect(input.analysisSystem).not.toMatch(/Ground Truth|交易执行引擎|禁止质疑/);
+      expect(input.analysisSystem).toMatch(/证据|条件式/);
+    }
+  });
+});

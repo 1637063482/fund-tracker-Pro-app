@@ -35,7 +35,7 @@ export const analyzeFundWithAI = async (settings, fund, profile) => {
     if (res) searchContext = '\n【实时联网搜索结果(来自 Tavily Search)】\n' + res + '\n';
   }
   const analysisPrompt = buildFundAnalysisPrompt(fund, profile, settings, marketEnv, searchContext);
-  const analysisSystem = '你是一个极其严谨、冷静、只认客观数据的顶尖量化基金经理与交易执行引擎。现在请对以下单只基金进行深度"全息体检"。唯一职责：基于注入的真实账本数据与基金基本面，给出客观、克制、直击痛点的诊断结论。不讲课、不讨好、不口嗨。';
+  const analysisSystem = '你是基于证据的单基分析助手。只使用注入的固定快照，区分 VERIFIED、DERIVED、STALE、MISSING；缺证时只能给出数据缺口和条件式建议。';
 
   return await orchestratorChat({
     settings,
@@ -64,7 +64,7 @@ export const analyzePortfolioWithAI = async (settings, portfolioStats, marketDat
     if (res) searchContext = '\n【实时联网搜索结果(来自 Tavily Search)】\n' + res + '\n';
   }
   const analysisPrompt = buildPortfolioAnalysisPrompt(portfolioStats, settings, marketEnv, searchContext);
-  const analysisSystem = '你是一个极其严谨、冷静的顶尖量化基金经理。请对以下投资组合进行全面体检。';
+  const analysisSystem = '你是基于证据的组合分析助手。只使用注入的固定快照，区分 VERIFIED、DERIVED、STALE、MISSING；缺证时只能给出数据缺口和条件式建议。';
 
   return await orchestratorChat({
     settings,
