@@ -6,6 +6,10 @@ export class GeminiAdapter extends AIAdapter {
     super('gemini');
   }
 
+  getCapabilities() {
+    return { webSearch: true };
+  }
+
   buildRequest(ctx) {
     const { targetModel, apiKey } = ctx.provider;
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent?key=${apiKey}`;
@@ -52,12 +56,13 @@ export class GeminiAdapter extends AIAdapter {
       parameters: sanitizeSchema(t.function.parameters)
     }));
 
+    const useWebSearch = ctx.useWebSearch === true && this.getCapabilities().webSearch;
     const body = {
       systemInstruction: { parts: [{ text: ctx.systemPrompt }] },
       contents,
       tools: geminiDeclarations.length > 0
         ? [{ functionDeclarations: geminiDeclarations }]
-        : (ctx.useWebSearch ? [{ googleSearch: {} }] : []),
+        : (useWebSearch ? [{ googleSearch: {} }] : []),
       ...(geminiDeclarations.length > 0 ? { toolConfig: { functionCallingConfig: { mode: 'AUTO' } } } : {}),
       generationConfig: {
         temperature: ctx.settings.temperature ?? 0.1,

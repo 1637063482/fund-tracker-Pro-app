@@ -9,6 +9,7 @@ import { ContextManager } from './context-manager';
 import { downsampleHistory } from './context/history';
 import { ToolRegistry } from './tools/registry';
 import { runChatPipeline } from './pipelines/chat-pipeline';
+import { runAnalysisPipeline } from './pipelines/analysis-pipeline';
 import { buildFullSystemPrompt, buildLatestStateWrapper, fullDateTimeStr } from './prompts/index';
 
 export async function orchestratorChat(input) {
@@ -20,29 +21,19 @@ export async function orchestratorChat(input) {
     const analysisPrompt = input.analysisPrompt || newMessage;
     const analysisSystem = input.analysisSystem || buildFullSystemPrompt();
     const adapter = getAdapter(provider.provider);
-    const messages = [
-      { role: 'system', content: analysisSystem },
-      { role: 'user', content: analysisPrompt }
-    ];
-    try {
-      const response = await adapter.sendMessage(messages, {
-        settings,
-        systemPrompt: analysisSystem,
-        toolRegistry: null,
-        portfolioStats: portfolioStats || {},
-        firestoreContext,
-        fullDateTimeStr: fullDateTimeStr()
-      });
-      if (typeof response === 'string') return response;
-      if (response?.data?.choices?.[0]?.message?.content) return response.data.choices[0].message.content;
-      if (response?.data?.candidates?.[0]?.content?.parts) {
-        return response.data.candidates[0].content.parts.filter(p => p.text).map(p => p.text).join('\n');
-      }
-      return String(response?.text || response || '');
-    } catch (e) {
-      console.error('Analysis mode error:', e);
-      throw e;
-    }
+    return runAnalysisPipeline(adapter, {
+      provider,
+      settings,
+      systemPrompt: analysisSystem,
+      stateWrapper: analysisPrompt,
+      history: [],
+      toolRegistry: null,
+      useWebSearch,
+      portfolioStats: portfolioStats || {},
+      firestoreContext,
+      fullDateTimeStr: fullDateTimeStr(),
+      signal: input.signal,
+    });
   }
 
   // === Normal Chat Mode ===

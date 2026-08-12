@@ -3,6 +3,7 @@ import { AIAdapter } from './base';
 import { buildReasoningConfig } from '../providers/shared';
 
 const API_ENDPOINTS = {
+  openai: 'https://api.openai.com/v1/chat/completions',
   deepseek: 'https://api.deepseek.com/chat/completions',
   siliconflow: 'https://api.siliconflow.cn/v1/chat/completions',
 };
@@ -16,7 +17,7 @@ export class OpenAIAdapter extends AIAdapter {
   buildRequest(ctx) {
     const { apiKey, targetModel, apiBase } = ctx.provider;
     const url = this.providerType === 'openai'
-      ? ((apiBase || '').replace(/\/+$/, '') + '/chat/completions')
+      ? ((apiBase || 'https://api.openai.com/v1').replace(/\/+$/, '') + '/chat/completions')
       : (API_ENDPOINTS[this.providerType] || 'https://api.deepseek.com/chat/completions');
 
     const messages = [{ role: 'system', content: ctx.systemPrompt }];
