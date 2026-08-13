@@ -7,6 +7,11 @@ import { createStructuredEvidence } from './evidence/tool-result';
 
 const EASTMONEY_CPI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_CPI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
 const EASTMONEY_PMI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
+const EASTMONEY_TURNOVER_KLINE_URL = 'https://push2his.eastmoney.com/api/qt/stock/kline/get?fields1=f1&fields2=f51,f52,f53,f54,f55,f56,f57,f58&klt=101&fqt=0&beg=BEG_DATE&end=20500000';
+const TURNOVER_INSTRUMENTS = Object.freeze([
+  { key: 'sh', secid: '1.000001', code: '000001' },
+  { key: 'sz', secid: '0.399001', code: '399001' },
+]);
 const NORTHBOUND_URL = 'https://push2delay.eastmoney.com/api/qt/stock/get?secid=1.000001&fields=f136,f137,f138,f139,f140';
 const SECTOR_FLOW_URL = 'https://push2delay.eastmoney.com/api/qt/clist/get?pn=1&pz=100&po=1&np=1&ut=b2884a393a59ad64002292a3e90d46a5&fltt=2&invt=2&fid0=f62&fs=m%3A90%2Bt%3A2&stat=1&fields=f12%2Cf14%2Cf2%2Cf3%2Cf62%2Cf184%2Cf204%2Cf205%2Cf206';
 const PBC_DATA_INDEX_URL = 'https://www.pbc.gov.cn/diaochatongjisi/116219/116225/index.html';
@@ -278,6 +283,126 @@ export const createUnverifiedNorthboundDataset = (payload, source, fetchedAt) =>
     fieldContractStatus: 'FIELD_SEMANTICS_UNVERIFIED',
     qualityFlags: ['FIELD_SEMANTICS_UNVERIFIED'],
   };
+};
+
+const isValidIsoDate = value => {
+  const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return false;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return date.getUTCFullYear() === Number(match[1])
+    && date.getUTCMonth() === Number(match[2]) - 1
+    && date.getUTCDate() === Number(match[3]);
+};
+
+const dateAtShanghaiClose = date => isValidIsoDate(date)
+  ? new Date(`${date}T15:00:00+08:00`).toISOString()
+  : null;
+
+export const parseEastmoneyTurnoverKline = row => {
+  const cells = Array.isArray(row) ? row : String(row || '').split(',');
+  if (cells.length < 7 || !isValidIsoDate(cells[0])) return null;
+  const amount = finiteNumber(cells[6]);
+  if (amount == null || amount < 0) return null;
+  return {
+    date: cells[0],
+    amountYi: round(amount / 1e8, 4),
+  };
+};
+
+export const mergeEastmoneyTurnoverKlines = seriesByInstrument => {
+  const maps = Object.values(seriesByInstrument || {}).map(rows => new Map(
+    (Array.isArray(rows) ? rows : [])
+      .map(parseEastmoneyTurnoverKline)
+      .filter(Boolean)
+      .map(row => [row.date, row]),
+  ));
+  if (maps.length < TURNOVER_INSTRUMENTS.length || maps.some(map => map.size === 0)) {
+    return { status: 'MISSING', rows: [], reason: 'TURNOVER_HISTORY_SOURCE_FIELDS_MISSING' };
+  }
+  const [first, ...rest] = maps;
+  const dates = [...first.keys()]
+    .filter(date => rest.every(map => map.has(date)))
+    .sort((a, b) => b.localeCompare(a));
+  const rows = dates.map(date => ({
+    date,
+    observedAt: dateAtShanghaiClose(date),
+    turnoverYi: round(maps.reduce((sum, map) => sum + map.get(date).amountYi, 0), 4),
+  }));
+  return {
+    status: rows.length >= 21 ? 'READY' : (rows.length > 0 ? 'DEGRADED' : 'MISSING'),
+    rows,
+    reason: rows.length >= 21 ? null : (rows.length > 0 ? 'TURNOVER_HISTORY_INCOMPLETE' : 'TURNOVER_HISTORY_DATE_ALIGNMENT_MISSING'),
+  };
+};
+
+export const buildTurnoverFeaturesFromExternalHistory = (rows, currentDate) => {
+  const validRows = (Array.isArray(rows) ? rows : [])
+    .filter(row => isValidIsoDate(row?.date) && finiteNumber(row?.turnoverYi) != null && row.turnoverYi >= 0)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const current = validRows.find(row => row.date === currentDate);
+  const prior = validRows.filter(row => row.date < currentDate).slice(0, 20);
+  if (!current) {
+    return {
+      status: 'MISSING',
+      todayTurnoverYi: null,
+      prior5TurnoverYi: [],
+      prior20TurnoverYi: prior.map(row => row.turnoverYi),
+      average5TurnoverYi: null,
+      fiveDayAverageTurnoverYi: null,
+      average20TurnoverYi: null,
+      turnoverSeries: [],
+      vr: null,
+      volumeRatio: null,
+      currentDate,
+      historyContractStatus: 'EXTERNAL_EASTMONEY_DAILY_KLINE',
+      reason: 'CURRENT_TURNOVER_HISTORY_NOT_ALIGNED',
+    };
+  }
+  return {
+    ...calculateTurnoverFeatures(current.turnoverYi, prior.map(row => row.turnoverYi)),
+    currentDate,
+    observedAt: current.observedAt || dateAtShanghaiClose(current.date),
+    historyContractStatus: 'EXTERNAL_EASTMONEY_DAILY_KLINE',
+  };
+};
+
+export const fetchEastmoneyTurnoverHistory = async (settings = {}, { signal, fetchedAt, tradingDate } = {}) => {
+  const anchor = new Date(`${tradingDate || shanghaiDate(fetchedAt || new Date().toISOString())}T00:00:00+08:00`);
+  anchor.setDate(anchor.getDate() - 90);
+  const begDate = anchor.toISOString().slice(0, 10);
+  const sourceUrls = TURNOVER_INSTRUMENTS.map(item => EASTMONEY_TURNOVER_KLINE_URL.replace('BEG_DATE', begDate) + `&secid=${item.secid}`);
+  try {
+    const responses = await Promise.all(TURNOVER_INSTRUMENTS.map(async item => {
+      const url = EASTMONEY_TURNOVER_KLINE_URL.replace('BEG_DATE', begDate) + `&secid=${item.secid}`;
+      const result = await fetchJsonWithProxyFallback(settings, url, { signal });
+      return { key: item.key, rows: result.data?.data?.klines || [], source: result.source };
+    }));
+    const merged = mergeEastmoneyTurnoverKlines(Object.fromEntries(responses.map(item => [item.key, item.rows])));
+    const observedAt = merged.rows[0]?.observedAt || null;
+    return createDatasetStatus(merged.status, {
+      source: `Eastmoney historical daily turnover (${responses.map(item => item.source).join(',')})`,
+      sourceUrl: sourceUrls[0],
+      sourceUrls,
+      asOf: merged.rows[0]?.date || null,
+      tradingDate: merged.rows[0]?.date || null,
+      observedAt,
+      fetchedAt,
+      effectiveAvailableAt: fetchedAt,
+      staleAfter: observedAt ? new Date(new Date(observedAt).getTime() + 36 * 60 * 60 * 1000).toISOString() : null,
+      reason: merged.reason,
+      values: { rows: merged.rows, instruments: TURNOVER_INSTRUMENTS.map(item => item.code), historyContractStatus: 'EXTERNAL_EASTMONEY_DAILY_KLINE' },
+    });
+  } catch (error) {
+    if (signal?.aborted) throw createAbortError(signal.reason);
+    return createDatasetStatus('MISSING', {
+      source: 'Eastmoney historical daily turnover + proxy rotation',
+      sourceUrls,
+      fetchedAt,
+      effectiveAvailableAt: fetchedAt,
+      reason: `TURNOVER_HISTORY_SOURCE_ERROR:${error.message}`,
+      values: { rows: [], historyContractStatus: 'EXTERNAL_EASTMONEY_DAILY_KLINE' },
+    });
+  }
 };
 
 const toIsoOrNull = value => {
@@ -870,17 +995,43 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
   );
   const todayTurnover = market?.todayTurnoverYi ?? null;
   throwIfAborted(signal);
-  const turnoverFeatures = createTurnoverFeaturesWithHistoryContract(todayTurnover);
-  const turnover = createDatasetStatus(turnoverFeatures.status, {
-    source: 'Tencent index quote + persisted market snapshots',
+  const turnoverHistory = marketEnabled
+    ? await fetchEastmoneyTurnoverHistory(settings, {
+      signal,
+      fetchedAt,
+      tradingDate: market?.tradingDate || null,
+    })
+    : createDatasetStatus('DISABLED', {
+      source: 'user-controlled radar switch',
+      fetchedAt,
+      reason: '用户关闭大盘雷达，本轮不抓取成交额历史',
+      values: { rows: [], historyContractStatus: 'USER_RADAR_DISABLED' },
+    });
+  const turnoverFeatures = !marketEnabled
+    ? { ...createTurnoverFeaturesWithHistoryContract(null), status: 'DISABLED', historyContractStatus: 'USER_RADAR_DISABLED', reason: '用户关闭大盘雷达，本轮不抓取成交额历史' }
+    : (turnoverHistory.status === 'MISSING'
+      ? createTurnoverFeaturesWithHistoryContract(todayTurnover)
+      : buildTurnoverFeaturesFromExternalHistory(turnoverHistory.values.rows, market?.tradingDate || null));
+  const turnoverStatus = !marketEnabled
+    ? 'DISABLED'
+    : (turnoverFeatures.status === 'READY' && turnoverHistory.status === 'READY'
+      ? 'READY'
+      : (turnoverFeatures.status === 'MISSING' ? 'MISSING' : 'DEGRADED'));
+  const turnoverObservedAt = turnoverFeatures.observedAt || null;
+  const turnover = createDatasetStatus(turnoverStatus, {
+    source: turnoverHistory.source || 'Eastmoney historical daily turnover + Tencent index quote',
     sourceUrls: [
       marketQuoteUrl,
-      'Firestore:artifacts/{appId}/users/{userId}/market_quant_snapshots',
+      ...(turnoverHistory.sourceUrls || []),
     ],
-    asOf: market?.asOf || null,
+    asOf: turnoverFeatures.currentDate || turnoverHistory.asOf || market?.asOf || null,
+    tradingDate: turnoverFeatures.currentDate || market?.tradingDate || null,
+    observedAt: turnoverObservedAt,
     fetchedAt,
-    reason: turnoverFeatures.reason,
-    values: turnoverFeatures,
+    effectiveAvailableAt: turnoverHistory.effectiveAvailableAt || fetchedAt,
+    staleAfter: turnoverHistory.staleAfter || null,
+    reason: turnoverFeatures.reason || turnoverHistory.reason,
+    values: { ...turnoverFeatures, sourceStatus: turnoverHistory.status },
   });
 
   let northbound;

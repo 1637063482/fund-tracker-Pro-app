@@ -29,7 +29,7 @@
 | 10 | P1 / PENDING | `targetAmount` 与累计利润相减可能不符合总资产目标语义 | `usePortfolioStats.js:60-61` | 未实施 | 仅静态证据；无可验证产品合同 | 等待 DEC-01；公式、UI、Prompt 必须在同一语义下修改 | `OWNER_DECISION_PENDING` |
 | 11 | P1 / CONFIRMED | 顶层 READY 未保守聚合必需行情子域 | `market-data.js:468-552` | `dc014c6`, `c9fbe34`, `40ef4dd` | `marketSnapshotStatus.test.js`, `marketDataDetail.test.js`, `marketSnapshotEvidence.test.js` | 缺失子域会传播 MISSING/DEGRADED；真实源失败组合仍需运行抽样 | `CLOSED_CODE` |
 | 12 | P1 / CONFIRMED | 行情 `asOf` 使用抓取时间而非观察时间 | `market-data.js:613-616` | `dc014c6`, `c9fbe34`, `3445b6e` | `marketData.test.js`, `marketSnapshotStatus.test.js`, `marketSnapshotEvidence.test.js` | `observedAt/fetchedAt/staleAfter` 已分离；未知时间戳不得 READY | `CLOSED_CODE` |
-| 13 | P1 / CONFIRMED | 未验证正式收盘的旧快照可进入 VR 历史窗口 | `market-snapshot.js:423-455` | `707d24f`, `40ef4dd` | `fundMetricSafety.test.js`, `pendingEvidenceDecisions.test.js` | VR 保持 `MISSING_HISTORY_CONTRACT`；DEC-03 仍需选旧快照补合同或 Archive V2 | `SAFE_DISABLED_OWNER_DECISION_PENDING` |
+| 13 | P1 / CONFIRMED | 未验证正式收盘的旧快照可进入 VR 历史窗口 | `market-snapshot.js:423-455` | `707d24f`, `40ef4dd`, `dbed20d` | `fundMetricSafety.test.js`, `pendingEvidenceDecisions.test.js`, `turnoverHistory.test.js` | 实时 VR 改用东方财富两指数同日历史成交额；旧快照/Archive V2 仍不作为历史来源，DEC-03 保留为独立归档决策 | `EXTERNAL_HISTORY_IMPLEMENTED_ARCHIVE_CONTRACT_PENDING` |
 | 14 | P1 / PENDING | 北向 `f136-f140` 仅因可转数字即标 READY，字段语义未证实 | `market-snapshot.js:9,251-272` | `40ef4dd`（fail-closed） | `pendingEvidenceDecisions.test.js` | 缺官方字段字典、单位、时点和真实对照样本；不得映射或用于方向判断 | `EXTERNAL_EVIDENCE_PENDING` |
 | 15 | P1 / CONFIRMED | 跨资产缺时点/来源，且 Prompt 虚称 VIX 已注入 | `tools/handlers.js:915` | `40ef4dd`, `4574e95` | `evidenceProvenance.test.js`, `marketSnapshotEvidence.test.js` | 逐资产元数据已补，未知观察时点保持 DEGRADED；真实 VIX 是独立数据产品 | `SAFE_DEGRADED_DATA_PRODUCT_PENDING` |
 | 16 | P1 / CONFIRMED | Exa/Serper 搜索结果丢失 URL，无法核验 | `search-engines.js:149-181` | `40ef4dd` + 当前工作树传输合同 | `newsEvidence.test.js`, `highRiskEvidenceMigration.test.js`, `searchTransportContract.test.js` | 未配置显式搜索代理时 fail-closed；已配置时保留来源，搜索摘要仍只能作 DEGRADED 背景 | `CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING` |
@@ -54,4 +54,4 @@
 - 不能声明 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容路径已在真实服务上通过。
 - 不能声明一键分析重新生成可部署启用；功能开关必须继续关闭。
 - 不能声明 Firestore、外部行情源、附件上传、手机端或浏览器交互已完成验收。
-- 不能把安全降级的跨资产、VR、北向或 POC/VA 描述成真实数据能力已经恢复。
+- 不能把安全降级的跨资产、北向或 POC/VA 描述成真实数据能力已经恢复；实时 VR 仅在东方财富两指数同日成交额、当前交易日和至少 20 个前置交易日全部满足时可用，旧归档 VR 仍未启用。
