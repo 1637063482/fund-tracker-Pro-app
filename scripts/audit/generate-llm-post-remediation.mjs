@@ -5,6 +5,11 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import {
+  assertAuditFindingContract,
+  summarizeAuditFindings,
+} from './audit-classification-summary.mjs';
+
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDir, '..', '..');
 const outputDir = resolve(repoRoot, 'artifacts', 'llm-data-audit-post-remediation-2026-08-13');
@@ -63,6 +68,7 @@ const findings = revision.snapshot.datasets.findings.map((row) => {
     classification: row.classification,
     component: row.component,
     finding: row.finding,
+    codeEvidence: row.current_evidence,
     remediationStatus,
     commits,
     automatedEvidence,
@@ -70,11 +76,19 @@ const findings = revision.snapshot.datasets.findings.map((row) => {
   };
 });
 
+const auditCounts = assertAuditFindingContract(
+  summarizeAuditFindings(revision.snapshot.datasets.findings),
+);
+const confirmedCount = auditCounts.CONFIRMED_CODE_DEFECTS;
+const pendingCount = auditCounts.PENDING_DECISION_OR_EXTERNAL_EVIDENCE;
+const boundaryCount = auditCounts.ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE;
+const totalCount = auditCounts.TOTAL_AUDIT_FINDINGS;
+
 const statusSummary = [
-  { order: 1, category: 'CONFIRMED_CODE_DEFECTS', count: 20, currentState: '20/20 已在代码边界关闭或安全禁用', interpretation: '不等于真实 Provider、浏览器或完整数据能力已验收' },
-  { order: 2, category: 'PENDING_DECISION_OR_EXTERNAL_EVIDENCE', count: 2, currentState: 'DEC-01 与 DEC-02 未关闭', interpretation: '实现线程不得猜测产品语义或上游字段语义' },
-  { order: 3, category: 'ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE', count: 1, currentState: 'Archive V2 未接入 LLM', interpretation: '等待接受边界或批准只读接入设计' },
-  { order: 4, category: 'TOTAL_AUDIT_FINDINGS', count: 23, currentState: '当前 HEAD 工作基线', interpretation: '不是最终封顶数量' },
+  { order: 1, category: 'CONFIRMED_CODE_DEFECTS', count: confirmedCount, currentState: `${confirmedCount}/${confirmedCount} 已在代码边界关闭或安全禁用`, interpretation: '不等于真实 Provider、浏览器或完整数据能力已验收' },
+  { order: 2, category: 'PENDING_DECISION_OR_EXTERNAL_EVIDENCE', count: pendingCount, currentState: 'DEC-01 与 DEC-02 未关闭', interpretation: '实现线程不得猜测产品语义或上游字段语义' },
+  { order: 3, category: 'ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE', count: boundaryCount, currentState: 'Archive V2 未接入 LLM', interpretation: '等待接受边界或批准只读接入设计' },
+  { order: 4, category: 'TOTAL_AUDIT_FINDINGS', count: totalCount, currentState: '当前 HEAD 工作基线', interpretation: '不是最终封顶数量' },
 ];
 
 const classificationCounts = statusSummary.slice(0, 3).map(({ order, category, count }) => ({ order, category, count }));
@@ -114,12 +128,12 @@ const inputs = [
 ];
 
 const sources = [
-  { id: 'matrix', label: '23 项整改闭环矩阵', path: 'docs/ai/LLM_DATA_REMEDIATION_MATRIX.md', description: '逐项记录提交、测试、运行时验收、残余风险和状态。' },
+  { id: 'matrix', label: `${totalCount} 项整改闭环矩阵`, path: 'docs/ai/LLM_DATA_REMEDIATION_MATRIX.md', description: '逐项记录代码证据、提交、测试、运行时验收、残余风险和状态。' },
   { id: 'runtime', label: '真实运行验收清单', path: 'docs/ai/LLM_RUNTIME_ACCEPTANCE.md', description: '四 Provider、浏览器、数据源与原子启用门；当前均未执行。' },
-  { id: 'revision', label: '2026-08-12 修订审计基线', path: 'artifacts/llm-data-audit-revision-2026-08-12/artifact.json', description: '23 项发现的修订来源。' },
+  { id: 'revision', label: '2026-08-12 修订审计基线', path: 'artifacts/llm-data-audit-revision-2026-08-12/artifact.json', description: `${totalCount} 项发现的修订来源。` },
   { id: 'plans', label: 'Batch 0-5 整改计划', path: 'docs/superpowers/plans/2026-08-12-llm-remediation-index.md', description: '分批范围、依赖与退出门。' },
   { id: 'quality', label: '可执行 ESLint 差异门禁', path: 'config/quality/llm-eslint-baseline.json', description: '固定 d321069 的 file+rule 基线和 diff-aware 检查输入。' },
-  { id: 'report_method', label: '报告呈现方法', path: 'scripts/audit/generate-llm-post-remediation.mjs', description: '23 项属于小规模离散审计状态，精确表格比趋势图更可审计；本报告不绘制可能掩盖安全状态差异的图。' },
+  { id: 'report_method', label: '报告呈现方法', path: 'scripts/audit/generate-llm-post-remediation.mjs', description: '报告仅绘制原始互斥分类数量柱状图；闭环状态、运行验收和残余风险仍以精确表格为准。' },
 ];
 
 const tableSource = (id, label, path, dataset, description) => ({
@@ -142,17 +156,17 @@ const artifact = {
     version: 1,
     surface: 'report',
     title: 'Fund Tracker Pro LLM 数据整改再审计（2026-08-13）',
-    description: '对 23 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。',
+    description: `对 ${totalCount} 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。`,
     generatedAt,
     blocks: [
       { id: 'title', type: 'markdown', body: '# Fund Tracker Pro LLM 数据整改再审计（2026-08-13）' },
-      { id: 'technical_summary', type: 'markdown', body: '## 结论：代码层已安全收口，但尚不能部署启用一键分析\n\n23 项发现的分类仍为 **20 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。20 项代码缺陷均已在代码边界关闭或安全禁用；全量 **84 files / 439 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：一键分析开关继续关闭，真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。' },
-      { id: 'status_heading', type: 'markdown', body: '## 20 项代码风险已被隔离，3 项决策边界仍保持显式未完成\n\n“代码关闭”包括修正确定性算法和 fail-closed/禁用不可靠能力。它不代表真实信用利差、VIX、VR、北向字段或 POC/VA 数据产品已经恢复。' },
+      { id: 'technical_summary', type: 'markdown', body: `## 结论：代码层已安全收口，但尚不能部署启用一键分析\n\n${totalCount} 项发现的分类仍为 **${confirmedCount} 项已确认代码缺陷、${pendingCount} 项待决策/外部证据、${boundaryCount} 项待接受架构边界**。${confirmedCount} 项代码缺陷均已在代码边界关闭或安全禁用；全量 **84 files / 439 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：一键分析开关继续关闭，真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。` },
+      { id: 'status_heading', type: 'markdown', body: `## ${confirmedCount} 项代码风险已被隔离，${pendingCount + boundaryCount} 项决策边界仍保持显式未完成\n\n“代码关闭”包括修正确定性算法和 fail-closed/禁用不可靠能力。它不代表真实信用利差、VIX、VR、北向字段或 POC/VA 数据产品已经恢复。` },
       { id: 'classification_chart_block', type: 'chart', chartId: 'classification_chart' },
       { id: 'status_table_block', type: 'table', tableId: 'status_table' },
       { id: 'scope_heading', type: 'markdown', body: '## 口径、范围与比较基准\n\n审计粒度是 2026-08-12 修订基线中的 23 条独立发现；比较基准为 `d321069`，本次审计对象为生成产物前的已提交 HEAD。状态以代码可达性、evidence 合同、自动化门禁和真实运行验收四层分别判断，避免用 build 成功替代运行时证据。' },
       { id: 'inputs_table_block', type: 'table', tableId: 'inputs_table' },
-      { id: 'findings_heading', type: 'markdown', body: '## 23 项发现均有可追踪处置，但只有代码层可以宣布收口\n\n每行保留原始分类，并增加修复提交、自动化证据和残余风险。`SAFE_DISABLED` 与 `SAFE_DEGRADED` 是安全结果，不是能力完成。' },
+      { id: 'findings_heading', type: 'markdown', body: `## ${totalCount} 项发现均有可追踪处置，但只有代码层可以宣布收口\n\n每行保留原始分类，并增加代码证据、修复提交、自动化证据和残余风险。\`SAFE_DISABLED\` 与 \`SAFE_DEGRADED\` 是安全结果，不是能力完成。` },
       { id: 'findings_table_block', type: 'table', tableId: 'findings_table' },
       { id: 'batch_heading', type: 'markdown', body: '## Batch 0-3 已完成，Batch 4 是安全子集，Batch 5 等待真实运行证据\n\n并行执行没有改变依赖边界：功能开关始终关闭；决策项没有被实现线程代替；Batch 4 的来源增强和 Archive 历史工程不阻塞 fail-closed 安全收口。' },
       { id: 'batch_table_block', type: 'table', tableId: 'batch_table' },
@@ -160,7 +174,7 @@ const artifact = {
       { id: 'validation_table_block', type: 'table', tableId: 'validation_table' },
       { id: 'decisions_heading', type: 'markdown', body: '## 三项所有者/外部证据决定能力是否可以继续恢复\n\nDEC-01 决定目标金额计算语义；DEC-02 决定北向字段能否使用；DEC-03 同时决定 VR 历史源和 Archive V2 边界。没有证据时，运行时保持 MISSING 或现状，不猜测。' },
       { id: 'decisions_table_block', type: 'table', tableId: 'decisions_table' },
-      { id: 'methodology', type: 'markdown', body: '## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 84 文件测试、生产构建和两种 ESLint 差异门禁。\n\n本报告没有绘制状态图：23 条是小规模离散审计记录，精确表格能保留 `CLOSED`、`SAFE_DISABLED`、`PENDING` 和残余风险的差异，聚合图反而容易造成“20 项能力已恢复”的误读。' },
+      { id: 'methodology', type: 'markdown', body: `## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 84 文件测试、生产构建和两种 ESLint 差异门禁。\n\n本报告仅绘制 ${totalCount} 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。\`CLOSED\`、\`SAFE_DISABLED\`、\`PENDING\` 和残余风险的差异仍以精确表格为准，避免造成“${confirmedCount} 项能力已恢复”的误读。` },
       { id: 'limitations', type: 'markdown', body: '## 限制：报告可用于继续验收，不能作为生产启用证明\n\n- 未调用真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容 API。\n- 未验证浏览器中的附件、取消、缓存、同名工具、暗色/窄屏和一键分析交互。\n- 未写入测试 Firestore，未部署，未推送，也未开启重新生成开关。\n- VR、北向、Archive V2、真实信用利差/VIX/公告/基金持仓仍受决策或新数据产品约束。\n- 8.9 文件仅称重建/修订历史快照；输入 SHA-256 已记录，不称不可变原件。\n- 23 是当前 HEAD 的工作基线，不是审计最终封顶数量。' },
       { id: 'next_steps', type: 'markdown', body: '## 下一步：先完成真实验收，再决定是否原子开启\n\n1. 用专用测试账户执行四 Provider 矩阵，保存模型、配置、SHA、时间和脱敏响应。\n2. 在隔离环境临时开启开关，完成单基/组合、取消、缓存、附件和同名工具浏览器验收。\n3. 由所有者关闭 DEC-01/02/03；未关闭的能力继续 MISSING/禁用。\n4. 只有同一候选部署通过自动化与真实验收，才允许原子启用重新生成；任一失败都保持 OFF。' },
       { id: 'further_questions', type: 'markdown', body: '## 仍需回答的问题\n\n- `targetAmount` 是目标总资产还是目标累计盈利？\n- 北向字段是否有可保存的官方字典和真实对照样本？\n- VR 选择旧快照补生命周期合同，还是批准 Archive V2 按需只读接入？\n- 谁负责真实 Provider、Firestore、浏览器和候选部署的最终签字？' },
@@ -168,11 +182,11 @@ const artifact = {
     charts: [
       {
         id: 'classification_chart',
-        title: '23 项审计发现的原始分类数量',
-        description: '三类互斥状态合计 23 项；20 项表示代码风险已隔离，不表示完整能力已恢复。',
+        title: `${totalCount} 项审计发现的原始分类数量`,
+        description: `三类互斥状态合计 ${totalCount} 项；${confirmedCount} 项表示代码风险已隔离，不表示完整能力已恢复。`,
         type: 'bar',
         dataset: 'classification_counts',
-        source: tableSource('classification_source', '整改矩阵分类统计', 'docs/ai/LLM_DATA_REMEDIATION_MATRIX.md', 'classification_counts', '按互斥审计分类汇总 23 项发现。'),
+        source: tableSource('classification_source', '整改矩阵分类统计', 'docs/ai/LLM_DATA_REMEDIATION_MATRIX.md', 'classification_counts', `按互斥审计分类汇总 ${totalCount} 项发现。`),
         encodings: {
           x: { field: 'category', type: 'nominal' },
           y: { field: 'count', type: 'quantitative' },
@@ -180,14 +194,14 @@ const artifact = {
       },
     ],
     tables: [
-      { id: 'status_table', title: '审计分类与当前状态', description: '23 项当前 HEAD 工作基线；代码安全收口不等于能力恢复。', dataset: 'status_summary', source: tableSource('status_source', '整改矩阵统计', 'docs/ai/LLM_DATA_REMEDIATION_MATRIX.md', 'status_summary', '按审计分类复算数量和当前状态。'), columns: [
+      { id: 'status_table', title: '审计分类与当前状态', description: `${totalCount} 项当前 HEAD 工作基线；代码安全收口不等于能力恢复。`, dataset: 'status_summary', source: tableSource('status_source', '整改矩阵统计', 'docs/ai/LLM_DATA_REMEDIATION_MATRIX.md', 'status_summary', '按审计分类复算数量和当前状态。'), columns: [
         { field: 'order', label: '#' }, { field: 'category', label: '分类' }, { field: 'count', label: '数量' }, { field: 'currentState', label: '当前状态' }, { field: 'interpretation', label: '解释' },
       ], defaultSort: { field: 'order', direction: 'asc' } },
       { id: 'inputs_table', title: '可复现输入与代码快照', description: '产物生成前读取的 Git 状态和历史 artifact SHA-256。', dataset: 'inputs', source: tableSource('inputs_source', '生成器与输入元数据', 'scripts/audit/generate-llm-post-remediation.mjs', 'inputs', '冻结 audited HEAD、origin/main、dirty paths 和输入哈希。'), columns: [
         { field: 'order', label: '#' }, { field: 'item', label: '输入' }, { field: 'value', label: '值' }, { field: 'note', label: '说明' },
       ], defaultSort: { field: 'order', direction: 'asc' } },
-      { id: 'findings_table', title: '23 项整改闭环登记', description: '逐项展示原分类、代码处置、自动化证据和剩余风险。', dataset: 'findings', density: 'dense', source: tableSource('findings_source', '23 项整改闭环矩阵', 'docs/ai/LLM_DATA_REMEDIATION_MATRIX.md', 'findings', '将修订审计中的 23 项发现与提交、测试和残余风险关联。'), columns: [
-        { field: 'id', label: 'ID' }, { field: 'severity', label: '级别' }, { field: 'classification', label: '原分类' }, { field: 'component', label: '组件' }, { field: 'finding', label: '发现' }, { field: 'remediationStatus', label: '当前状态' }, { field: 'commits', label: '修复提交' }, { field: 'automatedEvidence', label: '自动化证据' }, { field: 'residualRisk', label: '剩余风险' },
+      { id: 'findings_table', title: `${totalCount} 项整改闭环登记`, description: '逐项展示原分类、代码证据、处置、自动化证据和剩余风险。', dataset: 'findings', density: 'dense', source: tableSource('findings_source', `${totalCount} 项整改闭环矩阵`, 'docs/ai/LLM_DATA_REMEDIATION_MATRIX.md', 'findings', `将修订审计中的 ${totalCount} 项发现与代码证据、提交、测试和残余风险关联。`), columns: [
+        { field: 'id', label: 'ID' }, { field: 'severity', label: '级别' }, { field: 'classification', label: '原分类' }, { field: 'component', label: '组件' }, { field: 'finding', label: '发现' }, { field: 'codeEvidence', label: '代码证据' }, { field: 'remediationStatus', label: '当前状态' }, { field: 'commits', label: '修复提交' }, { field: 'automatedEvidence', label: '自动化证据' }, { field: 'residualRisk', label: '剩余风险' },
       ], defaultSort: { field: 'id', direction: 'asc' } },
       { id: 'batch_table', title: 'Batch 0-5 实施状态', description: '代码完成度与真实运行验收分栏记录。', dataset: 'batches', source: tableSource('batch_source', '拆分整改计划', 'docs/superpowers/plans/2026-08-12-llm-remediation-index.md', 'batches', '汇总各批范围、代码状态与验收状态。'), columns: [
         { field: 'order', label: '#' }, { field: 'batch', label: '批次' }, { field: 'scope', label: '范围' }, { field: 'codeState', label: '代码状态' }, { field: 'acceptance', label: '验收状态' },

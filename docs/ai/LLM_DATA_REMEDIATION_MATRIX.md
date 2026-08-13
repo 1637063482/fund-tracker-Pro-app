@@ -13,31 +13,31 @@
 
 ## 23 项闭环记录
 
-| ID | 原级别/分类 | 发现 | 修复提交 | 自动化证据 | 运行时验收/剩余风险 | 当前状态 |
-|---:|---|---|---|---|---|---|
-| 01 | P0 / CONFIRMED | 伪信用利差以两个债券指数涨跌幅相减并冒充 bp 利差 | `0da661b`, `40ef4dd` | `fundMetricSafety.test.js`, `highRiskEvidenceMigration.test.js` | 真实信用利差数据源、单位和发布时间仍需独立 RFC | `SAFE_DISABLED` |
-| 02 | P0 / CONFIRMED | 基金相关性使用 NAV 水平且按数组位置连接 | `afb2b26`, `703acba`, `c9fbe34` | `fundMetricSafety.test.js` | 仅共同日期收益率且样本不少于 20 才可输出；短样本保持 MISSING | `CLOSED_CODE` |
-| 03 | P0 / CONFIRMED | 风险指标存在代理解包、日期错配、MDD 恢复和空值传播错误 | `91000fb`, `307fa57`, `c9fbe34`, `40ef4dd` | `fundRiskMetrics.test.js`, `highRiskEvidenceMigration.test.js` | 基准必须显式兼容；真实 QDII/债券/商品基准元数据覆盖仍需数据产品建设 | `CLOSED_CODE` |
-| 04 | P0 / CONFIRMED | MACD 初始化、量价分桶和布林窗口标签错误 | `5d621f9`, `62d9b13`, `078bc23` | `technicalIndicators.test.js`, `marketTechnicalSafety.test.js` | MACD/ATR/RSI/布林已修；仅日线 OHLCV 无法恢复真实 POC/VA，继续禁用 | `CLOSED_CODE_AND_SAFE_DISABLED` |
-| 05 | P0 / LATENT | 一键分析把有限输入称为绝对 Ground Truth 并要求精确交易动作 | `40af219`, `6be7791`, `7f904fc` | `analysisPrompt.test.js`, `analysisDegradedChain.test.js`, `analysisModalIntegration.test.jsx` | 功能开关保持 OFF；四 Provider 与浏览器验收通过前不得部署启用 | `CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING` |
-| 06 | P1 / CONFIRMED | 联网开关没有在统一能力层过滤，Gemini 搜索与函数工具冲突 | `ef436a3`, `3445b6e` | `toolCapabilityPolicy.test.js` | 真实 Provider 的开/关组合仍需验收；默认 Gemini 保留基础函数 | `CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING` |
-| 07 | P1 / CONFIRMED | UI 工具轮次与底层硬上限不一致，终止原因不可靠 | `d52520e`, `3445b6e` | `toolBudget.test.js`, `chatPipelineTermination.test.js` | 达到上限时不重复最终文本；真实流式行为待 Provider 验收 | `CLOSED_CODE` |
-| 08 | P1 / CONFIRMED | 持仓缓存键无法区分同日等市值换仓 | `c9fbe34`, `81da58e`, `3445b6e` | `contextRoutingSemantics.test.js` 及预计算回归 | 缓存键已包含稳定持仓摘要与证据覆盖；仍需观察大组合性能 | `CLOSED_CODE` |
-| 09 | P1 / CONFIRMED | NAV 回退/手工市值缺来源、观察时间和陈旧状态 | `81da58e`, `341d54e`, `3445b6e` | `contextFreshness.test.js`, `contextRoutingSemantics.test.js` | 按基金保留来源和覆盖率；真实四源日期解析仍应抽样验收 | `CLOSED_CODE` |
-| 10 | P1 / PENDING | `targetAmount` 与累计利润相减可能不符合总资产目标语义 | 未实施 | 仅静态证据；无可验证产品合同 | 等待 DEC-01；公式、UI、Prompt 必须在同一语义下修改 | `OWNER_DECISION_PENDING` |
-| 11 | P1 / CONFIRMED | 顶层 READY 未保守聚合必需行情子域 | `dc014c6`, `c9fbe34`, `40ef4dd` | `marketSnapshotStatus.test.js`, `marketDataDetail.test.js`, `marketSnapshotEvidence.test.js` | 缺失子域会传播 MISSING/DEGRADED；真实源失败组合仍需运行抽样 | `CLOSED_CODE` |
-| 12 | P1 / CONFIRMED | 行情 `asOf` 使用抓取时间而非观察时间 | `dc014c6`, `c9fbe34`, `3445b6e` | `marketData.test.js`, `marketSnapshotStatus.test.js`, `marketSnapshotEvidence.test.js` | `observedAt/fetchedAt/staleAfter` 已分离；未知时间戳不得 READY | `CLOSED_CODE` |
-| 13 | P1 / CONFIRMED | 未验证正式收盘的旧快照可进入 VR 历史窗口 | `707d24f`, `40ef4dd` | `fundMetricSafety.test.js`, `pendingEvidenceDecisions.test.js` | VR 保持 `MISSING_HISTORY_CONTRACT`；DEC-03 仍需选旧快照补合同或 Archive V2 | `SAFE_DISABLED_OWNER_DECISION_PENDING` |
-| 14 | P1 / PENDING | 北向 `f136-f140` 仅因可转数字即标 READY，字段语义未证实 | `40ef4dd`（fail-closed） | `pendingEvidenceDecisions.test.js` | 缺官方字段字典、单位、时点和真实对照样本；不得映射或用于方向判断 | `EXTERNAL_EVIDENCE_PENDING` |
-| 15 | P1 / CONFIRMED | 跨资产缺时点/来源，且 Prompt 虚称 VIX 已注入 | `40ef4dd`, `4574e95` | `evidenceProvenance.test.js`, `marketSnapshotEvidence.test.js` | 逐资产元数据已补，未知观察时点保持 DEGRADED；真实 VIX 是独立数据产品 | `SAFE_DEGRADED_DATA_PRODUCT_PENDING` |
-| 16 | P1 / CONFIRMED | Exa/Serper 搜索结果丢失 URL，无法核验 | `40ef4dd` | `newsEvidence.test.js`, `highRiskEvidenceMigration.test.js` | 搜索摘要有原生 evidence 且保留来源；逐条发布时间仍是增强项 | `CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING` |
-| 17 | P1 / CONFIRMED | 自动 Worker 微观结构数据错误标成 HUMAN_REVIEW | `40ef4dd` | `highRiskEvidenceMigration.test.js`, `evidenceProvenance.test.js` | 改为程序预计算并保留 lineage；来源数据本身仍受采集质量约束 | `CLOSED_CODE` |
-| 18 | P2 / CONFIRMED | 宏观 READY 必需项不含 CPI/PMI | `dc014c6`, `c9fbe34`, `40ef4dd` | `marketSnapshotStatus.test.js`, `marketSnapshotEvidence.test.js` | 缺失指标逐项 MISSING；真实发布时间语义仍不能由抓取时间代替 | `CLOSED_CODE` |
-| 19 | P2 / CONFIRMED | 问候/轻量请求仍注入账户汇总和完整 System Prompt | `81da58e`, `341d54e` | `contextRoutingSemantics.test.js`, `systemPrompt.test.js` | minimal wrapper 已收紧；需在浏览器确认不同意图路由没有 UI 回归 | `CLOSED_CODE` |
-| 20 | P2 / CONFIRMED | OCR 确认后的 AI 重调用遗漏上下文和状态回调 | `341d54e`, `3445b6e` | `ocrContextInjection.test.js`, `ocrConfirmationCancellation.test.js` | OCR 页码不可得时明确 MISSING；确认链取消仍需浏览器交互验收 | `CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING` |
-| 21 | P1 / CONFIRMED | Gemini 同轮同名工具结果按名称串线 | `b9df44f`, `3445b6e`, `40ef4dd` | `geminiToolResultIdentity.test.js`, `toolResultChannel.test.js` | 本地与 Provider function id 已关联；真实 Gemini 并发调用仍待验收 | `CODE_FIXED_PROVIDER_ACCEPTANCE_PENDING` |
-| 22 | P1 / CONFIRMED | 一键分析调用不存在的 `adapter.sendMessage` | `be600e9`, `f0d92e2`, `7f904fc` | `analysisDispatch.test.js`, `analysisCancellation.test.js`, `analysisModalIntegration.test.jsx` | provider-neutral single-shot 已恢复；功能开关继续 OFF，等待四 Provider/浏览器原子验收 | `CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING` |
-| 23 | — / BOUNDARY | Archive V2 当前不接入 LLM | 未实施 | `pendingEvidenceDecisions.test.js` 与架构静态复核 | 等待所有者接受长期边界，或批准按需只读接入与严格时间旅行工程 | `ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE` |
+| ID | 原级别/分类 | 发现 | 代码证据 | 修复提交 | 自动化证据 | 运行时验收/剩余风险 | 当前状态 |
+|---:|---|---|---|---|---|---|---|
+| 01 | P0 / CONFIRMED | 伪信用利差以两个债券指数涨跌幅相减并冒充 bp 利差 | `tools/handlers.js:944-948` | `0da661b`, `40ef4dd` | `fundMetricSafety.test.js`, `highRiskEvidenceMigration.test.js` | 真实信用利差数据源、单位和发布时间仍需独立 RFC | `SAFE_DISABLED` |
+| 02 | P0 / CONFIRMED | 基金相关性使用 NAV 水平且按数组位置连接 | `tools/handlers.js:228-243` | `afb2b26`, `703acba`, `c9fbe34` | `fundMetricSafety.test.js` | 仅共同日期收益率且样本不少于 20 才可输出；短样本保持 MISSING | `CLOSED_CODE` |
+| 03 | P0 / CONFIRMED | 风险指标存在代理解包、日期错配、MDD 恢复和空值传播错误 | `tools/handlers.js:1177-1252` | `91000fb`, `307fa57`, `c9fbe34`, `40ef4dd` | `fundRiskMetrics.test.js`, `highRiskEvidenceMigration.test.js` | 基准必须显式兼容；真实 QDII/债券/商品基准元数据覆盖仍需数据产品建设 | `CLOSED_CODE` |
+| 04 | P0 / CONFIRMED | MACD 初始化、量价分桶和布林窗口标签错误 | `tools/handlers.js:360-433,502` | `5d621f9`, `62d9b13`, `078bc23` | `technicalIndicators.test.js`, `marketTechnicalSafety.test.js` | MACD/ATR/RSI/布林已修；仅日线 OHLCV 无法恢复真实 POC/VA，继续禁用 | `CLOSED_CODE_AND_SAFE_DISABLED` |
+| 05 | P0 / LATENT | 一键分析把有限输入称为绝对 Ground Truth 并要求精确交易动作 | `prompts/analysis.js:29,97` | `40af219`, `6be7791`, `7f904fc` | `analysisPrompt.test.js`, `analysisDegradedChain.test.js`, `analysisModalIntegration.test.jsx` | 功能开关保持 OFF；四 Provider 与浏览器验收通过前不得部署启用 | `CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING` |
+| 06 | P1 / CONFIRMED | 联网开关没有在统一能力层过滤，Gemini 搜索与函数工具冲突 | `orchestrator.js:114-115; registry.js:12-13; adapters` | `ef436a3`, `3445b6e` | `toolCapabilityPolicy.test.js` | 真实 Provider 的开/关组合仍需验收；默认 Gemini 保留基础函数 | `CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING` |
+| 07 | P1 / CONFIRMED | UI 工具轮次与底层硬上限不一致，终止原因不可靠 | `tool-budget.js:2,38; PortfolioChat.jsx:1629` | `d52520e`, `3445b6e` | `toolBudget.test.js`, `chatPipelineTermination.test.js` | 达到上限时不重复最终文本；真实流式行为待 Provider 验收 | `CLOSED_CODE` |
+| 08 | P1 / CONFIRMED | 持仓缓存键无法区分同日等市值换仓 | `precompute.js:8-18` | `c9fbe34`, `81da58e`, `3445b6e` | `contextRoutingSemantics.test.js` 及预计算回归 | 缓存键已包含稳定持仓摘要与证据覆盖；仍需观察大组合性能 | `CLOSED_CODE` |
+| 09 | P1 / CONFIRMED | NAV 回退/手工市值缺来源、观察时间和陈旧状态 | `useBaseFundsData.js:37-44` | `81da58e`, `341d54e`, `3445b6e` | `contextFreshness.test.js`, `contextRoutingSemantics.test.js` | 按基金保留来源和覆盖率；真实四源日期解析仍应抽样验收 | `CLOSED_CODE` |
+| 10 | P1 / PENDING | `targetAmount` 与累计利润相减可能不符合总资产目标语义 | `usePortfolioStats.js:60-61` | 未实施 | 仅静态证据；无可验证产品合同 | 等待 DEC-01；公式、UI、Prompt 必须在同一语义下修改 | `OWNER_DECISION_PENDING` |
+| 11 | P1 / CONFIRMED | 顶层 READY 未保守聚合必需行情子域 | `market-data.js:468-552` | `dc014c6`, `c9fbe34`, `40ef4dd` | `marketSnapshotStatus.test.js`, `marketDataDetail.test.js`, `marketSnapshotEvidence.test.js` | 缺失子域会传播 MISSING/DEGRADED；真实源失败组合仍需运行抽样 | `CLOSED_CODE` |
+| 12 | P1 / CONFIRMED | 行情 `asOf` 使用抓取时间而非观察时间 | `market-data.js:613-616` | `dc014c6`, `c9fbe34`, `3445b6e` | `marketData.test.js`, `marketSnapshotStatus.test.js`, `marketSnapshotEvidence.test.js` | `observedAt/fetchedAt/staleAfter` 已分离；未知时间戳不得 READY | `CLOSED_CODE` |
+| 13 | P1 / CONFIRMED | 未验证正式收盘的旧快照可进入 VR 历史窗口 | `market-snapshot.js:423-455` | `707d24f`, `40ef4dd` | `fundMetricSafety.test.js`, `pendingEvidenceDecisions.test.js` | VR 保持 `MISSING_HISTORY_CONTRACT`；DEC-03 仍需选旧快照补合同或 Archive V2 | `SAFE_DISABLED_OWNER_DECISION_PENDING` |
+| 14 | P1 / PENDING | 北向 `f136-f140` 仅因可转数字即标 READY，字段语义未证实 | `market-snapshot.js:9,251-272` | `40ef4dd`（fail-closed） | `pendingEvidenceDecisions.test.js` | 缺官方字段字典、单位、时点和真实对照样本；不得映射或用于方向判断 | `EXTERNAL_EVIDENCE_PENDING` |
+| 15 | P1 / CONFIRMED | 跨资产缺时点/来源，且 Prompt 虚称 VIX 已注入 | `tools/handlers.js:915` | `40ef4dd`, `4574e95` | `evidenceProvenance.test.js`, `marketSnapshotEvidence.test.js` | 逐资产元数据已补，未知观察时点保持 DEGRADED；真实 VIX 是独立数据产品 | `SAFE_DEGRADED_DATA_PRODUCT_PENDING` |
+| 16 | P1 / CONFIRMED | Exa/Serper 搜索结果丢失 URL，无法核验 | `search-engines.js:149-181` | `40ef4dd` | `newsEvidence.test.js`, `highRiskEvidenceMigration.test.js` | 搜索摘要有原生 evidence 且保留来源；逐条发布时间仍是增强项 | `CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING` |
+| 17 | P1 / CONFIRMED | 自动 Worker 微观结构数据错误标成 HUMAN_REVIEW | `tools/handlers.js:1306` | `40ef4dd` | `highRiskEvidenceMigration.test.js`, `evidenceProvenance.test.js` | 改为程序预计算并保留 lineage；来源数据本身仍受采集质量约束 | `CLOSED_CODE` |
+| 18 | P2 / CONFIRMED | 宏观 READY 必需项不含 CPI/PMI | `market-snapshot.js:407-414` | `dc014c6`, `c9fbe34`, `40ef4dd` | `marketSnapshotStatus.test.js`, `marketSnapshotEvidence.test.js` | 缺失指标逐项 MISSING；真实发布时间语义仍不能由抓取时间代替 | `CLOSED_CODE` |
+| 19 | P2 / CONFIRMED | 问候/轻量请求仍注入账户汇总和完整 System Prompt | `context-manager.js; prompts/wrapper.js` | `81da58e`, `341d54e` | `contextRoutingSemantics.test.js`, `systemPrompt.test.js` | minimal wrapper 已收紧；需在浏览器确认不同意图路由没有 UI 回归 | `CLOSED_CODE` |
+| 20 | P2 / CONFIRMED | OCR 确认后的 AI 重调用遗漏上下文和状态回调 | `components/Chat/actionHandlers.js:60-63` | `341d54e`, `3445b6e` | `ocrContextInjection.test.js`, `ocrConfirmationCancellation.test.js` | OCR 页码不可得时明确 MISSING；确认链取消仍需浏览器交互验收 | `CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING` |
+| 21 | P1 / CONFIRMED | Gemini 同轮同名工具结果按名称串线 | `tools/channel.js:19,30-31; adapters/gemini.js:113-120` | `b9df44f`, `3445b6e`, `40ef4dd` | `geminiToolResultIdentity.test.js`, `toolResultChannel.test.js` | 本地与 Provider function id 已关联；真实 Gemini 并发调用仍待验收 | `CODE_FIXED_PROVIDER_ACCEPTANCE_PENDING` |
+| 22 | P1 / CONFIRMED | 一键分析调用不存在的 `adapter.sendMessage` | `orchestrator.js:28; adapters 无 sendMessage` | `be600e9`, `f0d92e2`, `7f904fc` | `analysisDispatch.test.js`, `analysisCancellation.test.js`, `analysisModalIntegration.test.jsx` | provider-neutral single-shot 已恢复；功能开关继续 OFF，等待四 Provider/浏览器原子验收 | `CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING` |
+| 23 | — / BOUNDARY | Archive V2 当前不接入 LLM | `src/services/dataArchiveV2/**; src/utils/ai/** 无查询路径` | 未实施 | `pendingEvidenceDecisions.test.js` 与架构静态复核 | 等待所有者接受长期边界，或批准按需只读接入与严格时间旅行工程 | `ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE` |
 
 ## 自动化验收快照
 
@@ -53,4 +53,3 @@
 - 不能声明一键分析重新生成可部署启用；功能开关必须继续关闭。
 - 不能声明 Firestore、外部行情源、附件上传、手机端或浏览器交互已完成验收。
 - 不能把安全降级的跨资产、VR、北向或 POC/VA 描述成真实数据能力已经恢复。
-
