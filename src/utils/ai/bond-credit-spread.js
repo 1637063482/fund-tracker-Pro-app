@@ -195,6 +195,7 @@ export const parseChinaBondPublicCurvePage = html => {
     );
   }
 
+  let hasOutOfRangeSpread = false;
   const observations = familyCurves.flatMap(family => maturities
     .map((maturityYears, index) => {
       if (!CREDIT_SPREAD_MATURITIES.includes(maturityYears)) return null;
@@ -202,6 +203,10 @@ export const parseChinaBondPublicCurvePage = html => {
       const creditYieldPct = family.curve?.values[index] ?? null;
       const spreadBps = calculateCurveSpread(creditYieldPct, governmentYieldPct);
       if (spreadBps == null) return null;
+      if (Math.abs(spreadBps) > 2000) {
+        hasOutOfRangeSpread = true;
+        return null;
+      }
       return {
         spreadKey: family.key,
         label: family.label,
@@ -225,7 +230,9 @@ export const parseChinaBondPublicCurvePage = html => {
     && expectedKeys.every(key => observedKeys.has(key));
   return {
     status: complete ? 'READY' : (observations.length > 0 ? 'DEGRADED' : 'MISSING'),
-    reason: complete ? null : (observations.length > 0 ? 'CHINABOND_CURVE_PARTIAL' : 'CHINABOND_CURVE_DATA_MISSING'),
+    reason: hasOutOfRangeSpread
+      ? 'CHINABOND_SPREAD_OUT_OF_RANGE'
+      : (complete ? null : (observations.length > 0 ? 'CHINABOND_CURVE_PARTIAL' : 'CHINABOND_CURVE_DATA_MISSING')),
     asOf,
     observedAt,
     maturities,
@@ -235,5 +242,6 @@ export const parseChinaBondPublicCurvePage = html => {
       cpNoteAAA: familyCurves[1].curve,
     },
     observations,
+    qualityFlags: hasOutOfRangeSpread ? ['SPREAD_OUT_OF_RANGE'] : [],
   };
 };

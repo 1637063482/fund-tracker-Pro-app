@@ -102,6 +102,7 @@ const fetchBondCreditSpreadPayload = async () => {
           'PUBLIC_PAGE_LICENSE_REVIEW_REQUIRED',
           ...(!directionAvailable ? ['DIRECTION_UNAVAILABLE_WITHOUT_PRIOR_CURVE'] : []),
           ...(parsed.status === 'DEGRADED' ? ['CHINABOND_CURVE_PARTIAL'] : []),
+          ...(parsed.qualityFlags || []),
         ],
       },
     };

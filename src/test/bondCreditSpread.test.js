@@ -99,6 +99,19 @@ describe('ChinaBond public curve credit spread', () => {
     expect(observation.qualityFlags).toContain('NEGATIVE_SPREAD_REVIEW');
   });
 
+  it('fails closed for an extreme AAA spread instead of exposing an implausible value', () => {
+    const result = parseChinaBondPublicCurvePage(page.replace(
+      '<td>1.47</td><td>1.49</td><td>1.53</td>',
+      '<td>1.47</td><td>1.49</td><td>50.00</td>',
+    ));
+
+    expect(result.observations).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ spreadKey: 'AAA_CP_NOTE_MINUS_GOVERNMENT', maturityYears: 1 }),
+    ]));
+    expect(result.reason).toBe('CHINABOND_SPREAD_OUT_OF_RANGE');
+    expect(result.qualityFlags).toContain('SPREAD_OUT_OF_RANGE');
+  });
+
   it('fails closed for an impossible publication date', () => {
     const result = parseChinaBondPublicCurvePage(page.replace('2026-08-13(%)', '2026-02-30(%)'));
 

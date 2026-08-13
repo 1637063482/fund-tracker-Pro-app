@@ -5,12 +5,29 @@ import {
   fetchIntradayTrend,
   fetchMultiPeriodKLines,
   parseLlmLimitEventCounts,
+  fetchTencentQuoteText,
 } from '../utils/ai/market-data';
 
 describe('结构化行情历史抓取', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('行情报价首个代理失败后会轮换到后续代理，不直连腾讯源', async () => {
+    const rawQuote = 'v_000001="~上证指数~000001~100~99~99~";';
+    const fetchSpy = vi.fn().mockImplementation(async url => {
+      if (url.includes('allorigins.win/get')) return { ok: false, status: 503, text: async () => '' };
+      if (url.includes('corsproxy.io')) return { ok: true, text: async () => rawQuote };
+      throw new Error(`unexpected direct request: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await fetchTencentQuoteText({}, 'https://qt.gtimg.cn/q=sh000001', null);
+
+    expect(result).toMatchObject({ text: rawQuote, source: 'corsproxy-raw' });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy.mock.calls.every(([url]) => !url.startsWith('https://qt.gtimg.cn/'))).toBe(true);
   });
 
   it('LLM分时仅保留15分钟采样点，不暴露每分钟原始点', async () => {

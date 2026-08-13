@@ -1,5 +1,5 @@
 // 行情数据抓取模块：腾讯分时图、多周期 K 线数据、东方财富市场情绪指标聚合拉取
-import { buildAllOriginsUrl, buildProxyUrl, fetchJsonWithProxyFallback } from './proxy';
+import { fetchJsonWithProxyFallback, fetchTextWithProxyFallback } from './proxy';
 import { debugLog } from '../debugLog';
 import { RESULT_PROVENANCE, formatResultProvenance } from './result-provenance';
 
@@ -147,36 +147,21 @@ const fetchLlmLimitEventCounts = async (settings = {}, signal) => {
   return { ...counts, source, sourceUrl: EASTMONEY_LIMIT_EVENT_URL };
 };
 
-const fetchTencentQuoteText = async (settings = {}, targetUrl, signal) => {
-  const candidates = [];
-  if (settings.proxyMode === 'custom' && settings.customProxyUrl) {
-    candidates.push({ source: 'custom-proxy', url: buildProxyUrl(settings, targetUrl) });
+export const fetchTencentQuoteText = async (settings = {}, targetUrl, signal) => {
+  throwIfAborted(signal);
+  const requestSignal = createRequestSignal(signal);
+  try {
+    const result = await fetchTextWithProxyFallback(settings, targetUrl, {
+      signal: requestSignal.signal,
+      encoding: 'gbk',
+    });
+    return { text: result.text, source: result.source };
+  } catch (error) {
+    if (signal?.aborted || error?.name === 'AbortError') throw createAbortError(signal?.reason || error);
+    throw error;
+  } finally {
+    requestSignal.cleanup();
   }
-  candidates.push({ source: 'allorigins', url: buildAllOriginsUrl(targetUrl) });
-
-  const errors = [];
-  for (const candidate of candidates) {
-    throwIfAborted(signal);
-    const requestSignal = createRequestSignal(signal);
-    try {
-      const response = await fetch(candidate.url, { cache: 'no-store', signal: requestSignal.signal });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      if (candidate.source === 'allorigins') {
-        const wrapper = JSON.parse(await response.text());
-        const text = typeof wrapper?.contents === 'string' ? wrapper.contents : '';
-        if (!text) throw new Error('代理响应未包含行情正文');
-        return { text, source: candidate.source };
-      }
-      const buffer = await response.arrayBuffer();
-      return { text: new TextDecoder('gbk').decode(buffer), source: candidate.source };
-    } catch (error) {
-      if (signal?.aborted) throw createAbortError(signal.reason);
-      errors.push(`${candidate.source}: ${error.message}`);
-    } finally {
-      requestSignal.cleanup();
-    }
-  }
-  throw new Error(errors.join(' | '));
 };
 
 // 格式化现金流数据
@@ -496,41 +481,13 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
       console.warn('⚠️ [情绪探针-1] JSONP 失败:', e.message);
     }
 
-    // 策略 2：旧版可靠路径 —— 自定义代理 或 allorigins.win/get
-    // 这是重构前已验证稳定的方案，allorigins.win/get 兼容性最好
+    // 策略 2：统一代理轮换；首源失败时继续尝试后续候选，避免静默丢失宽度证据
     throwIfAborted(signal);
     if (!actualEmData) {
       try {
-        let emFetchUrl;
-        if (settings.proxyMode === 'custom' && settings.customProxyUrl) {
-          emFetchUrl = buildProxyUrl(settings, emUrl);
-          debugLog('🔍 [情绪探针-2] 尝试自定义代理...');
-        } else {
-          emFetchUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(emUrl)}`;
-          debugLog('🔍 [情绪探针-2] 尝试 allorigins.win/get...');
-        }
-
-        const requestSignal = createRequestSignal(signal);
-        const emRes = await fetch(emFetchUrl, { cache: 'no-store', signal: requestSignal.signal });
-        requestSignal.cleanup();
-
-        if (!emRes.ok) throw new Error(`HTTP ${emRes.status}`);
-
-        const rawText = await emRes.text();
-        if (!rawText) throw new Error('空响应');
-
-        let emData;
-        try { emData = JSON.parse(rawText); } catch {
-          throw new Error('非有效 JSON');
-        }
-
-        if (settings.proxyMode === 'custom' && settings.customProxyUrl) {
-          actualEmData = emData;
-        } else if (emData.contents) {
-          try {
-            actualEmData = typeof emData.contents === 'string' ? JSON.parse(emData.contents) : emData.contents;
-          } catch { /* ignore */ }
-        }
+        const { data: emData, source } = await fetchJsonWithProxyFallback(settings, emUrl, { signal });
+        actualEmData = emData;
+        debugLog(`🔍 [情绪探针-2] 代理轮换成功: ${source}`);
 
         if (actualEmData?.data?.diff) {
           debugLog('✅ [情绪探针-2] 代理路径成功');
