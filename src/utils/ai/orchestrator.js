@@ -11,7 +11,13 @@ import { ToolRegistry } from './tools/registry';
 import { runChatPipeline } from './pipelines/chat-pipeline';
 import { runAnalysisPipeline } from './pipelines/analysis-pipeline';
 import { normalizeAIError } from './adapters/base';
-import { buildFullSystemPrompt, buildLatestStateWrapper, fullDateTimeStr } from './prompts/index';
+import {
+  buildFullSystemPrompt,
+  buildLatestStateWrapper,
+  buildLightStateWrapper,
+  buildLightSystemPrompt,
+  fullDateTimeStr,
+} from './prompts/index';
 import { assertAiAnalysisEnabled } from '../../config/featureFlags';
 import { createStructuredEvidence } from './evidence/tool-result';
 
@@ -102,9 +108,11 @@ export async function orchestratorChat(input) {
     targetModel: provider.targetModel,
     useWebSearch,
   });
-  const systemPrompt = `${buildFullSystemPrompt()}\n\n${toolRegistry.getPromptCapabilityNotice()}`;
-  const cache = getDataCache(portfolioStats, settings);
   const isLight = isLightMessage(newMessage);
+  const systemPrompt = isLight
+    ? buildLightSystemPrompt()
+    : `${buildFullSystemPrompt()}\n\n${toolRegistry.getPromptCapabilityNotice()}`;
+  const cache = getDataCache(portfolioStats, settings);
   const radarEnabled = marketData === 'FETCH_NOW';
   let marketStr = '';
   let radarOverride = '';
@@ -164,12 +172,14 @@ export async function orchestratorChat(input) {
   });
   const { marketStr: mktOut, memosText, todosContext, activeFundsDetail, alertsText } = ctxManager.build();
 
-  const stateWrapper = buildLatestStateWrapper(
-    radarOverride + mktOut, memosText, portfolioStats, settings,
-    activeFundsDetail, todosContext, alertsText, newMessage
-  );
+  const stateWrapper = isLight
+    ? buildLightStateWrapper(newMessage)
+    : buildLatestStateWrapper(
+      radarOverride + mktOut, memosText, portfolioStats, settings,
+      activeFundsDetail, todosContext, alertsText, newMessage
+    );
 
-  const history = downsampleHistory(chatHistory, settings);
+  const history = isLight ? [] : downsampleHistory(chatHistory, settings);
 
   const ctx = {
     provider, settings, systemPrompt, history, stateWrapper,

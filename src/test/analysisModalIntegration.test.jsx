@@ -1,6 +1,6 @@
 // AI 分析 modal 在测试开关开启时的入口集成测试
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const analysisSpies = vi.hoisted(() => ({
@@ -81,6 +81,14 @@ const portfolioStats = {
   alpha: 0,
   deviationAmount: 0,
   assetAllocationData: [],
+};
+
+const createDeferred = () => {
+  let resolve;
+  const promise = new Promise(resolvePromise => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
 };
 
 describe('analysis modal integration with the test flag enabled', () => {
@@ -197,6 +205,37 @@ describe('analysis modal integration with the test flag enabled', () => {
     expect(screen.getByText(/分析已取消/)).toBeInTheDocument();
   });
 
+  it('keeps the latest single-fund request loading when an older request settles', async () => {
+    const firstRequest = createDeferred();
+    const secondRequest = createDeferred();
+    analysisSpies.fund
+      .mockReturnValueOnce(firstRequest.promise)
+      .mockReturnValueOnce(secondRequest.promise);
+
+    render(
+      <FundProfileModal
+        fund={fund}
+        profile={profile}
+        marketData={[]}
+        settings={settings}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const runButton = screen.getByRole('button', { name: /召唤/ });
+    await act(async () => {
+      runButton.click();
+      runButton.click();
+    });
+    expect(analysisSpies.fund).toHaveBeenCalledTimes(2);
+
+    await act(async () => firstRequest.resolve('stale report'));
+
+    expect(screen.getByRole('button', { name: '取消分析' })).toBeInTheDocument();
+    await act(async () => secondRequest.resolve('fresh report'));
+    expect(await screen.findByTestId('report')).toHaveTextContent('fresh report');
+  });
+
   it('keeps an existing report renderable, pushable, and closable after generation', async () => {
     analysisSpies.fund.mockResolvedValue('cached fund report');
     const fetchSpy = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ code: 0 }) });
@@ -239,6 +278,37 @@ describe('analysis modal integration with the test flag enabled', () => {
     await waitFor(() => expect(screen.getByTestId('report')).toHaveTextContent('portfolio report'));
     expect(analysisSpies.portfolio).toHaveBeenCalledTimes(1);
     expect(saveReport).toHaveBeenCalledWith('portfolio', 'portfolio', 'portfolio report');
+  });
+
+  it('keeps the latest portfolio request loading when an older request settles', async () => {
+    const firstRequest = createDeferred();
+    const secondRequest = createDeferred();
+    analysisSpies.portfolio
+      .mockReturnValueOnce(firstRequest.promise)
+      .mockReturnValueOnce(secondRequest.promise);
+
+    render(
+      <PortfolioAnalysisModal
+        portfolioStats={portfolioStats}
+        settings={settings}
+        marketData={[]}
+        fundProfiles={{}}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const runButton = screen.getByRole('button', { name: /立即唤醒/ });
+    await act(async () => {
+      runButton.click();
+      runButton.click();
+    });
+    expect(analysisSpies.portfolio).toHaveBeenCalledTimes(2);
+
+    await act(async () => firstRequest.resolve('stale portfolio report'));
+
+    expect(screen.getByRole('button', { name: '取消分析' })).toBeInTheDocument();
+    await act(async () => secondRequest.resolve('fresh portfolio report'));
+    expect(await screen.findByTestId('report')).toHaveTextContent('fresh portfolio report');
   });
 
   it('does not reopen the portfolio modal when only the trigger rectangle changes', () => {

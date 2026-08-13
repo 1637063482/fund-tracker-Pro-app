@@ -1,7 +1,8 @@
 // 轻量路由、历史推断和动态上下文证据分层测试
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // ---
+import { orchestratorChat } from '../utils/ai/orchestrator';
 import { downsampleHistory } from '../utils/ai/context/history';
 import { buildFullSystemPrompt } from '../utils/ai/prompts/system';
 import { buildLatestStateWrapper } from '../utils/ai/prompts/wrapper';
@@ -18,6 +19,98 @@ const stats = {
 };
 
 describe('context routing semantics', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps light requests on a minimal safety context without portfolio or skill-library injection', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ choices: [{ message: { content: '你好，需要我做什么？' } }] }),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await orchestratorChat({
+      settings: {
+        aiProvider: 'openai',
+        openaiApiKey: 'test-key',
+        openaiModel: 'gpt-test',
+        idleFunds: 5555555,
+      },
+      portfolioStats: {
+        ...stats,
+        totalCurrentValue: 987654321,
+        computedFundsWithMetrics: [{
+          fundCode: '000001',
+          name: 'SENSITIVE_FUND_TABLE_MARKER',
+          currentValue: 987654321,
+        }],
+      },
+      chatHistory: [],
+      newMessage: '你好',
+      marketData: 'SENSITIVE_MARKET_MARKER',
+      todos: [{ type: 'ai_plan', condition: 'SENSITIVE_TODO_MARKER' }],
+      memos: [{ target: 'GLOBAL_CONSTITUTION', coreLogic: 'SENSITIVE_MEMO_MARKER' }],
+      useWebSearch: false,
+    });
+
+    const requestBody = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    const promptMessages = requestBody.messages.map(message => message.content).join('\n');
+
+    expect(promptMessages).toContain('防幻觉');
+    expect(promptMessages).toContain('来源');
+    expect(promptMessages).toContain('时效');
+    expect(promptMessages).toContain('你好');
+    expect(promptMessages).not.toContain('完整技能库');
+    expect(promptMessages).not.toContain('PRECOMPUTED QUANTITATIVE DATA CONTRACT');
+    expect(promptMessages).not.toContain('全盘市值');
+    expect(promptMessages).not.toContain('持仓明细');
+    expect(promptMessages).not.toContain('987,654,321');
+    expect(promptMessages).not.toContain('5,555,555');
+    expect(promptMessages).not.toContain('SENSITIVE_FUND_TABLE_MARKER');
+    expect(promptMessages).not.toContain('SENSITIVE_MARKET_MARKER');
+    expect(promptMessages).not.toContain('SENSITIVE_TODO_MARKER');
+    expect(promptMessages).not.toContain('SENSITIVE_MEMO_MARKER');
+  });
+
+  it('does not carry historical portfolio facts into a light request', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ choices: [{ message: { content: '明白了。' } }] }),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await orchestratorChat({
+      settings: {
+        aiProvider: 'openai',
+        openaiApiKey: 'test-key',
+        openaiModel: 'gpt-test',
+      },
+      portfolioStats: { ...stats, computedFundsWithMetrics: [] },
+      chatHistory: [
+        {
+          role: 'user',
+          content: '请分析我的组合',
+          timestamp: '2026-08-12T01:00:00.000Z',
+        },
+        {
+          role: 'assistant',
+          content: '[本轮摘要] SENSITIVE_HISTORICAL_PORTFOLIO_MARKER',
+          timestamp: '2026-08-12T01:01:00.000Z',
+        },
+      ],
+      newMessage: '好的',
+      todos: [],
+      memos: [],
+      useWebSearch: false,
+    });
+
+    const requestBody = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    expect(JSON.stringify(requestBody.messages)).not.toContain('SENSITIVE_HISTORICAL_PORTFOLIO_MARKER');
+  });
+
   it('labels old assistant content as historical model inference instead of current fact', () => {
     const history = downsampleHistory([
       { role: 'user', content: '昨天怎么看市场？', timestamp: '2026-08-11T01:00:00.000Z' },

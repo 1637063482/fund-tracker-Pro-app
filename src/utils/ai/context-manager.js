@@ -103,7 +103,7 @@ export class ContextManager {
   build() {
     if (this.isLight) {
       return {
-        marketStr: '【CONTEXT_POLICY】轻量路由未注入持仓明细或行情；组合汇总仍会由状态包装器注入；防幻觉、来源和时效合同仍然有效。',
+        marketStr: '【CONTEXT_POLICY】轻量路由未注入持仓明细、组合汇总或行情；防幻觉、来源和时效合同仍然有效。',
         memosText: '',
         todosContext: '暂无任何计划。',
         activeFundsDetail: '',

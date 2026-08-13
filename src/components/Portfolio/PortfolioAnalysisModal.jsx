@@ -94,8 +94,10 @@ export const PortfolioAnalysisModal = ({ portfolioStats, settings, marketData, c
           ? `行情数据 ${err.status || 'MISSING'}，已阻止分析生成。${err.reason || err.message}`
           : err.message);
     } finally {
-      if (analysisAbortRef.current === controller) analysisAbortRef.current = null;
-      setAiLoading(false);
+      if (analysisAbortRef.current === controller) {
+        analysisAbortRef.current = null;
+        setAiLoading(false);
+      }
     }
   };
 
