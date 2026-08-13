@@ -151,6 +151,38 @@ describe('market snapshot status and time contracts', () => {
     expect(output).toContain('请求完成=2026-08-13T07:00:01.000Z');
   });
 
+  it('serializes per-dataset freshness boundaries into the actual LLM text', () => {
+    const output = formatQuantitativeSnapshot({
+      schemaVersion: 'quantitative_snapshot.v2',
+      datasets: {
+        market: createDatasetStatus('READY', {
+          source: 'Tencent',
+          observedAt: '2026-08-13T06:59:58.000Z',
+          fetchedAt: '2026-08-13T07:00:00.000Z',
+          staleAfter: '2026-08-13T07:15:00.000Z',
+          expiresAt: '2026-08-13T07:30:00.000Z',
+        }),
+      },
+    });
+
+    expect(output).toContain('observedAt=2026-08-13T06:59:58.000Z');
+    expect(output).toContain('fetchedAt=2026-08-13T07:00:00.000Z');
+    expect(output).toContain('staleAfter=2026-08-13T07:15:00.000Z');
+    expect(output).toContain('expiresAt=2026-08-13T07:30:00.000Z');
+  });
+
+  it('prints missing observation and freshness fields instead of silently omitting them', () => {
+    const output = formatQuantitativeSnapshot({
+      datasets: {
+        northbound: createDatasetStatus('MISSING', { fetchedAt: '2026-08-13T07:00:00.000Z' }),
+      },
+    });
+
+    expect(output).toContain('observedAt=MISSING');
+    expect(output).toContain('fetchedAt=2026-08-13T07:00:00.000Z');
+    expect(output).toContain('staleAfter=MISSING');
+  });
+
   it('labels each macro field with unit, frequency, source, period, and unknown publication time', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => ({
       text: async () => JSON.stringify({

@@ -72,6 +72,7 @@ export class ToolResultChannel {
       if (!result) throw new Error(`MISSING_TOOL_RESULT:${toolCall.id}`);
       parts.push({
         functionResponse: {
+          id: toolCall.id,
           name: toolCall.name,
           response: { result: result.output }
         }

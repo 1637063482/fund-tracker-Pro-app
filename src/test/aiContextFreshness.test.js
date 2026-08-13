@@ -21,6 +21,10 @@ describe('AI context freshness', () => {
       observedAt: '2026-08-13T06:59:00.000Z',
       fetchedAt: '2026-08-13T07:00:00.000Z',
       staleAfter: '2026-08-13T07:05:00.000Z',
+      source: 'UNKNOWN',
+      sourceDate: null,
+      coverage: 1,
+      qualityFlags: [],
     });
     expect(formatContextFreshness(freshness)).toContain('NAV: READY');
   });
@@ -53,6 +57,19 @@ describe('AI context freshness', () => {
     expect(ledger.staleAfter).toBeNull();
   });
 
+  it('degrades a newly fetched NAV when its market observation time is unknown', () => {
+    const freshness = createContextFreshness({
+      domain: 'NAV',
+      fetchedAt: '2026-08-13T07:00:00.000Z',
+      source: '蛋卷基金',
+      sourceDate: '08-12',
+      ttlMs: 300000,
+    });
+
+    expect(freshness).toMatchObject({ status: 'DEGRADED', source: '蛋卷基金', sourceDate: '08-12', observedAt: null });
+    expect(formatContextFreshness(freshness)).toContain('source=蛋卷基金');
+  });
+
   it('builds separate ledger, NAV, and valuation records from source evidence', () => {
     clearDataCache();
     const cache = getDataCache({
@@ -69,7 +86,7 @@ describe('AI context freshness', () => {
       }],
     }, { idleFunds: 0, targetAnnualRate: 5 });
 
-    expect(cache.freshnessByDomain.nav).toMatchObject({ domain: 'NAV', fetchedAt: '2026-08-13T07:00:00.000Z' });
+    expect(cache.freshnessByDomain.nav).toMatchObject({ domain: 'NAV', fetchedAt: '2026-08-13T07:00:00.000Z', source: 'UNKNOWN' });
     expect(cache.freshnessByDomain.valuation).toMatchObject({ domain: 'VALUATION', observedAt: '2026-08-13T06:59:00.000Z' });
     expect(cache.freshnessByDomain.portfolioLedger).toMatchObject({ domain: 'PORTFOLIO_LEDGER', observedAt: '2026-08-12T00:00:00.000Z' });
     clearDataCache();

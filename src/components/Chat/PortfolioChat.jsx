@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { createPortal } from 'react-dom';
 import { MessageSquare, X, Send, RefreshCw, Trash2, Bot, User, Sparkles, Globe, Target, Brain, Activity, Paperclip, Edit, Check, SlidersHorizontal, Plus, ChevronDown, Share2, MessageCircle, Radar } from 'lucide-react';
 import { chatWithPortfolioAI } from '../../utils/ai';
-import { extractDataFromImage } from '../../services/fileParser';
+import { extractDataFromImage, resolveOcrPageOrImageIndex } from '../../services/fileParser';
 import { debugLog } from '../../utils/debugLog';
 import { renderMarkdown, renderMarkdownForPrint } from '../../utils/renderMarkdown';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
@@ -442,6 +442,7 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
   const messagesEndRef = useRef(null);
   const activeConvIdRef = useRef(activeConvId); // 🌟 追踪当前对话ID，防止AI回复串线
   const pendingConvIdRef = useRef(null); // 🌟 追踪哪个对话有正在进行的AI请求，用于恢复loading状态
+  const requestControllersRef = useRef(new Map());
   // 性能优化：用 ref 持有高频变化的值，避免 useCallback 依赖数组爆炸导致 renderedMessages 频繁重算
   const portfolioStatsRef = useRef(portfolioStats);
   portfolioStatsRef.current = portfolioStats;
@@ -832,7 +833,7 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
                 extractedText: extractedText,
                 originalMessage: userMessage,
                 fileName: attachment.name,
-                pageOrImageIndex: attachment.type === 'application/pdf' ? 'PDF_PAGE_RANGE_NOT_REPORTED_BY_OCR_PROVIDER' : 1,
+                pageOrImageIndex: resolveOcrPageOrImageIndex(extractedText, attachment.type),
                 extractedAt: new Date().toISOString(),
                 conversationId: requestConvId,
                 // previewUrl: previewUrl
@@ -862,6 +863,8 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
         return; // 🚨 阻断！在这里停止执行，等待用户确认卡片
     }
 
+    const requestController = new AbortController();
+    requestControllersRef.current.set(requestConvId, requestController);
     try {
       const chatHistory = newMessages.filter((_, idx) => idx > 0 && idx < newMessages.length - 1);
 
@@ -871,7 +874,7 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
           : "【系统指令：用户已手动关闭大盘雷达，本次对话进入纯净模式。严禁读取、臆测或分析任何 A股、债市的大盘宏观走势！请彻底抛弃大盘数据，完全基于用户的具体基金持仓和提问作答。】";
       debugLog('%c[大盘雷达] enableMacroRadar=' + enableMacroRadar + ' | activeMarketData=' + (activeMarketData === 'FETCH_NOW' ? 'FETCH_NOW' : 'PURE_MODE'), 'color: #f59e0b; font-weight: bold;');
       const firestoreContext = user && db ? { db, userId: user.uid, appId } : null;
-      const reply = await chatWithPortfolioAI(settings, portfolioStats, chatHistory, userMessage, activeMarketData, useWebSearch, todos, memos, setAiStatus, firestoreContext);
+      const reply = await chatWithPortfolioAI(settings, portfolioStats, chatHistory, userMessage, activeMarketData, useWebSearch, todos, memos, setAiStatus, firestoreContext, { signal: requestController.signal });
       setAiStatus(null);
 
       // 🌟 核心防串线：AI 回复到达时，检查用户是否已切到其他对话
@@ -937,8 +940,16 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
       // 🌟 无论成功、失败、归档，始终清除该对话的 loading 状态
       pendingConvIdRef.current = null;
       setConvLoading(requestConvId, false);
+      if (requestControllersRef.current.get(requestConvId) === requestController) {
+        requestControllersRef.current.delete(requestConvId);
+      }
     }
   };
+
+  const handleCancelAiRequest = useCallback(() => {
+    const controller = requestControllersRef.current.get(activeConvIdRef.current);
+    if (controller && !controller.signal.aborted) controller.abort(new DOMException('用户取消请求', 'AbortError'));
+  }, []);
 
   const handleConfirmAction = useCallback(async (action, formData = {}) => {
     if (!user || !db || !action) return;
@@ -1311,12 +1322,12 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
 
                 <button
                   ref={sendBtnRef}
-                  onClick={handleSend}
-                  disabled={isLoading || (!input.trim() && !attachment)}
-                  aria-label="发送消息"
-                  className="p-2.5 bg-blue-500 hover:bg-blue-600 text-white rounded-[0.75rem] transition-all duration-200 ease-spring disabled:opacity-40 disabled:cursor-not-allowed shadow-apple-sm active:scale-[0.94]"
+                  onClick={isLoading ? handleCancelAiRequest : handleSend}
+                  disabled={!isLoading && !input.trim() && !attachment}
+                  aria-label={isLoading ? '停止 AI 请求' : '发送消息'}
+                  className={`p-2.5 text-white rounded-[0.75rem] transition-all duration-200 ease-spring disabled:opacity-40 disabled:cursor-not-allowed shadow-apple-sm active:scale-[0.94] ${isLoading ? 'bg-rose-500 hover:bg-rose-600' : 'bg-blue-500 hover:bg-blue-600'}`}
                 >
-                  <Send size={18} />
+                  {isLoading ? <X size={18} /> : <Send size={18} />}
                 </button>
               </div>
 

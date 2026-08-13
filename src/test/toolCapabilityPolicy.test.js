@@ -43,7 +43,7 @@ describe('provider tool capability policy', () => {
     expect(buildNames('siliconflow')).toEqual(buildNames('openai'));
   });
 
-  it('makes Gemini built-in Google Search explicitly reachable on pre-combination models', () => {
+  it('preserves core Gemini function tools when built-in search cannot be combined', () => {
     const registry = new ToolRegistry({}, {
       provider: 'gemini',
       targetModel: 'gemini-2.5-pro',
@@ -55,9 +55,16 @@ describe('provider tool capability policy', () => {
       useWebSearch: true,
     });
 
-    expect(registry.getExposure().mode).toBe('BUILTIN_SEARCH_ONLY');
-    expect(request.body.tools).toEqual([{ googleSearch: {} }]);
-    expect(request.body.toolConfig).toBeUndefined();
+    expect(registry.getExposure()).toMatchObject({
+      mode: 'FUNCTION_TOOLS_ONLY',
+      builtInSearch: false,
+      searchReason: 'GEMINI_COMBINATION_UNAVAILABLE',
+    });
+    expect(namesOf(registry)).toContain('get_realtime_fund_data');
+    expect(namesOf(registry)).toContain('update_ledger');
+    expect(request.body.tools).toContainEqual(expect.objectContaining({ functionDeclarations: expect.any(Array) }));
+    expect(request.body.tools).not.toContainEqual({ googleSearch: {} });
+    expect(registry.getPromptCapabilityNotice()).toContain('GEMINI_COMBINATION_UNAVAILABLE');
   });
 
   it('does not expose Gemini built-in or function search tools when user search is off', () => {

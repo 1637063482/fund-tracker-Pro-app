@@ -5,7 +5,7 @@ import { doc, getDoc } from 'firebase/firestore';
 // ---
 import { db, appId } from '../config/firebase';
 import { chatWithPortfolioAI } from '../utils/ai';
-import { extractDataFromImage } from '../services/fileParser';
+import { extractDataFromImage, resolveOcrPageOrImageIndex } from '../services/fileParser';
 import { handleScoreRecord } from '../components/Chat/actionHandlers';
 import { debugLog } from '../utils/debugLog';
 
@@ -112,7 +112,7 @@ export function useChatMessages(
           extractedText: extractedText,
           originalMessage: userMessage,
           fileName: attachment.name,
-          pageOrImageIndex: attachment.type === 'application/pdf' ? 'PDF_PAGE_RANGE_NOT_REPORTED_BY_OCR_PROVIDER' : 1,
+          pageOrImageIndex: resolveOcrPageOrImageIndex(extractedText, attachment.type),
           extractedAt: new Date().toISOString(),
           conversationId: requestConvId,
         };

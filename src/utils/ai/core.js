@@ -103,11 +103,11 @@ export const analyzePortfolioWithAI = async (settings, portfolioStats, _marketDa
 // ============================================================================
 export const chatWithPortfolioAI = async (
   settings, portfolioStats, chatHistory, newMessage, marketData,
-  useWebSearch = true, todos = [], memos = [], onStatus = null, firestoreContext = null
+  useWebSearch = true, todos = [], memos = [], onStatus = null, firestoreContext = null, options = {}
 ) => {
   const pipelineResult = await orchestratorChat({
     settings, portfolioStats, chatHistory, newMessage, marketData,
-    todos, memos, onStatus, firestoreContext, useWebSearch
+    todos, memos, onStatus, firestoreContext, useWebSearch, signal: options.signal,
   });
 
   let { text: accumulatedContent, reasoning, pendingActions, roundNum } = pipelineResult;

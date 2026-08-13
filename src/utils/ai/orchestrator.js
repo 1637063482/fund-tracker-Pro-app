@@ -70,12 +70,13 @@ export async function orchestratorChat(input) {
       depth: 'full',
       marketEnabled: true,
       firestoreContext,
+      signal: input.signal,
     });
     marketStr = [quantitativeSnapshot.marketText, quantitativeSnapshot.text]
       .filter(Boolean)
       .join('\n');
     try {
-      await persistQuantitativeSnapshot(quantitativeSnapshot, firestoreContext);
+      await persistQuantitativeSnapshot(quantitativeSnapshot, firestoreContext, input.signal);
     } catch (error) {
       console.warn('[量化快照] 历史持久化失败，已保留本轮注入:', error.message);
       marketStr += `\nmarket_quant_snapshot_persistence: MISSING | DATA_GAP=${error.message}`;
@@ -83,7 +84,7 @@ export async function orchestratorChat(input) {
     let overnightStr = '';
     try {
       const usUrl = 'https://qt.gtimg.cn/q=us.IXIC,us.INX,us.DJI';
-      const usRes = await fetch(usUrl, { cache: 'no-store' });
+      const usRes = await fetch(usUrl, { cache: 'no-store', signal: input.signal });
       if (usRes.ok) {
         const buf = await usRes.arrayBuffer();
         const text = new TextDecoder('gbk').decode(buf);

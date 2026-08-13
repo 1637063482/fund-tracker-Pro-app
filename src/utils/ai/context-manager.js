@@ -14,6 +14,10 @@ export const createContextFreshness = ({
   fetchedAt = null,
   ttlMs = null,
   now = new Date().toISOString(),
+  source = 'UNKNOWN',
+  sourceDate = null,
+  coverage = 1,
+  qualityFlags = [],
 }) => {
   const normalizedFetchedAt = asIsoOrNull(fetchedAt);
   const normalizedObservedAt = asIsoOrNull(observedAt);
@@ -22,6 +26,8 @@ export const createContextFreshness = ({
     : null;
   const nowIso = asIsoOrNull(now);
   let status = normalizedFetchedAt ? 'READY' : 'MISSING';
+  if (status === 'READY' && !normalizedObservedAt) status = 'DEGRADED';
+  if (status === 'READY' && coverage < 1) status = 'DEGRADED';
   if (status === 'READY' && staleAfter && nowIso && nowIso > staleAfter) status = 'STALE';
   return {
     domain: String(domain || 'UNKNOWN'),
@@ -29,11 +35,15 @@ export const createContextFreshness = ({
     observedAt: normalizedObservedAt,
     fetchedAt: normalizedFetchedAt,
     staleAfter,
+    source: String(source || 'UNKNOWN'),
+    sourceDate,
+    coverage,
+    qualityFlags: [...qualityFlags],
   };
 };
 
 export const formatContextFreshness = freshness => (
-  `${freshness.domain}: ${freshness.status} | observedAt=${freshness.observedAt || 'MISSING'} | fetchedAt=${freshness.fetchedAt || 'MISSING'} | staleAfter=${freshness.staleAfter || 'NOT_APPLICABLE'}`
+  `${freshness.domain}: ${freshness.status} | source=${freshness.source || 'UNKNOWN'} | sourceDate=${freshness.sourceDate || 'MISSING'} | coverage=${freshness.coverage ?? 'MISSING'} | qualityFlags=${(freshness.qualityFlags || []).join(',') || 'NONE'} | observedAt=${freshness.observedAt || 'MISSING'} | fetchedAt=${freshness.fetchedAt || 'MISSING'} | staleAfter=${freshness.staleAfter || 'NOT_APPLICABLE'}`
 );
 
 export const assessContextFreshness = (freshness, now = new Date().toISOString()) => {
@@ -41,6 +51,8 @@ export const assessContextFreshness = (freshness, now = new Date().toISOString()
   const staleAfter = asIsoOrNull(freshness?.staleAfter);
   if (!freshness?.fetchedAt) return { ...freshness, status: 'MISSING' };
   if (staleAfter && nowIso && nowIso > staleAfter) return { ...freshness, status: 'STALE' };
+  if (freshness?.coverage < 1) return { ...freshness, status: 'DEGRADED' };
+  if (!freshness?.observedAt) return { ...freshness, status: 'DEGRADED' };
   return { ...freshness, status: 'READY' };
 };
 
@@ -91,7 +103,7 @@ export class ContextManager {
   build() {
     if (this.isLight) {
       return {
-        marketStr: '【CONTEXT_POLICY】轻量路由未注入持仓或行情；防幻觉、来源和时效合同仍然有效。',
+        marketStr: '【CONTEXT_POLICY】轻量路由未注入持仓明细或行情；组合汇总仍会由状态包装器注入；防幻觉、来源和时效合同仍然有效。',
         memosText: '',
         todosContext: '暂无任何计划。',
         activeFundsDetail: '',

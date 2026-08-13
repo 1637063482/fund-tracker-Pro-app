@@ -32,12 +32,14 @@ describe('Gemini tool result identity', () => {
     expect(body.contents[1].parts).toEqual([
       {
         functionResponse: {
+          id: 'gemini_call_0',
           name: 'get_realtime_fund_data',
           response: { result: 'result-000001' },
         },
       },
       {
         functionResponse: {
+          id: 'gemini_call_1',
           name: 'get_realtime_fund_data',
           response: { result: 'result-000002' },
         },
@@ -52,6 +54,10 @@ describe('Gemini tool result identity', () => {
     ]));
 
     expect(calls[0].id).toBe('provider-call-7');
+    const channel = new ToolResultChannel();
+    channel.record('provider-call-7', 'macro', [], 'get_macro_data');
+    const parts = channel.formatForGemini(calls);
+    expect(parts[0].functionResponse.id).toBe('provider-call-7');
   });
 
   it('fails closed for duplicate or missing result identities', () => {

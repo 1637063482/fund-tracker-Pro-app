@@ -614,8 +614,13 @@ export const formatQuantitativeSnapshot = (snapshot) => {
     const sourcePath = dataset?.sourceUrl
       ? ` | sourcePath=${dataset.sourceUrl}`
       : dataset?.sourceUrls?.length > 0 ? ` | sourcePaths=${dataset.sourceUrls.join(',')}` : '';
-    const asOf = dataset?.asOf ? ` | asOf=${dataset.asOf}` : '';
-    lines.push(`${provenanceLabel}${name}: ${status}${source}${sourcePath}${asOf}`);
+    const times = [
+      ['observedAt', dataset?.observedAt || dataset?.asOf || 'MISSING'],
+      ['fetchedAt', dataset?.fetchedAt || 'MISSING'],
+      ['staleAfter', dataset?.staleAfter || 'MISSING'],
+      ['expiresAt', dataset?.expiresAt || 'NOT_APPLICABLE'],
+    ].map(([key, value]) => ` | ${key}=${value}`).join('');
+    lines.push(`${provenanceLabel}${name}: ${status}${source}${sourcePath}${times}`);
     const values = dataset?.values || {};
     for (const [key, value] of Object.entries(values)) {
       if (value !== null && value !== undefined && value !== '') {
@@ -801,17 +806,25 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
     macro: 36 * 60 * 60 * 1000,
     sectorFlow: 15 * 60 * 1000,
   };
-  const datasets = Object.fromEntries(Object.entries(rawDatasets).map(([name, dataset]) => [name, {
-    ...dataset,
-    tradingDate: dataset.tradingDate || tradingDate,
-    observedAt: dataset.observedAt || dataset.asOf || null,
-    fetchStartedAt: dataset.fetchStartedAt || fetchStartedAt,
-    requestCompletedAt: dataset.requestCompletedAt || requestCompletedAt,
-    publishedAt: dataset.publishedAt || null,
-    staleAfter: dataset.staleAfter || (dataset.fetchedAt
-      ? new Date(new Date(dataset.fetchedAt).getTime() + freshnessTtlByDataset[name]).toISOString()
-      : null),
-  }]));
+  const datasets = Object.fromEntries(Object.entries(rawDatasets).map(([name, dataset]) => {
+    const datasetObservedAt = dataset.observedAt || dataset.asOf || null;
+    const missingObservation = dataset.status === 'READY' && !datasetObservedAt;
+    return [name, {
+      ...dataset,
+      status: missingObservation ? 'DEGRADED' : dataset.status,
+      tradingDate: dataset.tradingDate || tradingDate,
+      observedAt: datasetObservedAt,
+      fetchStartedAt: dataset.fetchStartedAt || fetchStartedAt,
+      requestCompletedAt: dataset.requestCompletedAt || requestCompletedAt,
+      publishedAt: dataset.publishedAt || null,
+      staleAfter: dataset.staleAfter || (dataset.fetchedAt
+        ? new Date(new Date(dataset.fetchedAt).getTime() + freshnessTtlByDataset[name]).toISOString()
+        : null),
+      reason: missingObservation
+        ? [dataset.reason, 'MISSING_OBSERVED_AT'].filter(Boolean).join(' | ')
+        : dataset.reason,
+    }];
+  }));
   const snapshot = {
     schemaVersion: 'quantitative_snapshot.v2',
     status: deriveQuantitativeSnapshotStatus(datasets),

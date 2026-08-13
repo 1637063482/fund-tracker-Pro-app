@@ -21,12 +21,28 @@ export const getDataCache = (portfolioStats, settings) => {
     .filter(Boolean)
     .sort()
     .at(-1) || null;
+  const oldestValue = (field) => navEvidence
+    .map(item => item?.[field])
+    .filter(Boolean)
+    .sort()
+    .at(0) || null;
+  const evidenceCoverage = fundCount > 0 ? navEvidence.length / fundCount : 0;
+  const evidenceFlags = evidenceCoverage < 1 ? ['PARTIAL_FUND_COVERAGE'] : [];
+  const sourceRefs = [...new Set(navEvidence.map(item => item.source).filter(Boolean))].sort();
+  const sourceDates = [...new Set(navEvidence.map(item => item.sourceDate).filter(Boolean))].sort();
   const latestTransactionDate = activeFunds
     .flatMap(fund => fund.transactions || [])
     .map(transaction => transaction.date || transaction.createdAt)
     .filter(Boolean)
     .sort()
     .at(-1) || null;
+  const portfolioSignature = JSON.stringify(activeFunds.map(fund => ({
+    fundCode: fund.fundCode,
+    currentValue: fund.currentValue,
+    shares: fund.shares,
+    transactions: (fund.transactions || []).map(transaction => [transaction.id, transaction.date, transaction.createdAt, transaction.amount, transaction.shares]),
+    navEvidence: fund.navEvidence,
+  })));
   const snapshotKey = [
     currentValue,
     fundCount,
@@ -36,6 +52,7 @@ export const getDataCache = (portfolioStats, settings) => {
     latestTransactionDate,
     settings?.idleFunds,
     settings?.targetAnnualRate,
+    portfolioSignature,
   ].join('|');
 
   if (_cache && _cache._snapshotKey === snapshotKey) return _cache;
@@ -49,18 +66,28 @@ export const getDataCache = (portfolioStats, settings) => {
         observedAt: latestTransactionDate,
         fetchedAt: new Date().toISOString(),
         ttlMs: null,
+        source: 'PORTFOLIO_LEDGER',
+        sourceDate: latestTransactionDate,
       }),
       nav: createContextFreshness({
         domain: 'NAV',
-        observedAt: latestValue('observedAt'),
-        fetchedAt: latestValue('fetchedAt'),
+        observedAt: oldestValue('observedAt'),
+        fetchedAt: oldestValue('fetchedAt'),
         ttlMs: 15 * 60 * 1000,
+        source: sourceRefs.join(',') || 'UNKNOWN',
+        sourceDate: sourceDates.at(-1) || null,
+        coverage: evidenceCoverage,
+        qualityFlags: evidenceFlags,
       }),
       valuation: createContextFreshness({
         domain: 'VALUATION',
-        observedAt: latestValue('observedAt'),
-        fetchedAt: latestValue('fetchedAt'),
+        observedAt: oldestValue('observedAt'),
+        fetchedAt: oldestValue('fetchedAt'),
         ttlMs: 5 * 60 * 1000,
+        source: sourceRefs.join(',') || 'UNKNOWN',
+        sourceDate: sourceDates.at(-1) || null,
+        coverage: evidenceCoverage,
+        qualityFlags: evidenceFlags,
       }),
     },
     ...insights,

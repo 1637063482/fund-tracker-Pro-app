@@ -51,6 +51,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     settings: ctx.settings,
     portfolioStats: ctx.portfolioStats,
     firestoreContext: ctx.firestoreContext,
+    signal: ctx.signal,
     fullDateTimeStr: ctx.fullDateTimeStr,
     todayStr: new Date().toISOString().split('T')[0]
   };
@@ -122,7 +123,14 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
 
     // 并行执行所有工具
     const channel = new ToolResultChannel();
-    await ctx.toolRegistry.executeAll(toolCalls, handlerCtx, channel);
+    try {
+      await ctx.toolRegistry.executeAll(toolCalls, handlerCtx, channel);
+    } catch (error) {
+      if (error?.name === 'AbortError' || ctx.signal?.aborted) {
+        onStatus && onStatus({ type: 'termination', reason: 'CANCELLED', errorCode: 'AI_REQUEST_CANCELLED' });
+      }
+      throw error;
+    }
     if (channel.hasErrors()) toolErrorSeen = true;
     for (const blockedCall of budgetResult.blocked) {
       channel.record(blockedCall.id, `【工具预算拦截】${blockedCall.reason}`, [], blockedCall.name);
@@ -165,14 +173,15 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     }
   }
 
-  // 最终轮文本（无工具调用）
-  const finalText = adapter.parseText(data);
-  const finalReasoning = adapter.parseReasoning(data);
+  // 只有无工具的 provider 终局才再累计；达上限时 data 已在循环中记录过。
+  const stoppedOnToolCall = adapter.hasToolCalls(data) && roundNum >= maxLoops;
+  const finalText = stoppedOnToolCall ? '' : adapter.parseText(data);
+  const finalReasoning = stoppedOnToolCall ? '' : adapter.parseReasoning(data);
   if (finalText) accumulatedContent += finalText;
   if (finalReasoning) accumulatedReasoning += finalReasoning;
 
   let terminationReason = 'NORMAL_COMPLETION';
-  if (adapter.hasToolCalls(data) && roundNum >= maxLoops) {
+  if (stoppedOnToolCall) {
     terminationReason = 'MAX_TOOL_ROUNDS';
     accumulatedContent = [
       accumulatedContent.trim(),

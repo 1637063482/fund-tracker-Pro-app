@@ -12,17 +12,40 @@ const WEB_TOOL_NAMES = new Set([
 
 const isGemini3 = model => /^gemini-3(?:\.|-|$)/i.test(String(model || ''));
 
+const createAbortError = reason => {
+  if (reason?.name === 'AbortError') return reason;
+  const error = new Error('请求已取消');
+  error.name = 'AbortError';
+  if (reason !== undefined) error.cause = reason;
+  return error;
+};
+
+const runWithAbort = (promise, signal) => {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(createAbortError(signal.reason));
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(createAbortError(signal.reason));
+    signal.addEventListener('abort', onAbort, { once: true });
+    Promise.resolve(promise).then(
+      value => { signal.removeEventListener('abort', onAbort); resolve(value); },
+      error => { signal.removeEventListener('abort', onAbort); reject(error); },
+    );
+  });
+};
+
 export function resolveToolExposure(settings = {}, capability = {}) {
   const provider = capability.provider || settings.aiProvider || 'gemini';
   const useWebSearch = capability.useWebSearch !== false;
   const hasExternalSearchKey = Boolean(settings.serperApiKey || settings.tavilyApiKey || settings.exaApiKey);
-  const builtInSearchAvailable = capability.provider === 'gemini';
+  const builtInSearchAvailable = provider === 'gemini';
 
   if (!useWebSearch) {
     return { mode: 'FUNCTION_TOOLS_ONLY', allowWebFunctions: false, builtInSearch: false };
   }
   if (builtInSearchAvailable && !hasExternalSearchKey && !isGemini3(capability.targetModel)) {
-    return { mode: 'BUILTIN_SEARCH_ONLY', allowWebFunctions: false, builtInSearch: true };
+    // Gemini 2.x 不能在同一请求中稳定组合 Google Search 与自定义函数。
+    // 决策支持主路径优先保留持仓、净值和记账工具，本轮搜索明确降级。
+    return { mode: 'FUNCTION_TOOLS_ONLY', allowWebFunctions: false, builtInSearch: false, searchReason: 'GEMINI_COMBINATION_UNAVAILABLE' };
   }
   if (builtInSearchAvailable && isGemini3(capability.targetModel)) {
     return { mode: 'COMBINED_SEARCH', allowWebFunctions: true, builtInSearch: true };
@@ -60,7 +83,8 @@ export class ToolRegistry {
   getPromptCapabilityNotice() {
     const names = this.getDefinitions().map(tool => tool.function.name);
     const builtIn = this.exposure.builtInSearch ? ['googleSearch(built-in)'] : [];
-    return `【本轮实际可用工具】${[...names, ...builtIn].join(' / ') || 'NONE'}\n未列出的工具本轮不可调用；联网开关关闭时不得引用搜索能力。`;
+    const searchReason = this.exposure.searchReason ? `\n搜索降级原因=${this.exposure.searchReason}` : '';
+    return `【本轮实际可用工具】${[...names, ...builtIn].join(' / ') || 'NONE'}\n未列出的工具本轮不可调用；联网开关关闭时不得引用搜索能力。${searchReason}`;
   }
 
   // 检查某个工具是否存在
@@ -82,9 +106,10 @@ export class ToolRegistry {
         ...ctx,
         args,
         toolName,
-        toolCallId
+        toolCallId,
+        signal: ctx.signal,
       };
-      const result = await handler(handlerCtx);
+      const result = await runWithAbort(handler(handlerCtx), ctx.signal);
       channel.record(
         toolCallId || toolName,
         result.output || '',
@@ -92,6 +117,7 @@ export class ToolRegistry {
         toolName
       );
     } catch (e) {
+      if (e?.name === 'AbortError' || ctx.signal?.aborted) throw createAbortError(ctx.signal?.reason || e);
       console.error(`❌ [工具执行失败] ${toolName}:`, e);
       channel.record(toolCallId || toolName, `工具执行异常: ${e.message}`, [], toolName, { status: 'ERROR' });
     }

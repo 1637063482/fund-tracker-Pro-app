@@ -66,6 +66,16 @@ describe('chat pipeline termination', () => {
     expect(adapter.executeOnce).toHaveBeenCalledTimes(2);
   });
 
+  it('does not duplicate text from the tool-call response that reaches the round limit', async () => {
+    const response = { kind: 'tool', id: 'call-1', text: 'partial-once' };
+    const adapter = createAdapter([response]);
+
+    const result = await runChatPipeline(adapter, createCtx(1));
+
+    expect(result.terminationReason).toBe('MAX_TOOL_ROUNDS');
+    expect(result.text.match(/partial-once/g)).toHaveLength(1);
+  });
+
   it('distinguishes an empty provider completion', async () => {
     const adapter = createAdapter([finalResponse('')]);
 
@@ -107,5 +117,25 @@ describe('chat pipeline termination', () => {
     await runChatPipeline(adapter, ctx);
 
     expect(adapter.executeOnce).toHaveBeenCalledWith(expect.any(Object), { signal: controller.signal });
+  });
+
+  it('terminates as CANCELLED while a tool handler is still in flight', async () => {
+    const adapter = createAdapter([toolResponse('call-1')]);
+    const controller = new AbortController();
+    const statuses = [];
+    const ctx = { ...createCtx(2), signal: controller.signal };
+    let signalToolStarted;
+    const toolStarted = new Promise(resolve => { signalToolStarted = resolve; });
+    ctx.toolRegistry.executeAll = async () => new Promise((resolve, reject) => {
+      signalToolStarted();
+      controller.signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true });
+    });
+
+    const pending = runChatPipeline(adapter, ctx, status => statuses.push(status));
+    await toolStarted;
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'CANCELLED' });
   });
 });
