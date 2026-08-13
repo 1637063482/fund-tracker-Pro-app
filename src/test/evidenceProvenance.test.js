@@ -24,7 +24,10 @@ describe('evidence provenance', () => {
   });
 
   it('keeps cross-asset evidence degraded until per-asset calendars and observation times exist', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ contents: '' }) }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      text: async () => JSON.stringify({ contents: 'unparseable-but-nonempty-source-payload' }),
+    }));
     try {
       const result = await HANDLER_MAP.get('get_cross_asset_data')({ args: {}, settings: {} });
       expect(result.evidence[0]).toMatchObject({
@@ -41,9 +44,12 @@ describe('evidence provenance', () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ contents: 'v_fxUSDCNY="51~美元人民币~fxUSDCNY~7.2000~7.1000";' }),
+        text: async () => JSON.stringify({ contents: 'v_fxUSDCNY="51~美元人民币~fxUSDCNY~7.2000~7.1000";' }),
       })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ contents: '' }) }));
+      .mockResolvedValueOnce({
+        ok: true,
+        text: async () => JSON.stringify({ contents: 'unparseable-futures-payload' }),
+      }));
     try {
       const result = await HANDLER_MAP.get('get_cross_asset_data')({ args: {}, settings: {} });
 
