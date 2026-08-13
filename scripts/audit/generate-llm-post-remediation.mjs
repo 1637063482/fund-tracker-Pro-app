@@ -50,8 +50,8 @@ const historicalInputs = [
 const revision = readJson('artifacts/llm-data-audit-revision-2026-08-12/artifact.json');
 const resolutionById = {
   1: ['STRUCTURED_SOURCE_IMPLEMENTED_RUNTIME_AND_LICENSE_REVIEW_PENDING', '52de7f9, 40ef4dd', 'bondCreditSpread; bondCreditSpreadWorker; bondMarketTool', 'CCDC Worker 部署、真实运行验收与公开页面衍生使用许可仍待确认'],
-  2: ['CLOSED_CODE', 'afb2b26, 703acba, c9fbe34', 'fundMetricSafety', '共同日期收益率且样本不少于 20'],
-  3: ['CLOSED_CODE', '91000fb, 307fa57, c9fbe34, 40ef4dd', 'fundRiskMetrics; highRiskEvidenceMigration', '非股票基金的权威基准元数据仍需建设'],
+  2: ['CLOSED_CODE', 'afb2b26, 703acba, c9fbe34, fadab02', 'fundMetricSafety; aiSeriesMetrics', '共同日期收益率且样本不少于 20；异常净值/日期/重复日期 fail-closed'],
+  3: ['CLOSED_CODE', '91000fb, 307fa57, c9fbe34, 40ef4dd, fadab02', 'fundRiskMetrics; aiSeriesMetrics; highRiskEvidenceMigration', '非股票基金的权威基准元数据仍需建设；异常源字段不得进入风险派生'],
   4: ['CLOSED_CODE_AND_SAFE_DISABLED', '5d621f9, 62d9b13, 078bc23', 'technicalIndicators; marketTechnicalSafety', '日线 OHLCV 无法恢复真实 POC/VA，继续禁用'],
   5: ['CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING', '40af219, 6be7791, 7f904fc', 'analysisPrompt; analysisDegradedChain; analysisModalIntegration', '功能开关保持 OFF；待四 Provider 与浏览器验收'],
   6: ['CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING', 'ef436a3, 3445b6e', 'toolCapabilityPolicy', '联网开关组合待真实 Provider 验收'],
@@ -59,8 +59,8 @@ const resolutionById = {
   8: ['CLOSED_CODE', 'c9fbe34, 81da58e, 3445b6e', 'contextRoutingSemantics', '大组合缓存性能需持续观察'],
   9: ['CLOSED_CODE', '81da58e, 341d54e, 3445b6e', 'contextFreshness; contextRoutingSemantics', '真实四源日期解析需运行抽样'],
   10: ['OWNER_DECISION_PENDING', '—', '静态证据', '等待 DEC-01，公式、UI、Prompt 必须同义'],
-  11: ['CLOSED_CODE', 'dc014c6, c9fbe34, 40ef4dd', 'marketSnapshotStatus; marketDataDetail; marketSnapshotEvidence', '真实源失败组合需运行抽样'],
-  12: ['CLOSED_CODE', 'dc014c6, c9fbe34, 3445b6e', 'marketData; marketSnapshotStatus; marketSnapshotEvidence', '未知观察时间不得 READY'],
+  11: ['CLOSED_CODE', 'dc014c6, c9fbe34, 40ef4dd, 6b0be20', 'marketSnapshotStatus; marketDataDetail; marketSnapshotEvidence', '真实源失败组合需运行抽样；污染数字字段按资产/子域降级'],
+  12: ['CLOSED_CODE', 'dc014c6, c9fbe34, 3445b6e, 6b0be20', 'marketData; marketSnapshotStatus; marketSnapshotEvidence', '未知观察时间或污染数字字段不得 READY'],
   13: ['EXTERNAL_HISTORY_IMPLEMENTED_ARCHIVE_CONTRACT_PENDING', '707d24f, 40ef4dd, dbed20d', 'fundMetricSafety; pendingEvidenceDecisions; turnoverHistory', '实时 VR 使用东方财富两指数同日历史成交额；旧快照/Archive V2 仍待 DEC-03 决策'],
   14: ['EXTERNAL_EVIDENCE_PENDING', '40ef4dd (fail-closed)', 'pendingEvidenceDecisions', '缺官方字段字典、单位、时点和对照样本'],
   15: ['SAFE_DEGRADED_DATA_PRODUCT_PENDING', '40ef4dd, 4574e95', 'evidenceProvenance; marketSnapshotEvidence', '真实 observedAt 和 VIX 需独立数据产品'],
@@ -117,7 +117,7 @@ const batches = [
 ];
 
 const validations = [
-  { order: 1, gate: 'Vitest 全量串行', command: 'rtk npx vitest run --no-file-parallelism --maxWorkers=1', result: 'PASS', evidence: '94 files / 525 tests；Windows 环境串行运行，保留 jsdom window.scrollTo 提示' },
+  { order: 1, gate: 'Vitest 全量串行', command: 'rtk npx vitest run --no-file-parallelism --maxWorkers=1', result: 'PASS', evidence: '94 files / 528 tests；Windows 环境串行运行，保留 jsdom window.scrollTo 提示' },
   { order: 2, gate: 'Vite 生产构建', command: 'rtk npm run build', result: 'PASS', evidence: '1871 modules；仅 >500 kB chunk 提示' },
   { order: 3, gate: 'LLM file+rule ESLint', command: 'rtk npm run lint:llm:regression', result: 'PASS', evidence: '6 files / 14 errors / 0 warnings；均未超过固定基线' },
   { order: 4, gate: 'LLM diff-aware ESLint', command: 'rtk npm run lint:llm:diff -- --base d321069', result: 'PASS', evidence: '37 changed files / 0 added-line errors' },
@@ -174,7 +174,7 @@ const artifact = {
     generatedAt,
     blocks: [
       { id: 'title', type: 'markdown', body: `# Fund Tracker Pro LLM 数据整改再审计（${reportDate}）` },
-      { id: 'technical_summary', type: 'markdown', body: `## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 \`PortfolioChat\` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n${totalCount} 项发现的分类仍为 **${confirmedCount} 项已确认代码缺陷、${pendingCount} 项待决策/外部证据、${boundaryCount} 项待接受架构边界**。${confirmedCount} 项代码缺陷均已在代码边界关闭或安全禁用；全量 **94 files / 525 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。` },
+      { id: 'technical_summary', type: 'markdown', body: `## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 \`PortfolioChat\` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n${totalCount} 项发现的分类仍为 **${confirmedCount} 项已确认代码缺陷、${pendingCount} 项待决策/外部证据、${boundaryCount} 项待接受架构边界**。${confirmedCount} 项代码缺陷均已在代码边界关闭或安全禁用；全量 **94 files / 528 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。` },
       { id: 'status_heading', type: 'markdown', body: `## ${confirmedCount} 项代码风险已被隔离，${pendingCount + boundaryCount} 项决策边界仍保持显式未完成\n\n“代码关闭”包括修正确定性算法和 fail-closed/禁用不可靠能力。它不代表真实信用利差、VIX、北向字段或 POC/VA 数据产品已经恢复；实时 VR 仅在外部两指数同日成交额与至少 20 个前置交易日完整对齐时可用。` },
       { id: 'classification_chart_block', type: 'chart', chartId: 'classification_chart' },
       { id: 'status_table_block', type: 'table', tableId: 'status_table' },
