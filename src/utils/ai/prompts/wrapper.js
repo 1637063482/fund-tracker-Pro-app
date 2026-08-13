@@ -32,7 +32,7 @@ ${memosText}
 
 ▸▸▸ 第二优先：全局财富目标与全盘快照 ▸▸▸
 总目标: ${targetAmount.toLocaleString()} 元 | 基准年化: ${targetRate}% | 剩余: ${portfolioStats.monthsLeft} 个月 | 月需新增: ${portfolioStats.requiredMonthly.toFixed(0)} 元
-Alpha: ${(portfolioStats.alpha * 100).toFixed(2)}% | 偏离: ${portfolioStats.deviationAmount >= 0 ? '+' : ''}${portfolioStats.deviationAmount.toFixed(0)} 元
+年化XIRR相对目标差: ${(portfolioStats.alpha * 100).toFixed(2)}% | 偏离: ${portfolioStats.deviationAmount >= 0 ? '+' : ''}${portfolioStats.deviationAmount.toFixed(0)} 元
 全盘市值: ${Math.round(portfolioStats.totalCurrentValue).toLocaleString()} 元 | 累计盈亏: ${Math.round(portfolioStats.totalProfit).toLocaleString()} 元 | 年化XIRR: ${(portfolioStats.overallXirr * 100).toFixed(2)}% | 简单收益率: ${(portfolioStats.overallSimpleReturn * 100).toFixed(2)}% | 空闲子弹: ${idleFunds.toLocaleString()} 元
 
 ▸▸▸ 第三优先：持仓明细 ▸▸▸

@@ -1,6 +1,7 @@
 // 基金风险与比较工具的不可靠派生指标安全边界测试
 import { describe, expect, it, vi } from 'vitest';
 
+// ---
 import { buildFullSystemPrompt } from '../utils/ai/prompts/system';
 import { defineTools } from '../utils/ai/tools-definitions';
 import { HANDLER_MAP } from '../utils/ai/tools/handlers';
@@ -42,6 +43,8 @@ describe('fund metric safety boundaries', () => {
   });
 
   it('fails closed for fund risk metrics until the return and drawdown algorithms are repaired', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
     const result = await HANDLER_MAP.get('get_fund_risk_metrics')({
       args: { fundCode: '000001', benchmark: 'sh000001' },
       settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
@@ -52,6 +55,7 @@ describe('fund metric safety boundaries', () => {
     expect(result.output).toContain('原始净值序列');
     expect(result.output).toContain('日期对齐收益率、兼容基准和经测试的回撤逻辑');
     expect(result.output).not.toMatch(/Beta|Alpha|Sharpe|最大回撤|恢复天数|跟踪误差|\bIR\b|击球区|仓位|选基/);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('keeps tool definitions and handlers in parity', () => {
@@ -60,7 +64,7 @@ describe('fund metric safety boundaries', () => {
       .sort();
     const handlerNames = [...HANDLER_MAP.keys()].sort();
 
-    expect(definedNames).toEqual(expect.arrayContaining(handlerNames));
+    expect(definedNames).toEqual(handlerNames);
   });
 
   it('marks comparison and risk boundaries accurately in the tool and runtime prompt contracts', () => {

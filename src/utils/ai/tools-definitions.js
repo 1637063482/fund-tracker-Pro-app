@@ -56,7 +56,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_market_historical_intraday",
-      description: "获取指数/ETF多周期 OHLCV。安全保留原始 OHLCV、ATR、RSI；【技术派生判断：DISABLED】日线 OHLCV 不能解释为真实 volume-at-price，只有完成独立算法验证并接入或验证逐笔/价位成交量数据后才能恢复。日K上线250根(1年)。",
+      description: "获取指数/ETF多周期 OHLCV。安全保留原始 OHLCV、MA、ATR、RSI；【技术派生判断：DISABLED】日线 OHLCV 不能解释为真实 volume-at-price，只有完成独立算法验证并接入或验证逐笔/价位成交量数据后才能恢复。日K上线250根(1年)。",
       parameters: {
         type: "object",
         properties: {

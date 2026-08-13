@@ -1,7 +1,11 @@
+// AI 运行时 Prompt 的市场复核与禁用指标安全边界测试
 import { describe, expect, it } from 'vitest';
 
+// ---
 import { buildFundAnalysisPrompt, buildPortfolioAnalysisPrompt } from '../utils/ai/prompts/analysis';
+import { buildInspectionPrompt } from '../utils/ai/prompts/inspection';
 import { buildFullSystemPrompt } from '../utils/ai/prompts/system';
+import { buildLatestStateWrapper } from '../utils/ai/prompts/wrapper';
 import { defineTools } from '../utils/ai/tools-definitions';
 
 describe('market review system prompt', () => {
@@ -56,7 +60,7 @@ describe('market review system prompt', () => {
   it('requires proactive opportunities to use one bounded and verified fund research chain', () => {
     const prompt = buildFullSystemPrompt();
 
-    expect(prompt).toContain('机会方向→候选代码→批量数据→历史/风险→一次横向对比');
+    expect(prompt).toContain('机会方向→候选代码→批量数据→原始历史序列→一次基础资料横向对比');
     expect(prompt).toContain('get_market_opportunities');
     expect(prompt).toContain('upsert_market_opportunities');
     expect(prompt).toContain('不设置固定数量上限');
@@ -82,5 +86,34 @@ describe('market review system prompt', () => {
     expect(toolText).toContain('DISABLED');
     expect(toolText).toContain('不得重建任何已禁用的金融派生指标');
     expect(toolText).not.toMatch(/相关性计算|相关性分析/);
+  });
+
+  it('keeps the runtime inspection request inside the same disabled-metric boundary', () => {
+    const inspectionPrompt = buildInspectionPrompt();
+
+    expect(inspectionPrompt).toContain('市场风险许可');
+    expect(inspectionPrompt).toContain('ATR/RSI');
+    expect(inspectionPrompt).toContain('DATA_GAP');
+    expect(inspectionPrompt).not.toMatch(/完整打分|得分矩阵|年筹码|筹码验证|筹码支撑|MDD|信息比率|\bIR\b|MACD|POC|Value Area|相关性矩阵/);
+  });
+
+  it('labels the goal-relative return gap accurately in the latest-state wrapper', () => {
+    const wrapper = buildLatestStateWrapper('', '', {
+      monthsLeft: 12,
+      requiredMonthly: 0,
+      alpha: 0.02,
+      deviationAmount: 10,
+      totalCurrentValue: 100,
+      totalProfit: 0,
+      overallXirr: 0.07,
+      overallSimpleReturn: 0.05,
+    }, {
+      idleFunds: 0,
+      targetAmount: 1000,
+      targetAnnualRate: 5,
+    }, '', '', '', '检查组合');
+
+    expect(wrapper).toContain('年化XIRR相对目标差: 2.00%');
+    expect(wrapper).not.toMatch(/\bAlpha\b/);
   });
 });

@@ -257,7 +257,7 @@ const handleSearchTools = async (ctx) => {
 
 // ============================================================================
 // ============================================================================
-// 指标计算器 — ATR / RSI / MACD / Volume Profile
+// 指标计算器 — 当前仅保留已验证的 MA / ATR / RSI
 // ============================================================================
 function calcEMA(values, period) {
   if (values.length < period) return values.length > 0 ? values.reduce((a,b)=>a+b,0)/values.length : 0;
@@ -265,6 +265,12 @@ function calcEMA(values, period) {
   let ema = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
   for (let i = period; i < values.length; i++) ema = values[i] * k + ema * (1 - k);
   return ema;
+}
+
+function calcSMA(klineData, period) {
+  if (klineData.length < period) return null;
+  const closes = klineData.slice(-period).map(item => item.close);
+  return closes.reduce((sum, value) => sum + value, 0) / period;
 }
 
 function calcATR(klineData, period = 14) {
@@ -288,12 +294,15 @@ function calcRSI(klineData, period = 14) {
     if (changes[i] > 0) avgGain += changes[i]; else avgLoss += Math.abs(changes[i]);
   }
   avgGain /= period; avgLoss /= period;
-  const rsiSeq = [];
+  const toRsi = () => {
+    if (avgLoss === 0) return avgGain === 0 ? 50 : 100;
+    return 100 - 100 / (1 + avgGain / avgLoss);
+  };
+  const rsiSeq = [{ rsi: toRsi(), date: klineData[period].date }];
   for (let i = period; i < changes.length; i++) {
     if (changes[i] > 0) { avgGain = (avgGain * (period - 1) + changes[i]) / period; avgLoss = (avgLoss * (period - 1)) / period; }
     else { avgGain = (avgGain * (period - 1)) / period; avgLoss = (avgLoss * (period - 1) + Math.abs(changes[i])) / period; }
-    const rs = avgLoss === 0 ? 100 : avgGain / avgLoss;
-    rsiSeq.push({ rsi: 100 - 100 / (1 + rs), date: klineData[i + 1].date });
+    rsiSeq.push({ rsi: toRsi(), date: klineData[i + 1].date });
   }
   const last = rsiSeq.length > 0 ? rsiSeq[rsiSeq.length - 1].rsi : 50;
   const recentRSI = rsiSeq.slice(-5).map(r => r.rsi);
@@ -343,16 +352,25 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
       }
       output += '\n';
 
-	      // ── 量化指标（日线+周线均计算）──
-	      if ((period === 'day' || period === 'week') && n >= 14) {
-	        const atrInfo = calcATR(bars);
-	        const rsiInfo = calcRSI(bars);
+      // ── 已验证指标（日线+周线均计算）──
+      if (period === 'day' || period === 'week') {
         const label = period === 'week' ? '周线' : '';
-        output += `\n【${label}量化指标】\n`;
-        output += `ATR(14): ${atrInfo.atr.toFixed(3)} (${atrInfo.atrPct.toFixed(2)}%) | 1.5×ATR=${(atrInfo.atr*1.5).toFixed(3)}\n`;
-        output += `RSI(14): ${rsiInfo.rsi} | 近5根: [${rsiInfo.recentRSI.join(', ')}]\n`;
-        output += '【未经验证技术派生判断：DISABLED】\n原因：当前派生算法未通过可靠性验证；日线 OHLCV 不能解释为真实 volume-at-price。\n恢复条件：只有完成独立算法验证，并接入或验证逐笔/价位成交量数据后才能恢复。\n';
+        const maEntries = [5, 20, 60]
+          .map(window => [window, calcSMA(bars, window)])
+          .filter(([, value]) => value != null);
+        if (maEntries.length > 0) {
+          output += `\n【${label}已验证指标】\n`;
+          output += `MA: ${maEntries.map(([window, value]) => `MA${window}=${value.toFixed(3)}`).join(' | ')}\n`;
+        }
+        if (n >= 15) {
+          const atrInfo = calcATR(bars);
+          const rsiInfo = calcRSI(bars);
+          output += `ATR(14): ${atrInfo.atr.toFixed(3)} (${atrInfo.atrPct.toFixed(2)}%) | 1.5×ATR=${(atrInfo.atr * 1.5).toFixed(3)}\n`;
+          output += `RSI(14): ${rsiInfo.rsi} | 近5根: [${rsiInfo.recentRSI.join(', ')}]\n`;
+        }
       }
+
+      output += '\n【未经验证技术派生判断：DISABLED】\n原因：当前派生算法未通过可靠性验证；日线 OHLCV 不能解释为真实 volume-at-price。\n恢复条件：只有完成独立算法验证，并接入或验证逐笔/价位成交量数据后才能恢复。\n';
 
       // 逐根 OHLC（只展示最近 30 根，控制输出长度）
       const showBars = bars.slice(-30);
@@ -1017,122 +1035,6 @@ const handleGetFundRiskMetrics = async () => {
     pendingActions: [],
   };
 
-  /* Retired algorithm retained only as Batch 2 repair reference; it is not executable.
-  try {
-    const fundCode = ctx.args.fundCode;
-    const benchmarkCode = ctx.args.benchmark || 'sh000001'; // 默认上证
-
-    // 获取基金历史净值
-    const fundUrl = `https://api.fund.eastmoney.com/f10/lsjz?fundCode=${fundCode}&pageIndex=1&pageSize=120`;
-    const fundFetchUrl = ctx.settings.proxyMode === 'custom' && ctx.settings.customProxyUrl
-      ? buildProxyUrl(ctx.settings, fundUrl) : buildAllOriginsUrl(fundUrl);
-    const fundRes = await fetch(fundFetchUrl, { cache: 'no-store' });
-    const fundRaw = await fundRes.text();
-    let fundData;
-    try { fundData = JSON.parse(fundRaw); } catch { fundData = JSON.parse(JSON.parse(fundRaw).contents); }
-    const navList = (fundData?.Data?.LSJZList || []).map(item => ({
-      date: item.FSRQ,
-      nav: parseFloat(item.DWJZ)
-    })).reverse();
-    if (navList.length < 20) return { output: '净值数据不足（<20日），无法计算风险指标。', pendingActions: [] };
-
-    // 获取基准 K 线
-    let benchmarkReturns = [];
-    try {
-      const bmCode = benchmarkCode.startsWith('sh') || benchmarkCode.startsWith('sz') ? benchmarkCode : 'sh' + benchmarkCode;
-      const bmUrl = `https://ifzq.gtimg.cn/appstock/app/kline/kline?param=${bmCode},day,,,120,`;
-      const bmFetchUrl = ctx.settings.proxyMode === 'custom' && ctx.settings.customProxyUrl
-        ? buildProxyUrl(ctx.settings, bmUrl) : buildAllOriginsUrl(bmUrl);
-      const bmRes = await fetch(bmFetchUrl, { cache: 'no-store' });
-      const bmData = await bmRes.json();
-      const bmKline = bmData?.data?.[bmCode]?.day || bmData?.data?.[bmCode]?.qfqday || [];
-      const bmCloses = bmKline.map(d => parseFloat(d[2])).filter(v => !isNaN(v));
-      for (let i = 1; i < bmCloses.length; i++) {
-        if (bmCloses[i - 1] > 0) benchmarkReturns.push((bmCloses[i] - bmCloses[i - 1]) / bmCloses[i - 1]);
-      }
-    } catch (e) { 基准失败不影响主要计算 }
-
-    // 计算日收益率
-    const dailyReturns = [];
-    for (let i = 1; i < navList.length; i++) {
-      if (navList[i - 1].nav > 0) dailyReturns.push((navList[i].nav - navList[i - 1].nav) / navList[i - 1].nav);
-    }
-    if (dailyReturns.length < 10) return { output: '日收益率序列不足（<10日）。', pendingActions: [] };
-    const n = dailyReturns.length;
-    const daysPerYear = 252;
-
-    // 年化收益率
-    const firstNav = navList[0].nav, lastNav = navList[navList.length - 1].nav;
-    const years = n / daysPerYear;
-    const annualReturn = years > 0 ? (Math.pow(lastNav / firstNav, 1 / years) - 1) : 0;
-
-    // 年化波动率
-    const meanReturn = dailyReturns.reduce((a, b) => a + b, 0) / n;
-    const variance = dailyReturns.reduce((s, r) => s + Math.pow(r - meanReturn, 2), 0) / n;
-    const annualVol = Math.sqrt(variance) * Math.sqrt(daysPerYear);
-
-    // Sharpe 比率（无风险利率按 2%）
-    const riskFree = 0.02;
-    const sharpe = annualVol > 0 ? ((annualReturn - riskFree) / annualVol) : 0;
-
-    // 最大回撤 MDD
-    let peak = navList[0].nav, mdd = 0, mddStart = '', mddEnd = '';
-    for (const point of navList) {
-      if (point.nav > peak) peak = point.nav;
-      const dd = (peak - point.nav) / peak;
-      if (dd > mdd) { mdd = dd; mddEnd = point.date; }
-    }
-    // 找 MDD 起点
-    let foundPeak = false;
-    for (const point of navList) {
-      if (point.nav / (1 - mdd) >= peak * 0.99 && !foundPeak) { mddStart = point.date; foundPeak = true; }
-    }
-
-    // 回撤恢复天数
-    let recoveryDays = 0;
-    const mddEndIdx = navList.findIndex(p => p.date === mddEnd);
-    if (mddEndIdx >= 0) {
-      for (let i = mddEndIdx + 1; i < navList.length; i++) {
-        recoveryDays++;
-        if (navList[i].nav >= peak) break;
-      }
-    }
-
-    // vs 基准：超额收益 + 跟踪误差 + IR
-    let excessReturn = 0, trackingError = 0, ir = 0;
-    if (benchmarkReturns.length > 0) {
-      const minLen = Math.min(dailyReturns.length, benchmarkReturns.length);
-      const fundR = dailyReturns.slice(-minLen), bmR = benchmarkReturns.slice(-minLen);
-      const excess = fundR.map((r, i) => r - bmR[i]);
-      const meanExcess = excess.reduce((a, b) => a + b, 0) / excess.length;
-      excessReturn = meanExcess * daysPerYear;
-      const excessVar = excess.reduce((s, r) => s + Math.pow(r - meanExcess, 2), 0) / excess.length;
-      trackingError = Math.sqrt(excessVar) * Math.sqrt(daysPerYear);
-      ir = trackingError > 0 ? excessReturn / trackingError : 0;
-    }
-
-    let output = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}\n【基金 ${fundCode} 风险指标 — ${navList.length}个交易日】\n\n`;
-    output += `📈 收益指标\n`;
-    output += `年化收益: ${(annualReturn*100).toFixed(2)}% | 年化波动: ${(annualVol*100).toFixed(2)}% | Sharpe: ${sharpe.toFixed(2)}\n\n`;
-    output += `📉 风险指标\n`;
-    output += `最大回撤(MDD): -${(mdd*100).toFixed(2)}% (${mddStart}→${mddEnd}) | 恢复天数: ${recoveryDays}天\n\n`;
-    if (benchmarkReturns.length > 0) {
-      output += `⚖️ vs ${benchmarkCode} 基准\n`;
-      output += `超额收益: ${excessReturn >= 0 ? '+' : ''}${(excessReturn*100).toFixed(2)}% | 跟踪误差: ${(trackingError*100).toFixed(2)}% | IR: ${ir.toFixed(2)}\n`;
-      output += `IR评估: `;
-      if (ir > 1.0) output += '✅ IR>1.0 持续超额能力显著';
-      else if (ir > 0.5) output += '✅ IR>0.5 具备超额能力';
-      else if (ir > 0) output += '⚠️ IR偏低,超额不稳定';
-      else output += '❌ IR≤0 跑输基准';
-      output += '\n';
-    }
-    output += `\n👉 MDD用于击球区设定：若历史MDD=-${(mdd*100).toFixed(0)}%,击球区下沿应≥${(mdd*50).toFixed(1)}%。`;
-
-    return { output, pendingActions: [] };
-  } catch (e) {
-    return { output: `风险指标计算异常: ${e.message}`, pendingActions: [] };
-  }
-  */
 };
 
 // HANDLER_MAP — 策略模式映射表

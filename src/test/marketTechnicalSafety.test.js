@@ -1,6 +1,7 @@
 // 市场技术指标工具的不可靠派生信号安全边界测试
 import { describe, expect, it, vi } from 'vitest';
 
+// ---
 import { buildFullSystemPrompt } from '../utils/ai/prompts/system';
 import { defineTools } from '../utils/ai/tools-definitions';
 import { HANDLER_MAP } from '../utils/ai/tools/handlers';
@@ -25,6 +26,7 @@ describe('get_market_historical_intraday', () => {
     expect(result.output).toContain('日线 OHLCV 不能解释为真实 volume-at-price');
     expect(result.output).toContain('ATR(14)');
     expect(result.output).toContain('RSI(14)');
+    expect(result.output).toContain('MA20=');
     expect(result.output).toContain('逐根OHLC');
     expect(result.output).toContain('量');
     expect(result.output).not.toMatch(/MACD|DIF|DEA|金叉|死叉|背离|POC|\bVA\b|Value Area|筹码|机构护盘/);
@@ -35,9 +37,59 @@ describe('get_market_historical_intraday', () => {
     const prompt = buildFullSystemPrompt();
 
     expect(tool.function.description).toContain('DISABLED');
-    expect(tool.function.description).toContain('原始 OHLCV、ATR、RSI');
+    expect(tool.function.description).toContain('原始 OHLCV、MA、ATR、RSI');
     expect(tool.function.description).toContain('日线 OHLCV 不能解释为真实 volume-at-price');
     expect(prompt).not.toMatch(/MACD|DIF|DEA|金叉|死叉|背离|POC|\bVA\b|Value Area|筹码|机构护盘/);
     expect(prompt).toContain('不得用 execute_javascript、心算或改名近似重新构造');
+  });
+
+  it('computes retained ATR and RSI correctly from the minimum complete window', async () => {
+    const minimumBars = dailyBars.slice(0, 15);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      json: async () => ({ data: { sh000001: { day: minimumBars } } }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_market_historical_intraday')({
+      args: { code: 'sh000001', period: 'day', count: 15 },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+    });
+
+    expect(result.output).toContain('ATR(14): 3.000');
+    expect(result.output).toContain('RSI(14): 100');
+    expect(result.output).not.toContain('K线数据库调用异常');
+  });
+
+  it('keeps raw OHLCV available when there are not enough bars for retained indicators', async () => {
+    const incompleteBars = dailyBars.slice(0, 14);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      json: async () => ({ data: { sh000001: { day: incompleteBars } } }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_market_historical_intraday')({
+      args: { code: 'sh000001', period: 'day', count: 14 },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+    });
+
+    expect(result.output).toContain('逐根OHLC(最近14根)');
+    expect(result.output).not.toContain('ATR(14)');
+    expect(result.output).not.toContain('RSI(14)');
+    expect(result.output).not.toContain('K线数据库调用异常');
+  });
+
+  it('includes the disabled-metric reason and recovery contract for monthly data', async () => {
+    const monthlyBars = dailyBars.slice(0, 12);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      json: async () => ({ data: { sh000001: { month: monthlyBars } } }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_market_historical_intraday')({
+      args: { code: 'sh000001', period: 'month', count: 12 },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+    });
+
+    expect(result.output).toContain('逐根OHLC(最近12根)');
+    expect(result.output).toContain('DISABLED');
+    expect(result.output).toContain('原因：');
+    expect(result.output).toContain('恢复条件：');
   });
 });

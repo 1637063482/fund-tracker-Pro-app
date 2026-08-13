@@ -21,6 +21,7 @@ import { db, appId } from '../../config/firebase';
 import { buildConversationPatch, formatNewConversationTitle, getConversationTitle, isConversationTitleLocked, selectLastActiveConversation, sortConversationEntries } from '../../utils/conversationMeta';
 import { buildMarketReviewDigest, selectLatestMarketReviews } from '../../utils/ai/market-policy';
 import { marketOpportunitiesDao } from '../../services/firestoreDao';
+import { buildInspectionPrompt } from '../../utils/ai/prompts/inspection';
 
 // 渲染AI备忘录核心逻辑：复用对话框的 Markdown 解析器，AI 可自由选择颜色/格式
 const renderMemoText = (text) => {
@@ -357,8 +358,8 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
       }
       
       // 3. 填入最高级系统指令
-      const inspectionPrompt = "执行例行巡检。\n\n请严格按照第五层批量巡检步骤执行：\n1. 量化重算：get_market_historical_intraday(sh000001,day,120)取ATR/RSI/年筹码 → 遍历权益标的调get_fund_risk_metrics取MDD+IR → 基于ATR×1.5重算网格步长+筹码验证+斐波那契\n2. 执行第四层完整打分\n3. 战术拦截：逐只按标签+得分矩阵分发指令\n4. 防污染墙：禁止单日战术分篡改长线战略备忘\n5. 输出巡检报告：每只标注得分|CIO判定|击球区(ATR步长)|MDD约束|筹码支撑。过时净值/快照数据直接覆写，战略定调仅在基本面逻辑破裂时修改。";
-      setInput(inspectionPrompt.replace('CIO判定', '市场许可'));
+      const inspectionPrompt = buildInspectionPrompt();
+      setInput(inspectionPrompt);
       
       // 4. 延迟 200ms 等待 React 状态更新后触发发送
       setTimeout(() => {
