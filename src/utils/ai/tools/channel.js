@@ -4,19 +4,20 @@
 export class ToolResultChannel {
   constructor() {
     this._results = new Map();
-    this._resultsByName = new Map();
     this._pendingActions = [];
   }
 
   // 记录一次工具调用的结果
   record(toolCallId, output, pendingActions = [], toolName = null) {
+    if (!toolCallId) throw new Error('MISSING_TOOL_RESULT_ID');
+    if (this._results.has(toolCallId)) throw new Error(`DUPLICATE_TOOL_RESULT_ID:${toolCallId}`);
     const result = {
       output,
       pendingActions: pendingActions || [],
+      toolName,
       timestamp: Date.now()
     };
     this._results.set(toolCallId, result);
-    if (toolName) this._resultsByName.set(toolName, result);
     if (pendingActions && pendingActions.length > 0) {
       this._pendingActions.push(...pendingActions);
     }
@@ -27,8 +28,8 @@ export class ToolResultChannel {
     return this._results.get(toolCallId)?.output || '';
   }
 
-  getByName(toolName) {
-    return this._resultsByName.get(toolName)?.output || '';
+  has(toolCallId) {
+    return this._results.has(toolCallId);
   }
 
   // 获取所有未完成的 pendingActions
@@ -53,19 +54,17 @@ export class ToolResultChannel {
   }
 
   // 格式化所有工具结果为 Gemini 格式的 functionResponse parts
-  formatForGemini(toolNames) {
+  formatForGemini(toolCalls) {
     const parts = [];
-    for (const name of toolNames) {
-      // Gemini 的 functionCall id 无意义，按 name 匹配
-      const result = this._results.get(name);
-      if (result) {
-        parts.push({
-          functionResponse: {
-            name,
-            response: { result: result.output }
-          }
-        });
-      }
+    for (const toolCall of toolCalls) {
+      const result = this._results.get(toolCall.id);
+      if (!result) throw new Error(`MISSING_TOOL_RESULT:${toolCall.id}`);
+      parts.push({
+        functionResponse: {
+          name: toolCall.name,
+          response: { result: result.output }
+        }
+      });
     }
     return parts;
   }
@@ -73,7 +72,6 @@ export class ToolResultChannel {
   // 清空（每轮 tool loop 开始时调用）
   clear() {
     this._results.clear();
-    this._resultsByName.clear();
   }
 
   get size() {

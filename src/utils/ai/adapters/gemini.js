@@ -100,13 +100,16 @@ export class GeminiAdapter extends AIAdapter {
   extractToolCalls(data) {
     if (!data.candidates || !data.candidates[0]) return [];
     const parts = data.candidates[0].content?.parts || [];
-    return parts
+    const calls = parts
       .filter(p => p.functionCall)
-      .map(p => ({
-        id: `gc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      .map((p, index) => ({
+        id: p.functionCall.id || `gemini_call_${index}`,
         name: p.functionCall.name,
         args: p.functionCall.args || {}
       }));
+    const ids = calls.map(call => call.id);
+    if (new Set(ids).size !== ids.length) throw new Error('DUPLICATE_TOOL_CALL_ID');
+    return calls;
   }
 
   applyToolResults(body, channel, prevData) {
@@ -117,19 +120,8 @@ export class GeminiAdapter extends AIAdapter {
     body.contents.push({ role: 'model', parts });
 
     // 构建 functionResponse parts
-    const functionCalls = parts.filter(p => p.functionCall);
-    const functionResponseParts = [];
-
-    for (const fcPart of functionCalls) {
-      const name = fcPart.functionCall.name;
-      const output = channel.getByName(name) || channel.get(name) || '';
-      functionResponseParts.push({
-        functionResponse: {
-          name,
-          response: { result: output }
-        }
-      });
-    }
+    const functionCalls = this.extractToolCalls(prevData);
+    const functionResponseParts = channel.formatForGemini(functionCalls);
 
     if (functionResponseParts.length > 0) {
       body.contents.push({ role: 'user', parts: functionResponseParts });
