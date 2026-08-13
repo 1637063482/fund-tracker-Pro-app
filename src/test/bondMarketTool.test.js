@@ -8,10 +8,11 @@ import { HANDLER_MAP } from '../utils/ai/tools/handlers';
 
 describe('get_bond_market_data', () => {
   it('returns DISABLED rather than treating index returns as a credit spread', async () => {
+    const payload = 'v_sh000012="1~国债指数~000012~100.05~100.00";v_sh000013="1~企业债指数~000013~100.20~100.00";';
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-      json: async () => ({
-        contents: 'v_sh000012="1~国债指数~000012~100.05~100.00";v_sh000013="1~企业债指数~000013~100.20~100.00";',
-      }),
+      ok: true,
+      json: async () => ({ contents: payload }),
+      text: async () => JSON.stringify({ contents: payload }),
     }));
 
     const result = await HANDLER_MAP.get('get_bond_market_data')({

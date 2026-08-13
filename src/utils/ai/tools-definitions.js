@@ -18,7 +18,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_batch_fund_data",
-      description: "批量查询多只基金(≤15只)最新净值和表现。4只及以上优先用此。",
+      description: "批量查询多只基金(≤15只)的最新确认日净值和阶段表现；非盘中实时估值。4只及以上优先用此。",
       parameters: {
         type: "object",
         properties: { fundCodes: { type: "array", items: { type: "string" }, description: "基金代码数组，最多15只", maxItems: 15 } },
@@ -47,7 +47,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_fund_history_data",
-      description: "获取单只基金近30个交易日的原始净值序列，用于走势展示和画图；不得用于重建当前已禁用的基金关系或风险派生指标。",
+      description: "获取单只基金近30个交易日的原始确认日净值序列，并以最新确认日标识时效；用于走势展示，不是盘中实时估值，不得用于重建当前已禁用的基金关系或风险派生指标。",
       parameters: { type: "object", properties: { fundCode: { type: "string", description: "6位数基金代码" } }, required: ["fundCode"] }
     }
   });

@@ -1,7 +1,7 @@
 // 工具处理器 — 每个 handler 返回 { output, pendingActions }，无副作用
-import { buildProxyUrl, buildAllOriginsUrl, fetchJsonWithProxyFallback } from '../proxy';
+import { buildProxyUrl, buildAllOriginsUrl, fetchJsonWithProxyFallback, fetchTextWithProxyFallback } from '../proxy';
 import { fetchSerperSearch, fetchTavilySearch, fetchExaSearch } from '../search-engines';
-import { formatCashFlows } from '../market-data';
+import { formatCashFlows, parseTencentQuoteTimestamp } from '../market-data';
 import { fetchFinancialNews } from '../financial-news';
 import { calculateMarketReviewOutcomes } from '../market-review-outcomes';
 import { buildMarketReviewDigest, selectLatestMarketReviews } from '../market-policy';
@@ -41,10 +41,22 @@ const parseFiniteOrNull = value => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
-const createDegradedTextEvidence = ({ source, sourceUrl, data, reason, fetchedAt = evidenceNow(), inputRefs = [] }) => (
+const addMilliseconds = (value, milliseconds) => {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : new Date(parsed.getTime() + milliseconds).toISOString();
+};
+
+const parseObservationDate = value => {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+};
+
+const createDegradedTextEvidence = ({ source, sourceUrl, data, reason, fetchedAt = evidenceNow(), observedAt = null, staleAfter = null, inputRefs = [] }) => (
   createStructuredEvidence({
     status: 'DEGRADED', source, ...(sourceUrl ? { sourceKind: 'EXTERNAL', sourceUrl } : {}),
-    provenance: 'TOOL_HANDLER_STRUCTURED_FIELDS', fetchedAt, rawOrDerived: 'DERIVED',
+    provenance: 'TOOL_HANDLER_STRUCTURED_FIELDS', fetchedAt, observedAt, staleAfter, rawOrDerived: 'DERIVED',
     reason, data, evidenceType: 'TEXT', methodVersion: 'handler-fields.v1',
     inputRefs: inputRefs.length > 0 ? inputRefs : (sourceUrl ? [sourceUrl] : [source]),
     qualityFlags: [reason],
@@ -158,18 +170,13 @@ const handleGetBatchFundData = async (ctx) => {
   try {
     const promises = (ctx.args.fundCodes || []).map(async (code) => {
       const targetUrl = `https://danjuanfunds.com/djapi/fund/${code}`;
-      const fetchUrl = ctx.settings.proxyMode === 'custom' && ctx.settings.customProxyUrl
-        ? buildProxyUrl(ctx.settings, targetUrl)
-        : buildAllOriginsUrl(targetUrl);
       try {
-        const res = await fetch(fetchUrl, { cache: 'no-store' });
-        const data = await res.json();
-        const actualData = ctx.settings.proxyMode === 'custom' ? data : JSON.parse(data.contents);
+        const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });
         return { code, actualData, success: true };
       } catch { return { code, success: false }; }
     });
     const results = await Promise.all(promises);
-    let output = '【批量数据获取结果】\n';
+    let output = `【批量基金最新确认净值】\n来源：蛋卷基金公开接口；抓取时间：${fetchedAt}\n`;
     const evidence = [];
     results.forEach(item => {
       if (item.success && item.actualData?.data) {
@@ -181,18 +188,28 @@ const handleGetBatchFundData = async (ctx) => {
         const secData = fd.sec_header_base_data || [];
         const maxDrawdown = secData.find(d => d.data_name?.includes('回撤'))?.data_value_str || '';
         const meta = [typeDesc, riskLevel ? 'R' + riskLevel : '', totShare, maxDrawdown].filter(Boolean).join(' | ');
-        output += `- ${fd.fd_name}(${fd.fd_code}) | ${meta} | 净值 ${der.unit_nav || '--'} (${der.end_date || '--'}) | 近1月 ${der.nav_grl1m || '--'}% | 近1年 ${der.nav_grl1y || '--'}%\n`;
         const nav = parseFiniteOrNull(der.unit_nav);
+        const navDate = der.end_date || null;
+        const timing = buildConfirmedNavTiming(navDate, fetchedAt);
+        output += `- ${fd.fd_name}(${fd.fd_code}) | ${meta} | 最新确认净值 ${der.unit_nav || '--'} (确认日: ${navDate || '--'}；非盘中实时估值${timing.isStale ? '；数据已过期' : ''}) | 近1月 ${der.nav_grl1m || '--'}% | 近1年 ${der.nav_grl1y || '--'}%\n`;
         const sourceUrl = `https://danjuanfunds.com/djapi/fund/${item.code}`;
-        const missingFields = [nav == null && 'unitNav', !der.end_date && 'navDate'].filter(Boolean);
+        const missingFields = [nav == null && 'unitNav', !navDate && 'navDate'].filter(Boolean);
+        const status = missingFields.length > 0 ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
         evidence.push(createStructuredEvidence({
-          status: missingFields.length === 0 ? 'READY' : 'DEGRADED',
+          status,
           source: 'Danjuan fund profile', sourceKind: 'EXTERNAL', sourceUrl,
-          provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, rawOrDerived: 'RAW',
-          reason: missingFields.length === 0 ? null : 'PARTIAL_FUND_SNAPSHOT_FIELDS',
-          data: { fundCode: fd.fd_code || item.code, fundName: fd.fd_name || null, unitNav: nav, navDate: der.end_date || null },
-          evidenceType: 'NUMERIC', unit: 'declared_per_field', grain: 'fund_daily_snapshot',
-          qualityFlags: missingFields.map(field => `MISSING_${field.toUpperCase()}`),
+          provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: timing.observedAt,
+          effectiveAvailableAt: timing.effectiveAvailableAt, staleAfter: timing.staleAfter,
+          rawOrDerived: 'RAW',
+          reason: missingFields.length > 0 ? 'PARTIAL_FUND_SNAPSHOT_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null),
+          data: { fundCode: fd.fd_code || item.code, fundName: fd.fd_name || null, unitNav: nav, navDate },
+          evidenceType: timing.observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
+          unit: 'NAV_CNY_PER_SHARE', grain: 'fund_confirmed_daily_nav',
+          qualityFlags: [
+            ...missingFields.map(field => `MISSING_${field.toUpperCase()}`),
+            ...(timing.isStale ? ['CONFIRMED_NAV_STALE'] : []),
+            'NOT_INTRADAY_ESTIMATE',
+          ],
         }));
       } else {
         output += `- 代码 ${item.code}: 数据抓取失败、代码错误或已退市。\n`;
@@ -220,28 +237,34 @@ const handleGetFundHistoryData = async (ctx) => {
   const fetchedAt = evidenceNow();
   const targetUrl = `https://api.fund.eastmoney.com/f10/lsjz?fundCode=${ctx.args.fundCode}&pageIndex=1&pageSize=30`;
   try {
-    const fetchUrl = ctx.settings.proxyMode === 'custom' && ctx.settings.customProxyUrl
-      ? buildProxyUrl(ctx.settings, targetUrl)
-      : buildAllOriginsUrl(targetUrl);
-    const res = await fetch(fetchUrl, { cache: 'no-store' });
-    const data = await res.json();
-    const actualData = ctx.settings.proxyMode === 'custom' ? data : JSON.parse(data.contents);
+    const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });
     if (actualData?.Data?.LSJZList) {
       const list = actualData.Data.LSJZList.reverse();
       const fullDates = list.map(item => item.FSRQ);
       const dates = fullDates.map(date => date.substring(5));
       const navs = list.map(item => parseFloat(item.DWJZ));
+      const latestNavDate = fullDates.at(-1) || null;
+      const timing = buildConfirmedNavTiming(latestNavDate, fetchedAt);
+      const hasInvalidFields = !latestNavDate || navs.some(value => !Number.isFinite(value));
+      const status = hasInvalidFields ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
       return {
-        output: `【成功获取近30日净值】\n日期序列: [${dates.join(',')}]\n净值序列: [${navs.join(',')}]\n👉 请直接使用这些数组数据，利用你的 QuickChart 生成图片能力为用户绘制走势图！`,
+        output: `【近30个交易日的确认净值序列】\n来源：东方财富基金净值接口；抓取时间：${fetchedAt}；最新确认日：${latestNavDate || '未知'}${timing.isStale ? '；数据已过期' : ''}\n日期序列: [${dates.join(',')}]\n净值序列: [${navs.join(',')}]\n注：为已确认日净值，不是盘中实时估值。`,
         pendingActions: [],
         evidence: [createStructuredEvidence({
-          status: navs.every(Number.isFinite) ? 'READY' : 'DEGRADED',
+          status,
           source: 'Eastmoney fund NAV history', sourceKind: 'EXTERNAL', sourceUrl: targetUrl,
-          provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, rawOrDerived: 'RAW',
-          reason: navs.every(Number.isFinite) ? null : 'PARTIAL_INVALID_NAV_VALUES',
+          provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: timing.observedAt,
+          effectiveAvailableAt: timing.effectiveAvailableAt, staleAfter: timing.staleAfter,
+          rawOrDerived: 'RAW',
+          reason: hasInvalidFields ? 'PARTIAL_INVALID_NAV_SERIES_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null),
           data: { fundCode: ctx.args.fundCode, dates: fullDates, navs: navs.map(value => Number.isFinite(value) ? value : null) },
-          evidenceType: 'NUMERIC', unit: 'NAV_CNY_PER_SHARE', grain: 'fund_daily_nav',
-          qualityFlags: navs.every(Number.isFinite) ? [] : ['PARTIAL_INVALID_NAV_VALUES'],
+          evidenceType: timing.observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
+          unit: 'NAV_CNY_PER_SHARE', grain: 'fund_confirmed_daily_nav_series',
+          qualityFlags: [
+            ...(hasInvalidFields ? ['PARTIAL_INVALID_NAV_SERIES_FIELDS'] : []),
+            ...(timing.isStale ? ['CONFIRMED_NAV_STALE'] : []),
+            'NOT_INTRADAY_ESTIMATE',
+          ],
         })],
       };
     }
@@ -1022,32 +1045,30 @@ const handleGetFundTransactionHistory = async (ctx) => {
 // 工具 16: 指数估值
 // ============================================================================
 const handleGetIndexValuation = async (ctx) => {
+  const fetchedAt = evidenceNow();
   try {
     const codes = (ctx.args.codes || '000300').split(',').map(c => c.trim()).filter(Boolean);
     if (codes.length === 0 || codes.length > 8) return { output: codes.length === 0 ? '请指定指数代码。' : '单次最多查询8个指数。', pendingActions: [] };
     const nameMap = { '000300':'沪深300','000016':'上证50','000905':'中证500','399006':'创业板指','000922':'中证红利','000001':'上证指数','399001':'深证成指','000688':'科创50','399673':'创业板50','000852':'中证1000','000903':'中证100','931009':'全指消费' };
     const evaUrl = `https://danjuanfunds.com/djapi/index_eva/dj?page=1&size=200`;
-    let evaFetchUrl = buildProxyUrl(ctx.settings, evaUrl);
-    if (ctx.settings.proxyMode !== 'custom' || !ctx.settings.customProxyUrl) evaFetchUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(evaUrl)}`;
     let evaItems = [];
-    try { const res = await fetch(evaFetchUrl, { cache: 'no-store' }); const raw = await res.text(); let d; try { d=JSON.parse(raw); } catch { if(raw.includes('contents')){ const w=JSON.parse(raw); d=typeof w.contents==='string'?JSON.parse(w.contents):w.contents; } } evaItems = d?.data?.items || []; } catch { /* valuation source is optional */ }
+    try {
+      const { data } = await fetchJsonWithProxyFallback(ctx.settings, evaUrl, { signal: ctx.signal });
+      evaItems = data?.data?.items || [];
+    } catch { /* valuation source is optional */ }
     const findByCode = (code) => evaItems.find(item => { const ic = (item.index_code||'').toUpperCase(); const c=code.toUpperCase(); return ic===c || ic==='SH'+c || ic==='SZ'+c || ic==='CSI'+c; });
     const toQtCode = (code) => (code==='000001'||code.startsWith('000')||code.startsWith('5')||code.startsWith('6')||code.startsWith('9'))?'sh'+code:'sz'+code;
     const qtCodes = codes.map(c=>toQtCode(c)).join(',');
     const priceUrl = `https://qt.gtimg.cn/q=${qtCodes}`;
-    let priceFetchUrl = buildProxyUrl(ctx.settings, priceUrl);
-    if (ctx.settings.proxyMode !== 'custom' || !ctx.settings.customProxyUrl) priceFetchUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(priceUrl)}`;
     const priceMap = {};
     try {
-      const pRes = await fetch(priceFetchUrl, { cache: 'no-store' });
-      let text;
-      if (ctx.settings.proxyMode === 'custom') { text = new TextDecoder('gbk').decode(await pRes.arrayBuffer()); }
-      else { const wrapped=await pRes.json(); const raw=wrapped.contents||''; if(raw.includes('�')){ try{ text=new TextDecoder('gbk').decode(new Uint8Array(raw.split('').map(c=>c.charCodeAt(0)))); }catch(e){ text=raw; } } else { text=raw; } }
+      const { text } = await fetchTextWithProxyFallback(ctx.settings, priceUrl, { signal: ctx.signal, encoding: 'gbk' });
       (text||'').split(';').filter(l=>l.includes('v_')).forEach(line => {
         const dataArr = line.substring(line.indexOf('="')+2, line.length-1).split('~');
         if (dataArr.length < 5) return;
         const rawCode = dataArr[2], price = parseFloat(dataArr[3]), prevClose = parseFloat(dataArr[4])||0, pct = prevClose>0 ? (price-prevClose)/prevClose*100 : 0;
-        if (rawCode && !isNaN(price)) priceMap[rawCode] = { price, pct };
+        const timing = parseTencentQuoteTimestamp(dataArr[30]);
+        if (rawCode && !isNaN(price)) priceMap[rawCode] = { price, pct, observedAt: timing?.observedAt || null };
       });
     } catch(e) {}
     const resultRecords = codes.map(code => {
@@ -1057,6 +1078,7 @@ const handleGetIndexValuation = async (ctx) => {
       const parts = [`${name}(${code})`];
       const record = {
         code, name, price: qt?.price ?? null, changePct: qt?.pct ?? null,
+        observedAt: qt?.observedAt ?? null,
         peTtm: null, pePercentilePct: null, pb: null, pbPercentilePct: null,
         roePct: null, dividendYieldPct: null, valuationBand: null,
       };
@@ -1084,16 +1106,21 @@ const handleGetIndexValuation = async (ctx) => {
       return { record, text: parts.join(' | ') };
     });
     const results = resultRecords.map(item => item.text);
+    const quoteObservedAtValues = resultRecords.map(item => item.record.observedAt).filter(Boolean);
+    const quoteObservedAt = quoteObservedAtValues.length > 0
+      ? quoteObservedAtValues.sort().at(-1)
+      : null;
+    const staleAfter = addMilliseconds(quoteObservedAt, 15 * 60 * 1000);
     return {
       output: `【指数估值快照】\n\n${results.join('\n')}`, pendingActions: [],
       evidence: [createStructuredEvidence({
         status: 'DEGRADED', source: 'Danjuan index valuation + Tencent index quote',
         sourceKind: 'EXTERNAL', sourceUrl: evaUrl, provenance: 'PROGRAM_PRECOMPUTED',
-        fetchedAt: evidenceNow(), rawOrDerived: 'DERIVED', reason: 'MISSING_SOURCE_OBSERVED_AT',
+        fetchedAt, observedAt: quoteObservedAt, staleAfter, rawOrDerived: 'DERIVED', reason: 'MISSING_VALUATION_OBSERVED_AT',
         data: { records: resultRecords.map(item => item.record), additionalSourceUrl: priceUrl },
         evidenceType: 'NUMERIC', unit: 'declared_per_field', grain: 'index_snapshot',
         methodVersion: 'index-valuation-format.v1', inputRefs: [evaUrl, priceUrl],
-        qualityFlags: ['MISSING_OBSERVED_AT', 'MIXED_UNITS_DECLARED'],
+        qualityFlags: ['MISSING_VALUATION_OBSERVED_AT', ...(quoteObservedAt ? [] : ['MISSING_QUOTE_OBSERVED_AT']), 'MIXED_UNITS_DECLARED'],
       })],
     };
   } catch (e) {
@@ -1109,12 +1136,7 @@ const handleGetCrossAssetData = async (ctx) => {
   const fetchedAt = evidenceNow();
   try {
     const fxUrl = `https://qt.gtimg.cn/q=fxUSDCNY,fxEURCNY,spAU9999`;
-    let fetchUrl = buildProxyUrl(ctx.settings, fxUrl);
-    if (ctx.settings.proxyMode !== 'custom' || !ctx.settings.customProxyUrl) fetchUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(fxUrl)}`;
-    const res = await fetch(fetchUrl, { cache: 'no-store' });
-    let text;
-    if (ctx.settings.proxyMode === 'custom') { text = new TextDecoder('gbk').decode(await res.arrayBuffer()); }
-    else { const wrapped=await res.json(); const raw=wrapped.contents||''; text=raw.includes('�') ? (()=>{ try{ return new TextDecoder('gbk').decode(new Uint8Array(raw.split('').map(c=>c.charCodeAt(0)))); }catch(e){ return raw; } })() : raw; }
+    const { text } = await fetchTextWithProxyFallback(ctx.settings, fxUrl, { signal: ctx.signal, encoding: 'gbk' });
     const parts = [];
     const observations = [];
     const tencentContract = {
@@ -1134,7 +1156,8 @@ const handleGetCrossAssetData = async (ctx) => {
             instrument: variableCode || name, assetClass: 'UNKNOWN', unit: 'SOURCE_NATIVE_UNIT',
             currency: null, quoteCurrency: null, tradingCalendar: 'UNKNOWN', timeZone: 'Asia/Shanghai',
           }),
-          name, value: price, changePct: pct, observedAt: null, fetchedAt,
+          name, value: price, changePct: pct,
+          observedAt: parseTencentQuoteTimestamp(dataArr[30])?.observedAt || null, fetchedAt,
           source: 'Tencent quote', sourceUrl: fxUrl,
         });
       }
@@ -1142,12 +1165,7 @@ const handleGetCrossAssetData = async (ctx) => {
     // 期货
     try {
       const futUrl = `https://hq.sinajs.cn/list=nf_CU0,nf_SC0`;
-      let futFetchUrl = buildProxyUrl(ctx.settings, futUrl);
-      if (ctx.settings.proxyMode !== 'custom' || !ctx.settings.customProxyUrl) futFetchUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(futUrl)}`;
-      const futRes = await fetch(futFetchUrl, { cache: 'no-store' });
-      let futText;
-      if (ctx.settings.proxyMode === 'custom') { futText = new TextDecoder('gbk').decode(await futRes.arrayBuffer()); }
-      else { const w=await futRes.json(); const r=w.contents||''; futText=r.includes('�') ? (()=>{ try{ return new TextDecoder('gbk').decode(new Uint8Array(r.split('').map(c=>c.charCodeAt(0)))); }catch(e){ return r; } })() : r; }
+      const { text: futText } = await fetchTextWithProxyFallback(ctx.settings, futUrl, { signal: ctx.signal, encoding: 'gbk' });
       (futText||'').split(';').filter(l=>l.includes('hq_str_nf_')).forEach(line => {
         const contractCode = line.match(/hq_str_nf_([^=]+)/)?.[1] || '';
         const arr = line.substring(line.indexOf('="')+2,line.length-1).split(',');
@@ -1168,12 +1186,18 @@ const handleGetCrossAssetData = async (ctx) => {
         }
       });
     } catch(e) { parts.push('期货数据暂时获取失败'); }
-    const evidence = observations.map(item => createStructuredEvidence({
-      status: 'DEGRADED', source: item.source, sourceKind: 'EXTERNAL', sourceUrl: item.sourceUrl,
-      provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, rawOrDerived: 'RAW',
-      reason: 'MISSING_SOURCE_OBSERVED_AT', data: item, evidenceType: 'NUMERIC',
-      unit: item.unit, grain: 'cross_asset_quote', qualityFlags: ['MISSING_OBSERVED_AT'],
-    }));
+    const evidence = observations.map(item => {
+      const staleAfter = addMilliseconds(item.observedAt, 15 * 60 * 1000);
+      const stale = Boolean(staleAfter && fetchedAt > staleAfter);
+      return createStructuredEvidence({
+        status: !item.observedAt ? 'DEGRADED' : (stale ? 'STALE' : 'READY'),
+        source: item.source, sourceKind: 'EXTERNAL', sourceUrl: item.sourceUrl,
+        provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: item.observedAt, staleAfter,
+        rawOrDerived: 'RAW', reason: !item.observedAt ? 'MISSING_SOURCE_OBSERVED_AT' : (stale ? 'QUOTE_STALE' : null),
+        data: item, evidenceType: 'NUMERIC', unit: item.unit, grain: 'cross_asset_quote',
+        qualityFlags: !item.observedAt ? ['MISSING_OBSERVED_AT'] : (stale ? ['QUOTE_STALE'] : []),
+      });
+    });
     if (evidence.length === 0) {
       evidence.push(createStructuredEvidence({
         status: 'MISSING', source: 'Tencent FX/Gold + Sina futures', sourceKind: 'EXTERNAL',
@@ -1197,23 +1221,21 @@ const handleGetCrossAssetData = async (ctx) => {
 // ============================================================================
 const handleGetBondMarketData = async (ctx) => {
   const fetchedAt = evidenceNow();
+  let quoteObservedAt = null;
   try {
     const parts = [
       '【信用利差：DISABLED】\n原因：指数涨跌不等于信用利差；当前数据只包含两个债券指数的价格涨跌幅，不能代表收益率利差或信用风险溢价。\n恢复条件：只有接入具有期限、评级、收益率单位和观测时点的可信利差源后才能恢复。',
     ];
     try {
       const spreadUrl = `https://qt.gtimg.cn/q=sh000012,sh000013`;
-      let sFetchUrl = buildProxyUrl(ctx.settings, spreadUrl);
-      if (ctx.settings.proxyMode !== 'custom' || !ctx.settings.customProxyUrl) sFetchUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(spreadUrl)}`;
-      const sRes = await fetch(sFetchUrl, { cache: 'no-store' });
-      let text;
-      if (ctx.settings.proxyMode === 'custom') { text = new TextDecoder('gbk').decode(await sRes.arrayBuffer()); }
-      else { const w=await sRes.json(); const r=w.contents||''; text=r.includes('�') ? (()=>{ try{ return new TextDecoder('gbk').decode(new Uint8Array(r.split('').map(c=>c.charCodeAt(0)))); }catch(e){ return r; } })() : r; }
+      const { text } = await fetchTextWithProxyFallback(ctx.settings, spreadUrl, { signal: ctx.signal, encoding: 'gbk' });
       const bondMap = {};
       (text||'').split(';').filter(l=>l.includes('v_sh')).forEach(line => {
         const arr = line.substring(line.indexOf('="')+2,line.length-1).split('~');
         if (arr.length<5) return;
         const code = arr[2], price = parseFloat(arr[3]), prevClose = parseFloat(arr[4])||0, pct = prevClose>0 ? (price-prevClose)/prevClose*100 : 0;
+        const timing = parseTencentQuoteTimestamp(arr[30]);
+        if (timing?.observedAt && (!quoteObservedAt || timing.observedAt > quoteObservedAt)) quoteObservedAt = timing.observedAt;
         if (code) bondMap[code] = pct;
       });
       const govPct = bondMap['000012'], corpPct = bondMap['000013'];
@@ -1227,7 +1249,9 @@ const handleGetBondMarketData = async (ctx) => {
       output: `【债市深度数据】\n${parts.join('\n')}`, pendingActions: [],
       evidence: [createDegradedTextEvidence({
         source: 'Tencent bond indices', sourceUrl: 'https://qt.gtimg.cn/q=sh000012,sh000013', fetchedAt,
-        reason: 'CREDIT_SPREAD_DISABLED_AND_QUOTE_OBSERVED_AT_MISSING', data: { observations: parts },
+        observedAt: quoteObservedAt, staleAfter: addMilliseconds(quoteObservedAt, 15 * 60 * 1000),
+        reason: quoteObservedAt ? 'CREDIT_SPREAD_DISABLED' : 'CREDIT_SPREAD_DISABLED_AND_QUOTE_OBSERVED_AT_MISSING',
+        data: { observations: parts },
       })],
     };
   } catch (e) {
@@ -1241,41 +1265,40 @@ const handleGetBondMarketData = async (ctx) => {
 // ============================================================================
 const handleGetMacroData = async (ctx) => {
   const fetchStartedAt = new Date().toISOString();
-  const parseMacroPayload = raw => {
-    const parsed = JSON.parse(raw);
-    if (parsed?.contents == null) return parsed;
-    return typeof parsed.contents === 'string' ? JSON.parse(parsed.contents) : parsed.contents;
-  };
   try {
     const indicators = [];
+    const observationPeriods = [];
     try {
       const cpiUrl = `https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_CPI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1`;
-      let fetchUrl = buildProxyUrl(ctx.settings, cpiUrl);
-      if (ctx.settings.proxyMode !== 'custom' || !ctx.settings.customProxyUrl) fetchUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(cpiUrl)}`;
-      const res = await fetch(fetchUrl, { cache: 'no-store' });
-      const raw = await res.text();
-      const d = parseMacroPayload(raw);
+      const { data: d } = await fetchJsonWithProxyFallback(ctx.settings, cpiUrl, { signal: ctx.signal });
       const item = d?.result?.data?.[0];
-      if (item) indicators.push(`CPI同比: ${item.NATIONAL_SAME||item.CPI_GR||item.CPI_SAME||'未知'} | 单位=% | 频率=MONTHLY | 来源=Eastmoney RPT_ECONOMY_CPI | 观测期=${item.REPORT_DATE||'MISSING'} | 来源发布时间=MISSING`);
+      if (item) {
+        const observationPeriod = item.REPORT_DATE || null;
+        if (observationPeriod) observationPeriods.push(observationPeriod);
+        indicators.push(`CPI同比: ${item.NATIONAL_SAME||item.CPI_GR||item.CPI_SAME||'未知'} | 单位=% | 频率=MONTHLY | 来源=Eastmoney RPT_ECONOMY_CPI | 观测期=${observationPeriod||'MISSING'} | 来源发布时间=MISSING`);
+      }
     } catch(e) {}
     try {
       const pmiUrl = `https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1`;
-      let fetchUrl = buildProxyUrl(ctx.settings, pmiUrl);
-      if (ctx.settings.proxyMode !== 'custom' || !ctx.settings.customProxyUrl) fetchUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(pmiUrl)}`;
-      const res = await fetch(fetchUrl, { cache: 'no-store' });
-      const raw = await res.text();
-      const d = parseMacroPayload(raw);
+      const { data: d } = await fetchJsonWithProxyFallback(ctx.settings, pmiUrl, { signal: ctx.signal });
       const item = d?.result?.data?.[0];
-      if (item) { const pmi = parseFloat(item.PMI_GR||item.PMI||item.MAKE_INDEX||item.MANUFACTURING_PMI); if (!isNaN(pmi)) indicators.push(`制造业PMI: ${pmi} | 单位=INDEX_POINT | 频率=MONTHLY | 来源=Eastmoney RPT_ECONOMY_PMI | 观测期=${item.REPORT_DATE||'MISSING'} | 来源发布时间=MISSING | 状态=${pmi>50?'扩张':pmi<50?'收缩':'荣枯线'}`); }
+      if (item) {
+        const observationPeriod = item.REPORT_DATE || null;
+        if (observationPeriod) observationPeriods.push(observationPeriod);
+        const pmi = parseFloat(item.PMI_GR||item.PMI||item.MAKE_INDEX||item.MANUFACTURING_PMI);
+        if (!isNaN(pmi)) indicators.push(`制造业PMI: ${pmi} | 单位=INDEX_POINT | 频率=MONTHLY | 来源=Eastmoney RPT_ECONOMY_PMI | 观测期=${observationPeriod||'MISSING'} | 来源发布时间=MISSING | 状态=${pmi>50?'扩张':pmi<50?'收缩':'荣枯线'}`);
+      }
     } catch(e) {}
     indicators.push('M2/社融/LPR：请读取本轮【预计算量化数据快照】；若状态为 MISSING/DEGRADED，必须原样报告 DATA_GAP，不得用搜索结果或心算补齐。');
     const requestCompletedAt = new Date().toISOString();
+    const observedAt = observationPeriods.map(parseObservationDate).filter(Boolean).sort().at(-1) || null;
     return {
       output: `【宏观经济指标快照】\n抓取开始=${fetchStartedAt} | 请求完成=${requestCompletedAt}\n\n${indicators.join('\n\n')}\n\n📌 CPI<2%=低通胀 | PMI>50=经济扩张`,
       pendingActions: [],
       evidence: [createDegradedTextEvidence({
         source: 'Eastmoney CPI/PMI datasets',
         sourceUrl: 'https://datacenter-web.eastmoney.com/api/data/v1/get', fetchedAt: fetchStartedAt,
+        observedAt, staleAfter: addMilliseconds(observedAt, 45 * 24 * 60 * 60 * 1000),
         reason: 'MISSING_SOURCE_PUBLICATION_TIME_AND_NATIVE_FIELD_RECORDS', data: { indicators, requestCompletedAt },
       })],
     };
