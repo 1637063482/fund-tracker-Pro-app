@@ -30,7 +30,11 @@ const sha256 = (path) => createHash('sha256').update(readFileSync(resolve(repoRo
 
 const auditedHead = git('rev-parse', 'HEAD');
 const originMain = git('rev-parse', 'origin/main');
-const dirtyPathsBeforeGeneration = git('status', '--porcelain').split(/\r?\n/).filter(Boolean);
+const generatedReportPath = `artifacts/llm-data-audit-post-remediation-${reportDate}/report.html`;
+const dirtyPathsBeforeGeneration = git('status', '--porcelain')
+  .split(/\r?\n/)
+  .filter(Boolean)
+  .filter(line => !line.includes(generatedReportPath));
 const baselineSha = 'd321069f120c320bdef7c41acc45d5513b2b74e7';
 
 const historicalInputs = [
@@ -132,7 +136,7 @@ const inputs = [
   { order: 1, item: 'audited HEAD', value: auditedHead, note: '生成 artifact 前的已提交代码与文档基线' },
   { order: 2, item: 'origin/main', value: originMain, note: '比较用远端主线快照；未执行 fetch/pull/push' },
   { order: 3, item: 'ESLint baseline', value: baselineSha, note: 'file+rule 与 diff-aware 固定比较基线' },
-  { order: 4, item: 'dirty paths before generation', value: dirtyPathsBeforeGeneration.length ? dirtyPathsBeforeGeneration.join(' | ') : '(clean)', note: '产物生成前工作树状态' },
+  { order: 4, item: 'dirty paths before generation', value: dirtyPathsBeforeGeneration.length ? dirtyPathsBeforeGeneration.join(' | ') : '(clean)', note: `产物生成前工作树状态；预期输出 ${generatedReportPath} 不计入输入脏路径` },
   ...historicalInputs.map((path, index) => ({ order: index + 5, item: path, value: sha256(path), note: path.includes('2026-08-09') ? '重建/修订历史快照，不称不可变原件' : '本次再审计输入哈希' })),
 ];
 
