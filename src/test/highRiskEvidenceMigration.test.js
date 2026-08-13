@@ -17,8 +17,30 @@ describe('high-risk evidence migration', () => {
       const batch = await HANDLER_MAP.get('get_batch_fund_data')({ args: { fundCodes: ['000001', '000002'] }, settings });
 
       expect(realtime.evidence[0]).toMatchObject({ contractState: 'STRUCTURED', status: 'READY' });
+      expect(realtime.output).toContain('最新确认净值');
+      expect(realtime.output).not.toContain('实时净值');
+      expect(realtime.evidence[0]).toMatchObject({
+        evidenceType: 'MARKET_OBSERVATION', observedAt: '2026-08-12T07:00:00.000Z',
+        effectiveAvailableAt: expect.any(String), staleAfter: expect.any(String),
+      });
       expect(batch.evidence).toHaveLength(2);
       batch.evidence.forEach(item => expect(item.contractState).toBe('STRUCTURED'));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('marks an old confirmed NAV stale instead of presenting it as current', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({
+      data: { fd_code: '000001', fd_name: '旧净值基金', fund_derived: { unit_nav: '1.2', end_date: '2020-01-02' } },
+    })));
+    try {
+      const result = await HANDLER_MAP.get('get_realtime_fund_data')({
+        args: { fundCode: '000001' },
+        settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy/?url={{url}}' },
+      });
+      expect(result.evidence[0].status).toBe('STALE');
+      expect(result.output).toContain('确认日');
     } finally {
       vi.unstubAllGlobals();
     }

@@ -26,6 +26,8 @@ describe('get_bond_market_data', () => {
     expect(result.output).toContain('企债指数(000013): +0.20%');
     expect(result.output).toContain('不代表收益率利差或信用风险溢价');
     expect(result.output).not.toContain('15bp');
+    expect(result.output).not.toContain('已在大盘雷达中注入');
+    expect(result.output).toContain('仅以本轮上下文实际附带的 EvidenceEnvelope 为准');
     expect(result.output).not.toMatch(/信用利差.*(?:收窄|走阔)|(?:收窄|走阔).*信用利差/);
   });
 

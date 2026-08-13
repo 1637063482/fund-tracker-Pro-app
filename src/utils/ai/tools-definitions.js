@@ -9,7 +9,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_realtime_fund_data",
-      description: "获取单只公募基金的最新净值、同类排名、阶段涨跌幅。≤3只，≥4只用get_batch_fund_data。",
+      description: "获取单只公募基金的最新确认日净值、同类排名、阶段涨跌幅；不是盘中实时估值。≤3只，≥4只用get_batch_fund_data。",
       parameters: { type: "object", properties: { fundCode: { type: "string", description: "6位数基金代码" } }, required: ["fundCode"] }
     }
   });
@@ -539,7 +539,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_market_microstructure",
-      description: "按需获取A股盘中微观结构线索（银行间流动性、期指基差、回购利率）。数据来源、合约或时间不完整时只能报告缺口；结果仅供人工复核，不能单独触发熔断、自动减仓或改变市场风险许可。",
+      description: "按需获取A股盘中微观结构线索（GC001/GC007交易所回购代理、期指基差）。交易所回购代理不得等同银行间DR利率；数据来源、合约或时间不完整时只能报告缺口，不能单独触发熔断、自动减仓或改变市场风险许可。",
       parameters: {
         type: "object",
         properties: {},

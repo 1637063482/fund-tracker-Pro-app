@@ -17,7 +17,7 @@ const SKILL_LIBRARY = `
 ▸ F. 交易流水 (1个): get_fund_transaction_history(完整历史买卖流水,持仓摘要不含明细)
 ▸ G. 宏观与估值 (4个,市场复核按需调用): get_index_valuation(PE/PB/ROE/股息率/历史分位,最多8个指数) / get_cross_asset_data(USD/CNY/沪铜/原油/黄金) / get_bond_market_data(国债/企债指数涨跌幅；信用风险溢价判断 DISABLED) / get_macro_data(CPI/PMI)
 ▸ H. 风险指标 (1个): get_fund_risk_metrics(仅在显式兼容的 CN 价格指数/ETF 基准、至少20个同日收益率样本可用时，返回 Beta/Alpha/下行风险/跟踪误差/Sharpe 与峰谷回撤；否则 MISSING)
-▸ I. 微观结构 (1个,仅作盘中复核线索): get_market_microstructure(银行间流动性GC001/GC007+期指IM/IF/IC基差升贴水+综合定性信号；不能单独熔断或改变许可)
+▸ I. 微观结构 (1个,仅作盘中复核线索): get_market_microstructure(GC001/GC007交易所回购代理+期指IM/IF/IC基差；不得等同银行间DR利率，不能单独熔断或改变许可)
 ▸ J. 市场复核快照 (2个): get_recent_scores(读取精简决策摘要：收盘正式许可、7/20日情景、入场计划与已到期结果) / store_scoring_snapshot(保存盘中预警或收盘正式复核；完整来源与账户审计信息仅供追溯)
 
 ▸ 工具调用铁律：

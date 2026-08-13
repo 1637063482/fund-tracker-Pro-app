@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   CIO_RISK_POLICY_PROMPT,
@@ -96,6 +96,32 @@ describe('equity market risk policy', () => {
     expect(microstructureTool.function.description).not.toContain('F3');
     expect(TOOL_LABELS.get_recent_scores).toContain('市场复核');
     expect(TOOL_LABELS.store_scoring_snapshot).toContain('市场复核');
+  });
+
+  it('labels GC001 and GC007 as exchange-repo proxies rather than interbank DR rates', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        liquidity: {
+          ON_level: 'normal', ON_rate: 1.2, ON_change_bp: 1,
+          DR007_proxy_level: 'normal', DR007_proxy_rate: 1.8, DR007_change_bp: 2,
+        },
+        derivatives: {}, overall_signal: 'N/A',
+      }),
+    }));
+    try {
+      const result = await HANDLER_MAP.get('get_market_microstructure')({
+        args: {}, settings: { cfWorkerUrl: 'https://worker.example' },
+      });
+      const tool = defineTools({}).find(item => item.function.name === 'get_market_microstructure');
+      expect(result.output).toContain('交易所回购代理');
+      expect(result.output).not.toContain('银行间流动性');
+      expect(result.output).not.toContain('DR007');
+      expect(tool.function.description).toContain('交易所回购代理');
+      expect(tool.function.description).not.toContain('银行间流动性');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('requires a verifiable fund candidate before creating a market opportunity plan', () => {

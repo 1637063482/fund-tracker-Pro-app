@@ -11,7 +11,7 @@ export const buildReasoningConfig = (effort) => {
 
 // 工具名称 → 用户友好状态提示
 export const TOOL_LABELS = {
-  'get_realtime_fund_data': '📊 读取实时净值…',
+  'get_realtime_fund_data': '📊 读取最新确认净值…',
   'get_batch_fund_data': '📊 批量拉取基金数据…',
   'get_fund_history_data': '📈 回溯历史走势…',
   'get_fund_comparison': '⚖️ 多维度对比分析…',

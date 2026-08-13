@@ -20,6 +20,22 @@ import { themeColors, getThemeColor } from './colors';
 const RELATIVE_TIME_RE = /(?:[今明后昨](?:天|日|晚|早|晨|儿)|(?:本|上|下|下下)(?:个)?(?:周|礼拜|星期)[一二三四五六日天]?|(?:本|上|下|下下)(?:个)?(?:月|季度|半年|年)|(?:过)[几两三](?:天|周|个月)|(?:年|月|季|周)(?:初|末|底)|[一二三四五六七八九十两叁\d]+\s*(?:天|周|个月|年|小时)后|近期|短期内)/;
 
 const evidenceNow = () => new Date().toISOString();
+const parseConfirmedNavDate = value => {
+  const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const observedAt = new Date(`${value}T15:00:00+08:00`);
+  return Number.isNaN(observedAt.getTime()) ? null : observedAt.toISOString();
+};
+const buildConfirmedNavTiming = (navDate, fetchedAt) => {
+  const observedAt = parseConfirmedNavDate(navDate);
+  const staleAfter = observedAt ? new Date(new Date(observedAt).getTime() + (4 * 24 * 60 * 60 * 1000)).toISOString() : null;
+  return {
+    observedAt,
+    effectiveAvailableAt: fetchedAt,
+    staleAfter,
+    isStale: Boolean(staleAfter && fetchedAt > staleAfter),
+  };
+};
 const parseFiniteOrNull = value => {
   const parsed = Number.parseFloat(value);
   return Number.isFinite(parsed) ? parsed : null;
@@ -51,7 +67,7 @@ const createActionAcknowledgementEvidence = (actionType, data) => createStructur
 });
 
 // ============================================================================
-// 工具 1: 单基实时净值
+// 工具 1: 单基最新确认净值
 // ============================================================================
 const handleGetRealtimeFundData = async (ctx) => {
   const fetchedAt = evidenceNow();
@@ -91,26 +107,34 @@ const handleGetRealtimeFundData = async (ctx) => {
       const metaStr = meta.join(' | ');
 
       const output = `【基金名称】${fd.fd_name} (${fd.fd_code})
-${metaStr ? '【基金概况】' + metaStr + '\n' : ''}【最新净值】${der.unit_nav || '未知'} (更新日期: ${der.end_date || '未知'})
+${metaStr ? '【基金概况】' + metaStr + '\n' : ''}【最新确认净值】${der.unit_nav || '未知'} (确认日: ${der.end_date || '未知'}；不是盘中实时估值)
 【近1月】${der.nav_grl1m || '--'}% | 【近3月】${der.nav_grl3m || '--'}% | 【近6月】${der.nav_grl6m || '--'}%
 【近1年】${der.nav_grl1y || '--'}% (同类排名: ${der.srank_l1y || '未知'}) | 【近3年】${der.nav_grl3y || '--'}% (同类排名: ${der.srank_l3y || '未知'})
 【成立以来】${der.nav_grbase || '--'}%`;
       const nav = parseFiniteOrNull(der.unit_nav);
       const navDate = der.end_date || null;
+      const timing = buildConfirmedNavTiming(navDate, fetchedAt);
       const missingFields = [!fd.fd_code && 'fundCode', nav == null && 'unitNav', !navDate && 'navDate'].filter(Boolean);
+      const status = missingFields.length > 0 ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
       return {
         output, pendingActions: [], evidence: [createStructuredEvidence({
-          status: missingFields.length === 0 ? 'READY' : 'DEGRADED',
+          status,
           source: 'Danjuan fund profile', sourceKind: 'EXTERNAL', sourceUrl: targetUrl,
-          provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, rawOrDerived: 'RAW',
-          reason: missingFields.length === 0 ? null : 'PARTIAL_FUND_SNAPSHOT_FIELDS',
+          provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: timing.observedAt,
+          effectiveAvailableAt: timing.effectiveAvailableAt, staleAfter: timing.staleAfter,
+          rawOrDerived: 'RAW',
+          reason: missingFields.length > 0 ? 'PARTIAL_FUND_SNAPSHOT_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null),
           data: {
             fundCode: fd.fd_code || ctx.args.fundCode, fundName: fd.fd_name || null,
             unitNav: nav, navDate, type: typeDesc || null, riskLevel: riskLevel || null,
             fundSize: fundSize || null, manager: manager || null, subscribeFee: effectiveFee || null,
           },
-          evidenceType: 'NUMERIC', unit: 'declared_per_field', grain: 'fund_daily_snapshot',
-          qualityFlags: missingFields.map(field => `MISSING_${field.toUpperCase()}`),
+          evidenceType: 'MARKET_OBSERVATION', unit: 'NAV_CNY_PER_SHARE', grain: 'fund_confirmed_daily_nav',
+          qualityFlags: [
+            ...missingFields.map(field => `MISSING_${field.toUpperCase()}`),
+            ...(timing.isStale ? ['CONFIRMED_NAV_STALE'] : []),
+            'NOT_INTRADAY_ESTIMATE',
+          ],
         })],
       };
     }
@@ -1198,7 +1222,7 @@ const handleGetBondMarketData = async (ctx) => {
         parts.push(`【债券指数涨跌幅】\n国债指数(000012): ${govPct > 0 ? '+' : ''}${govPct.toFixed(2)}% | 企债指数(000013): ${corpIndex}\n单位：百分比；仅为指数表现，不代表收益率利差或信用风险溢价。`);
       }
     } catch { parts.push('债券指数涨跌幅数据暂不可用。'); }
-    parts.push('\n📌 国债ETF价格数据(511260/511090)已在大盘雷达中注入，请结合分析。');
+    parts.push('\n📌 国债 ETF(511260/511090)仅以本轮上下文实际附带的 EvidenceEnvelope 为准；本工具不保证雷达已开启或相关报价可用。');
     return {
       output: `【债市深度数据】\n${parts.join('\n')}`, pendingActions: [],
       evidence: [createDegradedTextEvidence({
@@ -1652,12 +1676,12 @@ const handleGetMarketMicrostructure = async (ctx) => {
 
     // 压缩为精炼文本注入 AI — 只提供原始数据，不做定性判断
     let output = `${formatResultProvenance(RESULT_PROVENANCE.HUMAN_REVIEW)}\n【深度微观结构探测】\n`;
-    // 银行间流动性
+    // 交易所回购代理；不得等同于银行间 DR 利率。
     if (data.liquidity?.ON_level != null) {
-      output += `├ 隔夜利率(GC001): ${data.liquidity.ON_rate?.toFixed(3)}% | 水位: ${data.liquidity.ON_level} (日变${data.liquidity.ON_change_bp ?? '?'}bp)\n`;
+      output += `├ 交易所隔夜回购代理(GC001): ${data.liquidity.ON_rate?.toFixed(3)}% | 水位: ${data.liquidity.ON_level} (日变${data.liquidity.ON_change_bp ?? '?'}bp)\n`;
     }
     if (data.liquidity?.DR007_proxy_level != null) {
-      output += `├ 7日利率(GC007): ${data.liquidity.DR007_proxy_rate?.toFixed(3)}% | 水位: ${data.liquidity.DR007_proxy_level} (日变${data.liquidity.DR007_change_bp ?? '?'}bp)\n`;
+      output += `├ 交易所7日回购代理(GC007): ${data.liquidity.DR007_proxy_rate?.toFixed(3)}% | 水位: ${data.liquidity.DR007_proxy_level} (日变${data.liquidity.DR007_change_bp ?? '?'}bp)\n`;
     }
     // 期指基差 — 只给原始数据
     for (const [key, fut] of Object.entries(data.derivatives || {})) {
@@ -1666,7 +1690,7 @@ const handleGetMarketMicrostructure = async (ctx) => {
       }
     }
     output += `└ 旗标: ${data.overall_signal || 'N/A'}`;
-    output += `\n\n📌 使用限制：以上是当前时点的原始线索。涨跌家数/涨跌比请从上下文【市场真实情绪】读取；此处仅提供流动性/期指维度。没有可回放历史、合约口径或时间序列时，必须列为数据缺口，不能单独改变市场风险许可、触发熔断或强制减仓。`;
+    output += `\n\n📌 使用限制：GC001/GC007 是交易所回购代理，不是银行间 DR 利率。以上只是原始线索；没有可回放历史、合约口径或时间序列时，必须列为数据缺口，不能单独改变市场风险许可、触发熔断或强制减仓。`;
 
     const fetchedAt = evidenceNow();
     return {
