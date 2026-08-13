@@ -31,7 +31,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_fund_comparison",
-      description: "横向对比2-5只基金：收益/排名/回撤/波动率/费率/规模/经理/相关性矩阵，输出综合评级。选基/换仓/阵型补充的核心工具。",
+      description: "横向对比2-5只基金的基础资料、最新净值、阶段表现和费率。【基金关系与风险派生判断：DISABLED】只有完成日期对齐收益率、兼容基准和经测试的回撤逻辑后才能恢复。",
       parameters: {
         type: "object",
         properties: {
@@ -393,7 +393,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_fund_risk_metrics",
-      description: "计算基金风险指标：年化收益/波动率/Sharpe/MDD(最大回撤+恢复天数)/vs基准(超额收益+跟踪误差+IR信息比率)。用于击球区MDD约束和选基决策。",
+      description: "【基金风险派生指标：DISABLED】当前算法不可靠；仍可通过其他工具读取基金基础资料和明确来源的原始净值序列。只有完成日期对齐收益率、兼容基准和经测试的回撤逻辑后才能恢复。",
       parameters: {
         type: "object",
         properties: {

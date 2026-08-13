@@ -181,35 +181,6 @@ const handleGetFundComparison = async (ctx) => {
     }));
     const validFunds = fundDataList.filter(Boolean);
     if (validFunds.length < 2) return { output: '至少需要2只有效基金数据才能对比。', pendingActions: [] };
-    const navSeries = await Promise.all(validFunds.map(async (f) => {
-      try {
-        const targetUrl = `https://api.fund.eastmoney.com/f10/lsjz?fundCode=${f.code}&pageIndex=1&pageSize=30`;
-        const fetchUrl = ctx.settings.proxyMode === 'custom' && ctx.settings.customProxyUrl
-          ? buildProxyUrl(ctx.settings, targetUrl) : buildAllOriginsUrl(targetUrl);
-        const res = await fetch(fetchUrl, { cache: 'no-store' });
-        const data = await res.json();
-        const actualData = ctx.settings.proxyMode === 'custom' ? data : JSON.parse(data.contents);
-        return (actualData?.Data?.LSJZList || []).map(item => parseFloat(item.DWJZ)).filter(v => !isNaN(v)).reverse();
-      } catch { return []; }
-    }));
-    validFunds.forEach((f, i) => {
-      const navs = navSeries[i] || [];
-      if (navs.length >= 5) {
-        const dailyReturns = [];
-        for (let j = 1; j < navs.length; j++) dailyReturns.push((navs[j] - navs[j-1]) / navs[j-1]);
-        const mean = dailyReturns.reduce((a, b) => a + b, 0) / dailyReturns.length;
-        const variance = dailyReturns.reduce((s, r) => s + (r - mean) ** 2, 0) / dailyReturns.length;
-        f.volatility = Math.sqrt(variance) * Math.sqrt(252) * 100;
-        const minNav = Math.min(...navs), maxNav = Math.max(...navs);
-        f.percentile = maxNav > minNav ? ((f.nav - minNav) / (maxNav - minNav)) * 100 : 50;
-        let peak = navs[0], mdd = 0;
-        for (const n of navs) { if (n > peak) peak = n; const dd = (peak - n) / peak; if (dd > mdd) mdd = dd; }
-        f.maxDrawdown = (mdd * 100).toFixed(2) + '%';
-      }
-      f.sharpeProxy = f.volatility > 0 ? ((f.returns.y1 - 2.0) / f.volatility).toFixed(2) : 'N/A';
-      f.volatility = f.volatility.toFixed(2) + '%';
-      f.percentile = f.percentile.toFixed(0) + '%';
-    });
     let output = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}\n【多基金横向对比报告】\n\n`;
     const cols = validFunds.map(f => (f.name||'').length > 10 ? f.name.substring(0,9)+'..' : f.name).join(' | ');
     output += `指标 | ${cols}\n---|---|---\n代码 | ${validFunds.map(f=>f.code).join(' | ')}\n`;
@@ -220,29 +191,8 @@ const handleGetFundComparison = async (ctx) => {
     output += `近6月 | ${validFunds.map(f=>(f.returns.m6>0?'+':'')+f.returns.m6.toFixed(2)+'%').join(' | ')}\n`;
     output += `近1年 | ${validFunds.map(f=>(f.returns.y1>0?'+':'')+f.returns.y1.toFixed(2)+'%').join(' | ')}\n`;
     output += `近3年 | ${validFunds.map(f=>(f.returns.y3>0?'+':'')+f.returns.y3.toFixed(2)+'%').join(' | ')}\n`;
-    output += `最大回撤(30日) | ${validFunds.map(f=>f.maxDrawdown).join(' | ')}\n`;
-    output += `波动率(年化) | ${validFunds.map(f=>f.volatility).join(' | ')}\n`;
-    output += `Sharpe估 | ${validFunds.map(f=>f.sharpeProxy).join(' | ')}\n`;
     output += `申购费率 | ${validFunds.map(f=>f.subscribeFee).join(' | ')}\n`;
-    // 相关性矩阵
-    if (navSeries.every(n => n.length >= 20)) {
-      output += '\n【相关性矩阵】\n';
-      const names = validFunds.map(f => f.name.length > 8 ? f.name.substring(0,7)+'..' : f.name);
-      output += '          ' + names.join('    ') + '\n';
-      for (let i = 0; i < validFunds.length; i++) {
-        const row = [names[i]];
-        for (let j = 0; j < validFunds.length; j++) {
-          if (i === j) { row.push('1.00'); continue; }
-          const a = navSeries[i], b = navSeries[j], n = Math.min(a.length, b.length);
-          const aS = a.slice(0,n), bS = b.slice(0,n);
-          const mA = aS.reduce((s,v)=>s+v,0)/n, mB = bS.reduce((s,v)=>s+v,0)/n;
-          let cov=0, vA=0, vB=0;
-          for (let k=0; k<n; k++) { const da=aS[k]-mA, db=bS[k]-mB; cov+=da*db; vA+=da*da; vB+=db*db; }
-          row.push(vA>0&&vB>0 ? (cov/Math.sqrt(vA*vB)).toFixed(2) : 'N/A');
-        }
-        output += row.join('  ') + '\n';
-      }
-    }
+    output += '\n【未经验证基金派生判断：DISABLED】\n原因：当前算法使用 NAV 水平或数组位置对齐，不能支持基金间关系、分散度或风险决策。\n仍可读取：基金基础资料、最新净值、阶段表现和费率。\n恢复条件：只有完成日期对齐收益率、兼容基准和经测试的回撤逻辑后才能恢复。\n';
     return { output, pendingActions: [] };
   } catch (e) {
     return { output: '基金对比引擎异常: ' + e.message, pendingActions: [] };
@@ -1061,7 +1011,13 @@ const handleUpsertMarketOpportunities = async (ctx) => {
 // ============================================================================
 // 工具 22: 基金风险指标 — Sharpe / MDD / IR / 跟踪误差
 // ============================================================================
-const handleGetFundRiskMetrics = async (ctx) => {
+const handleGetFundRiskMetrics = async () => {
+  return {
+    output: '【基金风险派生指标：DISABLED】\n原因：当前算法不可靠，尚未完成日期对齐收益率、兼容基准和经测试的回撤逻辑。\n仍可读取：基金基础资料和明确来源的原始净值序列。\n恢复条件：只有完成日期对齐收益率、兼容基准和经测试的回撤逻辑后才能恢复。',
+    pendingActions: [],
+  };
+
+  /* Retired algorithm retained only as Batch 2 repair reference; it is not executable.
   try {
     const fundCode = ctx.args.fundCode;
     const benchmarkCode = ctx.args.benchmark || 'sh000001'; // 默认上证
@@ -1094,7 +1050,7 @@ const handleGetFundRiskMetrics = async (ctx) => {
       for (let i = 1; i < bmCloses.length; i++) {
         if (bmCloses[i - 1] > 0) benchmarkReturns.push((bmCloses[i] - bmCloses[i - 1]) / bmCloses[i - 1]);
       }
-    } catch (e) { /* 基准失败不影响主要计算 */ }
+    } catch (e) { 基准失败不影响主要计算 }
 
     // 计算日收益率
     const dailyReturns = [];
@@ -1176,6 +1132,7 @@ const handleGetFundRiskMetrics = async (ctx) => {
   } catch (e) {
     return { output: `风险指标计算异常: ${e.message}`, pendingActions: [] };
   }
+  */
 };
 
 // HANDLER_MAP — 策略模式映射表
