@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import revisionArtifact from '../../artifacts/llm-data-audit-revision-2026-08-12/artifact.json';
 import remediationMatrix from '../../docs/ai/LLM_DATA_REMEDIATION_MATRIX.md?raw';
+import reportGenerator from '../../scripts/audit/generate-llm-post-remediation.mjs?raw';
 import {
   EXPECTED_AUDIT_COUNTS,
   assertAuditFindingContract,
@@ -46,6 +47,13 @@ describe('audit classification summary', () => {
     rows.forEach((cells) => {
       expect(cells).toHaveLength(8);
       expect(cells[3]).not.toBe('');
+    });
+  });
+
+  it('declares PortfolioChat as the primary runtime acceptance scope', () => {
+    [remediationMatrix, reportGenerator].forEach((document) => {
+      expect(document).toMatch(/PortfolioChat.*主验收/);
+      expect(document).toMatch(/一键分析.*次要旁路/);
     });
   });
 });

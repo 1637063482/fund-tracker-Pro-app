@@ -156,11 +156,11 @@ const artifact = {
     version: 1,
     surface: 'report',
     title: 'Fund Tracker Pro LLM 数据整改再审计（2026-08-13）',
-    description: `对 ${totalCount} 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。`,
+    description: `以 PortfolioChat 普通投资助手为主验收对象，对 ${totalCount} 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。`,
     generatedAt,
     blocks: [
       { id: 'title', type: 'markdown', body: '# Fund Tracker Pro LLM 数据整改再审计（2026-08-13）' },
-      { id: 'technical_summary', type: 'markdown', body: `## 结论：代码层已安全收口，但尚不能部署启用一键分析\n\n${totalCount} 项发现的分类仍为 **${confirmedCount} 项已确认代码缺陷、${pendingCount} 项待决策/外部证据、${boundaryCount} 项待接受架构边界**。${confirmedCount} 项代码缺陷均已在代码边界关闭或安全禁用；全量 **84 files / 439 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：一键分析开关继续关闭，真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。` },
+      { id: 'technical_summary', type: 'markdown', body: `## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 \`PortfolioChat\` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n${totalCount} 项发现的分类仍为 **${confirmedCount} 项已确认代码缺陷、${pendingCount} 项待决策/外部证据、${boundaryCount} 项待接受架构边界**。${confirmedCount} 项代码缺陷均已在代码边界关闭或安全禁用；全量 **84 files / 439 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。` },
       { id: 'status_heading', type: 'markdown', body: `## ${confirmedCount} 项代码风险已被隔离，${pendingCount + boundaryCount} 项决策边界仍保持显式未完成\n\n“代码关闭”包括修正确定性算法和 fail-closed/禁用不可靠能力。它不代表真实信用利差、VIX、VR、北向字段或 POC/VA 数据产品已经恢复。` },
       { id: 'classification_chart_block', type: 'chart', chartId: 'classification_chart' },
       { id: 'status_table_block', type: 'table', tableId: 'status_table' },

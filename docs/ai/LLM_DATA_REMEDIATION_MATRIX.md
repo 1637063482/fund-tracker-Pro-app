@@ -4,6 +4,8 @@
 
 本矩阵对应 `2026-08-13` 的当前工作基线，代码基准为 `4574e959fcf2239993e7ba29959a317612c8e17e`，比较基准为 `d321069f120c320bdef7c41acc45d5513b2b74e7`。
 
+右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。
+
 - `20 CONFIRMED_CODE_DEFECTS`：全部已在代码层消除不安全输出，或以 fail-closed/禁用状态隔离；其中若干能力仍等待真实 Provider、浏览器或数据产品验收。
 - `2 PENDING_DECISION_OR_EXTERNAL_EVIDENCE`：DEC-01 目标金额语义、DEC-02 北向字段语义。
 - `1 ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE`：Archive V2 是否接入 LLM。
