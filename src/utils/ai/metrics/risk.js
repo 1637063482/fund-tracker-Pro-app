@@ -201,6 +201,11 @@ export const calculateBenchmarkRiskMetrics = (fundPrices, benchmarkPrices, {
       ? 'DEGRADED'
       : 'READY',
     reason: aligned.reason || drawdown.reason || sharpe.reason || null,
+    qualityFlags: [...new Set([
+      ...(aligned.qualityFlags || []),
+      ...(drawdown.qualityFlags || []),
+      ...(sharpe.qualityFlags || []),
+    ])],
     sampleSize: points.length,
     asOf: aligned.asOf,
     beta,

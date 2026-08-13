@@ -60,6 +60,25 @@ const parseFiniteOrNull = value => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
+const normalizeHistoricalNavRows = rows => {
+  const seenDates = new Set();
+  let invalidCount = 0;
+  const normalizedRows = (Array.isArray(rows) ? rows : []).map(item => {
+    const date = String(item?.FSRQ || '').trim();
+    const value = parseFiniteOrNull(item?.DWJZ);
+    const validDate = Boolean(parseConfirmedNavDate(date));
+    const duplicateDate = validDate && seenDates.has(date);
+    if (!validDate || value == null || duplicateDate) invalidCount += 1;
+    if (validDate) seenDates.add(date);
+    return { date, value, valid: validDate && value != null && !duplicateDate };
+  });
+  return {
+    rows: normalizedRows,
+    invalidCount,
+    validRows: normalizedRows.filter(row => row.valid),
+  };
+};
+
 const missingFieldFlag = field => `MISSING_${String(field).replace(/[A-Z]/g, letter => `_${letter}`).toUpperCase()}`;
 
 const addMilliseconds = (value, milliseconds) => {
@@ -285,13 +304,14 @@ const handleGetFundHistoryData = async (ctx) => {
   try {
     const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });
     if (actualData?.Data?.LSJZList) {
-      const list = actualData.Data.LSJZList.reverse();
-      const fullDates = list.map(item => item.FSRQ);
+      const list = [...actualData.Data.LSJZList].reverse();
+      const normalized = normalizeHistoricalNavRows(list);
+      const fullDates = normalized.rows.map(item => item.date);
       const dates = fullDates.map(date => date.substring(5));
-      const navs = list.map(item => parseFiniteOrNull(item.DWJZ));
+      const navs = normalized.rows.map(item => item.valid ? item.value : null);
       const latestNavDate = fullDates.at(-1) || null;
       const timing = buildConfirmedNavTiming(latestNavDate, fetchedAt);
-      const hasInvalidFields = !latestNavDate || !timing.observedAt || navs.some(value => !Number.isFinite(value));
+      const hasInvalidFields = !latestNavDate || !timing.observedAt || normalized.invalidCount > 0;
       const status = hasInvalidFields ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
       return {
         output: `【近30个交易日的确认净值序列】\n来源：东方财富基金净值接口；抓取时间：${fetchedAt}；最新确认日：${latestNavDate || '未知'}${timing.isStale ? '；数据已过期' : ''}\n日期序列: [${dates.join(',')}]\n净值序列: [${navs.join(',')}]\n注：为已确认日净值，不是盘中实时估值。`,
@@ -302,12 +322,12 @@ const handleGetFundHistoryData = async (ctx) => {
           provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: timing.observedAt,
           effectiveAvailableAt: timing.effectiveAvailableAt, staleAfter: timing.staleAfter,
           rawOrDerived: 'RAW',
-          reason: hasInvalidFields ? 'PARTIAL_INVALID_NAV_SERIES_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null),
+          reason: hasInvalidFields ? 'INVALID_NAV_HISTORY_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null),
           data: { fundCode: ctx.args.fundCode, dates: fullDates, navs: navs.map(value => Number.isFinite(value) ? value : null) },
           evidenceType: timing.observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
           unit: 'NAV_CNY_PER_SHARE', grain: 'fund_confirmed_daily_nav_series',
           qualityFlags: [
-            ...(hasInvalidFields ? ['PARTIAL_INVALID_NAV_SERIES_FIELDS'] : []),
+            ...(hasInvalidFields ? ['INVALID_NAV_HISTORY_FIELDS'] : []),
             ...(timing.isStale ? ['CONFIRMED_NAV_STALE'] : []),
             'NOT_INTRADAY_ESTIMATE',
           ],
@@ -393,14 +413,14 @@ const handleGetFundComparison = async (ctx) => {
       try {
         const targetUrl = `https://api.fund.eastmoney.com/f10/lsjz?fundCode=${fund.code}&pageIndex=1&pageSize=30`;
         const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });
-        const series = (actualData?.Data?.LSJZList || []).map(item => ({
-          date: item.FSRQ,
-          value: Number(item.DWJZ),
-        }));
-        return [fund.code, series];
+        const normalized = normalizeHistoricalNavRows(actualData?.Data?.LSJZList || []);
+        return [fund.code, {
+          rows: normalized.validRows.map(item => ({ date: item.date, value: item.value })),
+          invalidCount: normalized.invalidCount,
+        }];
       } catch (error) {
         throwIfCancelled(ctx, error);
-        return [fund.code, []];
+        return [fund.code, { rows: [], invalidCount: 0 }];
       }
     })));
     const correlationCache = new Map();
@@ -408,7 +428,15 @@ const handleGetFundComparison = async (ctx) => {
     const getCorrelation = (leftCode, rightCode) => {
       const key = [leftCode, rightCode].sort().join(':');
       if (!correlationCache.has(key)) {
-        const aligned = buildAlignedReturnSeries(histories.get(leftCode), histories.get(rightCode), { minSamples: 20 });
+        const leftHistory = histories.get(leftCode) || { rows: [], invalidCount: 0 };
+        const rightHistory = histories.get(rightCode) || { rows: [], invalidCount: 0 };
+        if (leftHistory.invalidCount > 0 || rightHistory.invalidCount > 0) {
+          return {
+            status: 'MISSING', value: null, sampleSize: 0, asOf: null,
+            reason: 'INVALID_NAV_HISTORY_FIELDS',
+          };
+        }
+        const aligned = buildAlignedReturnSeries(leftHistory.rows, rightHistory.rows, { minSamples: 20 });
         correlationCache.set(key, calculatePearsonCorrelation(aligned, { minSamples: 20 }));
       }
       return correlationCache.get(key);
@@ -419,7 +447,11 @@ const handleGetFundComparison = async (ctx) => {
     for (const rowFund of validFunds) {
       const cells = validFunds.map(columnFund => {
         if (rowFund.code === columnFund.code) {
-          const sampleSize = priceLevelsToReturns(histories.get(rowFund.code), { minSamples: 1 }).sampleSize;
+          const history = histories.get(rowFund.code) || { rows: [], invalidCount: 0 };
+          if (history.invalidCount > 0) {
+            return 'MISSING(INVALID_NAV_HISTORY_FIELDS,鏍锋湰=0)';
+          }
+          const sampleSize = priceLevelsToReturns(history.rows, { minSamples: 1 }).sampleSize;
           return sampleSize >= 20
             ? `1.000 (样本=${sampleSize})`
             : `MISSING(INSUFFICIENT_SAMPLES,样本=${sampleSize})`;
@@ -447,11 +479,14 @@ const handleGetFundComparison = async (ctx) => {
       });
     });
     const validCorrelations = correlationRecords.filter(item => item.value != null);
+    const hasInvalidHistoryFields = correlationRecords.some(item => item.reason === 'INVALID_NAV_HISTORY_FIELDS');
     const correlationEvidence = createStructuredEvidence({
-      status: validCorrelations.length > 0 ? 'READY' : 'MISSING',
+      status: validCorrelations.length > 0 && !hasInvalidHistoryFields ? 'READY' : 'MISSING',
       source: 'Eastmoney fund NAV histories', sourceKind: 'EXTERNAL', sourceUrl: historyUrl,
       provenance: 'PROGRAM_PRECOMPUTED', fetchedAt, rawOrDerived: 'DERIVED',
-      reason: validCorrelations.length > 0 ? null : 'INSUFFICIENT_ALIGNED_RETURN_SAMPLES',
+      reason: hasInvalidHistoryFields
+        ? 'INVALID_NAV_HISTORY_FIELDS'
+        : (validCorrelations.length > 0 ? null : 'INSUFFICIENT_ALIGNED_RETURN_SAMPLES'),
       data: correlationRecords, evidenceType: 'NUMERIC', unit: 'pearson_coefficient', grain: 'daily_return_pair',
       methodVersion: 'pearson-aligned-returns.v1', inputRefs: validFunds.map(fund => `${historyUrl}:${fund.code}`),
       qualityFlags: validCorrelations.length > 0 ? [] : ['INSUFFICIENT_SAMPLES'],
@@ -1835,8 +1870,12 @@ const handleGetFundRiskMetrics = async (ctx) => {
       periodsPerYear: 252,
       annualRiskFreeRate: 0.02,
     });
-    if (metrics.status === 'MISSING') {
-      return missingRiskResult(metrics.reason, `【基金风险派生指标：MISSING】\n原因：${metrics.reason}。同日收益率样本=${metrics.sampleSize}，最低要求=20；不得按数组位置对齐或补零。`);
+    if (metrics.status !== 'READY') {
+      const invalidSource = (metrics.qualityFlags || []).some(flag => [
+        'INVALID_DATE', 'NON_NUMERIC_VALUE', 'NON_POSITIVE_PRICE', 'DUPLICATE_DATE',
+      ].includes(flag));
+      const metricReason = invalidSource ? 'INVALID_SOURCE_FIELDS' : metrics.reason;
+      return missingRiskResult(metricReason, `【基金风险派生指标：MISSING】\n原因：${metricReason}。同日收益率样本=${metrics.sampleSize}，最低要求=20；不得按数组位置对齐或补零。`);
     }
 
     const drawdown = metrics.drawdown;

@@ -119,6 +119,28 @@ describe('fund metric safety boundaries', () => {
     expect(result.evidence[0]).toMatchObject({ status: 'DEGRADED', data: { navs: expect.arrayContaining([null]) } });
   });
 
+  it('does not correlate a comparison history containing malformed NAV or dates', async () => {
+    const malformedHistory = navHistory.map((item, index) => index === 0
+      ? { ...item, DWJZ: '1.01x' }
+      : (index === 1 ? { ...item, FSRQ: '2026-02-30' } : item));
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => ({
+      json: async () => (url.includes('danjuanfunds.com')
+        ? (url.includes('000001') ? fundProfile('000001', 'Fund A') : fundProfile('000002', 'Fund B'))
+        : { Data: { LSJZList: malformedHistory } }),
+    })));
+
+    const result = await HANDLER_MAP.get('get_fund_comparison')({
+      args: { fundCodes: ['000001', '000002'] },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+    });
+
+    expect(result.evidence[2]).toMatchObject({ status: 'MISSING', reason: 'INVALID_NAV_HISTORY_FIELDS' });
+    expect(result.evidence[2].data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ reason: 'INVALID_NAV_HISTORY_FIELDS' }),
+    ]));
+    expect(result.output).toContain('MISSING(INVALID_NAV_HISTORY_FIELDS');
+  });
+
   it('keeps tool definitions and handlers in parity', () => {
     const definedNames = defineTools({ serperApiKey: 'test', tavilyApiKey: 'test', exaApiKey: 'test' })
       .map(tool => tool.function.name)

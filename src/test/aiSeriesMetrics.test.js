@@ -45,6 +45,16 @@ describe('AI dated series primitives', () => {
     expect(result.points.map(point => point.date)).toEqual(['2026-01-01', '2026-01-02']);
   });
 
+  it('rejects impossible calendar dates instead of normalizing them forward', () => {
+    const result = normalizePriceSeries([
+      { date: '2026-02-30', value: 100 },
+      { date: '2026-03-02', value: 101 },
+    ], { minSamples: 1 });
+
+    expect(result.points).toEqual([{ date: '2026-03-02', value: 101 }]);
+    expect(result.qualityFlags).toContain('INVALID_DATE');
+  });
+
   it('inner-joins price levels by trading date instead of array position', () => {
     const result = alignPriceSeriesByDate(
       [

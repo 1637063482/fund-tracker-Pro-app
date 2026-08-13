@@ -194,4 +194,25 @@ describe('fund benchmarked risk metrics', () => {
     expect(result.output).toContain('MISSING_ADJUSTED_BENCHMARK_DATA');
     expect(result.output).toContain('qfqday');
   });
+
+  it('fails closed when a source history contains malformed NAV or calendar dates', async () => {
+    const returns = Array.from({ length: 30 }, (_, index) => (index % 2 === 0 ? 0.008 : -0.004));
+    const malformedFund = fundPayload(levelsFromReturns(1, returns));
+    malformedFund.Data.LSJZList[0].DWJZ = '1.01x';
+    malformedFund.Data.LSJZList[1].FSRQ = '2026-02-30';
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => ({
+      json: async () => (url.includes('eastmoney.com') ? malformedFund : benchmarkPayload(levelsFromReturns(100, returns))),
+    })));
+
+    const result = await HANDLER_MAP.get('get_fund_risk_metrics')({
+      args: { fundCode: '000001', fundMetadata, benchmark },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+      portfolioStats: portfolioStatsFor(),
+    });
+
+    expect(result.output).toContain('INVALID_SOURCE_FIELDS');
+    expect(result.output).not.toContain('鐘舵€侊細READY');
+    expect(result.evidence).toHaveLength(1);
+    expect(result.evidence[0]).toMatchObject({ status: 'MISSING', reason: 'INVALID_SOURCE_FIELDS' });
+  });
 });
