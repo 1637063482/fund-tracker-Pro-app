@@ -1,0 +1,101 @@
+// 聊天工具轮次和终止原因合同测试
+import { describe, expect, it, vi } from 'vitest';
+
+// ---
+import { runChatPipeline } from '../utils/ai/pipelines/chat-pipeline';
+import { getEffectiveToolLoopLimit } from '../utils/ai/tool-budget';
+
+const toolResponse = id => ({ kind: 'tool', id });
+const finalResponse = text => ({ kind: 'final', text });
+
+const createAdapter = responses => ({
+  provider: 'test',
+  buildRequest: () => ({ body: { messages: [] } }),
+  executeOnce: vi.fn(async () => responses.shift()),
+  hasToolCalls: data => data?.kind === 'tool',
+  extractToolCalls: data => data?.kind === 'tool'
+    ? [{ id: data.id, name: 'get_macro_data', args: {} }]
+    : [],
+  parseText: data => data?.text || '',
+  parseReasoning: () => '',
+  applyToolResults: (body, channel, data) => {
+    body.messages.push({ role: 'tool', content: channel.get(data.id) });
+  },
+});
+
+const createCtx = maxToolLoops => ({
+  settings: { maxToolLoops },
+  portfolioStats: {},
+  systemPrompt: '',
+  stateWrapper: '',
+  history: [],
+  toolRegistry: {
+    getDefinitions: () => [],
+    executeAll: async (calls, _ctx, channel) => {
+      calls.forEach(call => channel.record(call.id, `result:${call.id}`, [], call.function.name));
+    },
+  },
+});
+
+describe('chat pipeline termination', () => {
+  it.each([[2, 2], [4, 4], [6, 6], [12, 6]])(
+    'maps configured %s to an effective %s-round limit',
+    (configured, expected) => expect(getEffectiveToolLoopLimit(configured)).toBe(expected),
+  );
+
+  it('returns NORMAL_COMPLETION after a final text response', async () => {
+    const adapter = createAdapter([toolResponse('call-1'), finalResponse('done')]);
+    const statuses = [];
+
+    const result = await runChatPipeline(adapter, createCtx(2), status => statuses.push(status));
+
+    expect(result).toMatchObject({ terminationReason: 'NORMAL_COMPLETION', text: 'done', roundNum: 1 });
+    expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'NORMAL_COMPLETION' });
+  });
+
+  it('marks MAX_TOOL_ROUNDS in returned text, UI status, and serialized request context', async () => {
+    const adapter = createAdapter([toolResponse('call-1'), toolResponse('call-2')]);
+    const statuses = [];
+
+    const result = await runChatPipeline(adapter, createCtx(2), status => statuses.push(status));
+
+    expect(result.terminationReason).toBe('MAX_TOOL_ROUNDS');
+    expect(result.text).toContain('MAX_TOOL_ROUNDS');
+    expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'MAX_TOOL_ROUNDS' });
+    expect(result.request.body.messages.at(-1).content).toContain('MAX_TOOL_ROUNDS');
+    expect(adapter.executeOnce).toHaveBeenCalledTimes(2);
+  });
+
+  it('distinguishes an empty provider completion', async () => {
+    const adapter = createAdapter([finalResponse('')]);
+
+    const result = await runChatPipeline(adapter, createCtx(2));
+
+    expect(result).toMatchObject({ terminationReason: 'EMPTY_RESPONSE' });
+    expect(result.text).toContain('EMPTY_RESPONSE');
+  });
+
+  it('distinguishes a tool execution error from normal completion', async () => {
+    const adapter = createAdapter([toolResponse('call-1'), finalResponse('partial')]);
+    const ctx = createCtx(2);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      channel.record(calls[0].id, 'tool failed', [], calls[0].function.name, { status: 'ERROR' });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result).toMatchObject({ terminationReason: 'TOOL_ERROR' });
+    expect(result.text).toContain('TOOL_ERROR');
+  });
+
+  it('reports cancellation before rethrowing the provider error', async () => {
+    const cancellation = Object.assign(new Error('cancelled'), { code: 'AI_REQUEST_CANCELLED' });
+    const adapter = createAdapter([]);
+    adapter.executeOnce.mockRejectedValue(cancellation);
+    const statuses = [];
+
+    await expect(runChatPipeline(adapter, createCtx(2), status => statuses.push(status)))
+      .rejects.toBe(cancellation);
+    expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'CANCELLED' });
+  });
+});

@@ -73,7 +73,7 @@ export class ToolRegistry {
   async executeOne(toolName, args, toolCallId, ctx, channel) {
     const handler = this.has(toolName) ? this._handlers.get(toolName) : null;
     if (!handler) {
-      channel.record(toolCallId || toolName, `未知工具: ${toolName}`, [], toolName);
+      channel.record(toolCallId || toolName, `未知工具: ${toolName}`, [], toolName, { status: 'ERROR' });
       return;
     }
 
@@ -93,7 +93,7 @@ export class ToolRegistry {
       );
     } catch (e) {
       console.error(`❌ [工具执行失败] ${toolName}:`, e);
-      channel.record(toolCallId || toolName, `工具执行异常: ${e.message}`, [], toolName);
+      channel.record(toolCallId || toolName, `工具执行异常: ${e.message}`, [], toolName, { status: 'ERROR' });
     }
   }
 

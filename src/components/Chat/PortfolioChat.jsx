@@ -1627,13 +1627,12 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
             </div>
             <div>
               <label className="text-[11px] font-medium text-slate-600 dark:text-slate-300 block mb-1">工具调用最大轮次</label>
-              <AppleSelect value={String(settings.maxToolLoops || 12)} onChange={(val) => onSaveSettings({ maxToolLoops: parseInt(val) })}
+              <AppleSelect value={String(settings.maxToolLoops || 6)} onChange={(val) => onSaveSettings({ maxToolLoops: parseInt(val) })}
                 triggerClassName="px-2.5 py-2 text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[0.75rem] text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500"
                 options={[
+                  { value: '2', label: '2 轮' },
                   { value: '4', label: '4 轮' },
-                  { value: '8', label: '8 轮' },
-                  { value: '12', label: '12 轮 (默认)' },
-                  { value: '20', label: '20 轮' },
+                  { value: '6', label: '6 轮 (默认)' },
                 ]}
               />
               <p className="text-[9px] text-slate-400 dark:text-slate-500 mt-0.5">更多轮次 = 更深研究，更高 API 调用费用</p>

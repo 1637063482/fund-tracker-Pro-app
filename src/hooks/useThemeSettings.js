@@ -11,7 +11,7 @@ const DEFAULT_SETTINGS = {
   tavilyApiKey: '', exaApiKey: '', serperApiKey: '',
   cfWorkerUrl: '', cfWorkerSecret: '',
   reasoningEffort: 'max', temperature: 0.1, topP: 0.1, maxOutputTokens: 8192,
-  maxHistoryMessages: 20, maxToolLoops: 12, marketRefreshInterval: 5000,
+  maxHistoryMessages: 20, maxToolLoops: 6, marketRefreshInterval: 5000,
   autoLogoutMinutes: 15, searchResultCount: 6
 };
 

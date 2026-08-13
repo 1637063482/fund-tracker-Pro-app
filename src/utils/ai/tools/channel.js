@@ -8,13 +8,14 @@ export class ToolResultChannel {
   }
 
   // 记录一次工具调用的结果
-  record(toolCallId, output, pendingActions = [], toolName = null) {
+  record(toolCallId, output, pendingActions = [], toolName = null, metadata = {}) {
     if (!toolCallId) throw new Error('MISSING_TOOL_RESULT_ID');
     if (this._results.has(toolCallId)) throw new Error(`DUPLICATE_TOOL_RESULT_ID:${toolCallId}`);
     const result = {
       output,
       pendingActions: pendingActions || [],
       toolName,
+      status: metadata.status || 'READY',
       timestamp: Date.now()
     };
     this._results.set(toolCallId, result);
@@ -28,8 +29,18 @@ export class ToolResultChannel {
     return this._results.get(toolCallId)?.output || '';
   }
 
+  append(toolCallId, suffix) {
+    const result = this._results.get(toolCallId);
+    if (!result) throw new Error(`MISSING_TOOL_RESULT:${toolCallId}`);
+    result.output = `${result.output}${suffix}`;
+  }
+
   has(toolCallId) {
     return this._results.has(toolCallId);
+  }
+
+  hasErrors() {
+    return [...this._results.values()].some(result => result.status === 'ERROR');
   }
 
   // 获取所有未完成的 pendingActions

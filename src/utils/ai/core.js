@@ -5,6 +5,7 @@ import { orchestratorChat } from './orchestrator';
 import { debugLog } from '../debugLog';
 import { auth, appId, db } from '../../config/firebase';
 import { assertAiAnalysisEnabled } from '../../config/featureFlags';
+import { getEffectiveToolLoopLimit } from './tool-budget';
 
 const getFirestoreContext = () => auth.currentUser?.uid
   ? { db, appId, userId: auth.currentUser.uid }
@@ -120,9 +121,9 @@ export const chatWithPortfolioAI = async (
   }
 
   if (!accumulatedContent) {
-    const configuredMax = settings.maxToolLoops || 12;
-    if (roundNum >= configuredMax) {
-      accumulatedContent = '警告：AI 已连续进行' + configuredMax + '轮地式深度检索，触及系统最大安全运算深度，进程已被强制中断。';
+    const configuredMax = getEffectiveToolLoopLimit(settings.maxToolLoops);
+    if (pipelineResult.terminationReason === 'MAX_TOOL_ROUNDS') {
+      accumulatedContent = '【MAX_TOOL_ROUNDS】AI 已达到 ' + configuredMax + ' 轮工具调用上限，响应被安全终止，不能视为完整分析。';
     } else if (reasoning) {
       accumulatedContent = '*(系统提示：AI 思考过程过长导致正文被截断，请直接阅读深度思考过程，或让 AI 精简总结)*';
     }

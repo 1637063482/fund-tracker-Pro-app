@@ -45,6 +45,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
   let accumulatedReasoning = '';
   let accumulatedContent = '';
   let roundNum = 0;
+  let toolErrorSeen = false;
 
   const handlerCtx = {
     settings: ctx.settings,
@@ -60,8 +61,20 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
 
   onStatus && onStatus({ type: 'thinking', label: '🧠 深度思考中…' });
 
+  const executeProvider = async () => {
+    try {
+      return await adapter.executeOnce(request, { signal: ctx.signal });
+    } catch (error) {
+      const reason = error?.code === 'AI_REQUEST_CANCELLED' || error?.name === 'AbortError'
+        ? 'CANCELLED'
+        : 'PROVIDER_ERROR';
+      onStatus && onStatus({ type: 'termination', reason, errorCode: error?.code || null });
+      throw error;
+    }
+  };
+
   // 首次执行
-  let data = await adapter.executeOnce(request);
+  let data = await executeProvider();
 
   // 主工具循环
   while (adapter.hasToolCalls(data) && roundNum < maxLoops) {
@@ -110,8 +123,18 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     // 并行执行所有工具
     const channel = new ToolResultChannel();
     await ctx.toolRegistry.executeAll(toolCalls, handlerCtx, channel);
+    if (channel.hasErrors()) toolErrorSeen = true;
     for (const blockedCall of budgetResult.blocked) {
       channel.record(blockedCall.id, `【工具预算拦截】${blockedCall.reason}`, [], blockedCall.name);
+    }
+
+    if (roundNum >= maxLoops) {
+      for (const toolCall of rawToolCalls) {
+        channel.append(
+          toolCall.id,
+          `\n【终止状态】MAX_TOOL_ROUNDS：已达到 ${maxLoops} 轮上限，本轮不得声称分析正常完成。`,
+        );
+      }
     }
 
     // 记录工具结果 — 过长时折叠
@@ -138,7 +161,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     // 下一轮
     if (roundNum < maxLoops) {
       onStatus && onStatus({ type: 'thinking', label: `🧠 综合研判 · R${roundNum + 1}…`, round: roundNum + 1 });
-      data = await adapter.executeOnce(request);
+      data = await executeProvider();
     }
   }
 
@@ -147,6 +170,31 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
   const finalReasoning = adapter.parseReasoning(data);
   if (finalText) accumulatedContent += finalText;
   if (finalReasoning) accumulatedReasoning += finalReasoning;
+
+  let terminationReason = 'NORMAL_COMPLETION';
+  if (adapter.hasToolCalls(data) && roundNum >= maxLoops) {
+    terminationReason = 'MAX_TOOL_ROUNDS';
+    accumulatedContent = [
+      accumulatedContent.trim(),
+      `【MAX_TOOL_ROUNDS】已达到 ${maxLoops} 轮工具调用上限，响应被安全终止，不能视为完整分析。`,
+    ].filter(Boolean).join('\n\n');
+  } else if (toolErrorSeen) {
+    terminationReason = 'TOOL_ERROR';
+    accumulatedContent = [
+      accumulatedContent.trim(),
+      '【TOOL_ERROR】至少一个工具执行失败；现有正文仅为部分结果，不能视为完整分析。',
+    ].filter(Boolean).join('\n\n');
+  } else if (!accumulatedContent.trim() && !accumulatedReasoning.trim()) {
+    terminationReason = 'EMPTY_RESPONSE';
+    accumulatedContent = '【EMPTY_RESPONSE】Provider 未返回正文、推理或工具调用。';
+  }
+
+  onStatus && onStatus({
+    type: 'termination',
+    reason: terminationReason,
+    round: roundNum,
+    maxRounds: maxLoops,
+  });
 
   if (finalReasoning) {
     console.groupCollapsed('%c🧠 [最终] 思考过程 ' + finalReasoning.length + ' chars', 'color: #a78bfa; font-weight: bold;');
@@ -175,6 +223,8 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     text: accumulatedContent,
     reasoning: accumulatedReasoning,
     pendingActions: allPendingActions,
-    roundNum
+    roundNum,
+    terminationReason,
+    request,
   };
 }
