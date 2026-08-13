@@ -77,6 +77,8 @@ const statusSummary = [
   { order: 4, category: 'TOTAL_AUDIT_FINDINGS', count: 23, currentState: '当前 HEAD 工作基线', interpretation: '不是最终封顶数量' },
 ];
 
+const classificationCounts = statusSummary.slice(0, 3).map(({ order, category, count }) => ({ order, category, count }));
+
 const batches = [
   { order: 0, batch: 'Batch 0', scope: '一键分析止血、provider-neutral single-shot 与安全 Prompt', codeState: 'COMPLETE', acceptance: 'RUNTIME_PENDING；功能开关 OFF' },
   { order: 1, batch: 'Batch 1', scope: '伪指标禁用与 Prompt/handler 能力收敛', codeState: 'COMPLETE', acceptance: 'AUTOMATED_PASS' },
@@ -146,6 +148,7 @@ const artifact = {
       { id: 'title', type: 'markdown', body: '# Fund Tracker Pro LLM 数据整改再审计（2026-08-13）' },
       { id: 'technical_summary', type: 'markdown', body: '## 结论：代码层已安全收口，但尚不能部署启用一键分析\n\n23 项发现的分类仍为 **20 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。20 项代码缺陷均已在代码边界关闭或安全禁用；全量 **84 files / 439 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：一键分析开关继续关闭，真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。' },
       { id: 'status_heading', type: 'markdown', body: '## 20 项代码风险已被隔离，3 项决策边界仍保持显式未完成\n\n“代码关闭”包括修正确定性算法和 fail-closed/禁用不可靠能力。它不代表真实信用利差、VIX、VR、北向字段或 POC/VA 数据产品已经恢复。' },
+      { id: 'classification_chart_block', type: 'chart', chartId: 'classification_chart' },
       { id: 'status_table_block', type: 'table', tableId: 'status_table' },
       { id: 'scope_heading', type: 'markdown', body: '## 口径、范围与比较基准\n\n审计粒度是 2026-08-12 修订基线中的 23 条独立发现；比较基准为 `d321069`，本次审计对象为生成产物前的已提交 HEAD。状态以代码可达性、evidence 合同、自动化门禁和真实运行验收四层分别判断，避免用 build 成功替代运行时证据。' },
       { id: 'inputs_table_block', type: 'table', tableId: 'inputs_table' },
@@ -162,7 +165,20 @@ const artifact = {
       { id: 'next_steps', type: 'markdown', body: '## 下一步：先完成真实验收，再决定是否原子开启\n\n1. 用专用测试账户执行四 Provider 矩阵，保存模型、配置、SHA、时间和脱敏响应。\n2. 在隔离环境临时开启开关，完成单基/组合、取消、缓存、附件和同名工具浏览器验收。\n3. 由所有者关闭 DEC-01/02/03；未关闭的能力继续 MISSING/禁用。\n4. 只有同一候选部署通过自动化与真实验收，才允许原子启用重新生成；任一失败都保持 OFF。' },
       { id: 'further_questions', type: 'markdown', body: '## 仍需回答的问题\n\n- `targetAmount` 是目标总资产还是目标累计盈利？\n- 北向字段是否有可保存的官方字典和真实对照样本？\n- VR 选择旧快照补生命周期合同，还是批准 Archive V2 按需只读接入？\n- 谁负责真实 Provider、Firestore、浏览器和候选部署的最终签字？' },
     ],
-    charts: [],
+    charts: [
+      {
+        id: 'classification_chart',
+        title: '23 项审计发现的原始分类数量',
+        description: '三类互斥状态合计 23 项；20 项表示代码风险已隔离，不表示完整能力已恢复。',
+        type: 'bar',
+        dataset: 'classification_counts',
+        source: tableSource('classification_source', '整改矩阵分类统计', 'docs/ai/LLM_DATA_REMEDIATION_MATRIX.md', 'classification_counts', '按互斥审计分类汇总 23 项发现。'),
+        encodings: {
+          x: { field: 'category', type: 'nominal' },
+          y: { field: 'count', type: 'quantitative' },
+        },
+      },
+    ],
     tables: [
       { id: 'status_table', title: '审计分类与当前状态', description: '23 项当前 HEAD 工作基线；代码安全收口不等于能力恢复。', dataset: 'status_summary', source: tableSource('status_source', '整改矩阵统计', 'docs/ai/LLM_DATA_REMEDIATION_MATRIX.md', 'status_summary', '按审计分类复算数量和当前状态。'), columns: [
         { field: 'order', label: '#' }, { field: 'category', label: '分类' }, { field: 'count', label: '数量' }, { field: 'currentState', label: '当前状态' }, { field: 'interpretation', label: '解释' },
@@ -191,6 +207,7 @@ const artifact = {
     status: 'ready',
     datasets: {
       status_summary: statusSummary,
+      classification_counts: classificationCounts,
       inputs,
       findings,
       batches,
