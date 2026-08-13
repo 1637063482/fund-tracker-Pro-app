@@ -18,7 +18,23 @@ describe('market snapshot evidence', () => {
         market: createDatasetStatus('READY', {
           source: 'Tencent', sourceUrl: 'https://qt.gtimg.cn/',
           observedAt: '2026-08-13T06:59:00.000Z', fetchedAt: '2026-08-13T07:00:00.000Z',
-          values: { upCount: 3000 },
+          values: {
+            upCount: 3000,
+            downCount: 1800,
+            totalCount: 4800,
+            upRatio: 0.625,
+            downRatio: 0.375,
+            breadthRatio: 0.25,
+            breadthStatus: '上涨占优',
+            limitUpCount: null,
+            limitDownCount: null,
+            limitCountsStatus: 'MISSING',
+            assets: [{
+              code: '000001', marketCode: 'sh000001', name: '上证指数', cur: 3800,
+              prevClose: 3780, open: 3790, high: 3810, low: 3770, pct: 0.53,
+              observedAt: '2026-08-13T06:59:00.000Z', status: 'READY',
+            }],
+          },
         }),
         northbound: createDatasetStatus('MISSING', {
           source: 'Eastmoney', sourceUrl: 'https://push2delay.eastmoney.com/',
@@ -29,18 +45,84 @@ describe('market snapshot evidence', () => {
     snapshot.evidence = buildQuantitativeEvidenceEnvelopes(snapshot);
     const text = formatQuantitativeSnapshot(snapshot);
 
-    expect(snapshot.evidence).toHaveLength(3);
+    expect(snapshot.evidence).toHaveLength(4);
     snapshot.evidence.forEach(item => expect(validateEvidenceEnvelope(item).valid).toBe(true));
     expect(snapshot.evidence[0]).toMatchObject({
-      evidenceType: 'MARKET_OBSERVATION', unit: 'declared_per_asset', grain: 'multi_asset_quote_and_kline_snapshot',
+      evidenceType: 'MARKET_OBSERVATION', unit: 'declared_per_field', grain: 'market_asset_quote',
     });
     expect(snapshot.evidence[1]).toMatchObject({
       evidenceType: 'NUMERIC', rawOrDerived: 'DERIVED', methodVersion: 'market-breadth-features.v1',
     });
     expect(snapshot.evidence[2]).toMatchObject({
+      evidenceType: 'NUMERIC', rawOrDerived: 'RAW', grain: 'market_limit_counts', status: 'MISSING',
+    });
+    expect(snapshot.evidence[3]).toMatchObject({
       evidenceType: 'NUMERIC', unit: 'CNY_YI', grain: 'northbound_daily_flow',
     });
     expect(text).toContain('STRUCTURED_EVIDENCE_ENVELOPES');
     expect(text).toContain('MISSING_UNVERIFIED_FIELD_SEMANTICS');
+  });
+
+  it('keeps each market asset and subdomain status independent from the degraded aggregate', () => {
+    const observedAt = '2026-08-13T06:59:00.000Z';
+    const fetchedAt = '2026-08-13T07:00:00.000Z';
+    const snapshot = {
+      schemaVersion: 'quantitative_snapshot.v2',
+      fetchStartedAt: fetchedAt,
+      datasets: {
+        market: createDatasetStatus('DEGRADED', {
+          source: 'Tencent + Eastmoney',
+          sourceUrls: ['https://qt.gtimg.cn/q=sh000001,sz399001'],
+          observedAt,
+          fetchedAt,
+          reason: '必需行情子域缺失：月K',
+          values: {
+            upCount: 3000,
+            downCount: 1800,
+            totalCount: 4800,
+            upRatio: 0.625,
+            downRatio: 0.375,
+            breadthRatio: 0.25,
+            breadthStatus: '上涨占优',
+            limitUpCount: 80,
+            limitDownCount: 2,
+            limitCountsStatus: 'READY',
+            assets: [
+              { code: '000001', marketCode: 'sh000001', name: '上证指数', cur: 3800, prevClose: 3780, open: 3790, high: 3810, low: 3770, pct: 0.53, observedAt, status: 'READY' },
+              { code: '399001', marketCode: 'sz399001', name: '深证成指', cur: 12000, prevClose: 11900, open: 11950, high: 12050, low: 11880, pct: 0.84, observedAt, status: 'READY' },
+            ],
+            intraday: [],
+            klines: {
+              day: [],
+              week: [],
+              month: [
+                { code: 'sh000001', period: 'month', rows: [{ date: '2026-08-01', open: 3700, close: 3800, high: 3810, low: 3690, volume: 100 }], status: 'READY', sourceUrl: 'https://ifzq.gtimg.cn/month/sh000001' },
+                { code: 'sz399001', period: 'month', rows: [], status: 'MISSING', reason: '月K数据缺少有效行', sourceUrl: 'https://ifzq.gtimg.cn/month/sz399001' },
+              ],
+            },
+          },
+        }),
+      },
+    };
+
+    const evidence = buildQuantitativeEvidenceEnvelopes(snapshot);
+    const findEvidence = (dataset, code) => evidence.find(item => (
+      item.data?.dataset === dataset && item.data?.values?.code === code
+    ));
+
+    expect(findEvidence('marketQuote', 'sh000001')).toMatchObject({
+      status: 'READY', grain: 'market_asset_quote', observedAt,
+    });
+    expect(findEvidence('marketKline.month', 'sh000001')).toMatchObject({
+      status: 'READY', grain: 'market_asset_kline_month',
+    });
+    expect(findEvidence('marketKline.month', 'sz399001')).toMatchObject({
+      status: 'MISSING', grain: 'market_asset_kline_month', reason: '月K数据缺少有效行',
+    });
+    expect(evidence.find(item => item.data?.dataset === 'marketBreadth')).toMatchObject({
+      status: 'READY', grain: 'market_breadth_snapshot',
+    });
+    expect(evidence.some(item => item.grain === 'multi_asset_quote_and_kline_snapshot')).toBe(false);
+    evidence.forEach(item => expect(validateEvidenceEnvelope(item).valid).toBe(true));
   });
 });

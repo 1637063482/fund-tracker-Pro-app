@@ -676,29 +676,166 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
   if (name !== 'market') return [createStructuredEvidence(baseEnvelope)];
 
   const marketValues = dataset.values || {};
-  const rawValues = {
-    assets: marketValues.assets || [], intraday: marketValues.intraday || {}, klines: marketValues.klines || {},
+  const parentTerminalStatus = ['DISABLED', 'STALE'].includes(dataset.status) ? dataset.status : null;
+  const sourceUrls = dataset.sourceUrls?.length > 0
+    ? dataset.sourceUrls
+    : [sourceUrl || dataset.source || name];
+  const sourceUrlFor = pattern => dataset.sourceUrls?.find(url => pattern.test(url)) || sourceUrl;
+  const childStatus = (child, options = {}) => {
+    if (parentTerminalStatus) return parentTerminalStatus;
+    const declared = STATUS_VALUES.has(child?.status) ? child.status : 'MISSING';
+    if (declared !== 'READY') return declared;
+    if (options.hasPayload === false) return 'MISSING';
+    if (options.requireObservedAt && !options.observedAt) return 'DEGRADED';
+    if (options.hasRequiredFields === false) return 'DEGRADED';
+    return 'READY';
   };
-  const derivedValues = Object.fromEntries(Object.entries(marketValues)
-    .filter(([key]) => !['assets', 'intraday', 'klines'].includes(key)));
-  const envelopes = [createStructuredEvidence({
-    ...baseEnvelope,
-    data: { dataset: name, values: rawValues },
-    rawOrDerived: 'RAW',
-    evidenceType: isMarketObservation ? 'MARKET_OBSERVATION' : 'NUMERIC',
-    unit: 'declared_per_asset', grain: 'multi_asset_quote_and_kline_snapshot',
-  })];
-  if (Object.keys(derivedValues).length > 0) {
+  const childReason = (child, status, fallback) => {
+    if (parentTerminalStatus) return dataset.reason || child?.reason || fallback || null;
+    if (child?.reason) return child.reason;
+    return status === 'READY' ? null : fallback;
+  };
+  const childQualityFlags = (child, flags = []) => [
+    ...(dataset.qualityFlags || []),
+    ...(child?.qualityFlags || []),
+    ...flags,
+  ];
+  const envelopes = [];
+
+  for (const asset of Array.isArray(marketValues.assets) ? marketValues.assets : []) {
+    const code = asset.marketCode || asset.code || null;
+    const assetObservedAt = toIsoOrNull(asset.observedAt);
+    const hasRequiredFields = [asset.cur, asset.prevClose, asset.open, asset.high, asset.low, asset.pct]
+      .every(value => finiteNumber(value) != null);
+    const status = childStatus(asset, {
+      observedAt: assetObservedAt,
+      requireObservedAt: true,
+      hasRequiredFields,
+    });
+    const flags = [
+      ...(!assetObservedAt && asset.status === 'READY' ? ['MISSING_OBSERVED_AT'] : []),
+      ...(!hasRequiredFields && asset.status === 'READY' ? ['INVALID_ASSET_FIELDS'] : []),
+    ];
     envelopes.push(createStructuredEvidence({
       ...baseEnvelope,
-      data: { dataset: 'marketDerived', values: derivedValues },
-      rawOrDerived: 'DERIVED', evidenceType: 'NUMERIC',
-      unit: 'declared_per_field', grain: 'market_breadth_snapshot',
-      methodVersion: 'market-breadth-features.v1',
-      inputRefs: dataset.sourceUrls?.length > 0 ? dataset.sourceUrls : [dataset.source || name],
+      status,
+      sourceUrl: sourceUrlFor(/qt\.gtimg\.cn/i),
+      observedAt: assetObservedAt,
+      reason: childReason(asset, status, !assetObservedAt
+        ? 'MISSING_OBSERVED_AT'
+        : 'INVALID_ASSET_FIELDS'),
+      data: { dataset: 'marketQuote', values: { ...asset, code } },
+      rawOrDerived: 'RAW',
+      evidenceType: assetObservedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
+      unit: 'declared_per_field',
+      grain: 'market_asset_quote',
+      qualityFlags: childQualityFlags(asset, flags),
     }));
   }
-  return envelopes;
+
+  for (const item of Array.isArray(marketValues.intraday) ? marketValues.intraday : []) {
+    const hasPayload = Array.isArray(item.points) && item.points.length > 0;
+    const status = childStatus(item, { hasPayload });
+    envelopes.push(createStructuredEvidence({
+      ...baseEnvelope,
+      status,
+      ...(item.sourceUrl ? { sourceUrl: item.sourceUrl } : {}),
+      observedAt: null,
+      reason: childReason(item, status, '分时数据缺少有效采样点'),
+      data: { dataset: 'marketIntraday', values: item },
+      rawOrDerived: 'RAW', evidenceType: 'NUMERIC',
+      unit: 'declared_per_field', grain: 'market_asset_intraday_path',
+      qualityFlags: childQualityFlags(item, !hasPayload && item.status === 'READY' ? ['EMPTY_INTRADAY_POINTS'] : []),
+    }));
+  }
+
+  for (const period of ['day', 'week', 'month']) {
+    const rows = Array.isArray(marketValues.klines?.[period]) ? marketValues.klines[period] : [];
+    for (const item of rows) {
+      const hasPayload = Array.isArray(item.rows) && item.rows.length > 0;
+      const status = childStatus(item, { hasPayload });
+      envelopes.push(createStructuredEvidence({
+        ...baseEnvelope,
+        status,
+        ...(item.sourceUrl ? { sourceUrl: item.sourceUrl } : {}),
+        observedAt: null,
+        reason: childReason(item, status, `${period} K线数据缺少有效行`),
+        data: { dataset: `marketKline.${period}`, values: item },
+        rawOrDerived: 'RAW', evidenceType: 'NUMERIC',
+        unit: 'declared_per_field', grain: `market_asset_kline_${period}`,
+        qualityFlags: childQualityFlags(item, !hasPayload && item.status === 'READY' ? ['EMPTY_KLINE_ROWS'] : []),
+      }));
+    }
+  }
+
+  const breadthValues = {
+    upCount: marketValues.upCount,
+    downCount: marketValues.downCount,
+    totalCount: marketValues.totalCount,
+    upRatio: marketValues.upRatio,
+    downRatio: marketValues.downRatio,
+    breadthRatio: marketValues.breadthRatio,
+    breadthStatus: marketValues.breadthStatus,
+  };
+  const hasAnyBreadth = Object.values(breadthValues).some(value => value !== null && value !== undefined && value !== '');
+  if (hasAnyBreadth) {
+    const hasCompleteBreadth = [
+      breadthValues.upCount,
+      breadthValues.downCount,
+      breadthValues.totalCount,
+      breadthValues.upRatio,
+      breadthValues.downRatio,
+      breadthValues.breadthRatio,
+    ].every(value => finiteNumber(value) != null) && Boolean(breadthValues.breadthStatus);
+    const status = parentTerminalStatus || (hasCompleteBreadth ? 'READY' : 'DEGRADED');
+    envelopes.push(createStructuredEvidence({
+      ...baseEnvelope,
+      status,
+      sourceUrl: sourceUrlFor(/push2\.eastmoney\.com.*ulist/i),
+      observedAt: null,
+      reason: parentTerminalStatus
+        ? dataset.reason
+        : (hasCompleteBreadth ? null : 'INCOMPLETE_MARKET_BREADTH_FIELDS'),
+      data: { dataset: 'marketBreadth', values: breadthValues },
+      rawOrDerived: 'DERIVED', evidenceType: 'NUMERIC',
+      unit: 'COUNT_AND_RATIO', grain: 'market_breadth_snapshot',
+      methodVersion: 'market-breadth-features.v1', inputRefs: sourceUrls,
+      qualityFlags: childQualityFlags(null, hasCompleteBreadth ? [] : ['INCOMPLETE_MARKET_BREADTH_FIELDS']),
+    }));
+  }
+
+  const hasLimitCounts = ['limitUpCount', 'limitDownCount', 'limitCountsStatus']
+    .some(key => Object.prototype.hasOwnProperty.call(marketValues, key));
+  if (hasLimitCounts) {
+    const limitUpCount = finiteNumber(marketValues.limitUpCount);
+    const limitDownCount = finiteNumber(marketValues.limitDownCount);
+    const declaredStatus = STATUS_VALUES.has(marketValues.limitCountsStatus)
+      ? marketValues.limitCountsStatus
+      : (limitUpCount != null && limitDownCount != null ? 'READY' : 'MISSING');
+    const status = parentTerminalStatus || (declaredStatus === 'READY' && (limitUpCount == null || limitDownCount == null)
+      ? 'DEGRADED'
+      : declaredStatus);
+    envelopes.push(createStructuredEvidence({
+      ...baseEnvelope,
+      status,
+      sourceUrl: sourceUrlFor(/getStockCountChanges/i),
+      observedAt: null,
+      reason: parentTerminalStatus
+        ? dataset.reason
+        : (status === 'READY' ? null : (marketValues.limitCountsReason || '涨跌停家数不完整')),
+      data: { dataset: 'marketLimitCounts', values: { limitUpCount, limitDownCount } },
+      rawOrDerived: 'RAW', evidenceType: 'NUMERIC',
+      unit: 'COUNT', grain: 'market_limit_counts',
+      qualityFlags: childQualityFlags(null, status === 'READY' ? [] : ['INCOMPLETE_LIMIT_COUNTS']),
+    }));
+  }
+
+  if (envelopes.length > 0) return envelopes;
+  return [createStructuredEvidence({
+    ...baseEnvelope,
+    data: { dataset: 'marketAvailability', values: {} },
+    evidenceType: 'TEXT', unit: null, grain: null,
+  })];
 });
 
 export const createDisabledQuantitativeSnapshot = (reason = '本轮未开启大盘雷达') => {
