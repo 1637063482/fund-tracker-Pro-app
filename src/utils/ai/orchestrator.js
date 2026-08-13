@@ -52,7 +52,12 @@ export async function orchestratorChat(input) {
 
   // === Normal Chat Mode ===
   const provider = resolveProvider(settings);
-  const systemPrompt = buildFullSystemPrompt();
+  const toolRegistry = new ToolRegistry(settings, {
+    provider: provider.provider,
+    targetModel: provider.targetModel,
+    useWebSearch,
+  });
+  const systemPrompt = `${buildFullSystemPrompt()}\n\n${toolRegistry.getPromptCapabilityNotice()}`;
   const cache = getDataCache(portfolioStats, settings);
   const isLight = isLightMessage(newMessage);
   const radarEnabled = marketData === 'FETCH_NOW';
@@ -117,7 +122,7 @@ export async function orchestratorChat(input) {
 
   const ctx = {
     provider, settings, systemPrompt, history, stateWrapper,
-    toolRegistry: new ToolRegistry(settings),
+    toolRegistry,
     portfolioStats, firestoreContext, useWebSearch,
     fullDateTimeStr: fullDateTimeStr()
   };

@@ -56,14 +56,19 @@ export class GeminiAdapter extends AIAdapter {
       parameters: sanitizeSchema(t.function.parameters)
     }));
 
-    const useWebSearch = ctx.useWebSearch === true && this.getCapabilities().webSearch;
+    const exposure = ctx.toolRegistry?.getExposure?.() || {
+      builtInSearch: ctx.useWebSearch === true && this.getCapabilities().webSearch,
+      mode: 'FUNCTION_TOOLS_ONLY',
+    };
+    const useBuiltInSearch = exposure.builtInSearch === true;
+    const tools = [];
+    if (geminiDeclarations.length > 0) tools.push({ functionDeclarations: geminiDeclarations });
+    if (useBuiltInSearch) tools.push({ googleSearch: {} });
     const body = {
       systemInstruction: { parts: [{ text: ctx.systemPrompt }] },
       contents,
-      tools: geminiDeclarations.length > 0
-        ? [{ functionDeclarations: geminiDeclarations }]
-        : (useWebSearch ? [{ googleSearch: {} }] : []),
-      ...(geminiDeclarations.length > 0 ? { toolConfig: { functionCallingConfig: { mode: 'AUTO' } } } : {}),
+      tools,
+      ...(geminiDeclarations.length > 0 ? { toolConfig: { functionCallingConfig: { mode: exposure.mode === 'COMBINED_SEARCH' ? 'VALIDATED' : 'AUTO' } } } : {}),
       generationConfig: {
         temperature: ctx.settings.temperature ?? 0.1,
         topP: ctx.settings.topP ?? 0.1,
