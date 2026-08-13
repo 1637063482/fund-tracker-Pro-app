@@ -48,6 +48,17 @@ describe('结构化行情历史抓取', () => {
     expect(result.data.rows).toEqual([{ date: '2026-08-01', open: 3800, close: 3810, high: 3820, low: 3790, volume: 123 }]);
   });
 
+  it('does not promote a K-line row with numeric-prefix pollution', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      json: async () => ({ data: { sh000001: { day: [['2026-08-01', '3800x', '3810', '3820', '3790', '123']] } } }),
+    }));
+
+    const result = await fetchMultiPeriodKLines('sh000001', 'day', 60, {}, null, { includeStructured: true });
+
+    expect(result).toMatchObject({ reason: 'INVALID_KLINE_FIELDS' });
+    expect(result.data).toMatchObject({ rows: [], invalidRowCount: 1, observedAt: null });
+  });
+
   it('ETF优先使用前复权K线，并把调整口径写入结构化结果', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       json: async () => ({ data: { sh511260: {
@@ -240,6 +251,51 @@ describe('结构化行情历史抓取', () => {
     });
     expect(result.snapshot.assets.every(asset => asset.observedAt === result.snapshot.observedAt)).toBe(true);
     expect(result.snapshot.reason).toContain('MISSING_BREADTH_OBSERVED_AT');
+  });
+
+  it('does not accept numeric-prefix pollution in Tencent quote fields', async () => {
+    const fieldsFor = (name, code, current = '100') => {
+      const fields = Array(40).fill('');
+      fields[1] = name;
+      fields[2] = code;
+      fields[3] = current;
+      fields[4] = '99';
+      fields[5] = '99';
+      fields[30] = '20260813145958';
+      fields[32] = '1';
+      fields[33] = '101';
+      fields[34] = '98';
+      fields[37] = '10000';
+      return `v_${code}="${fields.join('~')}";`;
+    };
+    const rawTencent = [
+      fieldsFor('SSE Composite', '000001', '100x'),
+      fieldsFor('SZSE Component', '399001'),
+      fieldsFor('ChiNext', '399006'),
+      fieldsFor('Treasury ETF 511260', '511260'),
+      fieldsFor('Treasury ETF 511090', '511090'),
+    ].join('');
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => {
+      if (url.includes('getStockCountChanges')) {
+        return { ok: true, text: async () => JSON.stringify({ data: { ydlist: [{ t: 4, ct: 1 }, { t: 8, ct: 2 }] } }) };
+      }
+      if (url.includes('allorigins.win/get') && decodeURIComponent(url).includes('https://qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => JSON.stringify({ contents: rawTencent }) };
+      }
+      if (url.includes('allorigins.win/get')) {
+        return { ok: true, text: async () => JSON.stringify({ contents: JSON.stringify({ data: { diff: [{ f104: 100, f105: 50 }] } }) }) };
+      }
+      throw new Error(`unexpected request: ${url}`);
+    }));
+    vi.spyOn(document.head, 'appendChild').mockImplementation(script => {
+      script.onerror?.();
+      return script;
+    });
+
+    const result = await fetchAdvancedMarketSnapshot({}, 'summary');
+
+    expect(result.snapshot.assets.find(asset => asset.code === '000001')).toMatchObject({ status: 'MISSING', cur: null });
+    expect(result.snapshot.reason).toContain('INVALID_ASSET_FIELDS');
   });
 
   it('does not report a summary READY when quote time or required numeric fields are missing', async () => {

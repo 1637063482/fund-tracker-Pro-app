@@ -25,6 +25,14 @@ const throwIfAborted = signal => {
   if (signal?.aborted) throw createAbortError(signal.reason);
 };
 
+const parseStrictMarketNumber = value => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  const text = String(value ?? '').trim();
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return null;
+  const parsed = Number(text);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
 const createRequestSignal = (signal, timeoutMs = 10000) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -199,13 +207,18 @@ export const fetchIntradayTrend = async (code, settings, options = {}) => {
     if (!minuteData || !Array.isArray(minuteData) || minuteData.length === 0) return "分时暂无";
 
     const points = [];
+    let invalidPointCount = 0;
     let lastAddedTime = "";
 
     minuteData.forEach((item, index) => {
       const [timeStr, priceStr] = String(item).trim().split(/\s+/);
-      const price = parseFloat(priceStr);
-      if (!/^\d{4}$/.test(timeStr) || !Number.isFinite(price)) return;
-      const minute = parseInt(timeStr.substring(2, 4));
+      const price = parseStrictMarketNumber(priceStr);
+      const hour = Number(timeStr?.substring(0, 2));
+      const minute = Number(timeStr?.substring(2, 4));
+      if (!/^\d{4}$/.test(timeStr) || price == null || hour > 23 || minute > 59) {
+        invalidPointCount += 1;
+        return;
+      }
 
       if (minute % 15 === 0) {
         points.push({ time: `${timeStr.substring(0, 2)}:${timeStr.substring(2)}`, price });
@@ -240,9 +253,11 @@ export const fetchIntradayTrend = async (code, settings, options = {}) => {
         granularity: 'minute',
         sample: 'M15',
         points,
+        invalidPointCount,
         observedAt: options.observedAt || null,
         sourceUrl: url,
       },
+      reason: invalidPointCount > 0 ? 'INVALID_INTRADAY_FIELDS' : null,
     };
     return options.includeStructured ? result : result.text;
   } catch (e) {
@@ -278,25 +293,50 @@ export const fetchMultiPeriodKLines = async (code, period = 'day', count = 20, s
     const keyPoints = [];
     const closePrices = [];
     const rows = [];
+    let invalidRowCount = 0;
 
     dayData.forEach(day => {
-      const open = parseFloat(day[1]);
-      const close = parseFloat(day[2]);
-      const high = parseFloat(day[3]);
-      const low = parseFloat(day[4]);
-      if (high > maxVal) maxVal = high;
-      if (low < minVal) minVal = low;
+      const open = parseStrictMarketNumber(day[1]);
+      const close = parseStrictMarketNumber(day[2]);
+      const high = parseStrictMarketNumber(day[3]);
+      const low = parseStrictMarketNumber(day[4]);
+      const volume = parseStrictMarketNumber(day[5]);
+      if ([open, close, high, low, volume].some(value => value == null)) {
+        invalidRowCount += 1;
+      } else {
+        if (high > maxVal) maxVal = high;
+        if (low < minVal) minVal = low;
+      }
 
       const observedAt = parseMarketBarObservedAt(day?.[0]);
-      if (!observedAt) return;
+      if (!observedAt) {
+        invalidRowCount += 1;
+        return;
+      }
+      if ([open, close, high, low, volume].some(value => value == null)) return;
       const dateStr = day[0].substring(5);
       const closePrice = close;
       keyPoints.push({ date: dateStr, price: closePrice });
       closePrices.push(closePrice);
-      if ([open, close, high, low].every(Number.isFinite)) {
-        rows.push({ date: day[0], open, close, high, low, volume: parseFloat(day[5]) || 0 });
-      }
+      rows.push({ date: day[0], open, close, high, low, volume });
     });
+
+    if (rows.length === 0) {
+      const data = {
+        code,
+        period,
+        count,
+        rows,
+        adjustment,
+        isEtf: isEtfMarketCode(code),
+        observedAt: null,
+        sourceUrl: url,
+        invalidRowCount,
+      };
+      return options.includeStructured
+        ? { text: '', data, reason: invalidRowCount > 0 ? 'INVALID_KLINE_FIELDS' : 'MISSING_KLINE_ROWS' }
+        : '';
+    }
 
     // 预计算均线
     let maString = "";
@@ -350,7 +390,9 @@ export const fetchMultiPeriodKLines = async (code, period = 'day', count = 20, s
         isEtf: isEtfMarketCode(code),
         observedAt: rows.length > 0 ? parseMarketBarObservedAt(rows.at(-1).date) : null,
         sourceUrl: url,
+        invalidRowCount,
       },
+      reason: invalidRowCount > 0 ? 'INVALID_KLINE_FIELDS' : null,
     };
     return options.includeStructured ? result : result.text;
   } catch (e) {
@@ -550,19 +592,20 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
 
         const name = dataArr[1];
         const code = dataArr[2];
-        const cur = parseFloat(dataArr[3]);
-        const prevClose = parseFloat(dataArr[4]);
-        const open = parseFloat(dataArr[5]);
-        const high = parseFloat(dataArr[33]);
-        const low = parseFloat(dataArr[34]);
-        const amountWan = parseFloat(dataArr[37]);
-        const pct = parseFloat(dataArr[32]);
+        const cur = parseStrictMarketNumber(dataArr[3]);
+        const prevClose = parseStrictMarketNumber(dataArr[4]);
+        const open = parseStrictMarketNumber(dataArr[5]);
+        const high = parseStrictMarketNumber(dataArr[33]);
+        const low = parseStrictMarketNumber(dataArr[34]);
+        const amountWan = parseStrictMarketNumber(dataArr[37]);
+        const pct = parseStrictMarketNumber(dataArr[32]);
         const quoteTimestamp = parseTencentQuoteTimestamp(dataArr[30]);
 
-        if (code === '000001' || code === '399001') {
+        if ((code === '000001' || code === '399001') && amountWan != null) {
           totalTurnoverYi += (amountWan / 10000);
         }
         const marketAsset = marketAssetByCode.get(String(code).toLowerCase());
+        const numericFieldsValid = [cur, prevClose, open, high, low, pct, amountWan].every(Number.isFinite);
         parsedAssets.push({
           name: marketAsset?.name || name,
           code,
@@ -572,12 +615,13 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
           open,
           high,
           low,
-          change: cur - prevClose,
+          change: numericFieldsValid ? cur - prevClose : null,
           pct,
           amountWan,
           observedAt: quoteTimestamp?.observedAt || null,
           tradingDate: quoteTimestamp?.tradingDate || null,
-          status: [cur, prevClose, open, high, low, pct].every(Number.isFinite) ? 'READY' : 'MISSING',
+          status: numericFieldsValid ? 'READY' : 'MISSING',
+          reason: numericFieldsValid ? null : 'INVALID_ASSET_FIELDS',
         });
       });
 
@@ -697,8 +741,8 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
             structuredIntraday.push({
               ...(intradayResult.data || { code: ifzqCode, points: [] }),
               code: ifzqCode,
-              status: intradayReady && intradayObservedAt ? 'READY' : (intradayReady ? 'DEGRADED' : 'MISSING'),
-              reason: intradayReady && intradayObservedAt
+              status: intradayReady && intradayObservedAt && !intradayResult?.data?.invalidPointCount ? 'READY' : (intradayReady ? 'DEGRADED' : 'MISSING'),
+              reason: intradayReady && intradayObservedAt && !intradayResult?.data?.invalidPointCount
                 ? (intradayResult.reason || null)
                 : (intradayResult.reason || (intradayReady ? 'MISSING_OBSERVED_AT' : '分时数据缺少有效采样点')),
             });
@@ -714,8 +758,8 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
             structuredKlines.day.push({
               ...(dailyResult.data || { code: ifzqCode, period: 'day', rows: [] }),
               code: ifzqCode,
-              status: dailyReady && dailyObservedAt && dailyAdjustmentReady ? 'READY' : (dailyReady ? 'DEGRADED' : 'MISSING'),
-              reason: dailyReady && dailyObservedAt && dailyAdjustmentReady
+                status: dailyReady && dailyObservedAt && dailyAdjustmentReady && !dailyResult?.data?.invalidRowCount ? 'READY' : (dailyReady ? 'DEGRADED' : 'MISSING'),
+                reason: dailyReady && dailyObservedAt && dailyAdjustmentReady && !dailyResult?.data?.invalidRowCount
                 ? (dailyResult.reason || null)
                 : (dailyResult.reason || (dailyReady ? 'MISSING_OBSERVED_AT' : '日K数据缺少有效行')),
             });
@@ -738,16 +782,16 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
               structuredKlines.week.push({
                 ...(weeklyResult.data || { code: ifzqCode, period: 'week', rows: [] }),
                 code: ifzqCode,
-                status: weeklyReady && weeklyObservedAt && weeklyAdjustmentReady ? 'READY' : (weeklyReady ? 'DEGRADED' : 'MISSING'),
-                reason: weeklyReady && weeklyObservedAt
+                status: weeklyReady && weeklyObservedAt && weeklyAdjustmentReady && !weeklyResult?.data?.invalidRowCount ? 'READY' : (weeklyReady ? 'DEGRADED' : 'MISSING'),
+                reason: weeklyReady && weeklyObservedAt && !weeklyResult?.data?.invalidRowCount
                   ? (weeklyResult.reason || null)
                   : (weeklyResult.reason || (weeklyReady ? 'MISSING_OBSERVED_AT' : '周K数据缺少有效行')),
               });
               structuredKlines.month.push({
                 ...(monthlyResult.data || { code: ifzqCode, period: 'month', rows: [] }),
                 code: ifzqCode,
-                status: monthlyReady && monthlyObservedAt && monthlyAdjustmentReady ? 'READY' : (monthlyReady ? 'DEGRADED' : 'MISSING'),
-                reason: monthlyReady && monthlyObservedAt
+                status: monthlyReady && monthlyObservedAt && monthlyAdjustmentReady && !monthlyResult?.data?.invalidRowCount ? 'READY' : (monthlyReady ? 'DEGRADED' : 'MISSING'),
+                reason: monthlyReady && monthlyObservedAt && !monthlyResult?.data?.invalidRowCount
                   ? (monthlyResult.reason || null)
                   : (monthlyResult.reason || (monthlyReady ? 'MISSING_OBSERVED_AT' : '月K数据缺少有效行')),
               });
