@@ -1,5 +1,5 @@
 // 工具处理器 — 每个 handler 返回 { output, pendingActions }，无副作用
-import { buildProxyUrl, buildAllOriginsUrl } from '../proxy';
+import { buildProxyUrl, buildAllOriginsUrl, fetchJsonWithProxyFallback } from '../proxy';
 import { fetchSerperSearch, fetchTavilySearch, fetchExaSearch } from '../search-engines';
 import { formatCashFlows } from '../market-data';
 import { fetchFinancialNews } from '../financial-news';
@@ -1545,31 +1545,15 @@ const handleGetFundRiskMetrics = async (ctx) => {
     return missingRiskResult('MISSING_BENCHMARK_SOURCE', '【基金风险派生指标：MISSING】\n原因：MISSING_BENCHMARK_SOURCE。当前实现仅支持可由腾讯 K 线核验的 CN 价格指数或 ETF 价格基准；不会把价格指数冒充全收益指数，也不会跨市场猜测代理。');
   }
 
-  const unwrapResponse = async response => {
-    const payload = await response.json();
-    if (payload == null) return null;
-    if (typeof payload === 'string') return payload ? JSON.parse(payload) : null;
-    if (Object.hasOwn(payload, 'contents')) {
-      if (!payload.contents) return null;
-      return typeof payload.contents === 'string' ? JSON.parse(payload.contents) : payload.contents;
-    }
-    return payload;
-  };
-
   try {
     const fundUrl = `https://api.fund.eastmoney.com/f10/lsjz?fundCode=${fundCode}&pageIndex=1&pageSize=160`;
     const benchmarkUrl = `https://ifzq.gtimg.cn/appstock/app/kline/kline?param=${benchmark.code},day,,,160,`;
-    const proxyUrl = targetUrl => (ctx.settings.proxyMode === 'custom' && ctx.settings.customProxyUrl
-      ? buildProxyUrl(ctx.settings, targetUrl)
-      : buildAllOriginsUrl(targetUrl));
-    const [fundResponse, benchmarkResponse] = await Promise.all([
-      fetch(proxyUrl(fundUrl), { cache: 'no-store' }),
-      fetch(proxyUrl(benchmarkUrl), { cache: 'no-store' }),
+    const [fundResult, benchmarkResult] = await Promise.all([
+      fetchJsonWithProxyFallback(ctx.settings, fundUrl, { signal: ctx.signal }),
+      fetchJsonWithProxyFallback(ctx.settings, benchmarkUrl, { signal: ctx.signal }),
     ]);
-    const [fundPayload, benchmarkPayload] = await Promise.all([
-      unwrapResponse(fundResponse),
-      unwrapResponse(benchmarkResponse),
-    ]);
+    const fundPayload = fundResult.data;
+    const benchmarkPayload = benchmarkResult.data;
     const fundPrices = (fundPayload?.Data?.LSJZList || []).map(item => ({
       date: item.FSRQ,
       value: Number(item.DWJZ),

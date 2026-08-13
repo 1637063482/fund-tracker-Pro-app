@@ -97,6 +97,30 @@ describe('fund benchmarked risk metrics', () => {
     expect(result.evidence[2].inputRefs).toHaveLength(2);
   });
 
+  it('rotates both fund and benchmark requests when the first CORS proxy fails', async () => {
+    const returns = Array.from({ length: 30 }, (_, index) => (index % 2 === 0 ? 0.008 : -0.004));
+    const fundBody = fundPayload(levelsFromReturns(1, returns));
+    const benchmarkBody = benchmarkPayload(levelsFromReturns(100, returns));
+    const fetchSpy = vi.fn().mockImplementation(async url => {
+      if (url.includes('allorigins.win/get')) return { ok: false, status: 502 };
+      const decoded = decodeURIComponent(url);
+      return {
+        ok: true,
+        json: async () => (decoded.includes('eastmoney.com') ? fundBody : benchmarkBody),
+      };
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await HANDLER_MAP.get('get_fund_risk_metrics')({
+      args: { fundCode: '000001', fundMetadata, benchmark },
+      settings: { proxyMode: 'allorigins' },
+      portfolioStats: portfolioStatsFor(),
+    });
+
+    expect(result.output).toContain('状态：READY');
+    expect(fetchSpy.mock.calls.filter(([url]) => url.includes('corsproxy.io')).length).toBe(2);
+  });
+
   it('returns structured MISSING for empty responses, short samples, and unsupported benchmark sources', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ json: async () => ({ contents: '' }) }));
     const empty = await HANDLER_MAP.get('get_fund_risk_metrics')({
