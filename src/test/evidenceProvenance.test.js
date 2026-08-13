@@ -4,7 +4,11 @@ import { describe, expect, it, vi } from 'vitest';
 // ---
 import { buildNewsEvidencePacket } from '../utils/ai/news-evidence';
 import { HANDLER_MAP } from '../utils/ai/tools/handlers';
-import { buildMissingOvernightEvidence, buildOvernightMarketEvidence } from '../utils/ai/orchestrator';
+import {
+  buildMissingOvernightEvidence,
+  buildOvernightMarketEvidence,
+  fetchOvernightMarketEvidence,
+} from '../utils/ai/orchestrator';
 
 describe('evidence provenance', () => {
   it('labels semantic/keyword search output as a search summary rather than an original announcement', () => {
@@ -80,5 +84,26 @@ describe('evidence provenance', () => {
     expect(buildOvernightMarketEvidence(
       '', '2026-08-13T07:00:00.000Z', 'https://qt.gtimg.cn/q=us.IXIC',
     ).evidence[0]).toMatchObject({ status: 'MISSING', reason: 'MISSING_SOURCE_PAYLOAD' });
+  });
+
+  it('fetches overnight quotes through rotating CORS proxies instead of the source URL', async () => {
+    const fields = Array(33).fill('');
+    fields[1] = '纳斯达克';
+    fields[2] = 'IXIC';
+    fields[3] = '22000.5';
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 502 })
+      .mockResolvedValueOnce({
+        ok: true,
+        text: async () => JSON.stringify({ contents: `v_usIXIC="${fields.join('~')}";` }),
+      });
+
+    const result = await fetchOvernightMarketEvidence({
+      proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url={{url}}',
+    }, undefined, fetchImpl);
+
+    expect(result.lines).toHaveLength(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls.every(([url]) => !url.startsWith('https://qt.gtimg.cn/'))).toBe(true);
   });
 });

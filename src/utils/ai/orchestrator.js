@@ -20,6 +20,9 @@ import {
 } from './prompts/index';
 import { assertAiAnalysisEnabled } from '../../config/featureFlags';
 import { createStructuredEvidence } from './evidence/tool-result';
+import { fetchTextWithProxyFallback } from './proxy';
+
+const OVERNIGHT_SOURCE_URL = 'https://qt.gtimg.cn/q=us.IXIC,us.INX,us.DJI';
 
 export const buildOvernightMarketEvidence = (text, fetchedAt, sourceUrl) => {
   const lines = [];
@@ -64,6 +67,23 @@ export const buildMissingOvernightEvidence = (fetchedAt, sourceUrl, reason = 'SO
     unit: 'USD_INDEX_POINT_AND_PERCENT', grain: 'us_index_quote', qualityFlags: [reason],
   })
 );
+
+export const fetchOvernightMarketEvidence = async (settings, signal, fetchImpl = fetch) => {
+  const fetchedAt = new Date().toISOString();
+  try {
+    const response = await fetchTextWithProxyFallback(settings, OVERNIGHT_SOURCE_URL, {
+      signal, encoding: 'gbk', fetchImpl,
+    });
+    return buildOvernightMarketEvidence(response.text, fetchedAt, OVERNIGHT_SOURCE_URL);
+  } catch (error) {
+    if (signal?.aborted || error?.name === 'AbortError') throw error;
+    console.warn('[外盘] 获取失败:', error.message);
+    return {
+      lines: [],
+      evidence: [buildMissingOvernightEvidence(fetchedAt, OVERNIGHT_SOURCE_URL)],
+    };
+  }
+};
 
 export async function orchestratorChat(input) {
   const { settings, portfolioStats, chatHistory, newMessage, marketData, todos, memos, onStatus, firestoreContext, useWebSearch = true } = input;
@@ -134,31 +154,11 @@ export async function orchestratorChat(input) {
       console.warn('[量化快照] 历史持久化失败，已保留本轮注入:', error.message);
       marketStr += '\nmarket_quant_snapshot_persistence: MISSING | DATA_GAP=PERSISTENCE_ERROR_DETAILS_LOCAL_ONLY';
     }
-    let overnightStr = '';
-    const usUrl = 'https://qt.gtimg.cn/q=us.IXIC,us.INX,us.DJI';
-    try {
-      const usRes = await fetch(usUrl, { cache: 'no-store', signal: input.signal });
-      if (usRes.ok) {
-        const fetchedAt = new Date().toISOString();
-        const buf = await usRes.arrayBuffer();
-        const text = new TextDecoder('gbk').decode(buf);
-        const overnight = buildOvernightMarketEvidence(text, fetchedAt, usUrl);
-        if (overnight.lines.length > 0) {
-          overnightStr = '\n【隔夜外盘参考】\n' + overnight.lines.join('\n')
-            + `\n【STRUCTURED_EVIDENCE_ENVELOPES】${JSON.stringify(overnight.evidence)}\n`;
-        } else {
-          overnightStr = `\n【隔夜外盘参考：MISSING】\n【STRUCTURED_EVIDENCE_ENVELOPES】${JSON.stringify(overnight.evidence)}\n`;
-        }
-      } else {
-        const missing = buildMissingOvernightEvidence(new Date().toISOString(), usUrl, 'SOURCE_HTTP_ERROR');
-        overnightStr = `\n【隔夜外盘参考：MISSING】\n【STRUCTURED_EVIDENCE_ENVELOPES】${JSON.stringify([missing])}\n`;
-      }
-    } catch (e) {
-      if (input.signal?.aborted || e?.name === 'AbortError') throw e;
-      console.warn('[外盘] 获取失败:', e.message);
-      const missing = buildMissingOvernightEvidence(new Date().toISOString(), usUrl);
-      overnightStr = `\n【隔夜外盘参考：MISSING】\n【STRUCTURED_EVIDENCE_ENVELOPES】${JSON.stringify([missing])}\n`;
-    }
+    const overnight = await fetchOvernightMarketEvidence(settings, input.signal);
+    const overnightStr = overnight.lines.length > 0
+      ? '\n【隔夜外盘参考】\n' + overnight.lines.join('\n')
+        + `\n【STRUCTURED_EVIDENCE_ENVELOPES】${JSON.stringify(overnight.evidence)}\n`
+      : `\n【隔夜外盘参考：MISSING】\n【STRUCTURED_EVIDENCE_ENVELOPES】${JSON.stringify(overnight.evidence)}\n`;
     radarOverride = '雷达已开启：本轮已注入按数据域标注 READY/DEGRADED/MISSING 的市场快照；仅可使用结构化证据中 READY 且时效有效的数据进行市场复核。\n\n';
     marketStr = marketStr + overnightStr;
   } else {
