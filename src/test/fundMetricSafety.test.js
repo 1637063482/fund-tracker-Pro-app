@@ -46,7 +46,11 @@ describe('fund metric safety boundaries', () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
     const result = await HANDLER_MAP.get('get_fund_risk_metrics')({
-      args: { fundCode: '000001', benchmark: 'sh000001' },
+      args: {
+        fundCode: '000001',
+        fundMetadata: { type: '股票型', market: 'CN', currency: 'CNY' },
+        benchmark: { code: 'sh000300', market: 'CN', currency: 'CNY', priceType: 'TOTAL_RETURN_INDEX' },
+      },
       settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
     });
 

@@ -396,10 +396,29 @@ export const defineTools = (settings) => {
       description: "【基金风险派生指标：DISABLED】当前算法不可靠；仍可通过其他工具读取基金基础资料和明确来源的原始净值序列。只有完成日期对齐收益率、兼容基准和经测试的回撤逻辑后才能恢复。",
       parameters: {
         type: "object",
-        properties: {
-          fundCode: { type: "string", description: "基金6位数代码" },
-          benchmark: { type: "string", description: "基准代码,默认sh000001(上证),可选sh000300(沪深300)" }
-        },
+          properties: {
+            fundCode: { type: "string", description: "基金6位数代码" },
+            fundMetadata: {
+              type: "object",
+              description: "可信基金元数据；用于验证基准兼容性，不存在时不得自动猜测基准。",
+              properties: {
+                type: { type: "string", description: "基金类型，例如股票型/QDII/商品型/债券型/混合型" },
+                market: { type: "string", description: "主要市场，例如 CN/US/GLOBAL" },
+                currency: { type: "string", description: "基金净值币种，例如 CNY/USD/HKD" }
+              }
+            },
+            benchmark: {
+              type: "object",
+              description: "显式基准合同；四个字段缺一不可，且市场/币种必须与可信基金元数据兼容。",
+              properties: {
+                code: { type: "string", description: "基准代码，例如 sh000300" },
+                market: { type: "string", description: "基准市场，例如 CN/US/GLOBAL" },
+                currency: { type: "string", description: "基准计价币种，例如 CNY/USD/HKD" },
+                priceType: { type: "string", enum: ["PRICE_INDEX", "TOTAL_RETURN_INDEX", "NAV", "ETF_PRICE"], description: "基准价格口径" }
+              },
+              required: ["code", "market", "currency", "priceType"]
+            }
+          },
         required: ["fundCode"]
       }
     }

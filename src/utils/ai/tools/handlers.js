@@ -6,6 +6,7 @@ import { fetchFinancialNews } from '../financial-news';
 import { calculateMarketReviewOutcomes } from '../market-review-outcomes';
 import { buildMarketReviewDigest, selectLatestMarketReviews } from '../market-policy';
 import { RESULT_PROVENANCE, formatResultProvenance, labelResult } from '../result-provenance';
+import { resolveFundBenchmark } from '../benchmark-contract';
 import { calculatePearsonCorrelation } from '../metrics/risk';
 import { buildAlignedReturnSeries, priceLevelsToReturns } from '../metrics/series';
 import { collection, query, where, orderBy, limit, getDocs, getDoc, setDoc, doc } from 'firebase/firestore';
@@ -1077,7 +1078,17 @@ const handleUpsertMarketOpportunities = async (ctx) => {
 // ============================================================================
 // 工具 22: 基金风险指标 — Sharpe / MDD / IR / 跟踪误差
 // ============================================================================
-const handleGetFundRiskMetrics = async () => {
+const handleGetFundRiskMetrics = async (ctx) => {
+  const benchmarkContract = resolveFundBenchmark({
+    fundMetadata: ctx.args.fundMetadata,
+    benchmark: ctx.args.benchmark,
+  });
+  if (benchmarkContract.status !== 'READY') {
+    return {
+      output: `【基金风险派生指标：MISSING】\n原因：${benchmarkContract.reason}。当前不会为 QDII、商品、债券、混合或元数据不足的基金默认套用 A 股宽基。\n恢复条件：${benchmarkContract.recovery}`,
+      pendingActions: [],
+    };
+  }
   return {
     output: '【基金风险派生指标：DISABLED】\n原因：当前算法不可靠，尚未完成日期对齐收益率、兼容基准和经测试的回撤逻辑。\n仍可读取：基金基础资料和明确来源的原始净值序列。\n恢复条件：只有完成日期对齐收益率、兼容基准和经测试的回撤逻辑后才能恢复。',
     pendingActions: [],
