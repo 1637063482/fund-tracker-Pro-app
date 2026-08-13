@@ -131,6 +131,27 @@ describe('tool evidence channel', () => {
     expect(channel.getPendingActions()).toEqual([]);
   });
 
+  it('downgrades READY market evidence whose staleAfter has passed', () => {
+    const channel = new ToolResultChannel();
+    const expired = createStructuredEvidence({
+      status: 'READY', source: 'test market source', provenance: 'TEST',
+      fetchedAt: '2026-08-13T07:00:00.000Z', observedAt: '2026-08-13T06:59:00.000Z',
+      staleAfter: '2026-08-13T07:01:00.000Z', rawOrDerived: 'RAW', reason: null,
+      data: { value: 1 }, evidenceType: 'MARKET_OBSERVATION', unit: 'point',
+      grain: 'quote', qualityFlags: [],
+    });
+
+    channel.record('call-expired', 'expired market value', [{ toolType: 'ledger' }], 'get_market_data', {
+      completedAt: '2026-08-13T07:02:00.000Z', evidence: [expired],
+    });
+
+    expect(channel.getRecord('call-expired').status).toBe('DEGRADED');
+    expect(channel.getRecord('call-expired').evidence[0]).toMatchObject({
+      status: 'STALE', reason: 'EVIDENCE_EXPIRED',
+    });
+    expect(channel.getPendingActions()).toEqual([]);
+  });
+
   it('returns a valid error envelope for an unavailable tool', async () => {
     const registry = new ToolRegistry({}, { provider: 'openai', useWebSearch: false });
     const channel = new ToolResultChannel();

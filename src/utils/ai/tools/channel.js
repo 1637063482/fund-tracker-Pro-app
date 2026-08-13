@@ -20,7 +20,18 @@ export class ToolResultChannel {
     if (this._results.has(toolCallId)) throw new Error(`DUPLICATE_TOOL_RESULT_ID:${toolCallId}`);
     const completedAt = metadata.completedAt || new Date().toISOString();
     const suppliedEvidence = Array.isArray(metadata.evidence) && metadata.evidence.length > 0
-      ? metadata.evidence
+      ? metadata.evidence.map(item => (
+        item?.status === 'READY'
+        && item?.staleAfter
+        && new Date(completedAt).getTime() > new Date(item.staleAfter).getTime()
+          ? {
+            ...item,
+            status: 'STALE',
+            reason: 'EVIDENCE_EXPIRED',
+            qualityFlags: [...new Set([...(item.qualityFlags || []), 'EVIDENCE_EXPIRED'])],
+          }
+          : item
+      ))
       : null;
     const invalidEvidence = suppliedEvidence?.some(item => !validateEvidenceEnvelope(item).valid);
     const statusOnlyControl = !suppliedEvidence && ['ERROR', 'DISABLED'].includes(metadata.status);
