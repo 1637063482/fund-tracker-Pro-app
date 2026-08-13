@@ -49,6 +49,15 @@ describe('fund benchmark contract', () => {
     expect(wrongCurrency).toMatchObject({ status: 'MISSING', reason: 'INCOMPATIBLE_BENCHMARK' });
   });
 
+  it('does not claim compatibility when trusted fund market or currency metadata is missing', () => {
+    const result = resolveFundBenchmark({
+      fundMetadata: { type: 'QDII' },
+      benchmark: explicitBenchmark,
+    });
+
+    expect(result).toMatchObject({ status: 'MISSING', reason: 'MISSING_FUND_COMPATIBILITY_METADATA' });
+  });
+
   it('requires all benchmark fields in the risk tool definition', () => {
     const riskTool = defineTools({}).find(tool => tool.function.name === 'get_fund_risk_metrics');
     const benchmarkSchema = riskTool.function.parameters.properties.benchmark;
@@ -56,6 +65,7 @@ describe('fund benchmark contract', () => {
     expect(benchmarkSchema.type).toBe('object');
     expect(benchmarkSchema.required).toEqual(['code', 'market', 'currency', 'priceType']);
     expect(benchmarkSchema.properties.priceType.enum).toContain('TOTAL_RETURN_INDEX');
+    expect(riskTool.function.parameters.properties.fundMetadata).toBeUndefined();
   });
 
   it('returns MISSING_BENCHMARK without calling the network when the handler lacks an explicit contract', async () => {
@@ -69,6 +79,24 @@ describe('fund benchmark contract', () => {
 
     expect(result.output).toContain('MISSING_BENCHMARK');
     expect(result.output).toContain('代码、市场、币种和价格类型');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('ignores model-supplied fund metadata when the application has no trusted compatibility record', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await HANDLER_MAP.get('get_fund_risk_metrics')({
+      args: {
+        fundCode: '000001',
+        fundMetadata: { type: '股票型', market: 'CN', currency: 'CNY' },
+        benchmark: explicitBenchmark,
+      },
+      settings: {},
+      portfolioStats: { computedFundsWithMetrics: [] },
+    });
+
+    expect(result.output).toContain('MISSING_FUND_COMPATIBILITY_METADATA');
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

@@ -48,10 +48,15 @@ describe('fund metric safety boundaries', () => {
     const result = await HANDLER_MAP.get('get_fund_risk_metrics')({
       args: {
         fundCode: '000001',
-        fundMetadata: { type: '股票型', market: 'CN', currency: 'CNY' },
         benchmark: { code: 'sh000300', market: 'CN', currency: 'CNY', priceType: 'TOTAL_RETURN_INDEX' },
       },
       settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+      portfolioStats: {
+        computedFundsWithMetrics: [{
+          fundCode: '000001',
+          riskBenchmarkMetadata: { type: '股票型', market: 'CN', currency: 'CNY' },
+        }],
+      },
     });
 
     expect(result.output).toContain('MISSING_BENCHMARK_SOURCE');

@@ -15,6 +15,9 @@ const levelsFromReturns = (initial, returns) => {
 };
 const fundPayload = levels => ({ Data: { LSJZList: levels.map((value, index) => ({ FSRQ: dates[index], DWJZ: String(value) })).reverse() } });
 const benchmarkPayload = levels => ({ data: { sh000300: { day: levels.map((value, index) => [dates[index], String(value), String(value), String(value), String(value), '1000']) } } });
+const portfolioStatsFor = (metadata = fundMetadata) => ({
+  computedFundsWithMetrics: [{ fundCode: '000001', riskBenchmarkMetadata: metadata }],
+});
 
 describe('fund benchmarked risk metrics', () => {
   it('calculates beta, alpha, downside risk, tracking error, Sharpe, and recovered drawdown from aligned dates', () => {
@@ -76,6 +79,7 @@ describe('fund benchmarked risk metrics', () => {
     const result = await HANDLER_MAP.get('get_fund_risk_metrics')({
       args: { fundCode: '000001', fundMetadata, benchmark },
       settings: { proxyMode: 'allorigins' },
+      portfolioStats: portfolioStatsFor(),
     });
 
     expect(result.output).toContain('状态：READY');
@@ -91,6 +95,7 @@ describe('fund benchmarked risk metrics', () => {
     const empty = await HANDLER_MAP.get('get_fund_risk_metrics')({
       args: { fundCode: '000001', fundMetadata, benchmark },
       settings: { proxyMode: 'allorigins' },
+      portfolioStats: portfolioStatsFor(),
     });
     const short = calculateBenchmarkRiskMetrics(
       [{ date: '2026-01-01', value: 1 }, { date: '2026-01-02', value: 1.01 }],
@@ -104,10 +109,58 @@ describe('fund benchmarked risk metrics', () => {
         benchmark: { code: 'SPX', market: 'US', currency: 'USD', priceType: 'TOTAL_RETURN_INDEX' },
       },
       settings: {},
+      portfolioStats: portfolioStatsFor({ type: 'QDII', market: 'US', currency: 'USD' }),
     });
 
     expect(empty.output).toContain('MISSING_SOURCE_DATA');
     expect(short).toMatchObject({ status: 'MISSING', reason: 'INSUFFICIENT_SAMPLES' });
     expect(unsupported.output).toContain('MISSING_BENCHMARK_SOURCE');
+  });
+
+  it('propagates a missing Sharpe result instead of formatting null as a number', async () => {
+    const constantFundReturns = Array.from({ length: 30 }, () => 0.001);
+    const varyingBenchmarkReturns = Array.from({ length: 30 }, (_, index) => (index % 2 === 0 ? 0.008 : -0.004));
+    const fundBody = fundPayload(levelsFromReturns(1, constantFundReturns));
+    const benchmarkBody = benchmarkPayload(levelsFromReturns(100, varyingBenchmarkReturns));
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => ({
+      json: async () => (url.includes('eastmoney.com') ? fundBody : benchmarkBody),
+    })));
+
+    const metrics = calculateBenchmarkRiskMetrics(
+      levelsFromReturns(1, constantFundReturns).map((value, index) => ({ date: dates[index], value })),
+      levelsFromReturns(100, varyingBenchmarkReturns).map((value, index) => ({ date: dates[index], value })),
+      { minSamples: 20 },
+    );
+    const result = await HANDLER_MAP.get('get_fund_risk_metrics')({
+      args: { fundCode: '000001', fundMetadata, benchmark },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+      portfolioStats: portfolioStatsFor(),
+    });
+
+    expect(metrics).toMatchObject({ status: 'MISSING', reason: 'ZERO_VARIANCE' });
+    expect(result.output).toContain('ZERO_VARIANCE');
+    expect(result.output).not.toContain('MISSING_SOURCE_DATA');
+  });
+
+  it('requires adjusted qfq data for ETF price benchmarks', async () => {
+    const returns = Array.from({ length: 30 }, (_, index) => (index % 2 === 0 ? 0.008 : -0.004));
+    const fundBody = fundPayload(levelsFromReturns(1, returns));
+    const rawOnlyBenchmark = benchmarkPayload(levelsFromReturns(100, returns));
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => ({
+      json: async () => (url.includes('eastmoney.com') ? fundBody : rawOnlyBenchmark),
+    })));
+
+    const result = await HANDLER_MAP.get('get_fund_risk_metrics')({
+      args: {
+        fundCode: '000001',
+        fundMetadata,
+        benchmark: { ...benchmark, code: 'sh510300', priceType: 'ETF_PRICE' },
+      },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+      portfolioStats: portfolioStatsFor(),
+    });
+
+    expect(result.output).toContain('MISSING_ADJUSTED_BENCHMARK_DATA');
+    expect(result.output).toContain('qfqday');
   });
 });

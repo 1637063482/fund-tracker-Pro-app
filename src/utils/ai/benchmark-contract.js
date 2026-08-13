@@ -32,6 +32,15 @@ export const resolveFundBenchmark = ({ fundMetadata = {}, benchmark } = {}) => {
   };
   const fundMarket = normalizedText(fundMetadata.market);
   const fundCurrency = normalizedText(fundMetadata.currency);
+  if (!fundMarket || !fundCurrency) {
+    return {
+      status: 'MISSING',
+      reason: 'MISSING_FUND_COMPATIBILITY_METADATA',
+      benchmark: null,
+      missingFields: [!fundMarket ? 'fundMetadata.market' : null, !fundCurrency ? 'fundMetadata.currency' : null].filter(Boolean),
+      recovery: '从可信基金资料源补齐主要市场和净值币种后，才能验证显式基准兼容性。',
+    };
+  }
   const incompatibilities = [];
   if (fundMarket && fundMarket !== normalizedBenchmark.market) incompatibilities.push('MARKET');
   if (fundCurrency && fundCurrency !== normalizedBenchmark.currency) incompatibilities.push('CURRENCY');

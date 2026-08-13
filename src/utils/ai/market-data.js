@@ -54,6 +54,29 @@ const getMarketAssetCode = (asset = {}) => String(typeof asset === 'string' ? as
   .replace(/^(sh|sz|bj)/i, '')
   .toLowerCase();
 
+export const parseTencentQuoteTimestamp = (value) => {
+  const match = String(value || '').match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/);
+  if (!match) return null;
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText] = match;
+  const parts = [yearText, monthText, dayText, hourText, minuteText, secondText].map(Number);
+  const [year, month, day, hour, minute, second] = parts;
+  const localCalendarCheck = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  if (
+    localCalendarCheck.getUTCFullYear() !== year
+    || localCalendarCheck.getUTCMonth() !== month - 1
+    || localCalendarCheck.getUTCDate() !== day
+    || localCalendarCheck.getUTCHours() !== hour
+    || localCalendarCheck.getUTCMinutes() !== minute
+    || localCalendarCheck.getUTCSeconds() !== second
+  ) return null;
+
+  const observedAt = new Date(Date.UTC(year, month - 1, day, hour - 8, minute, second)).toISOString();
+  return {
+    observedAt,
+    tradingDate: `${yearText}-${monthText}-${dayText}`,
+  };
+};
+
 const unwrapLlmJson = (raw) => {
   if (raw && typeof raw === 'object') {
     if (raw.contents !== undefined) return unwrapLlmJson(raw.contents);
@@ -350,6 +373,8 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
   let limitCountsReason = '涨跌停接口尚未获取';
   let limitCountsSourceUrl = EASTMONEY_LIMIT_EVENT_URL;
   let quoteTransport = 'MISSING';
+  let quoteObservedAt = null;
+  let quoteTradingDate = null;
   const structuredIntraday = [];
   const structuredKlines = { day: [], week: [], month: [] };
   const missingAssetCodes = [];
@@ -518,6 +543,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
         const low = parseFloat(dataArr[34]);
         const amountWan = parseFloat(dataArr[37]);
         const pct = parseFloat(dataArr[32]);
+        const quoteTimestamp = parseTencentQuoteTimestamp(dataArr[30]);
 
         if (code === '000001' || code === '399001') {
           totalTurnoverYi += (amountWan / 10000);
@@ -535,6 +561,8 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
           change: cur - prevClose,
           pct,
           amountWan,
+          observedAt: quoteTimestamp?.observedAt || null,
+          tradingDate: quoteTimestamp?.tradingDate || null,
           status: [cur, prevClose, open, high, low, pct].every(Number.isFinite) ? 'READY' : 'MISSING',
         });
       });
@@ -555,16 +583,47 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
           change: null,
           pct: null,
           amountWan: null,
+          observedAt: null,
+          tradingDate: null,
           status: 'MISSING',
           reason: '行情报价接口未返回该指数',
         });
       });
       structuredAssets = parsedAssets;
-      marketStatus = breadthAvailable && limitCountsStatus === 'READY' && missingAssetCodes.length === 0 ? 'READY' : 'DEGRADED';
+      const invalidAssetCodes = parsedAssets
+        .filter(asset => asset.status !== 'READY')
+        .map(asset => asset.marketCode || asset.code);
+      const missingQuoteTimeCodes = parsedAssets
+        .filter(asset => asset.status === 'READY' && !asset.observedAt)
+        .map(asset => asset.marketCode || asset.code);
+      const availableQuoteTimes = parsedAssets
+        .filter(asset => asset.status === 'READY' && asset.observedAt)
+        .map(asset => asset.observedAt);
+      const tradingDates = new Set(parsedAssets
+        .filter(asset => asset.status === 'READY' && asset.tradingDate)
+        .map(asset => asset.tradingDate));
+      if (availableQuoteTimes.length > 0) {
+        quoteObservedAt = availableQuoteTimes.reduce((latest, value) => value > latest ? value : latest);
+        quoteTradingDate = parsedAssets.find(asset => asset.observedAt === quoteObservedAt)?.tradingDate || null;
+      }
+      const quoteTimeReady = missingQuoteTimeCodes.length === 0
+        && availableQuoteTimes.length > 0
+        && tradingDates.size === 1;
+      marketStatus = breadthAvailable
+        && limitCountsStatus === 'READY'
+        && invalidAssetCodes.length === 0
+        && quoteTimeReady
+        ? 'READY'
+        : 'DEGRADED';
       marketReason = [
         breadthAvailable ? null : '核心行情可用，但上涨/下跌家数不可用',
         limitCountsStatus === 'READY' ? null : limitCountsReason,
         missingAssetCodes.length > 0 ? `以下指数报价缺失：${missingAssetCodes.join('、')}` : null,
+        invalidAssetCodes.length > 0 ? `INVALID_ASSET_FIELDS: ${invalidAssetCodes.join(',')}` : null,
+        missingQuoteTimeCodes.length > 0 || availableQuoteTimes.length === 0
+          ? `MISSING_QUOTE_OBSERVED_AT: ${missingQuoteTimeCodes.join(',') || 'all'}`
+          : null,
+        tradingDates.size > 1 ? 'INCONSISTENT_QUOTE_TRADING_DATE' : null,
       ].filter(Boolean).join('；') || null;
 
       const infos = [];
@@ -699,6 +758,8 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
         change: null,
         pct: null,
         amountWan: null,
+        observedAt: null,
+        tradingDate: null,
         status: 'MISSING',
         reason: marketReason,
       });
@@ -737,11 +798,11 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
       snapshot: {
       status: marketStatus,
       source: `Tencent quote (${quoteTransport}) + Eastmoney breadth`,
-      tradingDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date(fetchStartedAt)),
-      observedAt: null,
+      tradingDate: quoteTradingDate,
+      observedAt: quoteObservedAt,
       fetchStartedAt,
       requestCompletedAt,
-      asOf: null,
+      asOf: quoteObservedAt,
       fetchedAt: fetchStartedAt,
       reason: marketReason,
       todayTurnoverYi: totalTurnoverYi > 0 ? Number(totalTurnoverYi.toFixed(2)) : null,

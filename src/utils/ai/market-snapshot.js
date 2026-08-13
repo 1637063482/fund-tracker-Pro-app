@@ -223,7 +223,10 @@ export const createMacroIndicatorRecord = ({
   sourceUrl = null,
   observationPeriod = null,
   fetchedAt,
+  reason = null,
 }) => ({
+  status: value == null ? 'MISSING' : 'READY',
+  reason: value == null ? (reason || 'SOURCE_FIELD_MISSING') : null,
   value,
   unit,
   frequency,
@@ -438,7 +441,7 @@ const fetchPbcLprReport = async (settings, signal) => {
   };
 };
 
-const fetchMacroSnapshot = async (settings, fetchedAt, signal) => {
+export const fetchMacroSnapshot = async (settings, fetchedAt, signal) => {
   throwIfAborted(signal);
   const values = {};
   const indicators = {};
@@ -527,15 +530,44 @@ const fetchMacroSnapshot = async (settings, fetchedAt, signal) => {
     errors.push(`央行LPR: ${lprResult.reason?.message || lprResult.reason}`);
   }
 
-  const required = ['m2YoY', 'socialFinancingStockYoY', 'socialFinancingIncrementWanYi', 'lpr1Y', 'lpr5Y'];
+  const required = [
+    'cpiYoY',
+    'pmi',
+    'm2YoY',
+    'socialFinancingStockYoY',
+    'socialFinancingIncrementWanYi',
+    'lpr1Y',
+    'lpr5Y',
+  ];
   const missing = required.filter(key => values[key] == null);
+  const missingMetadata = {
+    cpiYoY: { unit: '%', source: 'Eastmoney RPT_ECONOMY_CPI', sourceUrl: EASTMONEY_CPI_URL },
+    pmi: { unit: 'INDEX_POINT', source: 'Eastmoney RPT_ECONOMY_PMI', sourceUrl: EASTMONEY_PMI_URL },
+    m2YoY: { unit: '%', source: 'PBC official report', sourceUrl: PBC_DATA_INDEX_URL },
+    socialFinancingStockYoY: { unit: '%', source: 'PBC official report', sourceUrl: PBC_DATA_INDEX_URL },
+    socialFinancingIncrementWanYi: { unit: 'TRILLION_CNY', source: 'PBC official report', sourceUrl: PBC_DATA_INDEX_URL },
+    lpr1Y: { unit: '%', source: 'PBC official LPR', sourceUrl: PBC_LPR_INDEX_URL },
+    lpr5Y: { unit: '%', source: 'PBC official LPR', sourceUrl: PBC_LPR_INDEX_URL },
+  };
+  for (const key of missing) {
+    const metadata = missingMetadata[key];
+    indicators[key] = createMacroIndicatorRecord({
+      value: null,
+      unit: metadata.unit,
+      source: metadata.source,
+      sourceUrl: metadata.sourceUrl,
+      fetchedAt,
+      reason: 'SOURCE_FIELD_MISSING_OR_FETCH_FAILED',
+    });
+  }
   if (Object.keys(indicators).length > 0) values.indicators = indicators;
   const reason = [
     ...errors,
     missing.length > 0 ? `官方报告仍缺少：${missing.join('、')}。搜索结果不能作为数值替代。` : null,
   ].join('；');
 
-  return createDatasetStatus(missing.length === 0 ? 'READY' : (Object.keys(values).some(key => values[key] != null) ? 'DEGRADED' : 'MISSING'), {
+  const hasAvailableValue = required.some(key => values[key] != null);
+  return createDatasetStatus(missing.length === 0 ? 'READY' : (hasAvailableValue ? 'DEGRADED' : 'MISSING'), {
     source: 'Eastmoney CPI/PMI + PBC official reports',
     sourceUrls: [EASTMONEY_CPI_URL, EASTMONEY_PMI_URL, PBC_DATA_INDEX_URL, PBC_LPR_INDEX_URL],
     fetchedAt,
@@ -740,7 +772,11 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
         ...(market.limitCountsSourceUrl ? [market.limitCountsSourceUrl] : []),
       ],
       asOf: market.asOf || null,
-      fetchedAt,
+      fetchedAt: market.fetchedAt || fetchedAt,
+      tradingDate: market.tradingDate || null,
+      observedAt: market.observedAt || market.asOf || null,
+      fetchStartedAt: market.fetchStartedAt || fetchStartedAt,
+      requestCompletedAt: market.requestCompletedAt || null,
       reason: market.reason,
       values: {
         todayTurnoverYi: market.todayTurnoverYi,
@@ -753,7 +789,8 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
     : emptyMarket;
 
   const requestCompletedAt = new Date().toISOString();
-  const tradingDate = shanghaiDate(market?.asOf || fetchStartedAt);
+  const tradingDate = market?.tradingDate || null;
+  const observedAt = market?.observedAt || market?.asOf || null;
   const rawDatasets = { market: marketDataset, turnover, northbound, macro, sectorFlow };
   const datasets = Object.fromEntries(Object.entries(rawDatasets).map(([name, dataset]) => [name, {
     ...dataset,
@@ -767,10 +804,10 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
     schemaVersion: 'quantitative_snapshot.v2',
     status: deriveQuantitativeSnapshotStatus(datasets),
     tradingDate,
-    observedAt: market?.asOf || null,
+    observedAt,
     fetchStartedAt,
     requestCompletedAt,
-    asOf: market?.asOf || null,
+    asOf: observedAt,
     fetchedAt: fetchStartedAt,
     datasets,
     marketText: marketResult?.text || '',

@@ -79,4 +79,21 @@ describe('fund return correlation', () => {
     expect(result.output).toMatch(/000001.*1\.000/);
     expect(result.output).not.toContain('NAV 水平或数组位置对齐');
   });
+
+  it('does not emit a precise diagonal when a fund lacks the minimum return sample', async () => {
+    const shortLevels = levelsFromReturns(1, [0.01, 0.02, -0.01]);
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => {
+      if (url.includes('danjuanfunds.com/djapi/fund/000001')) return { json: async () => fundProfile('000001', '基金甲') };
+      if (url.includes('danjuanfunds.com/djapi/fund/000002')) return { json: async () => fundProfile('000002', '基金乙') };
+      return { json: async () => asNavPayload(shortLevels) };
+    }));
+
+    const result = await HANDLER_MAP.get('get_fund_comparison')({
+      args: { fundCodes: ['000001', '000002'] },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+    });
+
+    expect(result.output).toContain('MISSING(INSUFFICIENT_SAMPLES,样本=3)');
+    expect(result.output).not.toContain('1.000 (样本=3)');
+  });
 });

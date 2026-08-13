@@ -7,6 +7,7 @@ import {
   createMacroIndicatorRecord,
   createTurnoverFeaturesWithHistoryContract,
   deriveQuantitativeSnapshotStatus,
+  fetchMacroSnapshot,
   formatQuantitativeSnapshot,
 } from '../utils/ai/market-snapshot';
 import { HANDLER_MAP } from '../utils/ai/tools/handlers';
@@ -57,11 +58,69 @@ describe('market snapshot status and time contracts', () => {
     });
 
     expect(indicator).toMatchObject({
+      status: 'READY',
+      reason: null,
       frequency: 'MONTHLY',
       publishedAt: null,
       effectiveAvailableAt: '2026-08-13T07:00:00.000Z',
     });
     expect(indicator.effectiveAvailableAt).not.toBe(indicator.observationPeriod);
+  });
+
+  it('creates explicit missing macro field records instead of only a dataset-level reason', () => {
+    const indicator = createMacroIndicatorRecord({
+      value: null,
+      unit: '%',
+      source: 'PBC official report',
+      observationPeriod: null,
+      fetchedAt: '2026-08-13T07:00:00.000Z',
+      reason: 'SOURCE_FIELD_MISSING',
+    });
+
+    expect(indicator).toMatchObject({
+      status: 'MISSING',
+      reason: 'SOURCE_FIELD_MISSING',
+      value: null,
+      unit: '%',
+      frequency: 'MONTHLY',
+    });
+  });
+
+  it('returns an explicit missing record for every macro field when all source requests fail', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      status: 503,
+      text: async () => '',
+    }));
+
+    try {
+      const result = await fetchMacroSnapshot({}, '2026-08-13T07:00:00.000Z');
+      const indicators = result.values.indicators;
+
+      expect(result.status).toBe('MISSING');
+      expect(Object.keys(indicators).sort()).toEqual([
+        'cpiYoY',
+        'lpr1Y',
+        'lpr5Y',
+        'm2YoY',
+        'pmi',
+        'socialFinancingIncrementWanYi',
+        'socialFinancingStockYoY',
+      ]);
+      Object.values(indicators).forEach(indicator => {
+        expect(indicator).toMatchObject({
+          status: 'MISSING',
+          frequency: 'MONTHLY',
+          publishedAt: null,
+          effectiveAvailableAt: '2026-08-13T07:00:00.000Z',
+        });
+        expect(indicator.reason).toBeTruthy();
+        expect(indicator.source).toBeTruthy();
+        expect(indicator.unit).toBeTruthy();
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('keeps VR missing until historical snapshots have a lifecycle contract', () => {

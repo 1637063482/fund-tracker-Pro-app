@@ -398,18 +398,9 @@ export const defineTools = (settings) => {
         type: "object",
           properties: {
             fundCode: { type: "string", description: "基金6位数代码" },
-            fundMetadata: {
-              type: "object",
-              description: "可信基金元数据；用于验证基准兼容性，不存在时不得自动猜测基准。",
-              properties: {
-                type: { type: "string", description: "基金类型，例如股票型/QDII/商品型/债券型/混合型" },
-                market: { type: "string", description: "主要市场，例如 CN/US/GLOBAL" },
-                currency: { type: "string", description: "基金净值币种，例如 CNY/USD/HKD" }
-              }
-            },
             benchmark: {
               type: "object",
-              description: "显式基准合同；四个字段缺一不可，且市场/币种必须与可信基金元数据兼容。",
+              description: "显式基准合同；四个字段缺一不可，且市场/币种必须与应用保存的可信基金元数据兼容。模型不得自行提供或猜测基金元数据。",
               properties: {
                 code: { type: "string", description: "基准代码，例如 sh000300" },
                 market: { type: "string", description: "基准市场，例如 CN/US/GLOBAL" },

@@ -233,7 +233,9 @@ const handleGetFundComparison = async (ctx) => {
       const cells = validFunds.map(columnFund => {
         if (rowFund.code === columnFund.code) {
           const sampleSize = priceLevelsToReturns(histories.get(rowFund.code), { minSamples: 1 }).sampleSize;
-          return `1.000 (样本=${sampleSize})`;
+          return sampleSize >= 20
+            ? `1.000 (样本=${sampleSize})`
+            : `MISSING(INSUFFICIENT_SAMPLES,样本=${sampleSize})`;
         }
         const correlation = getCorrelation(rowFund.code, columnFund.code);
         return correlation.value == null
@@ -1100,8 +1102,11 @@ const handleUpsertMarketOpportunities = async (ctx) => {
 // 工具 22: 基金风险指标 — Sharpe / MDD / IR / 跟踪误差
 // ============================================================================
 const handleGetFundRiskMetrics = async (ctx) => {
+  const fundCode = String(ctx.args.fundCode || '').trim();
+  const portfolioFund = (ctx.portfolioStats?.computedFundsWithMetrics || [])
+    .find(fund => String(fund.fundCode || '').trim() === fundCode);
   const benchmarkContract = resolveFundBenchmark({
-    fundMetadata: ctx.args.fundMetadata,
+    fundMetadata: portfolioFund?.riskBenchmarkMetadata,
     benchmark: ctx.args.benchmark,
   });
   if (benchmarkContract.status !== 'READY') {
@@ -1130,7 +1135,7 @@ const handleGetFundRiskMetrics = async (ctx) => {
   };
 
   try {
-    const fundUrl = `https://api.fund.eastmoney.com/f10/lsjz?fundCode=${ctx.args.fundCode}&pageIndex=1&pageSize=160`;
+    const fundUrl = `https://api.fund.eastmoney.com/f10/lsjz?fundCode=${fundCode}&pageIndex=1&pageSize=160`;
     const benchmarkUrl = `https://ifzq.gtimg.cn/appstock/app/kline/kline?param=${benchmark.code},day,,,160,`;
     const proxyUrl = targetUrl => (ctx.settings.proxyMode === 'custom' && ctx.settings.customProxyUrl
       ? buildProxyUrl(ctx.settings, targetUrl)
@@ -1147,9 +1152,16 @@ const handleGetFundRiskMetrics = async (ctx) => {
       date: item.FSRQ,
       value: Number(item.DWJZ),
     }));
-    const benchmarkRows = benchmarkPayload?.data?.[benchmark.code]?.day
-      || benchmarkPayload?.data?.[benchmark.code]?.qfqday
-      || [];
+    const benchmarkNode = benchmarkPayload?.data?.[benchmark.code] || {};
+    const benchmarkRows = benchmark.priceType === 'ETF_PRICE'
+      ? (benchmarkNode.qfqday || [])
+      : (benchmarkNode.day || benchmarkNode.qfqday || []);
+    if (benchmark.priceType === 'ETF_PRICE' && benchmarkRows.length === 0) {
+      return {
+        output: '【基金风险派生指标：MISSING】\n原因：MISSING_ADJUSTED_BENCHMARK_DATA。ETF_PRICE 基准必须提供 qfqday 前复权序列，禁止用未复权 day 制造分红/拆分伪收益。',
+        pendingActions: [],
+      };
+    }
     const benchmarkPrices = benchmarkRows.map(row => ({ date: row[0], value: Number(row[2]) }));
     if (fundPrices.length === 0 || benchmarkPrices.length === 0) {
       return {
@@ -1175,7 +1187,7 @@ const handleGetFundRiskMetrics = async (ctx) => {
       ? `${drawdown.recoveryDate}（谷值后${drawdown.recoveryTradingDays}个交易日）`
       : '未恢复';
     const output = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}
-【基金 ${ctx.args.fundCode} 风险指标】
+【基金 ${fundCode} 风险指标】
 状态：${metrics.status}${metrics.reason ? ` | 原因=${metrics.reason}` : ''}
 基准：${benchmark.code} | 市场=${benchmark.market} | 币种=${benchmark.currency} | 价格类型=${benchmark.priceType}
 方法：同日价格内连接→区间收益率 | 样本数: ${metrics.sampleSize} | 截至: ${metrics.asOf} | 日频252年化 | 年化无风险利率2%

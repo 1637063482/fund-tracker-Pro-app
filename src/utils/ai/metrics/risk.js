@@ -1,6 +1,8 @@
 // AI 基金分析共用的相关性、Sharpe、基准风险与回撤纯计算函数
 import { buildAlignedReturnSeries, normalizePriceSeries } from './series';
 
+const STANDARD_DEVIATION_EPSILON = 1e-12;
+
 const missing = (reason, sampleSize = 0, extra = {}) => ({
   status: 'MISSING',
   reason,
@@ -72,7 +74,9 @@ export const calculateAnnualizedSharpe = (input, {
   const excessReturns = points.map(point => point.value - periodicRiskFreeRate);
   const meanExcessReturn = excessReturns.reduce((sum, value) => sum + value, 0) / excessReturns.length;
   const standardDeviation = sampleStandardDeviation(excessReturns);
-  if (standardDeviation === 0) return missing('ZERO_VARIANCE', points.length, { ...metadata, periodicRiskFreeRate });
+  if (standardDeviation <= STANDARD_DEVIATION_EPSILON) {
+    return missing('ZERO_VARIANCE', points.length, { ...metadata, periodicRiskFreeRate });
+  }
 
   return {
     status: input?.status === 'DEGRADED' || points.length !== rawPoints.length ? 'DEGRADED' : 'READY',
@@ -180,6 +184,17 @@ export const calculateBenchmarkRiskMetrics = (fundPrices, benchmarkPrices, {
     { minSamples, periodsPerYear, annualRiskFreeRate },
   );
   const drawdown = calculateMaxDrawdown(fundPrices);
+
+  if (sharpe.status === 'MISSING') {
+    return missing(sharpe.reason, points.length, {
+      asOf: aligned.asOf,
+      sharpe,
+      drawdown,
+      periodsPerYear,
+      annualRiskFreeRate,
+      method: 'DATE_ALIGNED_INTERVAL_RETURNS',
+    });
+  }
 
   return {
     status: aligned.status === 'DEGRADED' || drawdown.status === 'DEGRADED' || sharpe.status === 'DEGRADED'

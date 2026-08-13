@@ -167,6 +167,116 @@ describe('结构化行情历史抓取', () => {
     expect(result.snapshot.klines.day.some(item => item.status === 'MISSING')).toBe(true);
   });
 
+  it('derives the observation time and trading date from every Tencent quote before reporting READY', async () => {
+    const fieldsFor = (name, code) => {
+      const fields = Array(40).fill('');
+      fields[1] = name;
+      fields[2] = code;
+      fields[3] = '100';
+      fields[4] = '99';
+      fields[5] = '99';
+      fields[30] = '20260813145958';
+      fields[32] = '1';
+      fields[33] = '101';
+      fields[34] = '98';
+      fields[37] = '10000';
+      return `v_${code}="${fields.join('~')}";`;
+    };
+    const rawTencent = [
+      fieldsFor('SSE Composite', '000001'),
+      fieldsFor('SZSE Component', '399001'),
+      fieldsFor('ChiNext', '399006'),
+      fieldsFor('Treasury ETF 511260', '511260'),
+      fieldsFor('Treasury ETF 511090', '511090'),
+    ].join('');
+    const fetchSpy = vi.fn().mockImplementation(async url => {
+      if (url.includes('getStockCountChanges')) {
+        return {
+          ok: true,
+          text: async () => JSON.stringify({ data: { ydlist: [{ t: 4, ct: 1 }, { t: 8, ct: 2 }] } }),
+        };
+      }
+      if (url.includes('allorigins.win/get') && decodeURIComponent(url).includes('https://qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => JSON.stringify({ contents: rawTencent }) };
+      }
+      if (url.includes('allorigins.win/get')) {
+        return {
+          ok: true,
+          text: async () => JSON.stringify({ contents: JSON.stringify({ data: { diff: [{ f104: 100, f105: 50 }] } }) }),
+        };
+      }
+      throw new Error(`unexpected request: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    vi.spyOn(document.head, 'appendChild').mockImplementation(script => {
+      script.onerror?.();
+      return script;
+    });
+
+    const result = await fetchAdvancedMarketSnapshot({}, 'summary');
+
+    expect(result.snapshot).toMatchObject({
+      status: 'READY',
+      tradingDate: '2026-08-13',
+      observedAt: '2026-08-13T06:59:58.000Z',
+      asOf: '2026-08-13T06:59:58.000Z',
+    });
+    expect(result.snapshot.assets.every(asset => asset.observedAt === result.snapshot.observedAt)).toBe(true);
+  });
+
+  it('does not report a summary READY when quote time or required numeric fields are missing', async () => {
+    const fieldsFor = (name, code, { missingHigh = false } = {}) => {
+      const fields = Array(40).fill('');
+      fields[1] = name;
+      fields[2] = code;
+      fields[3] = '100';
+      fields[4] = '99';
+      fields[5] = '99';
+      fields[32] = '1';
+      fields[33] = missingHigh ? '' : '101';
+      fields[34] = '98';
+      fields[37] = '10000';
+      return `v_${code}="${fields.join('~')}";`;
+    };
+    const rawTencent = [
+      fieldsFor('SSE Composite', '000001'),
+      fieldsFor('SZSE Component', '399001', { missingHigh: true }),
+      fieldsFor('ChiNext', '399006'),
+      fieldsFor('Treasury ETF 511260', '511260'),
+      fieldsFor('Treasury ETF 511090', '511090'),
+    ].join('');
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => {
+      if (url.includes('getStockCountChanges')) {
+        return {
+          ok: true,
+          text: async () => JSON.stringify({ data: { ydlist: [{ t: 4, ct: 1 }, { t: 8, ct: 2 }] } }),
+        };
+      }
+      if (url.includes('allorigins.win/get') && decodeURIComponent(url).includes('https://qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => JSON.stringify({ contents: rawTencent }) };
+      }
+      if (url.includes('allorigins.win/get')) {
+        return {
+          ok: true,
+          text: async () => JSON.stringify({ contents: JSON.stringify({ data: { diff: [{ f104: 100, f105: 50 }] } }) }),
+        };
+      }
+      throw new Error(`unexpected request: ${url}`);
+    }));
+    vi.spyOn(document.head, 'appendChild').mockImplementation(script => {
+      script.onerror?.();
+      return script;
+    });
+
+    const result = await fetchAdvancedMarketSnapshot({}, 'summary');
+
+    expect(result.snapshot.status).toBe('DEGRADED');
+    expect(result.snapshot.tradingDate).toBeNull();
+    expect(result.snapshot.observedAt).toBeNull();
+    expect(result.snapshot.reason).toContain('INVALID_ASSET_FIELDS');
+    expect(result.snapshot.reason).toContain('MISSING_QUOTE_OBSERVED_AT');
+  });
+
   it('keeps a completely unavailable core quote marked as missing', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network unavailable')));
     vi.spyOn(document.head, 'appendChild').mockImplementation(script => {
