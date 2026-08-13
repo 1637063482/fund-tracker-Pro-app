@@ -11,7 +11,7 @@ const fundProfile = (code, name) => ({
     fd_name: name,
     type_desc: '混合型',
     manager_name: '基金经理',
-    fund_derived: { unit_nav: '1.2345', nav_grl1m: '1.1', nav_grl3m: '2.2', nav_grl6m: '3.3', nav_grl1y: '4.4', nav_grl3y: '5.5' },
+    fund_derived: { unit_nav: '1.2345', end_date: '2026-08-12', nav_grl1m: '1.1', nav_grl3m: '2.2', nav_grl6m: '3.3', nav_grl1y: '4.4', nav_grl3y: '5.5' },
     fund_rates: { subscribe_rate: '1.5', subscribe_discount: '0.1' },
     totshare: '10亿',
     fd_code: code,
@@ -40,6 +40,10 @@ describe('fund metric safety boundaries', () => {
     expect(result.output).toContain('日期对齐收益率相关性矩阵');
     expect(result.output).not.toContain('NAV 水平或数组位置对齐');
     expect(result.output).not.toMatch(/Sharpe|最大回撤|波动率/);
+    expect(result.evidence.map(item => item.status)).toEqual(['READY', 'READY', 'READY', 'DISABLED']);
+    expect(result.evidence[2]).toMatchObject({
+      contractState: 'STRUCTURED', rawOrDerived: 'DERIVED', methodVersion: 'pearson-aligned-returns.v1',
+    });
   });
 
   it('fails closed before fetching when the explicit benchmark price type has no implemented source', async () => {
@@ -63,6 +67,30 @@ describe('fund metric safety boundaries', () => {
     expect(result.output).toContain('不会把价格指数冒充全收益指数');
     expect(result.output).not.toMatch(/Beta:|Alpha\(年化\)|Sharpe\(|最大回撤:|跟踪误差\(年化\)/);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('preserves missing fund values as null and degrades the profile evidence instead of inventing zero', async () => {
+    const incompleteProfile = code => ({
+      data: {
+        fd_name: `基金${code}`, fd_code: code, type_desc: '混合型', fund_derived: {}, fund_rates: {},
+      },
+    });
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => ({
+      json: async () => (url.includes('danjuanfunds.com')
+        ? (url.includes('000001') ? incompleteProfile('000001') : incompleteProfile('000002'))
+        : { Data: { LSJZList: navHistory } }),
+    })));
+
+    const result = await HANDLER_MAP.get('get_fund_comparison')({
+      args: { fundCodes: ['000001', '000002'] },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+    });
+
+    expect(result.output).toContain('最新净值 | -- | --');
+    expect(result.output).toContain('近1月 | -- | --');
+    expect(result.evidence.slice(0, 2).every(item => item.status === 'DEGRADED')).toBe(true);
+    expect(result.evidence.slice(0, 2).every(item => item.reason === 'PARTIAL_FUND_PROFILE_FIELDS')).toBe(true);
+    expect(result.evidence.slice(0, 2).every(item => item.data.nav === null && item.data.returns.m1 === null)).toBe(true);
   });
 
   it('keeps tool definitions and handlers in parity', () => {

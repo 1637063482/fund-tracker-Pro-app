@@ -3,6 +3,7 @@ import { doc, setDoc } from 'firebase/firestore';
 import { buildAllOriginsUrl, buildProxyUrl } from './proxy';
 import { buildMarketQuoteQuery, fetchAdvancedMarketSnapshot } from './market-data';
 import { RESULT_PROVENANCE, formatResultProvenance } from './result-provenance';
+import { createStructuredEvidence } from './evidence/tool-result';
 
 const EASTMONEY_CPI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_CPI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
 const EASTMONEY_PMI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
@@ -265,9 +266,9 @@ const fetchJsonWithFallback = async (settings, targetUrl, signal) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const raw = await response.text();
       return { data: unwrapJson(raw), source: candidate.source };
-    } catch (error) {
+    } catch {
       if (signal?.aborted) throw createAbortError(signal.reason);
-      errors.push(`${candidate.source}: ${error.message}`);
+      errors.push(`${candidate.source}: FETCH_FAILED`);
     }
   }
   throw new Error(errors.join(' | '));
@@ -298,9 +299,9 @@ const fetchTextWithFallback = async (settings, targetUrl, signal) => {
       const response = await fetch(candidate.url, requestOptions(signal));
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return { text: unwrapText(await response.text()), source: candidate.source };
-    } catch (error) {
+    } catch {
       if (signal?.aborted) throw createAbortError(signal.reason);
-      errors.push(`${candidate.source}: ${error.message}`);
+      errors.push(`${candidate.source}: FETCH_FAILED`);
     }
   }
   throw new Error(errors.join(' | '));
@@ -335,32 +336,30 @@ const asYi = (value) => {
   return number == null ? null : round(number / 1e8, 4);
 };
 
-const parseNorthbound = (payload, source, fetchedAt) => {
+export const createUnverifiedNorthboundDataset = (payload, source, fetchedAt) => {
   const data = payload?.data || payload;
   const fields = ['f136', 'f137', 'f138', 'f139', 'f140'];
   if (!data || fields.some(field => finiteNumber(data[field]) == null)) {
     throw new Error('北向接口缺少 f136-f140 完整字段');
   }
 
-  // 该映射沿用仓库历史采集脚本；原始字段同时保留，便于后续校验字段语义。
-  return createDatasetStatus('READY', {
+  return {
+    ...createDatasetStatus('MISSING', {
     source: `Eastmoney push2delay (${source})`,
     sourceUrl: NORTHBOUND_URL,
     fetchedAt,
-    values: {
-      totalCumulativeYi: asYi(data.f136),
-      shNetFlowYi: asYi(data.f137),
-      shCumulativeYi: asYi(data.f138),
-      szCumulativeYi: asYi(data.f139),
-      szNetFlowYi: asYi(data.f140),
-      rawF136Yi: asYi(data.f136),
-      rawF137Yi: asYi(data.f137),
-      rawF138Yi: asYi(data.f138),
-      rawF139Yi: asYi(data.f139),
-      rawF140Yi: asYi(data.f140),
-      mappingVersion: 'workspace_northbound_v1',
-    },
-  });
+    values: {},
+    reason: 'MISSING_UNVERIFIED_FIELD_SEMANTICS',
+    }),
+    fieldContractStatus: 'FIELD_SEMANTICS_UNVERIFIED',
+    qualityFlags: ['FIELD_SEMANTICS_UNVERIFIED'],
+  };
+};
+
+const toIsoOrNull = value => {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 };
 
 const parseMacroReport = (payload, source, fieldCandidates, valueLabel) => {
@@ -465,7 +464,7 @@ export const fetchMacroSnapshot = async (settings, fetchedAt, signal) => {
   throwIfAborted(signal);
   for (const item of eastmoneyResults) {
     if (item.error) {
-      errors.push(`${item.label}: ${item.error.message}`);
+      errors.push(`${item.label}: FETCH_FAILED`);
       continue;
     }
     values[item.key] = item.report.value;
@@ -510,7 +509,7 @@ export const fetchMacroSnapshot = async (settings, fetchedAt, signal) => {
       });
     }
   } else {
-    errors.push(`央行M2/社融: ${pbcResult.reason?.message || pbcResult.reason}`);
+    errors.push('央行M2/社融: FETCH_FAILED');
   }
   if (lprResult.status === 'fulfilled') {
     const lpr = lprResult.value;
@@ -529,7 +528,7 @@ export const fetchMacroSnapshot = async (settings, fetchedAt, signal) => {
       });
     }
   } else {
-    errors.push(`央行LPR: ${lprResult.reason?.message || lprResult.reason}`);
+    errors.push('央行LPR: FETCH_FAILED');
   }
 
   const required = [
@@ -634,8 +633,73 @@ export const formatQuantitativeSnapshot = (snapshot) => {
     }
   }
 
+  if (Array.isArray(snapshot.evidence)) {
+    lines.push(`【STRUCTURED_EVIDENCE_ENVELOPES】${JSON.stringify(snapshot.evidence)}`);
+  }
+
   return lines.join('\n');
 };
+
+export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(snapshot?.datasets || {}).flatMap(([name, dataset]) => {
+  const sourceUrl = dataset.sourceUrl || dataset.sourceUrls?.find(url => /^https?:\/\//i.test(url));
+  const fetchedAt = toIsoOrNull(dataset.fetchedAt || snapshot.fetchStartedAt || snapshot.fetchedAt);
+  const observedAt = toIsoOrNull(dataset.observedAt || dataset.asOf);
+  const staleAfter = toIsoOrNull(dataset.staleAfter);
+  const expiresAt = toIsoOrNull(dataset.expiresAt);
+  const rawOrDerived = name === 'turnover' ? 'DERIVED' : 'RAW';
+  const isMarketObservation = name === 'market' && Boolean(observedAt);
+  const evidenceType = isMarketObservation ? 'MARKET_OBSERVATION' : 'NUMERIC';
+  const unitByDataset = {
+    market: 'declared_per_field', turnover: 'declared_per_field', northbound: 'CNY_YI',
+    macro: 'declared_per_indicator', sectorFlow: 'CNY_YI_AND_PERCENT',
+  };
+  const grainByDataset = {
+    market: 'multi_asset_quote_snapshot', turnover: 'market_daily_turnover',
+    northbound: 'northbound_daily_flow', macro: 'monthly_macro_indicator', sectorFlow: 'intraday_sector_flow',
+  };
+  const missingObservedAt = !observedAt && dataset.status === 'READY';
+  const baseEnvelope = {
+    status: missingObservedAt ? 'DEGRADED' : (dataset.status || 'MISSING'),
+    source: dataset.source || `quantitative_snapshot:${name}`,
+    ...(sourceUrl ? { sourceKind: 'EXTERNAL', sourceUrl } : {}),
+    provenance: dataset.provenance || RESULT_PROVENANCE.PROGRAM_PRECOMPUTED,
+    fetchedAt, observedAt, staleAfter, expiresAt,
+    rawOrDerived, reason: missingObservedAt ? 'MISSING_OBSERVED_AT' : (dataset.reason || null),
+    data: { dataset: name, values: dataset.values || {} }, evidenceType,
+    unit: unitByDataset[name] || 'declared_per_field', grain: grainByDataset[name] || 'dataset_snapshot',
+    ...(rawOrDerived === 'DERIVED' ? {
+      methodVersion: 'quantitative-snapshot.v2',
+      inputRefs: dataset.sourceUrls?.length > 0 ? dataset.sourceUrls : [dataset.source || name],
+    } : {}),
+    qualityFlags: [...(dataset.qualityFlags || []), ...(missingObservedAt ? ['MISSING_OBSERVED_AT'] : [])],
+  };
+  if (name !== 'market') return [createStructuredEvidence(baseEnvelope)];
+
+  const marketValues = dataset.values || {};
+  const rawValues = {
+    assets: marketValues.assets || [], intraday: marketValues.intraday || {}, klines: marketValues.klines || {},
+  };
+  const derivedValues = Object.fromEntries(Object.entries(marketValues)
+    .filter(([key]) => !['assets', 'intraday', 'klines'].includes(key)));
+  const envelopes = [createStructuredEvidence({
+    ...baseEnvelope,
+    data: { dataset: name, values: rawValues },
+    rawOrDerived: 'RAW',
+    evidenceType: isMarketObservation ? 'MARKET_OBSERVATION' : 'NUMERIC',
+    unit: 'declared_per_asset', grain: 'multi_asset_quote_and_kline_snapshot',
+  })];
+  if (Object.keys(derivedValues).length > 0) {
+    envelopes.push(createStructuredEvidence({
+      ...baseEnvelope,
+      data: { dataset: 'marketDerived', values: derivedValues },
+      rawOrDerived: 'DERIVED', evidenceType: 'NUMERIC',
+      unit: 'declared_per_field', grain: 'market_breadth_snapshot',
+      methodVersion: 'market-breadth-features.v1',
+      inputRefs: dataset.sourceUrls?.length > 0 ? dataset.sourceUrls : [dataset.source || name],
+    }));
+  }
+  return envelopes;
+});
 
 export const createDisabledQuantitativeSnapshot = (reason = '本轮未开启大盘雷达') => {
   const now = new Date().toISOString();
@@ -657,6 +721,7 @@ export const createDisabledQuantitativeSnapshot = (reason = '本轮未开启大�
     fetchedAt: now,
     datasets,
   };
+  snapshot.evidence = buildQuantitativeEvidenceEnvelopes(snapshot);
   return { ...snapshot, text: formatQuantitativeSnapshot(snapshot) };
 };
 
@@ -690,13 +755,13 @@ const fetchSectorFlowSnapshot = async (settings, fetchedAt, signal) => {
         topOutflow: ascending.slice(0, 10),
       },
     });
-  } catch (error) {
+  } catch {
     if (signal?.aborted) throw createAbortError(signal.reason);
     return createDatasetStatus('MISSING', {
       source: 'Eastmoney push2delay sector flow + custom proxy + AllOrigins',
       sourceUrl: SECTOR_FLOW_URL,
       fetchedAt,
-      reason: `行业资金流获取失败：${error.message}`,
+      reason: '行业资金流获取失败：SOURCE_FETCH_ERROR',
     });
   }
 };
@@ -723,9 +788,9 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
     if (marketEnabled) {
       marketResult = await fetchAdvancedMarketSnapshot(settings, options.depth || 'full', { signal });
     }
-  } catch (error) {
+  } catch {
     if (signal?.aborted) throw createAbortError(signal.reason);
-    emptyMarket.reason = `行情雷达失败：${error.message}`;
+    emptyMarket.reason = '行情雷达失败：SOURCE_FETCH_ERROR';
   }
 
   const market = marketResult?.snapshot;
@@ -755,14 +820,14 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
   try {
     throwIfAborted(signal);
     const result = await fetchJsonWithFallback(settings, NORTHBOUND_URL, signal);
-    northbound = parseNorthbound(result.data, result.source, fetchedAt);
-  } catch (error) {
+    northbound = createUnverifiedNorthboundDataset(result.data, result.source, fetchedAt);
+  } catch {
     if (signal?.aborted) throw createAbortError(signal.reason);
     northbound = createDatasetStatus('MISSING', {
       source: 'Eastmoney push2delay + custom proxy + AllOrigins',
       sourceUrl: NORTHBOUND_URL,
       fetchedAt,
-      reason: `浏览器跨域、东财反爬或代理失败：${error.message}`,
+      reason: '浏览器跨域、东财反爬或代理失败：SOURCE_FETCH_ERROR',
     });
   }
 
@@ -837,6 +902,7 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
     datasets,
     marketText: marketResult?.text || '',
   };
+  snapshot.evidence = buildQuantitativeEvidenceEnvelopes(snapshot);
   snapshot.text = formatQuantitativeSnapshot(snapshot);
   return snapshot;
 };

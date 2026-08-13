@@ -38,6 +38,7 @@ const SKILL_LIBRARY = `
    e) get_financial_news：只在需要验证政策、流动性、重大风险事件时调用；必须保存来源、时间与交叉印证情况。
    f) get_market_microstructure：只在盘中异常需要人工复核时调用，不能作为必调步骤或单独否决。
 8. 🚨 市场复核收尾：完成风险许可与组合建议后调 store_scoring_snapshot 保存 marketAssessment。盘中使用 INTRADAY_ALERT，收盘使用 CLOSE_OFFICIAL；必须带上 previousPermission、permissionChanged、changeReason。P&L 仅供人工复盘，不参与许可判定。
+9. 证据封装铁律：工具结果中 evidence.contractState=LEGACY_UNSTRUCTURED 或 evidence.status 不是 READY 时，不得将文本中的数值当作已验证事实，不得用于提高仓位、发出交易许可或给出精确金额。高风险工具的 MIXED_TEXT_PAYLOAD 在原生字段迁移完成前固定为 DEGRADED。
 `;
 
 // ─── 双核打分系统 prompt（内联）───

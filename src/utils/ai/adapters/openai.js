@@ -81,7 +81,7 @@ export class OpenAIAdapter extends AIAdapter {
     // Push tool results
     if (responseMsg.tool_calls) {
       for (const tc of responseMsg.tool_calls) {
-        const output = channel.get(tc.id) || '';
+        const output = channel.getModelPayload(tc.id) || '';
         body.messages.push({
           role: 'tool',
           tool_call_id: tc.id,

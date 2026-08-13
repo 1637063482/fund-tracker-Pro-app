@@ -1,5 +1,12 @@
 // 工具结果通道 — 隔离工具执行结果，替代 body.messages 全局副作用
 // 每个工具调用的结果按 toolCallId 存储，Adapters 按各自协议格式取用
+import { validateEvidenceEnvelope } from '../evidence/normalize';
+import {
+  createLegacyEvidence,
+  createSystemEvidence,
+  deriveToolResultStatus,
+  redactToolValue,
+} from '../evidence/tool-result';
 
 export class ToolResultChannel {
   constructor() {
@@ -11,22 +18,81 @@ export class ToolResultChannel {
   record(toolCallId, output, pendingActions = [], toolName = null, metadata = {}) {
     if (!toolCallId) throw new Error('MISSING_TOOL_RESULT_ID');
     if (this._results.has(toolCallId)) throw new Error(`DUPLICATE_TOOL_RESULT_ID:${toolCallId}`);
+    const completedAt = metadata.completedAt || new Date().toISOString();
+    const suppliedEvidence = Array.isArray(metadata.evidence) && metadata.evidence.length > 0
+      ? metadata.evidence
+      : null;
+    const invalidEvidence = suppliedEvidence?.some(item => !validateEvidenceEnvelope(item).valid);
+    const statusOnlyControl = !suppliedEvidence && ['ERROR', 'DISABLED'].includes(metadata.status);
+    const evidence = invalidEvidence
+      ? [createSystemEvidence({
+        status: 'ERROR', reason: 'INVALID_EVIDENCE_ENVELOPE', fetchedAt: completedAt,
+        data: { toolName },
+      })]
+      : statusOnlyControl
+        ? [createSystemEvidence({
+          status: metadata.status,
+          reason: metadata.safeError || `TOOL_RESULT_${metadata.status}`,
+          fetchedAt: completedAt,
+          data: { toolName },
+        })]
+      : (suppliedEvidence || [createLegacyEvidence({ toolName, output, fetchedAt: completedAt })]);
+    const status = deriveToolResultStatus(evidence);
+    const unsafeResult = invalidEvidence || status !== 'READY';
+    const safeOutput = invalidEvidence
+      ? '工具返回了无效证据，结果与待执行动作已安全阻断。'
+      : output;
+    const safePendingActions = unsafeResult ? [] : (pendingActions || []);
     const result = {
-      output,
-      pendingActions: pendingActions || [],
+      schemaVersion: 'tool_result.v1',
+      output: safeOutput,
+      pendingActions: safePendingActions,
       toolName,
-      status: metadata.status || 'READY',
-      timestamp: Date.now()
+      status,
+      callIdentity: toolCallId,
+      argsSummary: redactToolValue(metadata.argsSummary || {}),
+      startedAt: metadata.startedAt || null,
+      completedAt,
+      evidence,
+      safeError: invalidEvidence ? 'INVALID_EVIDENCE_ENVELOPE' : (metadata.safeError || null),
+      timestamp: Date.now(),
     };
     this._results.set(toolCallId, result);
-    if (pendingActions && pendingActions.length > 0) {
-      this._pendingActions.push(...pendingActions);
+    if (safePendingActions.length > 0) {
+      this._pendingActions.push(...safePendingActions);
     }
   }
 
   // 获取单条结果文本
   get(toolCallId) {
     return this._results.get(toolCallId)?.output || '';
+  }
+
+  getRecord(toolCallId) {
+    return this._results.get(toolCallId) || null;
+  }
+
+  getModelPayloadObject(toolCallId) {
+    const result = this._results.get(toolCallId);
+    if (!result) throw new Error(`MISSING_TOOL_RESULT:${toolCallId}`);
+    return {
+      schemaVersion: result.schemaVersion,
+      call: {
+        id: result.callIdentity,
+        name: result.toolName,
+        argsSummary: result.argsSummary,
+        startedAt: result.startedAt,
+        completedAt: result.completedAt,
+      },
+      status: result.status,
+      displayText: result.output,
+      evidence: result.evidence,
+      error: result.safeError,
+    };
+  }
+
+  getModelPayload(toolCallId) {
+    return JSON.stringify(this.getModelPayloadObject(toolCallId));
   }
 
   append(toolCallId, suffix) {
@@ -57,7 +123,7 @@ export class ToolResultChannel {
         messages.push({
           role: 'tool',
           tool_call_id: id,
-          content: result.output
+          content: this.getModelPayload(id)
         });
       }
     }
@@ -74,7 +140,7 @@ export class ToolResultChannel {
         functionResponse: {
           id: toolCall.id,
           name: toolCall.name,
-          response: { result: result.output }
+          response: this.getModelPayloadObject(toolCall.id)
         }
       });
     }

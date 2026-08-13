@@ -1,6 +1,7 @@
 // 工具注册中心 — 统一管理工具定义、handler 映射、执行调度
 import { defineTools } from '../tools-definitions';
 import { HANDLER_MAP } from './handlers';
+import { createSystemEvidence, deriveToolResultStatus } from '../evidence/tool-result';
 
 const WEB_TOOL_NAMES = new Set([
   'get_financial_news',
@@ -8,6 +9,12 @@ const WEB_TOOL_NAMES = new Set([
   'google_macro_search',
   'tavily_news_search',
   'exa_research',
+]);
+
+// 仅这些尚未迁移的工具可通过显式 Legacy 合同继续工作；新增工具默认 fail closed。
+export const LEGACY_UNSTRUCTURED_TOOL_WHITELIST = new Set([
+  'generate_trend_chart',
+  'execute_javascript',
 ]);
 
 const isGemini3 = model => /^gemini-3(?:\.|-|$)/i.test(String(model || ''));
@@ -95,9 +102,16 @@ export class ToolRegistry {
 
   // 一次性执行一个工具，结果写入 channel
   async executeOne(toolName, args, toolCallId, ctx, channel) {
+    const startedAt = new Date().toISOString();
     const handler = this.has(toolName) ? this._handlers.get(toolName) : null;
     if (!handler) {
-      channel.record(toolCallId || toolName, `未知工具: ${toolName}`, [], toolName, { status: 'ERROR' });
+      const completedAt = new Date().toISOString();
+      const evidence = [createSystemEvidence({
+        status: 'ERROR', reason: 'UNKNOWN_TOOL', fetchedAt: completedAt, data: { toolName },
+      })];
+      channel.record(toolCallId || toolName, '工具不可用。', [], toolName, {
+        status: 'ERROR', startedAt, completedAt, safeError: 'UNKNOWN_TOOL', argsSummary: args, evidence,
+      });
       return;
     }
 
@@ -110,16 +124,38 @@ export class ToolRegistry {
         signal: ctx.signal,
       };
       const result = await runWithAbort(handler(handlerCtx), ctx.signal);
+      const completedAt = new Date().toISOString();
+      let evidence = Array.isArray(result.evidence) ? result.evidence : null;
+      let output = result.output || '';
+      let safeError = null;
+      if (!evidence && !LEGACY_UNSTRUCTURED_TOOL_WHITELIST.has(toolName)) {
+        evidence = [createSystemEvidence({
+          status: 'ERROR', reason: 'MISSING_NATIVE_EVIDENCE', fetchedAt: completedAt, data: { toolName },
+        })];
+        output = '工具结果缺少原生结构化证据，已安全阻断。';
+        safeError = 'MISSING_NATIVE_EVIDENCE';
+      }
       channel.record(
         toolCallId || toolName,
-        result.output || '',
+        output,
         result.pendingActions || [],
-        toolName
+        toolName,
+        {
+          status: safeError ? 'ERROR' : (evidence ? deriveToolResultStatus(evidence) : undefined),
+          evidence, argsSummary: args, startedAt, completedAt, safeError,
+        },
       );
     } catch (e) {
       if (e?.name === 'AbortError' || ctx.signal?.aborted) throw createAbortError(ctx.signal?.reason || e);
       console.error(`❌ [工具执行失败] ${toolName}:`, e);
-      channel.record(toolCallId || toolName, `工具执行异常: ${e.message}`, [], toolName, { status: 'ERROR' });
+      const completedAt = new Date().toISOString();
+      const evidence = [createSystemEvidence({
+        status: 'ERROR', reason: 'TOOL_EXECUTION_ERROR', fetchedAt: completedAt, data: null,
+      })];
+      channel.record(toolCallId || toolName, '工具执行失败；敏感异常细节仅保留在本地日志。', [], toolName, {
+        status: 'ERROR', startedAt, argsSummary: args, safeError: 'TOOL_EXECUTION_ERROR',
+        completedAt, evidence,
+      });
     }
   }
 

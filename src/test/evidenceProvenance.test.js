@@ -1,0 +1,67 @@
+// 财经新闻与跨资产工具的来源、时间和检索证据边界测试
+import { describe, expect, it, vi } from 'vitest';
+
+// ---
+import { buildNewsEvidencePacket } from '../utils/ai/news-evidence';
+import { HANDLER_MAP } from '../utils/ai/tools/handlers';
+import { buildMissingOvernightEvidence, buildOvernightMarketEvidence } from '../utils/ai/orchestrator';
+
+describe('evidence provenance', () => {
+  it('labels semantic/keyword search output as a search summary rather than an original announcement', () => {
+    const packet = buildNewsEvidencePacket([{
+      title: 'search result', content: 'summary', url: 'https://www.pbc.gov.cn/example.html',
+      time: '2026-08-13T07:00:00.000Z', source: 'Exa', retrieval: 'semantic_news', eventCluster: 'event',
+    }], 'macro', '2026-08-13T07:01:00.000Z');
+
+    expect(packet.items[0]).toMatchObject({
+      evidenceForm: 'SEARCH_SUMMARY', evidenceEligible: false,
+      qualityFlags: ['SEARCH_SUMMARY_NOT_ORIGINAL_DOCUMENT'],
+    });
+  });
+
+  it('keeps cross-asset evidence degraded until per-asset calendars and observation times exist', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ contents: '' }) }));
+    try {
+      const result = await HANDLER_MAP.get('get_cross_asset_data')({ args: {}, settings: {} });
+      expect(result.evidence[0]).toMatchObject({
+        contractState: 'STRUCTURED', status: 'MISSING',
+        reason: 'MISSING_CROSS_ASSET_QUOTES',
+      });
+      expect(result.evidence[0]).toMatchObject({ unit: 'declared_per_asset', grain: 'cross_asset_quote' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('wraps overnight US index quotes with source, timestamp, currency and calendar metadata', () => {
+    const fields = Array(33).fill('');
+    fields[1] = '纳斯达克';
+    fields[2] = 'IXIC';
+    fields[3] = '22000.5';
+    fields[30] = '20260812160000';
+    fields[32] = '1.25';
+    const result = buildOvernightMarketEvidence(
+      `v_usIXIC="${fields.join('~')}";`,
+      '2026-08-13T07:00:00.000Z',
+      'https://qt.gtimg.cn/q=us.IXIC',
+    );
+
+    expect(result.evidence[0]).toMatchObject({
+      status: 'DEGRADED', evidenceType: 'NUMERIC', observedAt: null,
+      reason: 'MISSING_VERIFIED_TIMESTAMP_SEMANTICS',
+      data: {
+        currency: 'USD', instrumentTimeZone: 'America/New_York', tradingCalendar: 'US_EQUITY',
+        sourceTimestampRaw: '20260812160000', sourceTimestampSemantics: 'UNVERIFIED',
+      },
+    });
+  });
+
+  it('emits an explicit missing overnight envelope when the source cannot be fetched', () => {
+    expect(buildMissingOvernightEvidence(
+      '2026-08-13T07:00:00.000Z', 'https://qt.gtimg.cn/q=us.IXIC',
+    )).toMatchObject({ status: 'MISSING', reason: 'SOURCE_FETCH_ERROR' });
+    expect(buildOvernightMarketEvidence(
+      '', '2026-08-13T07:00:00.000Z', 'https://qt.gtimg.cn/q=us.IXIC',
+    ).evidence[0]).toMatchObject({ status: 'MISSING', reason: 'MISSING_SOURCE_PAYLOAD' });
+  });
+});

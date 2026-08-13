@@ -88,6 +88,13 @@ describe('fund benchmarked risk metrics', () => {
     expect(result.output).toContain('Alpha(年化):');
     expect(result.output).toContain('Sharpe(日频,252年化,样本标准差):');
     expect(result.output).toContain('样本数: 30');
+    expect(result.evidence).toHaveLength(3);
+    expect(result.evidence.slice(0, 2).every(item => item.rawOrDerived === 'RAW')).toBe(true);
+    expect(result.evidence[2]).toMatchObject({
+      status: 'READY', contractState: 'STRUCTURED', rawOrDerived: 'DERIVED',
+      methodVersion: 'benchmark-risk.v1',
+    });
+    expect(result.evidence[2].inputRefs).toHaveLength(2);
   });
 
   it('returns structured MISSING for empty responses, short samples, and unsupported benchmark sources', async () => {

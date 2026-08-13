@@ -29,22 +29,11 @@ describe('Gemini tool result identity', () => {
     adapter.applyToolResults(body, channel, data);
 
     expect(calls.map(call => call.id)).toEqual(['gemini_call_0', 'gemini_call_1']);
-    expect(body.contents[1].parts).toEqual([
-      {
-        functionResponse: {
-          id: 'gemini_call_0',
-          name: 'get_realtime_fund_data',
-          response: { result: 'result-000001' },
-        },
-      },
-      {
-        functionResponse: {
-          id: 'gemini_call_1',
-          name: 'get_realtime_fund_data',
-          response: { result: 'result-000002' },
-        },
-      },
-    ]);
+    expect(body.contents[1].parts.map(part => part.functionResponse.id))
+      .toEqual(['gemini_call_0', 'gemini_call_1']);
+    expect(body.contents[1].parts.map(part => part.functionResponse.response.displayText))
+      .toEqual(['result-000001', 'result-000002']);
+    expect(body.contents[1].parts.every(part => part.functionResponse.response.schemaVersion === 'tool_result.v1')).toBe(true);
   });
 
   it('preserves a provider call id when Gemini supplies one', () => {

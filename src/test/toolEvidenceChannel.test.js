@@ -1,0 +1,145 @@
+// 工具结果通道的唯一身份、证据封装和错误状态测试
+import { describe, expect, it } from 'vitest';
+
+// ---
+import { ToolResultChannel } from '../utils/ai/tools/channel';
+import { LEGACY_UNSTRUCTURED_TOOL_WHITELIST, ToolRegistry } from '../utils/ai/tools/registry';
+import { validateEvidenceEnvelope } from '../utils/ai/evidence/normalize';
+import { createStructuredEvidence } from '../utils/ai/evidence/tool-result';
+
+describe('tool evidence channel', () => {
+  it('preserves call identity, arguments, timing and a valid structured envelope', async () => {
+    const registry = new ToolRegistry({}, { provider: 'openai', useWebSearch: false });
+    const evidence = createStructuredEvidence({
+      status: 'READY', source: 'test', provenance: 'TEST', fetchedAt: '2026-08-13T07:00:00.000Z',
+      rawOrDerived: 'RAW', reason: null, data: { value: 1 }, evidenceType: 'TEXT', qualityFlags: [],
+    });
+    registry._handlers = new Map([['get_fund_risk_metrics', async () => ({ output: '风险数据', pendingActions: [], evidence: [evidence] })]]);
+    const channel = new ToolResultChannel();
+
+    await registry.executeOne('get_fund_risk_metrics', { fundCode: '000001' }, 'call-7', {}, channel);
+
+    const record = channel.getRecord('call-7');
+    expect(record).toMatchObject({ callIdentity: 'call-7', argsSummary: { fundCode: '000001' } });
+    expect(record.startedAt).toBeTruthy();
+    expect(record.completedAt).toBeTruthy();
+    expect(record.evidence[0].contractState).toBe('STRUCTURED');
+    expect(validateEvidenceEnvelope(record.evidence[0])).toEqual({ valid: true, errors: [] });
+    expect(JSON.parse(channel.getModelPayload('call-7')).evidence[0].schemaVersion).toBe('evidence.v1');
+  });
+
+  it('marks a whitelisted legacy text handler explicitly without promoting it to structured READY', async () => {
+    expect([...LEGACY_UNSTRUCTURED_TOOL_WHITELIST].sort()).toEqual(['execute_javascript', 'generate_trend_chart']);
+    const registry = new ToolRegistry({}, { provider: 'openai', useWebSearch: false });
+    registry._handlers = new Map([['generate_trend_chart', async () => ({ output: 'legacy text', pendingActions: [] })]]);
+    const channel = new ToolResultChannel();
+
+    await registry.executeOne('generate_trend_chart', {}, 'call-legacy', {}, channel);
+
+    expect(channel.getRecord('call-legacy').evidence[0]).toMatchObject({
+      contractState: 'LEGACY_UNSTRUCTURED',
+      qualityFlags: ['LEGACY_UNSTRUCTURED'],
+    });
+    expect(LEGACY_UNSTRUCTURED_TOOL_WHITELIST.has('generate_trend_chart')).toBe(true);
+  });
+
+  it('fails closed when a non-whitelisted tool omits native evidence', async () => {
+    const registry = new ToolRegistry({}, { provider: 'openai', useWebSearch: false });
+    registry._handlers = new Map([['get_fund_risk_metrics', async () => ({
+      output: 'unstructured risk number: 99', pendingActions: [],
+    })]]);
+    const channel = new ToolResultChannel();
+
+    await registry.executeOne('get_fund_risk_metrics', {}, 'call-native-required', {}, channel);
+
+    expect(channel.getRecord('call-native-required')).toMatchObject({
+      status: 'ERROR', safeError: 'MISSING_NATIVE_EVIDENCE',
+      output: '工具结果缺少原生结构化证据，已安全阻断。',
+    });
+  });
+
+  it('never wraps an execution error as READY', async () => {
+    const registry = new ToolRegistry({}, { provider: 'openai', useWebSearch: false });
+    registry._handlers = new Map([['get_fund_risk_metrics', async () => { throw new Error('secret details'); }]]);
+    const channel = new ToolResultChannel();
+
+    await registry.executeOne('get_fund_risk_metrics', {}, 'call-error', {}, channel);
+
+    expect(channel.getRecord('call-error')).toMatchObject({ status: 'ERROR', safeError: 'TOOL_EXECUTION_ERROR' });
+    expect(channel.getRecord('call-error').evidence[0].status).toBe('ERROR');
+    expect(channel.getModelPayload('call-error')).not.toContain('secret details');
+  });
+
+  it('recursively redacts secret arguments from the model payload', async () => {
+    const registry = new ToolRegistry({}, { provider: 'openai', useWebSearch: false });
+    registry._handlers = new Map([['generate_trend_chart', async () => ({ output: 'legacy', pendingActions: [] })]]);
+    const channel = new ToolResultChannel();
+    await registry.executeOne('generate_trend_chart', { nested: { apiKey: 'secret-value' }, token: 'token-value' }, 'call-secret', {}, channel);
+    const payload = channel.getModelPayload('call-secret');
+    expect(payload).not.toMatch(/secret-value|token-value/);
+    expect(payload).toContain('[redacted]');
+  });
+
+  it('serializes an equivalent provider-neutral payload for OpenAI and Gemini', () => {
+    const channel = new ToolResultChannel();
+    channel.record('call-equivalent', 'result', [], 'get_macro_data', {
+      argsSummary: { indicator: 'PMI' },
+    });
+
+    const openAiPayload = JSON.parse(channel.formatForOpenAI(['call-equivalent'])[0].content);
+    const geminiPayload = channel.formatForGemini([{
+      id: 'call-equivalent', name: 'get_macro_data', args: { indicator: 'PMI' },
+    }])[0].functionResponse.response;
+
+    expect(geminiPayload).toEqual(openAiPayload);
+  });
+
+  it('fails closed when a handler returns an invalid explicit envelope', async () => {
+    const registry = new ToolRegistry({}, { provider: 'openai', useWebSearch: false });
+    registry._handlers = new Map([['get_fund_risk_metrics', async () => ({
+      output: 'must not be trusted', pendingActions: [{ toolType: 'ledger' }], evidence: [{ status: 'READY' }],
+    })]]);
+    const channel = new ToolResultChannel();
+
+    await registry.executeOne('get_fund_risk_metrics', {}, 'call-invalid', {}, channel);
+
+    expect(channel.getRecord('call-invalid')).toMatchObject({
+      status: 'ERROR', safeError: 'INVALID_EVIDENCE_ENVELOPE',
+    });
+    expect(channel.getModelPayload('call-invalid')).not.toContain('must not be trusted');
+    expect(channel.getPendingActions()).toEqual([]);
+    expect(channel.getRecord('call-invalid').evidence[0]).toMatchObject({
+      status: 'ERROR', reason: 'INVALID_EVIDENCE_ENVELOPE',
+    });
+  });
+
+  it('derives result status from evidence instead of trusting handler metadata', async () => {
+    const registry = new ToolRegistry({}, { provider: 'openai', useWebSearch: false });
+    const missing = createStructuredEvidence({
+      status: 'MISSING', source: 'test', provenance: 'TEST', fetchedAt: '2026-08-13T07:00:00.000Z',
+      rawOrDerived: 'RAW', reason: 'MISSING_TEST_DATA', data: null,
+      evidenceType: 'TEXT', qualityFlags: ['MISSING_TEST_DATA'],
+    });
+    registry._handlers = new Map([['get_fund_risk_metrics', async () => ({
+      status: 'READY', output: 'missing', pendingActions: [{ toolType: 'ledger' }], evidence: [missing],
+    })]]);
+    const channel = new ToolResultChannel();
+
+    await registry.executeOne('get_fund_risk_metrics', {}, 'call-status-mismatch', {}, channel);
+
+    expect(channel.getRecord('call-status-mismatch').status).toBe('DEGRADED');
+    expect(channel.getPendingActions()).toEqual([]);
+  });
+
+  it('returns a valid error envelope for an unavailable tool', async () => {
+    const registry = new ToolRegistry({}, { provider: 'openai', useWebSearch: false });
+    const channel = new ToolResultChannel();
+
+    await registry.executeOne('not_registered', { apiKey: 'do-not-leak' }, 'call-unknown', {}, channel);
+
+    const payload = JSON.parse(channel.getModelPayload('call-unknown'));
+    expect(payload).toMatchObject({ status: 'ERROR', error: 'UNKNOWN_TOOL' });
+    expect(payload.evidence[0]).toMatchObject({ status: 'ERROR', reason: 'UNKNOWN_TOOL' });
+    expect(JSON.stringify(payload)).not.toContain('do-not-leak');
+  });
+});

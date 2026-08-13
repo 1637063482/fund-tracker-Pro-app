@@ -3,6 +3,7 @@ import { ToolResultChannel } from '../tools/channel';
 import { estimateTokens } from '../providers/shared';
 import { debugLog } from '../../debugLog';
 import { createToolBudget, getEffectiveToolLoopLimit } from '../tool-budget';
+import { createSystemEvidence } from '../evidence/tool-result';
 
 const TOOL_LABELS_MAP = {
   'get_realtime_fund_data': '📊 读取实时净值',
@@ -133,7 +134,14 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     }
     if (channel.hasErrors()) toolErrorSeen = true;
     for (const blockedCall of budgetResult.blocked) {
-      channel.record(blockedCall.id, `【工具预算拦截】${blockedCall.reason}`, [], blockedCall.name);
+      const completedAt = new Date().toISOString();
+      channel.record(blockedCall.id, `【工具预算拦截】${blockedCall.reason}`, [], blockedCall.name, {
+        status: 'DISABLED', completedAt, safeError: 'TOOL_BUDGET_BLOCKED',
+        evidence: [createSystemEvidence({
+          status: 'DISABLED', reason: 'TOOL_BUDGET_BLOCKED', fetchedAt: completedAt,
+          data: { reason: blockedCall.reason },
+        })],
+      });
     }
 
     if (roundNum >= maxLoops) {
