@@ -48,6 +48,20 @@ describe('结构化行情历史抓取', () => {
     expect(result.data.rows).toEqual([{ date: '2026-08-01', open: 3800, close: 3810, high: 3820, low: 3790, volume: 123 }]);
   });
 
+  it('ETF优先使用前复权K线，并把调整口径写入结构化结果', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      json: async () => ({ data: { sh511260: {
+        day: [['2026-08-01', '90', '91', '92', '89', '123']],
+        qfqday: [['2026-08-01', '100', '101', '102', '99', '123']],
+      } } }),
+    }));
+
+    const result = await fetchMultiPeriodKLines('sh511260', 'day', 60, {}, null, { includeStructured: true });
+
+    expect(result.data).toMatchObject({ adjustment: 'QFQ' });
+    expect(result.data.rows[0]).toMatchObject({ open: 100, close: 101, high: 102, low: 99 });
+  });
+
   it('解析LLM独立获取的涨跌停家数', () => {
     expect(parseLlmLimitEventCounts({
       data: { ydlist: [{ t: 4, ct: 97 }, { t: 8, ct: 1 }] },

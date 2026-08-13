@@ -54,6 +54,31 @@ const getMarketAssetCode = (asset = {}) => String(typeof asset === 'string' ? as
   .replace(/^(sh|sz|bj)/i, '')
   .toLowerCase();
 
+const isEtfMarketCode = code => {
+  const normalized = String(code || '').toLowerCase();
+  const prefix = normalized.slice(0, 2);
+  const numericCode = normalized.slice(2);
+  return ['sh', 'sz'].includes(prefix)
+    && /^(?:5\d{5}|15\d{4}|16\d{4}|18\d{4}|56\d{4})$/.test(numericCode);
+};
+
+export const selectKlineSeries = (payload, code, period) => {
+  const node = payload?.data?.[code] || {};
+  const raw = node[period];
+  const qfq = node[`qfq${period}`];
+  const isEtf = isEtfMarketCode(code);
+  if (isEtf && Array.isArray(qfq) && qfq.length > 0) {
+    return { rows: qfq, adjustment: 'QFQ', isEtf };
+  }
+  if (Array.isArray(raw) && raw.length > 0) {
+    return { rows: raw, adjustment: isEtf ? 'RAW_UNADJUSTED' : 'RAW', isEtf };
+  }
+  if (Array.isArray(qfq) && qfq.length > 0) {
+    return { rows: qfq, adjustment: 'QFQ', isEtf };
+  }
+  return { rows: [], adjustment: null, isEtf };
+};
+
 export const parseTencentQuoteTimestamp = (value) => {
   const match = String(value || '').match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/);
   if (!match) return null;
@@ -241,7 +266,7 @@ export const fetchMultiPeriodKLines = async (code, period = 'day', count = 20, s
     const { data: resData } = await fetchJsonWithProxyFallback(settings, url, { signal: requestSignal.signal });
     throwIfAborted(options.signal);
 
-    const dayData = resData?.data?.[code]?.[period] || resData?.data?.[code]?.[`qfq${period}`];
+    const { rows: dayData, adjustment } = selectKlineSeries(resData, code, period);
 
     if (!dayData || !Array.isArray(dayData) || dayData.length === 0) {
       console.warn(`[多周期探针] ${code} 的 ${period} K线数据为空`);
@@ -312,7 +337,8 @@ export const fetchMultiPeriodKLines = async (code, period = 'day', count = 20, s
     }
 
     const labelMap = { 'day': '日K线(季波动)', 'week': '周K线(中线中枢)', 'month': '月K线(牛熊大周期)' };
-    const text = `\n   📅 ${labelMap[period]}: 区间[${minVal.toFixed(2)} ~ ${maxVal.toFixed(2)}]${maString} | 完整走势: ${trendString}`;
+    const adjustmentLabel = adjustment === 'QFQ' ? 'QFQ前复权' : (adjustment === 'RAW_UNADJUSTED' ? 'RAW未复权(ETF证据降级)' : 'RAW原始');
+    const text = `\n   📅 ${labelMap[period]} [调整口径=${adjustmentLabel}]: 区间[${minVal.toFixed(2)} ~ ${maxVal.toFixed(2)}]${maString} | 完整走势: ${trendString}`;
     const result = {
       text,
       data: {
@@ -320,6 +346,8 @@ export const fetchMultiPeriodKLines = async (code, period = 'day', count = 20, s
         period,
         count,
         rows,
+        adjustment,
+        isEtf: isEtfMarketCode(code),
         observedAt: rows.length > 0 ? parseMarketBarObservedAt(rows.at(-1).date) : null,
         sourceUrl: url,
       },
@@ -682,11 +710,12 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
             const dailyReady = Array.isArray(dailyResult?.data?.rows)
               && dailyResult.data.rows.length > 0;
             const dailyObservedAt = dailyResult?.data?.observedAt || null;
+            const dailyAdjustmentReady = !dailyResult?.data?.isEtf || dailyResult.data.adjustment === 'QFQ';
             structuredKlines.day.push({
               ...(dailyResult.data || { code: ifzqCode, period: 'day', rows: [] }),
               code: ifzqCode,
-              status: dailyReady && dailyObservedAt ? 'READY' : (dailyReady ? 'DEGRADED' : 'MISSING'),
-              reason: dailyReady && dailyObservedAt
+              status: dailyReady && dailyObservedAt && dailyAdjustmentReady ? 'READY' : (dailyReady ? 'DEGRADED' : 'MISSING'),
+              reason: dailyReady && dailyObservedAt && dailyAdjustmentReady
                 ? (dailyResult.reason || null)
                 : (dailyResult.reason || (dailyReady ? 'MISSING_OBSERVED_AT' : '日K数据缺少有效行')),
             });
@@ -701,13 +730,15 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
                 && monthlyResult.data.rows.length > 0;
               const weeklyObservedAt = weeklyResult?.data?.observedAt || null;
               const monthlyObservedAt = monthlyResult?.data?.observedAt || null;
+              const weeklyAdjustmentReady = !weeklyResult?.data?.isEtf || weeklyResult.data.adjustment === 'QFQ';
+              const monthlyAdjustmentReady = !monthlyResult?.data?.isEtf || monthlyResult.data.adjustment === 'QFQ';
               const weeklyStr = weeklyResult.text || '';
               const monthlyStr = monthlyResult.text || '';
               if (weeklyStr || monthlyStr) dailyKLineDesc += `${weeklyStr}${monthlyStr}`;
               structuredKlines.week.push({
                 ...(weeklyResult.data || { code: ifzqCode, period: 'week', rows: [] }),
                 code: ifzqCode,
-                status: weeklyReady && weeklyObservedAt ? 'READY' : (weeklyReady ? 'DEGRADED' : 'MISSING'),
+                status: weeklyReady && weeklyObservedAt && weeklyAdjustmentReady ? 'READY' : (weeklyReady ? 'DEGRADED' : 'MISSING'),
                 reason: weeklyReady && weeklyObservedAt
                   ? (weeklyResult.reason || null)
                   : (weeklyResult.reason || (weeklyReady ? 'MISSING_OBSERVED_AT' : '周K数据缺少有效行')),
@@ -715,7 +746,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
               structuredKlines.month.push({
                 ...(monthlyResult.data || { code: ifzqCode, period: 'month', rows: [] }),
                 code: ifzqCode,
-                status: monthlyReady && monthlyObservedAt ? 'READY' : (monthlyReady ? 'DEGRADED' : 'MISSING'),
+                status: monthlyReady && monthlyObservedAt && monthlyAdjustmentReady ? 'READY' : (monthlyReady ? 'DEGRADED' : 'MISSING'),
                 reason: monthlyReady && monthlyObservedAt
                   ? (monthlyResult.reason || null)
                   : (monthlyResult.reason || (monthlyReady ? 'MISSING_OBSERVED_AT' : '月K数据缺少有效行')),

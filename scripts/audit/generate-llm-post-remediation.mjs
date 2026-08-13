@@ -31,10 +31,11 @@ const sha256 = (path) => createHash('sha256').update(readFileSync(resolve(repoRo
 const auditedHead = git('rev-parse', 'HEAD');
 const originMain = git('rev-parse', 'origin/main');
 const generatedReportPath = `artifacts/llm-data-audit-post-remediation-${reportDate}/report.html`;
+const generatedArtifactPath = `artifacts/llm-data-audit-post-remediation-${reportDate}/artifact.json`;
 const dirtyPathsBeforeGeneration = git('status', '--porcelain')
   .split(/\r?\n/)
   .filter(Boolean)
-  .filter(line => !line.includes(generatedReportPath));
+  .filter(line => !line.includes(generatedReportPath) && !line.includes(generatedArtifactPath));
 const baselineSha = 'd321069f120c320bdef7c41acc45d5513b2b74e7';
 
 const historicalInputs = [
@@ -48,7 +49,7 @@ const historicalInputs = [
 
 const revision = readJson('artifacts/llm-data-audit-revision-2026-08-12/artifact.json');
 const resolutionById = {
-  1: ['SAFE_DISABLED', '0da661b, 40ef4dd', 'fundMetricSafety; highRiskEvidenceMigration', '真实信用利差 bp 数据源仍需独立 RFC'],
+  1: ['STRUCTURED_SOURCE_IMPLEMENTED_RUNTIME_AND_LICENSE_REVIEW_PENDING', '52de7f9, 40ef4dd', 'bondCreditSpread; bondCreditSpreadWorker; bondMarketTool', 'CCDC Worker 部署、真实运行验收与公开页面衍生使用许可仍待确认'],
   2: ['CLOSED_CODE', 'afb2b26, 703acba, c9fbe34', 'fundMetricSafety', '共同日期收益率且样本不少于 20'],
   3: ['CLOSED_CODE', '91000fb, 307fa57, c9fbe34, 40ef4dd', 'fundRiskMetrics; highRiskEvidenceMigration', '非股票基金的权威基准元数据仍需建设'],
   4: ['CLOSED_CODE_AND_SAFE_DISABLED', '5d621f9, 62d9b13, 078bc23', 'technicalIndicators; marketTechnicalSafety', '日线 OHLCV 无法恢复真实 POC/VA，继续禁用'],
@@ -136,7 +137,7 @@ const inputs = [
   { order: 1, item: 'audited HEAD', value: auditedHead, note: '生成 artifact 前的已提交代码与文档基线' },
   { order: 2, item: 'origin/main', value: originMain, note: '比较用远端主线快照；未执行 fetch/pull/push' },
   { order: 3, item: 'ESLint baseline', value: baselineSha, note: 'file+rule 与 diff-aware 固定比较基线' },
-  { order: 4, item: 'dirty paths before generation', value: dirtyPathsBeforeGeneration.length ? dirtyPathsBeforeGeneration.join(' | ') : '(clean)', note: `产物生成前工作树状态；预期输出 ${generatedReportPath} 不计入输入脏路径` },
+      { order: 4, item: 'dirty paths before generation', value: dirtyPathsBeforeGeneration.length ? dirtyPathsBeforeGeneration.join(' | ') : '(clean)', note: `产物生成前工作树状态；预期输出 ${generatedArtifactPath} 与 ${generatedReportPath} 不计入输入脏路径` },
   ...historicalInputs.map((path, index) => ({ order: index + 5, item: path, value: sha256(path), note: path.includes('2026-08-09') ? '重建/修订历史快照，不称不可变原件' : '本次再审计输入哈希' })),
 ];
 

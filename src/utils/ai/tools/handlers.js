@@ -1,7 +1,7 @@
 // 工具处理器 — 每个 handler 返回 { output, pendingActions }，无副作用
 import { fetchJsonWithProxyFallback, fetchTextWithProxyFallback } from '../proxy';
 import { fetchSerperSearch, fetchTavilySearch, fetchExaSearch } from '../search-engines';
-import { formatCashFlows, parseTencentQuoteTimestamp } from '../market-data';
+import { formatCashFlows, parseTencentQuoteTimestamp, selectKlineSeries } from '../market-data';
 import { fetchFinancialNews } from '../financial-news';
 import { calculateMarketReviewOutcomes } from '../market-review-outcomes';
 import { buildMarketReviewDigest, selectLatestMarketReviews } from '../market-policy';
@@ -635,9 +635,10 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
     const count = Math.min(ctx.args.count || (period === 'day' ? 60 : period === 'week' ? 20 : 12), 250);
     const targetUrl = `https://ifzq.gtimg.cn/appstock/app/kline/kline?param=${code},${period},,,${count},`;
     const { data: resData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });
-    const klineData = resData?.data?.[code]?.[period] || resData?.data?.[code]?.[`qfq${period}`];
+    const { rows: klineData, adjustment, isEtf } = selectKlineSeries(resData, code, period);
     const periodLabel = { day: '日K', week: '周K', month: '月K' }[period] || `${period}K`;
-    let output = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}\n【${ctx.args.code} ${periodLabel}，共 ${count} 根】\n`;
+    const adjustmentLabel = adjustment === 'QFQ' ? 'QFQ前复权' : (adjustment === 'RAW_UNADJUSTED' ? 'RAW未复权(ETF证据降级)' : 'RAW原始');
+    let output = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}\n【${ctx.args.code} ${periodLabel}，共 ${count} 根】\n调整口径: ${adjustmentLabel}\n`;
     let evidence = [];
     if (klineData && Array.isArray(klineData)) {
       // 解析 K 线
@@ -733,7 +734,8 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
       }
       const closes = bars.map(bar => bar.close);
       const observedAt = [...bars].reverse().map(bar => bar.observedAt).find(Boolean) || null;
-      const marketStatus = invalidSourceFields > 0 ? 'DEGRADED' : (observedAt ? 'READY' : 'DEGRADED');
+      const unadjustedEtf = isEtf && adjustment !== 'QFQ';
+      const marketStatus = invalidSourceFields > 0 || unadjustedEtf ? 'DEGRADED' : (observedAt ? 'READY' : 'DEGRADED');
       const ma = Object.fromEntries([5, 20, 60].map(window => [`ma${window}`, calcSMA(bars, window)]));
       const atr = n >= 15 ? calcATR(bars) : null;
       const rsi = n >= 15 ? calcRSI(bars) : null;
@@ -743,33 +745,37 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
         createStructuredEvidence({
           status: marketStatus, source: 'Tencent K-line', sourceKind: 'EXTERNAL', sourceUrl: targetUrl,
           provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt, effectiveAvailableAt: fetchedAt,
-          rawOrDerived: 'RAW', reason: invalidSourceFields > 0 ? 'INVALID_SOURCE_FIELDS' : (observedAt ? null : 'MISSING_SOURCE_OBSERVED_AT'),
-          data: { code, period, bars }, evidenceType: observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'price_and_volume_native_units',
+          rawOrDerived: 'RAW', reason: invalidSourceFields > 0 ? 'INVALID_SOURCE_FIELDS' : (unadjustedEtf ? 'ETF_UNADJUSTED_SERIES' : (observedAt ? null : 'MISSING_SOURCE_OBSERVED_AT')),
+          data: { code, period, adjustment, bars }, evidenceType: observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'price_and_volume_native_units',
           grain: period, qualityFlags: [
             ...(invalidSourceFields > 0 ? ['INVALID_SOURCE_FIELDS'] : []),
+            ...(unadjustedEtf ? ['RAW_UNADJUSTED_ETF_SERIES'] : []),
             ...(!observedAt ? ['MISSING_OBSERVED_AT'] : []),
           ],
         }),
         createStructuredEvidence({
           status: !technicalDerivativesAvailable
             ? 'DISABLED'
-            : (invalidSourceFields > 0 || !observedAt || [macd.status, bollinger.status].includes('MISSING') ? 'DEGRADED' : 'READY'),
+            : (invalidSourceFields > 0 || unadjustedEtf || !observedAt || [macd.status, bollinger.status].includes('MISSING') ? 'DEGRADED' : 'READY'),
           source: 'Tencent K-line', sourceKind: 'EXTERNAL', sourceUrl: targetUrl,
           provenance: 'PROGRAM_PRECOMPUTED', fetchedAt, observedAt, effectiveAvailableAt: fetchedAt, rawOrDerived: 'DERIVED',
           reason: !technicalDerivativesAvailable
             ? 'TECHNICAL_INDICATORS_REQUIRE_DAY_OR_WEEK_AND_MINIMUM_SAMPLES'
             : (invalidSourceFields > 0
               ? 'INVALID_SOURCE_FIELDS'
-              : (!observedAt || [macd.status, bollinger.status].includes('MISSING')
+              : (unadjustedEtf
+                ? 'ETF_UNADJUSTED_SERIES'
+                : (!observedAt || [macd.status, bollinger.status].includes('MISSING')
                 ? (observedAt ? 'PARTIAL_INDICATOR_WINDOWS' : 'MISSING_SOURCE_OBSERVED_AT')
-                : null)),
-          data: { code, period, sampleSize: n, asOf: bars.at(-1).date, ma, atr, rsi, macd, bollinger },
+                : null))),
+          data: { code, period, adjustment, sampleSize: n, asOf: bars.at(-1).date, ma, atr, rsi, macd, bollinger },
           evidenceType: observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'mixed_technical_indicator_units', grain: period,
           methodVersion: 'technical-indicators.v2', inputRefs: [`Tencent:${code}:${period}:${bars[0].date}:${bars.at(-1).date}`],
           qualityFlags: !technicalDerivativesAvailable
             ? ['DISABLED']
             : [
               ...(invalidSourceFields > 0 ? ['INVALID_SOURCE_FIELDS'] : []),
+              ...(unadjustedEtf ? ['RAW_UNADJUSTED_ETF_SERIES'] : []),
               ...(!observedAt ? ['MISSING_OBSERVED_AT'] : []),
               ...([macd.status, bollinger.status].includes('MISSING') ? ['PARTIAL_INDICATOR_WINDOWS'] : []),
             ],

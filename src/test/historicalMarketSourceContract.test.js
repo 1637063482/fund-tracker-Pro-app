@@ -65,6 +65,24 @@ describe('get_market_historical_intraday source contract', () => {
     expect(result.evidence[0]).toMatchObject({ status: 'MISSING', reason: 'INVALID_SOURCE_FIELDS' });
   });
 
+  it('degrades an ETF technical series when only unadjusted K-lines are available', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: { sh511260: {
+        day: [['2026-08-13', '90', '91', '92', '89', '1000']],
+      } } }),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await HANDLER_MAP.get('get_market_historical_intraday')({
+      args: { code: 'sh511260', period: 'day', count: 1 }, settings: {},
+    });
+
+    expect(result.evidence[0]).toMatchObject({ status: 'DEGRADED', reason: 'ETF_UNADJUSTED_SERIES' });
+    expect(result.evidence[0].data.bars[0]).toMatchObject({ close: 91 });
+    expect(result.evidence[0].qualityFlags).toContain('RAW_UNADJUSTED_ETF_SERIES');
+  });
+
   it('degrades a mixed series when any source bar has an invalid date or numeric field', async () => {
     const fetchSpy = vi.fn().mockResolvedValue({
       ok: true,
