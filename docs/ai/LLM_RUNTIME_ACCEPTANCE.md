@@ -4,7 +4,7 @@
 
 状态：`PENDING_RUNTIME_ACCEPTANCE`
 
-本文件是部署前手工/真实服务验收合同，不是自动化测试通过证明。当前代码 HEAD 为 `4574e959fcf2239993e7ba29959a317612c8e17e`，`VITE_ENABLE_AI_ANALYSIS_REGENERATION` 必须保持关闭，直到本清单中一键分析的四 Provider、Prompt 安全合同和浏览器交互在同一次部署候选版本上全部通过。
+本文件是部署前手工/真实服务验收合同，不是自动化测试通过证明。当前代码 HEAD 为 `52de7f97a873c77463b102f5f6d743c807745e30`，`VITE_ENABLE_AI_ANALYSIS_REGENERATION` 必须保持关闭，直到本清单中一键分析的四 Provider、Prompt 安全合同和浏览器交互在同一次部署候选版本上全部通过。
 
 ## 固定记录字段
 
@@ -54,6 +54,7 @@
 
 - [ ] 使用测试 Firestore 验证会话、缓存分析、备忘录、待办和账本动作；禁止使用真实不可恢复交易数据。
 - [ ] 腾讯/新浪/天天/蛋卷至少各抽样一个成功、一个失败或超时路径，核对 source、observedAt、fetchedAt、状态传播。
+- [ ] CCDC 信用利差必须通过已配置并部署的 `/api/bond-credit-spreads` Worker；核对同日同期限 AAA 曲线、前一有效交易日方向、Bearer 鉴权、`observedAt/effectiveAvailableAt/staleAfter` 和许可审查记录；不得回退旧 `/api/bond-yields`。
 - [ ] 隔夜美股来源时间语义未被证实前，只能为 DEGRADED 且保留原始时间字符串；空/不可解析响应为 MISSING。
 - [ ] VR 继续返回 `MISSING_HISTORY_CONTRACT`，直到 DEC-03 已签署并有正式收盘 fixture。
 - [ ] 北向字段继续返回 `MISSING_UNVERIFIED_FIELD_SEMANTICS`，直到 DEC-02 所需字典和对照样本齐全。
@@ -73,5 +74,4 @@
 
 ## 当前未完成验收记录
 
-截至 `2026-08-13T14:42:21+08:00`，本线程没有调用生产/真实 Gemini、DeepSeek、OpenAI、SiliconFlow API，没有写测试 Firestore，没有启动浏览器完成应用交互，也没有部署候选版本。因此本清单全部保持 `PENDING`，不能用 Vitest 或 Vite build 代替。
-
+截至 `2026-08-14`，本线程没有调用生产/真实 Gemini、DeepSeek、OpenAI、SiliconFlow API，没有写测试 Firestore，没有启动浏览器完成应用交互，也没有部署候选版本；CCDC Worker 也尚未完成部署与许可确认。因此本清单全部保持 `PENDING`，不能用 Vitest 或 Vite build 代替。
