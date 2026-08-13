@@ -59,6 +59,13 @@ export function useFundMetrics(funds, fundNavs, settings, fundProfiles) {
         currentVal = evaluateExpression(f.currentValueRaw) || 0;
       }
       currentVal = Math.round(currentVal * 100) / 100;
+      const navObject = f.mode === 'auto' ? safeNavs[f.fundCode] : null;
+      const navEvidence = navObject ? {
+        source: navObject.source || 'UNKNOWN',
+        sourceDate: navObject.date || null,
+        observedAt: navObject.observedAt || null,
+        fetchedAt: navObject.fetchedAt || null,
+      } : null;
 
       // 终值加入现金流用于 XIRR
       if (currentVal > 0) {
@@ -70,7 +77,7 @@ export function useFundMetrics(funds, fundNavs, settings, fundProfiles) {
       const netInvested = Math.max(0, totalInvested - realizedReturns);
       const xirr = calculateXIRR(cashFlows);
 
-      return { ...f, xirr, profit, simpleReturn, totalInvested, netInvested, currentValue: currentVal };
+      return { ...f, xirr, profit, simpleReturn, totalInvested, netInvested, currentValue: currentVal, navEvidence };
     });
 
     // ── 第二步：全盘汇总 ──

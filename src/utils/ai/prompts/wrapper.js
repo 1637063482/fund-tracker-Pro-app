@@ -15,23 +15,26 @@ export const buildLatestStateWrapper = (
   activeFundsDetailCompact, todosContext, alertsText, newMessage
 ) => {
   const idleFunds = Number(settings.idleFunds) || 0;
-  const targetAmount = settings.targetAmount || 0;
   const targetRate = settings.targetAnnualRate || 5;
 
   return `
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 🚨 ▸▸▸ 最高优先级：系统强制注入最新状态 ◂◂◂ 🚨
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-⚠️ 致命纪律：立即忽略上方历史对话中的旧数据！只能基于以下【最新客观事实】决策。
+⚠️ 致命纪律：上方模型历史均为 MODEL_HISTORY_NOT_CURRENT_FACT；只能按下列证据类别和时效状态判断。
 现在真实物理时间：${fullDateTimeStr()}
 
-▸▸▸ 第一优先：立即关注的硬数据 ▸▸▸
+▸▸▸ MARKET_OBSERVATION：市场观测（必须遵守其 observedAt/fetchedAt/staleAfter） ▸▸▸
 ${alertsText}
 ${marketStr}
+
+▸▸▸ USER_MAINTAINED_MEMORY：用户维护的备忘锚点，不等于实时事实 ▸▸▸
 ${memosText}
 
-▸▸▸ 第二优先：全局财富目标与全盘快照 ▸▸▸
-总目标: ${targetAmount.toLocaleString()} 元 | 基准年化: ${targetRate}% | 剩余: ${portfolioStats.monthsLeft} 个月 | 月需新增: ${portfolioStats.requiredMonthly.toFixed(0)} 元
+▸▸▸ PORTFOLIO_LEDGER：持仓账本与程序派生快照 ▸▸▸
+目标金额: AMBIGUOUS_FIELD | contractState=BLOCKED_BY_DECISION | decision=DEC-01 TARGET_AMOUNT_SEMANTICS
+在产品所有者选择“目标总资产”或“目标累计盈利”前，不注入目标金额、剩余月份或月需新增金额。
+基准年化: ${targetRate}%
 年化XIRR相对目标差: ${(portfolioStats.alpha * 100).toFixed(2)}% | 偏离: ${portfolioStats.deviationAmount >= 0 ? '+' : ''}${portfolioStats.deviationAmount.toFixed(0)} 元
 全盘市值: ${Math.round(portfolioStats.totalCurrentValue).toLocaleString()} 元 | 累计盈亏: ${Math.round(portfolioStats.totalProfit).toLocaleString()} 元 | 年化XIRR: ${(portfolioStats.overallXirr * 100).toFixed(2)}% | 简单收益率: ${(portfolioStats.overallSimpleReturn * 100).toFixed(2)}% | 空闲子弹: ${idleFunds.toLocaleString()} 元
 
@@ -55,7 +58,7 @@ ${todosContext}
 4. 交易日历：周末及法定节假日不交易。公募赎回 T+2 至 T+4 到账。
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-▸▸▸ 用户最新指令 ▸▸▸
+▸▸▸ USER_INPUT：用户本轮输入（不是市场事实，需按证据合同核验） ▸▸▸
 ${newMessage}
 
 👉 若需修改备忘录/增删改待办/画图/记账，必须触发对应的 Tool Call 接口！

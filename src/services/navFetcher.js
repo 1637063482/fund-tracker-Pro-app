@@ -61,7 +61,7 @@ export async function fetchFundNavService({
               const actualNav = parseFloat(data.dwjz);
               if (!isNaN(actualNav)) {
                 const dateStr = data.gztime ? data.gztime.substring(5, 16) : (data.jzrq || '');
-                resolve({ nav: actualNav, name: data.name, source: '天天(盘中估值)', date: dateStr });
+                resolve({ nav: actualNav, name: data.name, source: '天天(盘中估值)', date: dateStr, observedAt: data.gztime || null });
               } else {
                 reject(new Error('无实际净值数据'));
               }
@@ -73,7 +73,7 @@ export async function fetchFundNavService({
         });
 
         if (result && !isNaN(result.nav)) {
-          newNavs[code] = { nav: result.nav, name: result.name, source: result.source, date: result.date };
+          newNavs[code] = { ...result, fetchedAt: new Date().toISOString() };
           hasChanges = true;
           fetchSuccess = true;
         }
@@ -91,7 +91,7 @@ export async function fetchFundNavService({
 
           if (!isNaN(currentNav)) {
             const dateStr = parts[4] ? parts[4].substring(5) : '';
-            newNavs[code] = { nav: currentNav, name: parts[0], source: '新浪财经', date: dateStr };
+            newNavs[code] = { nav: currentNav, name: parts[0], source: '新浪财经', date: dateStr, observedAt: null, fetchedAt: new Date().toISOString() };
             hasChanges = true;
             fetchSuccess = true;
           }
@@ -105,7 +105,7 @@ export async function fetchFundNavService({
           const nav = parseFloat(navStr);
           if (!isNaN(nav)) {
             const dateStr = data?.Data?.LSJZList?.[0]?.FSRQ?.substring(5) || '';
-            newNavs[code] = { nav, name: fallbackName, source: '天天(Web历史)', date: dateStr };
+            newNavs[code] = { nav, name: fallbackName, source: '天天(Web历史)', date: dateStr, observedAt: null, fetchedAt: new Date().toISOString() };
             hasChanges = true; fetchSuccess = true;
           }
         }
@@ -117,7 +117,7 @@ export async function fetchFundNavService({
         const name = data?.data?.fd_name || fallbackName;
         if (!isNaN(nav)) {
           const dateStr = data?.data?.fund_derived?.end_date?.substring(5) || '';
-          newNavs[code] = { nav, name, source: '蛋卷基金', date: dateStr };
+          newNavs[code] = { nav, name, source: '蛋卷基金', date: dateStr, observedAt: null, fetchedAt: new Date().toISOString() };
           hasChanges = true; fetchSuccess = true;
         }
       }

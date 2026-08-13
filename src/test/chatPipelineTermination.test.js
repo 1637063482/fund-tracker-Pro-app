@@ -98,4 +98,14 @@ describe('chat pipeline termination', () => {
       .rejects.toBe(cancellation);
     expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'CANCELLED' });
   });
+
+  it('forwards the caller AbortSignal to every provider execution', async () => {
+    const adapter = createAdapter([finalResponse('done')]);
+    const controller = new AbortController();
+    const ctx = { ...createCtx(2), signal: controller.signal };
+
+    await runChatPipeline(adapter, ctx);
+
+    expect(adapter.executeOnce).toHaveBeenCalledWith(expect.any(Object), { signal: controller.signal });
+  });
 });

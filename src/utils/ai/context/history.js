@@ -82,7 +82,7 @@ export const downsampleHistory = (msgs, settings) => {
 
       olderCompressed.push({
         role: 'user',
-        content: `[跨日 ${dateLabel}] ${userText}${summaryText ? ` | AI摘要: ${summaryText}` : ''}`
+        content: `[HISTORICAL_MODEL_INFERENCE | NOT_CURRENT_FACT | ${dateLabel}] 用户旧指令: ${userText}${summaryText ? ` | 模型当时推断: ${summaryText}` : ''}`
       });
     }
     j += 2;

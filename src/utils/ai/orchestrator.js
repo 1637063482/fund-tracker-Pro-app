@@ -124,7 +124,8 @@ export async function orchestratorChat(input) {
     provider, settings, systemPrompt, history, stateWrapper,
     toolRegistry,
     portfolioStats, firestoreContext, useWebSearch,
-    fullDateTimeStr: fullDateTimeStr()
+    fullDateTimeStr: fullDateTimeStr(),
+    signal: input.signal,
   };
 
   const adapter = getAdapter(provider.provider);

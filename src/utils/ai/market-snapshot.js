@@ -67,6 +67,8 @@ export const createDatasetStatus = (status, fields = {}) => ({
   requestCompletedAt: fields.requestCompletedAt || null,
   publishedAt: fields.publishedAt || null,
   effectiveAvailableAt: fields.effectiveAvailableAt || null,
+  staleAfter: fields.staleAfter || null,
+  expiresAt: fields.expiresAt || null,
   reason: fields.reason || null,
   provenance: fields.provenance || RESULT_PROVENANCE.PROGRAM_PRECOMPUTED,
   values: fields.values || {},
@@ -792,6 +794,13 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
   const tradingDate = market?.tradingDate || null;
   const observedAt = market?.observedAt || market?.asOf || null;
   const rawDatasets = { market: marketDataset, turnover, northbound, macro, sectorFlow };
+  const freshnessTtlByDataset = {
+    market: 15 * 60 * 1000,
+    turnover: 15 * 60 * 1000,
+    northbound: 15 * 60 * 1000,
+    macro: 36 * 60 * 60 * 1000,
+    sectorFlow: 15 * 60 * 1000,
+  };
   const datasets = Object.fromEntries(Object.entries(rawDatasets).map(([name, dataset]) => [name, {
     ...dataset,
     tradingDate: dataset.tradingDate || tradingDate,
@@ -799,6 +808,9 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
     fetchStartedAt: dataset.fetchStartedAt || fetchStartedAt,
     requestCompletedAt: dataset.requestCompletedAt || requestCompletedAt,
     publishedAt: dataset.publishedAt || null,
+    staleAfter: dataset.staleAfter || (dataset.fetchedAt
+      ? new Date(new Date(dataset.fetchedAt).getTime() + freshnessTtlByDataset[name]).toISOString()
+      : null),
   }]));
   const snapshot = {
     schemaVersion: 'quantitative_snapshot.v2',

@@ -793,6 +793,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
   const dHeader = depth === 'summary' ? `\n【今日大盘行情摘要】\n` : `\n【今日大盘全息盘口与资金面 (已过滤噪音)】\n`;
   const text = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}${dHeader}${marketDataStr}\n`;
   const requestCompletedAt = new Date().toISOString();
+  const staleAfter = new Date(new Date(fetchStartedAt).getTime() + 15 * 60 * 1000).toISOString();
   return {
     text,
       snapshot: {
@@ -804,6 +805,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
       requestCompletedAt,
       asOf: quoteObservedAt,
       fetchedAt: fetchStartedAt,
+      staleAfter,
       reason: marketReason,
       todayTurnoverYi: totalTurnoverYi > 0 ? Number(totalTurnoverYi.toFixed(2)) : null,
       upCount: breadthAvailable ? upCount : null,

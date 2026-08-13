@@ -1,0 +1,77 @@
+// AI 上下文分域新鲜度合同测试
+import { describe, expect, it } from 'vitest';
+
+// ---
+import { assessContextFreshness, createContextFreshness, formatContextFreshness } from '../utils/ai/context-manager';
+import { clearDataCache, getDataCache } from '../utils/ai/precompute';
+
+describe('AI context freshness', () => {
+  it('keeps observed, fetched, and stale timestamps distinct per context domain', () => {
+    const freshness = createContextFreshness({
+      domain: 'NAV',
+      observedAt: '2026-08-13T06:59:00.000Z',
+      fetchedAt: '2026-08-13T07:00:00.000Z',
+      ttlMs: 5 * 60 * 1000,
+      now: '2026-08-13T07:03:00.000Z',
+    });
+
+    expect(freshness).toEqual({
+      domain: 'NAV',
+      status: 'READY',
+      observedAt: '2026-08-13T06:59:00.000Z',
+      fetchedAt: '2026-08-13T07:00:00.000Z',
+      staleAfter: '2026-08-13T07:05:00.000Z',
+    });
+    expect(formatContextFreshness(freshness)).toContain('NAV: READY');
+  });
+
+  it('preserves source times but marks expired context STALE', () => {
+    const freshness = createContextFreshness({
+      domain: 'MARKET',
+      observedAt: '2026-08-13T06:59:00.000Z',
+      fetchedAt: '2026-08-13T07:00:00.000Z',
+      ttlMs: 60 * 1000,
+      now: '2026-08-13T07:02:00.000Z',
+    });
+
+    expect(freshness).toMatchObject({
+      domain: 'MARKET',
+      status: 'STALE',
+      observedAt: '2026-08-13T06:59:00.000Z',
+      fetchedAt: '2026-08-13T07:00:00.000Z',
+    });
+    expect(assessContextFreshness({ ...freshness, status: 'READY' }, '2026-08-13T07:03:00.000Z').status).toBe('STALE');
+  });
+
+  it('does not share an untyped global cache timestamp across ledger, NAV, and market domains', () => {
+    const nav = createContextFreshness({ domain: 'NAV', fetchedAt: '2026-08-13T07:00:00.000Z', ttlMs: 300000 });
+    const market = createContextFreshness({ domain: 'MARKET', fetchedAt: '2026-08-13T07:01:00.000Z', ttlMs: 60000 });
+    const ledger = createContextFreshness({ domain: 'PORTFOLIO_LEDGER', fetchedAt: '2026-08-13T07:02:00.000Z', ttlMs: null });
+
+    expect(new Set([nav.domain, market.domain, ledger.domain]).size).toBe(3);
+    expect(nav.staleAfter).not.toBe(market.staleAfter);
+    expect(ledger.staleAfter).toBeNull();
+  });
+
+  it('builds separate ledger, NAV, and valuation records from source evidence', () => {
+    clearDataCache();
+    const cache = getDataCache({
+      totalCurrentValue: 100,
+      computedFundsWithMetrics: [{
+        currentValue: 100,
+        isArchived: false,
+        fundCode: '000001',
+        navEvidence: {
+          observedAt: '2026-08-13T06:59:00.000Z',
+          fetchedAt: '2026-08-13T07:00:00.000Z',
+        },
+        transactions: [{ date: '2026-08-12' }],
+      }],
+    }, { idleFunds: 0, targetAnnualRate: 5 });
+
+    expect(cache.freshnessByDomain.nav).toMatchObject({ domain: 'NAV', fetchedAt: '2026-08-13T07:00:00.000Z' });
+    expect(cache.freshnessByDomain.valuation).toMatchObject({ domain: 'VALUATION', observedAt: '2026-08-13T06:59:00.000Z' });
+    expect(cache.freshnessByDomain.portfolioLedger).toMatchObject({ domain: 'PORTFOLIO_LEDGER', observedAt: '2026-08-12T00:00:00.000Z' });
+    clearDataCache();
+  });
+});

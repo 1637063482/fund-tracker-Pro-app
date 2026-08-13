@@ -1,9 +1,12 @@
 // AI 操作卡片处理器：按 toolType 分发处理用户确认的 AI 操作（数据入库、备忘录更新、交易记录写入等），将 handleConfirmAction 拆分为独立函数
 import { doc, setDoc, getDoc, getDocs, collection, query, where, orderBy, limit, updateDoc } from 'firebase/firestore';
+
+// ---
 import { db, appId } from '../../config/firebase';
 import { chatWithPortfolioAI } from '../../utils/ai';
 import { buildMarketReviewDigest, classifySnapshotForArchive, getDailyMarketReviewId, NO_PREVIOUS_PERMISSION, normalizeMarketReview } from '../../utils/ai/market-policy';
 import { buildConversationPatch } from '../../utils/conversationMeta';
+import { buildOcrEvidenceContext } from '../../utils/ai/context-manager';
 
 // ---- 工具函数：更新消息列表中指定 action 的状态 ----
 function markActionStatus(messages, cardId, status) {
@@ -44,10 +47,9 @@ async function syncChatToCloud(user, messages, activeConvId) {
 
 // ---- 1. 数据确认处理器 ----
 export async function handleDataConfirmation({ action, formData, setMessages, settings, portfolioStats, useWebSearch, enableMacroRadar, messages, todos, memos, user, activeConvId }) {
-  setMessages(prev => markActionStatus(prev, action.cardId, 'completed'));
-
   // 防御：extractedText 为空时不发 AI 请求
   if (!formData?.extractedText?.trim()) {
+    setMessages(prev => markActionStatus(prev, action.cardId, 'completed'));
     setMessages(prev => {
       const finalMessages = [...prev, { role: 'assistant', content: '❌ 数据解析失败或内容为空，请重新上传文件。', timestamp: new Date().toISOString() }];
       syncChatToCloud(user, finalMessages, activeConvId);
@@ -57,7 +59,16 @@ export async function handleDataConfirmation({ action, formData, setMessages, se
   }
 
   const activeMarketData = enableMacroRadar ? "FETCH_NOW" : "【纯净模式】";
-  const stitchedPrompt = `【系统强制注入：用户上传并已人工核对无误的 Ground Truth 真实底层数据】\n<verified_data>\n${formData.extractedText}\n</verified_data>\n\n【用户的原始指令】：${action.originalMessage || '请深度分析上述数据并给出具体建议。'}`;
+  const ocrEvidence = buildOcrEvidenceContext({
+    text: formData.extractedText,
+    fileName: action.fileName,
+    pageOrImageIndex: action.pageOrImageIndex,
+    extractedAt: action.extractedAt,
+    conversationId: action.conversationId,
+    activeConversationId: activeConvId,
+  });
+  setMessages(prev => markActionStatus(prev, action.cardId, 'completed'));
+  const stitchedPrompt = `${ocrEvidence}\n\n【用户的原始指令】：${action.originalMessage || '请分析上述用户证据，并清楚区分可核验事实、推断和缺失数据。'}`;
 
   const chatHistory = messages.filter(m => !m.isAction && m.role !== 'system');
   const reply = await chatWithPortfolioAI(settings, portfolioStats, chatHistory, stitchedPrompt, activeMarketData, useWebSearch, todos, memos);

@@ -2,6 +2,7 @@
 // 避免 AI 每轮重新分析同一份原始数据，节省输入 + 输出 token
 import { analyzeHoldingPeriods } from './fifo';
 import { classifyFundType, classifyAssetClass } from '../fundClassifier';
+import { createContextFreshness } from './context-manager';
 
 // ============================================================================
 // DataCache — 同次对话内缓存预计算结果，避免重复遍历
@@ -12,14 +13,56 @@ let _cache = null;
 export const getDataCache = (portfolioStats, settings) => {
   const currentDate = new Date().toDateString();
   const currentValue = portfolioStats.totalCurrentValue || 0;
-  const fundCount = portfolioStats.computedFundsWithMetrics?.filter(f => f.currentValue > 0 && !f.isArchived).length || 0;
-  const snapshotKey = `${currentValue}|${fundCount}|${currentDate}`;
+  const activeFunds = portfolioStats.computedFundsWithMetrics?.filter(f => f.currentValue > 0 && !f.isArchived) || [];
+  const fundCount = activeFunds.length;
+  const navEvidence = activeFunds.map(fund => fund.navEvidence).filter(Boolean);
+  const latestValue = (field) => navEvidence
+    .map(item => item?.[field])
+    .filter(Boolean)
+    .sort()
+    .at(-1) || null;
+  const latestTransactionDate = activeFunds
+    .flatMap(fund => fund.transactions || [])
+    .map(transaction => transaction.date || transaction.createdAt)
+    .filter(Boolean)
+    .sort()
+    .at(-1) || null;
+  const snapshotKey = [
+    currentValue,
+    fundCount,
+    currentDate,
+    latestValue('observedAt'),
+    latestValue('fetchedAt'),
+    latestTransactionDate,
+    settings?.idleFunds,
+    settings?.targetAnnualRate,
+  ].join('|');
 
   if (_cache && _cache._snapshotKey === snapshotKey) return _cache;
 
   const insights = precomputePortfolioInsights(portfolioStats, settings);
   _cache = {
     _snapshotKey: snapshotKey,
+    freshnessByDomain: {
+      portfolioLedger: createContextFreshness({
+        domain: 'PORTFOLIO_LEDGER',
+        observedAt: latestTransactionDate,
+        fetchedAt: new Date().toISOString(),
+        ttlMs: null,
+      }),
+      nav: createContextFreshness({
+        domain: 'NAV',
+        observedAt: latestValue('observedAt'),
+        fetchedAt: latestValue('fetchedAt'),
+        ttlMs: 15 * 60 * 1000,
+      }),
+      valuation: createContextFreshness({
+        domain: 'VALUATION',
+        observedAt: latestValue('observedAt'),
+        fetchedAt: latestValue('fetchedAt'),
+        ttlMs: 5 * 60 * 1000,
+      }),
+    },
     ...insights,
     getFund(fundCode) {
       return (insights.fundList || []).find(f => f.code === fundCode) || null;
@@ -135,8 +178,8 @@ export const precomputePortfolioInsights = (portfolioStats, settings) => {
     simpleReturn: portfolioStats.overallSimpleReturn || 0,
     idleFunds,
     fundCount: activeFunds.length,
-    monthsLeft: portfolioStats.monthsLeft || 0,
-    requiredMonthly: portfolioStats.requiredMonthly || 0,
+    targetAmountContractState: 'BLOCKED_BY_DECISION',
+    targetAmountDecision: 'DEC-01 TARGET_AMOUNT_SEMANTICS',
     alpha: portfolioStats.alpha || 0,
     deviationAmount: portfolioStats.deviationAmount || 0,
   };
