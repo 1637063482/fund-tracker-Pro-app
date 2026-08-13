@@ -46,7 +46,7 @@ async function syncChatToCloud(user, messages, activeConvId) {
 }
 
 // ---- 1. 数据确认处理器 ----
-export async function handleDataConfirmation({ action, formData, setMessages, settings, portfolioStats, useWebSearch, enableMacroRadar, messages, todos, memos, user, activeConvId }) {
+export async function handleDataConfirmation({ action, formData, setMessages, settings, portfolioStats, useWebSearch, enableMacroRadar, messages, todos, memos, user, activeConvId, signal }) {
   // 防御：extractedText 为空时不发 AI 请求
   if (!formData?.extractedText?.trim()) {
     setMessages(prev => markActionStatus(prev, action.cardId, 'completed'));
@@ -71,7 +71,7 @@ export async function handleDataConfirmation({ action, formData, setMessages, se
   const stitchedPrompt = `${ocrEvidence}\n\n【用户的原始指令】：${action.originalMessage || '请分析上述用户证据，并清楚区分可核验事实、推断和缺失数据。'}`;
 
   const chatHistory = messages.filter(m => !m.isAction && m.role !== 'system');
-  const reply = await chatWithPortfolioAI(settings, portfolioStats, chatHistory, stitchedPrompt, activeMarketData, useWebSearch, todos, memos);
+  const reply = await chatWithPortfolioAI(settings, portfolioStats, chatHistory, stitchedPrompt, activeMarketData, useWebSearch, todos, memos, null, null, { signal });
 
   setMessages(prev => {
     const finalMessages = appendAiReply(prev, reply);

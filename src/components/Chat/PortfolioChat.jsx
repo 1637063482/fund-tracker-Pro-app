@@ -930,8 +930,9 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
       persistConversation(requestConvId, finalMessages).catch(err => console.error('❌ 保存AI回复失败:', err));
     } catch (e) {
       console.error(`❌ AI 对话异常 [${requestConvId}]:`, e);
+      const wasCancelled = e?.code === 'AI_REQUEST_CANCELLED' || e?.name === 'AbortError' || requestController.signal.aborted;
       // 🌟 始终在当前对话显示错误（仅当用户未切走时）
-      if (activeConvIdRef.current === requestConvId) {
+      if (!wasCancelled && activeConvIdRef.current === requestConvId) {
         const errorMessages = [...newMessages, { role: 'assistant', content: `❌ 抱歉，连接大脑失败：${e.message}`, timestamp: new Date().toISOString() }];
         setMessages(errorMessages);
         persistConversation(requestConvId, errorMessages).catch(err => console.warn('保存错误消息失败:', err));
@@ -955,6 +956,8 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
     if (!user || !db || !action) return;
     if (typeof onAddTodo !== 'function') throw new Error("前端传参丢失：onAddTodo 未定义");
     const confirmConvId = activeConvIdRef.current;
+    const requestController = new AbortController();
+    requestControllersRef.current.set(confirmConvId, requestController);
     setConvLoading(confirmConvId, true);
     try {
       await dispatchAction(action, formData, {
@@ -966,18 +969,25 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
         todos: todosRef.current,
         memos: memosRef.current,
         messages: messagesRef.current,
+        signal: requestController.signal,
       });
     } catch (e) {
       console.error("写入失败:", e);
+      const wasCancelled = e?.code === 'AI_REQUEST_CANCELLED' || e?.name === 'AbortError' || requestController.signal.aborted;
       setMessages(prev => {
         const newMsgs = prev.map(m => {
           if (m.isAction && m.actions) return { ...m, actions: m.actions.map(a => a.cardId === action.cardId ? { ...a, status: 'cancelled' } : a) };
           return m;
         });
-        return [...newMsgs, { role: 'assistant', content: `❌ 操作失败: ${e.message}`, timestamp: new Date().toISOString() }];
+        return wasCancelled
+          ? newMsgs
+          : [...newMsgs, { role: 'assistant', content: `❌ 操作失败: ${e.message}`, timestamp: new Date().toISOString() }];
       });
     } finally {
       setConvLoading(confirmConvId, false);
+      if (requestControllersRef.current.get(confirmConvId) === requestController) {
+        requestControllersRef.current.delete(confirmConvId);
+      }
     }
   }, [user, settings, onAddTodo, onUpdateTodo, onDeleteTodo, enableMacroRadar, useWebSearch, setConvLoading]); // activeConvId/portfolioStats/todos/memos/messages via ref 避免级联重建
 

@@ -15,7 +15,8 @@ export const getDataCache = (portfolioStats, settings) => {
   const currentValue = portfolioStats.totalCurrentValue || 0;
   const activeFunds = portfolioStats.computedFundsWithMetrics?.filter(f => f.currentValue > 0 && !f.isArchived) || [];
   const fundCount = activeFunds.length;
-  const navEvidence = activeFunds.map(fund => fund.navEvidence).filter(Boolean);
+  const allNavEvidence = activeFunds.map(fund => fund.navEvidence).filter(Boolean);
+  const navEvidence = allNavEvidence.filter(item => item?.observedAt && item?.fetchedAt);
   const latestValue = (field) => navEvidence
     .map(item => item?.[field])
     .filter(Boolean)
@@ -75,7 +76,7 @@ export const getDataCache = (portfolioStats, settings) => {
         fetchedAt: oldestValue('fetchedAt'),
         ttlMs: 15 * 60 * 1000,
         source: sourceRefs.join(',') || 'UNKNOWN',
-        sourceDate: sourceDates.at(-1) || null,
+        sourceDate: sourceDates.at(0) || null,
         coverage: evidenceCoverage,
         qualityFlags: evidenceFlags,
       }),
@@ -85,7 +86,7 @@ export const getDataCache = (portfolioStats, settings) => {
         fetchedAt: oldestValue('fetchedAt'),
         ttlMs: 5 * 60 * 1000,
         source: sourceRefs.join(',') || 'UNKNOWN',
-        sourceDate: sourceDates.at(-1) || null,
+        sourceDate: sourceDates.at(0) || null,
         coverage: evidenceCoverage,
         qualityFlags: evidenceFlags,
       }),

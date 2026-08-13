@@ -91,4 +91,20 @@ describe('AI context freshness', () => {
     expect(cache.freshnessByDomain.portfolioLedger).toMatchObject({ domain: 'PORTFOLIO_LEDGER', observedAt: '2026-08-12T00:00:00.000Z' });
     clearDataCache();
   });
+
+  it('does not count a navEvidence object with missing times as covered', () => {
+    clearDataCache();
+    const cache = getDataCache({
+      totalCurrentValue: 200,
+      computedFundsWithMetrics: [
+        { currentValue: 100, fundCode: '000001', navEvidence: { source: 'legacy', observedAt: null, fetchedAt: null } },
+        { currentValue: 100, fundCode: '000002', navEvidence: { source: 'verified', observedAt: '2026-08-13T06:00:00.000Z', fetchedAt: '2026-08-13T07:00:00.000Z' } },
+      ],
+    }, { idleFunds: 0, targetAnnualRate: 5 });
+
+    expect(cache.freshnessByDomain.nav).toMatchObject({ status: 'DEGRADED', coverage: 0.5 });
+    expect(cache.freshnessByDomain.nav.qualityFlags).toContain('PARTIAL_FUND_COVERAGE');
+    expect(cache.freshnessByDomain.nav.source).toBe('verified');
+    clearDataCache();
+  });
 });
