@@ -33,6 +33,23 @@ describe('evidence provenance', () => {
     }
   });
 
+  it('does not claim VIX is injected when the cross-asset sources do not provide it', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ contents: 'v_fxUSDCNY="51~美元人民币~fxUSDCNY~7.2000~7.1000";' }),
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ contents: '' }) }));
+    try {
+      const result = await HANDLER_MAP.get('get_cross_asset_data')({ args: {}, settings: {} });
+
+      expect(result.output).not.toContain('美股/VIX');
+      expect(result.output).toContain('本工具不提供 VIX');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('wraps overnight US index quotes with source, timestamp, currency and calendar metadata', () => {
     const fields = Array(33).fill('');
     fields[1] = '纳斯达克';

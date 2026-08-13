@@ -1159,7 +1159,7 @@ const handleGetCrossAssetData = async (ctx) => {
       }));
     }
     return {
-      output: `【国内跨资产宏观快照】\n${parts.join('\n')}\n\n📌 USD/CNY↑=人民币贬值 | 铜↑=复苏 | 原油↑=通胀 | 黄金↑=避险\n👉 隔夜外盘(美股/VIX)数据已在上下文中注入,直接读取即可,无需重复调用。`,
+      output: `【国内跨资产宏观快照】\n${parts.join('\n')}\n\n📌 USD/CNY↑=人民币贬值 | 铜↑=复苏 | 原油↑=通胀 | 黄金↑=避险\n👉 隔夜外盘仅以当前上下文实际附带的 EvidenceEnvelope 为准；本工具不提供 VIX。`,
       pendingActions: [], evidence,
     };
   } catch (e) {
