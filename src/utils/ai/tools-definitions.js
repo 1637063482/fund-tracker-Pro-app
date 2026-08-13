@@ -47,7 +47,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_fund_history_data",
-      description: "获取单只基金近30个交易日净值序列，用于走势分析、画图、相关性计算。",
+      description: "获取单只基金近30个交易日的原始净值序列，用于走势展示和画图；不得用于重建当前已禁用的基金关系或风险派生指标。",
       parameters: { type: "object", properties: { fundCode: { type: "string", description: "6位数基金代码" } }, required: ["fundCode"] }
     }
   });
@@ -321,7 +321,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "execute_javascript",
-      description: "JS数学引擎：执行任意JavaScript代码；需要返回计算结果时使用return。支持复利、XIRR、蒙特卡洛、情景模拟、组合优化、相关性分析及其他探索性计算。结果来源标记为LLM计算。",
+      description: "JS数学引擎：执行任意JavaScript代码；需要返回计算结果时使用return。支持复利、XIRR、蒙特卡洛、情景模拟、组合优化及其他探索性计算。不得重建任何已禁用的金融派生指标。结果来源标记为LLM计算。",
       parameters: {
         type: "object",
         properties: {

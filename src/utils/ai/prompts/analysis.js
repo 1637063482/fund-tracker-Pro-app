@@ -124,11 +124,9 @@ export const buildPortfolioAnalysisPrompt = (portfolioStats, settings, marketEnv
   const safeSettings = settings || {};
   const overallXirrValue = finiteNumberOrNull(safeStats.overallXirr);
   const overallSimpleReturnValue = finiteNumberOrNull(safeStats.overallSimpleReturn);
-  const alphaValue = finiteNumberOrNull(safeStats.alpha);
   const deviationValue = finiteNumberOrNull(safeStats.deviationAmount);
   const overallXirr = overallXirrValue != null ? (overallXirrValue * 100).toFixed(2) : 'MISSING';
   const overallSimpleReturn = overallSimpleReturnValue != null ? (overallSimpleReturnValue * 100).toFixed(2) : 'MISSING';
-  const alpha = alphaValue != null ? (alphaValue * 100).toFixed(2) : 'MISSING';
   const deviation = deviationValue != null ? deviationValue.toFixed(2) : 'MISSING';
   const totalCurrentValue = finiteNumberOrNull(safeStats.totalCurrentValue);
 
@@ -175,7 +173,7 @@ ${buildEvidenceContract(marketEnv, searchContext)}
 
 【DERIVED｜程序计算结果】
 简单收益率：${overallSimpleReturn}%｜综合年化 XIRR：${overallXirr}%
-对比基准超额收益 Alpha：${alpha}%｜偏离基准轨迹：${deviation}元
+偏离基准轨迹：${deviation}元
 大类资产配置：${allocSummary}
 
 【当前持仓明细】
@@ -185,7 +183,7 @@ ${activeFundsStr}
 输出 Markdown；重要结论标注 VERIFIED、DERIVED、STALE 或 MISSING。缺证时只能给出数据缺口和条件式建议，不输出具体金额、精确 NAV、确定性买卖点或交易执行指令。
 
 ### 组合诊断
-审查资产类型、集中度、同质化与 Alpha 来源；任何结论都必须说明证据状态和时效，无法核验时标记缺口。
+审查资产类型、集中度与可核验的同质化线索；任何结论都必须说明证据状态和时效，无法核验时标记缺口。
 
 ### 存量资产的条件式复核
 逐项说明在什么 VERIFIED 条件下应保留、重新审视或进一步核验；不得把名称相似、过期数据或缺失持仓当作事实。

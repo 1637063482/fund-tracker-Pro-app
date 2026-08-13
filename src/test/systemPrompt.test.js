@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { buildFundAnalysisPrompt, buildPortfolioAnalysisPrompt } from '../utils/ai/prompts/analysis';
 import { buildFullSystemPrompt } from '../utils/ai/prompts/system';
+import { defineTools } from '../utils/ai/tools-definitions';
 
 describe('market review system prompt', () => {
   it('uses the risk-permission boundary instead of the legacy additive scorecard', () => {
@@ -65,5 +67,20 @@ describe('market review system prompt', () => {
     expect(prompt).toContain('不得因机会池读取失败而跳过当天的新机会扫描');
     expect(prompt).toContain('不得自动记账');
     expect(prompt).toContain('DATA_GAP');
+  });
+
+  it('does not advertise disabled financial metrics or let the model reconstruct them', () => {
+    const systemPrompt = buildFullSystemPrompt();
+    const fundPrompt = buildFundAnalysisPrompt({}, {}, {}, '', '');
+    const portfolioPrompt = buildPortfolioAnalysisPrompt({}, {}, '', '');
+    const toolText = defineTools({}).map(tool => tool.function.description).join('\n');
+    const promptText = `${systemPrompt}\n${fundPrompt}\n${portfolioPrompt}`;
+
+    expect(promptText).toContain('DISABLED');
+    expect(promptText).toContain('不得用 execute_javascript、心算或改名近似重新构造');
+    expect(promptText).not.toMatch(/信用利差方向|利差收窄|利差走阔|MACD|DIF|DEA|金叉|死叉|背离|POC|\bVA\b|Value Area|筹码|相关性矩阵|相关性：|\bBeta\b|\bSharpe\b|\bMDD\b|恢复天数|跟踪误差|信息比率|\bIR\b|\bAlpha\b/);
+    expect(toolText).toContain('DISABLED');
+    expect(toolText).toContain('不得重建任何已禁用的金融派生指标');
+    expect(toolText).not.toMatch(/相关性计算|相关性分析/);
   });
 });
