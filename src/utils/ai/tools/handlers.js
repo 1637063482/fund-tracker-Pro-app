@@ -1197,7 +1197,7 @@ const handleGetBondMarketData = async (ctx) => {
         const corpIndex = corpPct === undefined ? '数据缺失' : `${corpPct > 0 ? '+' : ''}${corpPct.toFixed(2)}%`;
         parts.push(`【债券指数涨跌幅】\n国债指数(000012): ${govPct > 0 ? '+' : ''}${govPct.toFixed(2)}% | 企债指数(000013): ${corpIndex}\n单位：百分比；仅为指数表现，不代表收益率利差或信用风险溢价。`);
       }
-    } catch(e) { parts.push('债券指数涨跌幅数据暂不可用。'); }
+    } catch { parts.push('债券指数涨跌幅数据暂不可用。'); }
     parts.push('\n📌 国债ETF价格数据(511260/511090)已在大盘雷达中注入，请结合分析。');
     return {
       output: `【债市深度数据】\n${parts.join('\n')}`, pendingActions: [],
