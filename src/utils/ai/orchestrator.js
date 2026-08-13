@@ -21,6 +21,7 @@ import {
 import { assertAiAnalysisEnabled } from '../../config/featureFlags';
 import { createStructuredEvidence } from './evidence/tool-result';
 import { fetchTextWithProxyFallback } from './proxy';
+import { parseStrictMarketNumber } from './market-data';
 
 const OVERNIGHT_SOURCE_URL = 'https://qt.gtimg.cn/q=us.IXIC,us.INX,us.DJI';
 
@@ -32,10 +33,10 @@ export const buildOvernightMarketEvidence = (text, fetchedAt, sourceUrl) => {
     if (fields.length < 5) return;
     const name = fields[1];
     const code = fields[2] || null;
-    const price = Number.parseFloat(fields[3]);
-    const changePct = Number.parseFloat(fields[32]);
-    if (!name || !Number.isFinite(price)) return;
-    const safeChangePct = Number.isFinite(changePct) ? changePct : null;
+    const price = parseStrictMarketNumber(fields[3]);
+    const changePct = parseStrictMarketNumber(fields[32]);
+    if (!name || price == null) return;
+    const safeChangePct = changePct;
     lines.push(`${name}: ${price.toFixed(2)} (${safeChangePct == null ? 'MISSING' : `${safeChangePct > 0 ? '+' : ''}${safeChangePct.toFixed(2)}%`})`);
     const sourceTimestampRaw = fields[30] || null;
     evidence.push(createStructuredEvidence({

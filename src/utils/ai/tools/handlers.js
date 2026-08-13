@@ -1179,9 +1179,12 @@ const handleGetIndexValuation = async (ctx) => {
       (text||'').split(';').filter(l=>l.includes('v_')).forEach(line => {
         const dataArr = line.substring(line.indexOf('="')+2, line.length-1).split('~');
         if (dataArr.length < 5) return;
-        const rawCode = dataArr[2], price = parseFloat(dataArr[3]), prevClose = parseFloat(dataArr[4])||0, pct = prevClose>0 ? (price-prevClose)/prevClose*100 : 0;
+        const rawCode = dataArr[2];
+        const price = parseStrictMarketNumber(dataArr[3]);
+        const prevClose = parseStrictMarketNumber(dataArr[4]);
+        const pct = price != null && prevClose > 0 ? (price - prevClose) / prevClose * 100 : null;
         const timing = parseTencentQuoteTimestamp(dataArr[30]);
-        if (rawCode && !isNaN(price)) priceMap[rawCode] = { price, pct, observedAt: timing?.observedAt || null };
+        if (rawCode && price != null) priceMap[rawCode] = { price, pct, observedAt: timing?.observedAt || null };
       });
     } catch (error) {
       throwIfCancelled(ctx, error);
@@ -1199,12 +1202,14 @@ const handleGetIndexValuation = async (ctx) => {
       };
       if (qt && !isNaN(qt.price)) parts.push(`现价: ${qt.price.toFixed(2)}`, (qt.pct ? `涨跌: ${qt.pct>0?'+':''}${qt.pct.toFixed(2)}%` : ''));
       if (eva) {
-        const pe = eva.pe != null && eva.pe !== 0 ? parseFloat(eva.pe) : null;
-        const pb = eva.pb != null ? parseFloat(eva.pb) : null;
-        const pePct = eva.pe_percentile != null ? parseFloat(eva.pe_percentile)*100 : null;
-        const pbPct = eva.pb_percentile != null ? parseFloat(eva.pb_percentile)*100 : null;
-        const divYield = eva.yeild != null ? parseFloat(eva.yeild) : null;
-        const roe = eva.roe != null && eva.roe !== 0 ? parseFloat(eva.roe) : null;
+        const pe = eva.pe != null && eva.pe !== 0 ? parseStrictMarketNumber(eva.pe) : null;
+        const pb = eva.pb != null ? parseStrictMarketNumber(eva.pb) : null;
+        const pePctRaw = eva.pe_percentile != null ? parseStrictMarketNumber(eva.pe_percentile) : null;
+        const pbPctRaw = eva.pb_percentile != null ? parseStrictMarketNumber(eva.pb_percentile) : null;
+        const pePct = pePctRaw == null ? null : pePctRaw * 100;
+        const pbPct = pbPctRaw == null ? null : pbPctRaw * 100;
+        const divYield = eva.yeild != null ? parseStrictMarketNumber(eva.yeild) : null;
+        const roe = eva.roe != null && eva.roe !== 0 ? parseStrictMarketNumber(eva.roe) : null;
         const evaType = eva.eva_type || '';
         if (pe && pe > 0) { record.peTtm = pe; parts.push(`PE(TTM): ${pe.toFixed(2)}`); }
         if (pePct !== null) { record.pePercentilePct = pePct; parts.push(`PE分位: ${pePct.toFixed(1)}%`); }
@@ -1263,15 +1268,20 @@ const handleGetCrossAssetData = async (ctx) => {
       const variableCode = line.match(/v_([^=]+)/)?.[1] || '';
       const dataArr = line.substring(line.indexOf('="')+2,line.length-1).split('~');
       if (dataArr.length<5) return;
-      const name = dataArr[1], price = parseFloat(dataArr[3]), prevClose = parseFloat(dataArr[4])||0, pct = prevClose>0 ? (price-prevClose)/prevClose*100 : 0;
-      if (name && !isNaN(price)) {
-        parts.push(`${name}: ${(name.includes('黄金')?price.toFixed(2):price.toFixed(4))} (${pct>0?'+':''}${pct.toFixed(2)}%)`);
+      const name = dataArr[1];
+      const price = parseStrictMarketNumber(dataArr[3]);
+      const prevClose = parseStrictMarketNumber(dataArr[4]);
+      const pct = price != null && prevClose > 0 ? (price - prevClose) / prevClose * 100 : null;
+      if (name && price != null) {
+        const changeText = pct == null ? 'MISSING' : `${pct > 0 ? '+' : ''}${pct.toFixed(2)}%`;
+        parts.push(`${name}: ${(name.includes('黄金') ? price.toFixed(2) : price.toFixed(4))} (${changeText})`);
         observations.push({
           ...(tencentContract[variableCode] || {
             instrument: variableCode || name, assetClass: 'UNKNOWN', unit: 'SOURCE_NATIVE_UNIT',
             currency: null, quoteCurrency: null, tradingCalendar: 'UNKNOWN', timeZone: 'Asia/Shanghai',
           }),
           name, value: price, changePct: pct,
+          qualityFlags: pct == null ? ['MISSING_PREVIOUS_CLOSE'] : [],
           observedAt: parseTencentQuoteTimestamp(dataArr[30])?.observedAt || null, fetchedAt,
           source: 'Tencent quote', sourceUrl: fxUrl,
         });
@@ -1286,16 +1296,19 @@ const handleGetCrossAssetData = async (ctx) => {
         const arr = line.substring(line.indexOf('="')+2,line.length-1).split(',');
         if (arr.length<7) return;
         const name = (arr[0]||'').replace('连续','主力');
-        let price = parseFloat(arr[5]); if (!price) price = parseFloat(arr[2]); if (!price) price = parseFloat(arr[6]);
-        const prevClose = parseFloat(arr[6])||0, pct = prevClose>0 ? (price-prevClose)/prevClose*100 : 0;
-        if (name && !isNaN(price) && price>0) {
-          parts.push(`${name}: ${price.toFixed(2)} (${pct>0?'+':''}${pct.toFixed(2)}%)`);
+        let price = parseStrictMarketNumber(arr[5]); if (price == null) price = parseStrictMarketNumber(arr[2]); if (price == null) price = parseStrictMarketNumber(arr[6]);
+        const prevClose = parseStrictMarketNumber(arr[6]);
+        const pct = price != null && prevClose > 0 ? (price - prevClose) / prevClose * 100 : null;
+        if (name && price != null && price > 0) {
+          const changeText = pct == null ? 'MISSING' : `${pct > 0 ? '+' : ''}${pct.toFixed(2)}%`;
+          parts.push(`${name}: ${price.toFixed(2)} (${changeText})`);
           const isCopper = contractCode.toUpperCase().includes('CU');
           observations.push({
             instrument: contractCode || name, name, assetClass: 'COMMODITY_FUTURE',
             value: price, changePct: pct, unit: isCopper ? 'CNY_PER_TONNE' : 'CNY_PER_BARREL',
             currency: 'CNY', quoteCurrency: 'CNY', tradingCalendar: 'SHFE_OR_INE',
             timeZone: 'Asia/Shanghai', observedAt: null, fetchedAt,
+            qualityFlags: pct == null ? ['MISSING_PREVIOUS_CLOSE'] : [],
             source: 'Sina futures', sourceUrl: futUrl,
           });
         }
@@ -1308,12 +1321,16 @@ const handleGetCrossAssetData = async (ctx) => {
       const staleAfter = addMilliseconds(item.observedAt, 15 * 60 * 1000);
       const stale = Boolean(staleAfter && fetchedAt > staleAfter);
       return createStructuredEvidence({
-        status: !item.observedAt ? 'DEGRADED' : (stale ? 'STALE' : 'READY'),
+        status: !item.observedAt ? 'DEGRADED' : (stale ? 'STALE' : (item.qualityFlags?.length ? 'DEGRADED' : 'READY')),
         source: item.source, sourceKind: 'EXTERNAL', sourceUrl: item.sourceUrl,
         provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: item.observedAt, staleAfter,
-        rawOrDerived: 'RAW', reason: !item.observedAt ? 'MISSING_SOURCE_OBSERVED_AT' : (stale ? 'QUOTE_STALE' : null),
+        rawOrDerived: 'RAW', reason: !item.observedAt ? 'MISSING_SOURCE_OBSERVED_AT' : (stale ? 'QUOTE_STALE' : (item.qualityFlags?.[0] || null)),
         data: item, evidenceType: 'NUMERIC', unit: item.unit, grain: 'cross_asset_quote',
-        qualityFlags: !item.observedAt ? ['MISSING_OBSERVED_AT'] : (stale ? ['QUOTE_STALE'] : []),
+        qualityFlags: [
+          ...(!item.observedAt ? ['MISSING_OBSERVED_AT'] : []),
+          ...(stale ? ['QUOTE_STALE'] : []),
+          ...(item.qualityFlags || []),
+        ],
       });
     });
     if (evidence.length === 0) {
@@ -1521,7 +1538,8 @@ const handleGetMacroData = async (ctx) => {
       if (item) {
         const observationPeriod = item.REPORT_DATE || null;
         if (observationPeriod) observationPeriods.push(observationPeriod);
-        indicators.push(`CPI同比: ${item.NATIONAL_SAME||item.CPI_GR||item.CPI_SAME||'未知'} | 单位=% | 频率=MONTHLY | 来源=Eastmoney RPT_ECONOMY_CPI | 观测期=${observationPeriod||'MISSING'} | 来源发布时间=MISSING`);
+        const cpi = parseStrictMarketNumber(item.NATIONAL_SAME ?? item.CPI_GR ?? item.CPI_SAME);
+        indicators.push(`CPI同比: ${cpi ?? 'MISSING'} | 单位=% | 频率=MONTHLY | 来源=Eastmoney RPT_ECONOMY_CPI | 观测期=${observationPeriod || 'MISSING'} | 来源发布时间=MISSING`);
       }
     } catch (error) {
       throwIfCancelled(ctx, error);
@@ -1533,8 +1551,8 @@ const handleGetMacroData = async (ctx) => {
       if (item) {
         const observationPeriod = item.REPORT_DATE || null;
         if (observationPeriod) observationPeriods.push(observationPeriod);
-        const pmi = parseFloat(item.PMI_GR||item.PMI||item.MAKE_INDEX||item.MANUFACTURING_PMI);
-        if (!isNaN(pmi)) indicators.push(`制造业PMI: ${pmi} | 单位=INDEX_POINT | 频率=MONTHLY | 来源=Eastmoney RPT_ECONOMY_PMI | 观测期=${observationPeriod||'MISSING'} | 来源发布时间=MISSING | 状态=${pmi>50?'扩张':pmi<50?'收缩':'荣枯线'}`);
+        const pmi = parseStrictMarketNumber(item.PMI_GR ?? item.PMI ?? item.MAKE_INDEX ?? item.MANUFACTURING_PMI);
+        indicators.push(`制造业PMI: ${pmi ?? 'MISSING'} | 单位=INDEX_POINT | 频率=MONTHLY | 来源=Eastmoney RPT_ECONOMY_PMI | 观测期=${observationPeriod || 'MISSING'} | 来源发布时间=MISSING | 状态=${pmi == null ? 'MISSING' : (pmi > 50 ? '扩张' : pmi < 50 ? '收缩' : '荣枯线')}`);
       }
     } catch (error) {
       throwIfCancelled(ctx, error);

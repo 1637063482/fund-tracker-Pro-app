@@ -25,7 +25,7 @@ const throwIfAborted = signal => {
   if (signal?.aborted) throw createAbortError(signal.reason);
 };
 
-const parseStrictMarketNumber = value => {
+export const parseStrictMarketNumber = value => {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   const text = String(value ?? '').trim();
   if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return null;

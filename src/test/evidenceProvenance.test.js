@@ -92,6 +92,23 @@ describe('evidence provenance', () => {
     ).evidence[0]).toMatchObject({ status: 'MISSING', reason: 'MISSING_SOURCE_PAYLOAD' });
   });
 
+  it('does not accept numeric-prefix pollution in overnight index quotes', () => {
+    const fields = Array(33).fill('');
+    fields[1] = 'NASDAQ';
+    fields[2] = 'IXIC';
+    fields[3] = '22000.5x';
+    fields[32] = '1.25x';
+
+    const result = buildOvernightMarketEvidence(
+      `v_usIXIC="${fields.join('~')}";`,
+      '2026-08-13T07:00:00.000Z',
+      'https://qt.gtimg.cn/q=us.IXIC',
+    );
+
+    expect(result.lines).toEqual([]);
+    expect(result.evidence[0]).toMatchObject({ status: 'MISSING', reason: 'MISSING_SOURCE_PAYLOAD' });
+  });
+
   it('fetches overnight quotes through rotating CORS proxies instead of the source URL', async () => {
     const fields = Array(33).fill('');
     fields[1] = '纳斯达克';

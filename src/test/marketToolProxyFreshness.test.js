@@ -129,6 +129,82 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
     });
   });
 
+  it('does not mark a cross-asset quote READY when its numeric field is polluted', async () => {
+    const pollutedFxQuote = tencentQuoteLine({
+      variable: 'fxUSDCNY', name: '美元人民币', code: 'USDCNY',
+      price: '7.18x', previousClose: '7.17',
+    });
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce(allOriginsTextResponse(pollutedFxQuote))
+      .mockResolvedValueOnce(allOriginsTextResponse(''));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await HANDLER_MAP.get('get_cross_asset_data')({
+      args: {}, settings: {},
+    });
+
+    expect(result.evidence).toHaveLength(1);
+    expect(result.evidence[0]).toMatchObject({ status: 'MISSING', reason: 'MISSING_CROSS_ASSET_QUOTES' });
+    expect(result.output).not.toContain('7.1800');
+  });
+
+  it('keeps a cross-asset level safe when its previous close is unavailable', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-13T08:00:00.000Z'));
+    const quote = tencentQuoteLine({
+      variable: 'fxUSDCNY', name: '美元人民币', code: 'USDCNY',
+      price: '7.18', previousClose: '7.17x', timestamp: '20260813155900',
+    });
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(allOriginsTextResponse(quote))
+      .mockResolvedValueOnce(allOriginsTextResponse('')));
+
+    const result = await HANDLER_MAP.get('get_cross_asset_data')({
+      args: {}, settings: {},
+    });
+
+    expect(result.output).toContain('美元人民币: 7.1800');
+    expect(result.output).toContain('MISSING');
+    expect(result.evidence[0]).toMatchObject({ status: 'DEGRADED', reason: 'MISSING_PREVIOUS_CLOSE' });
+    expect(result.evidence[0].data.changePct).toBeNull();
+  });
+
+  it('does not render polluted index valuation fields as numeric evidence', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(allOriginsJsonResponse({
+        data: { items: [{ index_code: '000300', pe: '12x', pe_percentile: '0.3x', eva_type: 'low' }] },
+      }))
+      .mockResolvedValueOnce(allOriginsTextResponse(tencentQuoteLine({ price: '4000x' }))));
+
+    const result = await HANDLER_MAP.get('get_index_valuation')({
+      args: { codes: '000300' },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url={{url}}' },
+    });
+
+    expect(result.output).not.toContain('PE(TTM): 12.00');
+    expect(result.output).not.toContain('现价: 4000.00');
+    expect(result.evidence[0].data.records[0]).toMatchObject({ price: null, peTtm: null, pePercentilePct: null });
+  });
+
+  it('renders polluted CPI and PMI source fields as explicit missing values', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(allOriginsJsonResponse({
+        result: { data: [{ NATIONAL_SAME: '1.8x', REPORT_DATE: '2026-07-01' }] },
+      }))
+      .mockResolvedValueOnce(allOriginsJsonResponse({
+        result: { data: [{ PMI: '50.2x', REPORT_DATE: '2026-07-01' }] },
+      })));
+
+    const result = await HANDLER_MAP.get('get_macro_data')({
+      args: {}, settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url={{url}}' },
+    });
+
+    expect(result.output).toContain('CPI同比: MISSING');
+    expect(result.output).toContain('制造业PMI: MISSING');
+    expect(result.output).not.toContain('1.8x');
+    expect(result.output).not.toContain('50.2x');
+  });
+
   it('requires the fixed ChinaBond Worker instead of falling back to bond-index returns', async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
