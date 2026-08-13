@@ -168,6 +168,20 @@ describe('chat pipeline termination', () => {
     expect(result.pendingActions).toEqual([]);
   });
 
+  it('treats a tool-budget block as incomplete evidence instead of normal completion', async () => {
+    const adapter = createAdapter([
+      toolResponse('call-1'),
+      toolResponse('call-2'),
+      finalResponse('conditional answer'),
+    ]);
+
+    const result = await runChatPipeline(adapter, createCtx(3));
+
+    expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
+    expect(result.text).toContain('EVIDENCE_INCOMPLETE');
+    expect(result.pendingActions).toEqual([]);
+  });
+
   it('reports cancellation before rethrowing the provider error', async () => {
     const cancellation = Object.assign(new Error('cancelled'), { code: 'AI_REQUEST_CANCELLED' });
     const adapter = createAdapter([]);

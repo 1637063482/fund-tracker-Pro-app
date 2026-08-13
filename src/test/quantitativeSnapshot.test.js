@@ -18,6 +18,7 @@ describe('quantitative market snapshot', () => {
     for (const path of ['src/utils/ai/market-data.js', 'src/utils/ai/market-snapshot.js']) {
       const source = readFileSync(resolve('.', path), 'utf8');
       expect(source).not.toMatch(/services[\\/]archive|components[\\/]DataArchive|archiveDataFetcher|data_archive_days/);
+      expect(source).not.toMatch(/candidates\.push\(\{\s*source:\s*['"]direct['"]/);
     }
   });
 

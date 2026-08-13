@@ -1,6 +1,6 @@
 // 量化交易数据快照：统一状态、来源、时间和预计算特征，供 LLM 只读判断
 import { doc, setDoc } from 'firebase/firestore';
-import { buildAllOriginsUrl, buildProxyUrl } from './proxy';
+import { fetchJsonWithProxyFallback, fetchTextWithProxyFallback } from './proxy';
 import { buildMarketQuoteQuery, fetchAdvancedMarketSnapshot } from './market-data';
 import { RESULT_PROVENANCE, formatResultProvenance } from './result-provenance';
 import { createStructuredEvidence } from './evidence/tool-result';
@@ -43,16 +43,6 @@ const withAbort = (promise, signal) => {
       },
     );
   });
-};
-
-const requestOptions = signal => {
-  const options = { cache: 'no-store' };
-  if (signal) {
-    options.signal = signal;
-  } else if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
-    options.signal = AbortSignal.timeout(10000);
-  }
-  return options;
 };
 
 export const createDatasetStatus = (status, fields = {}) => ({
@@ -228,8 +218,8 @@ export const createMacroIndicatorRecord = ({
   fetchedAt,
   reason = null,
 }) => ({
-  status: value == null ? 'MISSING' : 'READY',
-  reason: value == null ? (reason || 'SOURCE_FIELD_MISSING') : null,
+  status: value == null ? 'MISSING' : 'DEGRADED',
+  reason: value == null ? (reason || 'SOURCE_FIELD_MISSING') : 'MISSING_SOURCE_PUBLICATION_TIME',
   value,
   unit,
   frequency,
@@ -240,72 +230,6 @@ export const createMacroIndicatorRecord = ({
   publishedAt: null,
   effectiveAvailableAt: fetchedAt,
 });
-
-const unwrapJson = (raw) => {
-  if (raw && typeof raw === 'object') {
-    if (raw.contents != null) return unwrapJson(raw.contents);
-    return raw;
-  }
-  const parsed = JSON.parse(raw);
-  return parsed?.contents != null ? unwrapJson(parsed.contents) : parsed;
-};
-
-const fetchJsonWithFallback = async (settings, targetUrl, signal) => {
-  const candidates = [];
-  if (settings.proxyMode === 'custom' && settings.customProxyUrl) {
-    candidates.push({ source: 'custom-proxy', url: buildProxyUrl(settings, targetUrl) });
-  }
-  candidates.push({ source: 'direct', url: targetUrl });
-  candidates.push({ source: 'allorigins', url: buildAllOriginsUrl(targetUrl) });
-
-  const errors = [];
-  for (const candidate of candidates) {
-    throwIfAborted(signal);
-    try {
-      const response = await fetch(candidate.url, requestOptions(signal));
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const raw = await response.text();
-      return { data: unwrapJson(raw), source: candidate.source };
-    } catch {
-      if (signal?.aborted) throw createAbortError(signal.reason);
-      errors.push(`${candidate.source}: FETCH_FAILED`);
-    }
-  }
-  throw new Error(errors.join(' | '));
-};
-
-const unwrapText = (raw) => {
-  try {
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed.contents === 'string') return parsed.contents;
-    return typeof parsed === 'string' ? parsed : raw;
-  } catch {
-    return raw;
-  }
-};
-
-const fetchTextWithFallback = async (settings, targetUrl, signal) => {
-  const candidates = [];
-  if (settings.proxyMode === 'custom' && settings.customProxyUrl) {
-    candidates.push({ source: 'custom-proxy', url: buildProxyUrl(settings, targetUrl) });
-  }
-  candidates.push({ source: 'direct', url: targetUrl });
-  candidates.push({ source: 'allorigins', url: buildAllOriginsUrl(targetUrl) });
-
-  const errors = [];
-  for (const candidate of candidates) {
-    throwIfAborted(signal);
-    try {
-      const response = await fetch(candidate.url, requestOptions(signal));
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return { text: unwrapText(await response.text()), source: candidate.source };
-    } catch {
-      if (signal?.aborted) throw createAbortError(signal.reason);
-      errors.push(`${candidate.source}: FETCH_FAILED`);
-    }
-  }
-  throw new Error(errors.join(' | '));
-};
 
 const stripHtml = (html) => String(html || '')
   .replace(/<script[\s\S]*?<\/script>/gi, ' ')
@@ -408,10 +332,10 @@ export const parsePbcMacroReport = (html, source, title) => {
 };
 
 const fetchPbcMacroReport = async (settings, signal) => {
-  const index = await fetchTextWithFallback(settings, PBC_DATA_INDEX_URL, signal);
+  const index = await fetchTextWithProxyFallback(settings, PBC_DATA_INDEX_URL, { signal });
   const article = findLatestPbcArticle(index.text, PBC_DATA_INDEX_URL, title => title.includes('金融统计数据报告'));
   if (!article) throw new Error('央行数据解读页未找到最新金融统计数据报告');
-  const report = await fetchTextWithFallback(settings, article.url, signal);
+  const report = await fetchTextWithProxyFallback(settings, article.url, { signal });
   return {
     ...parsePbcMacroReport(report.text, `PBC official report (${report.source})`, article.title),
     reportUrl: article.url,
@@ -432,10 +356,10 @@ export const parseLprReport = (html, source, title) => {
 };
 
 const fetchPbcLprReport = async (settings, signal) => {
-  const index = await fetchTextWithFallback(settings, PBC_LPR_INDEX_URL, signal);
+  const index = await fetchTextWithProxyFallback(settings, PBC_LPR_INDEX_URL, { signal });
   const article = findLatestPbcArticle(index.text, PBC_LPR_INDEX_URL, title => title.includes('贷款市场报价利率'));
   if (!article) throw new Error('央行LPR页面未找到最新公告');
-  const report = await fetchTextWithFallback(settings, article.url, signal);
+  const report = await fetchTextWithProxyFallback(settings, article.url, { signal });
   return {
     ...parseLprReport(report.text, `PBC official LPR (${report.source})`, article.title),
     reportUrl: article.url,
@@ -454,7 +378,7 @@ export const fetchMacroSnapshot = async (settings, fetchedAt, signal) => {
 
   const eastmoneyResults = await Promise.all(requests.map(async ([key, url, candidates, label]) => {
     try {
-      const result = await fetchJsonWithFallback(settings, url, signal);
+      const result = await fetchJsonWithProxyFallback(settings, url, { signal });
       const report = parseMacroReport(result.data, `Eastmoney ${result.source}`, candidates, label);
       return { key, report };
     } catch (error) {
@@ -735,17 +659,21 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
 
   for (const item of Array.isArray(marketValues.intraday) ? marketValues.intraday : []) {
     const hasPayload = Array.isArray(item.points) && item.points.length > 0;
-    const status = childStatus(item, { hasPayload });
+    const itemObservedAt = toIsoOrNull(item.observedAt);
+    const status = childStatus(item, { hasPayload, observedAt: itemObservedAt, requireObservedAt: true });
     envelopes.push(createStructuredEvidence({
       ...baseEnvelope,
       status,
       ...(item.sourceUrl ? { sourceUrl: item.sourceUrl } : {}),
-      observedAt: null,
-      reason: childReason(item, status, '分时数据缺少有效采样点'),
+      observedAt: itemObservedAt,
+      reason: childReason(item, status, !itemObservedAt ? 'MISSING_OBSERVED_AT' : '分时数据缺少有效采样点'),
       data: { dataset: 'marketIntraday', values: item },
-      rawOrDerived: 'RAW', evidenceType: 'NUMERIC',
+      rawOrDerived: 'RAW', evidenceType: itemObservedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
       unit: 'declared_per_field', grain: 'market_asset_intraday_path',
-      qualityFlags: childQualityFlags(item, !hasPayload && item.status === 'READY' ? ['EMPTY_INTRADAY_POINTS'] : []),
+      qualityFlags: childQualityFlags(item, [
+        ...(!hasPayload && item.status === 'READY' ? ['EMPTY_INTRADAY_POINTS'] : []),
+        ...(!itemObservedAt && item.status === 'READY' ? ['MISSING_OBSERVED_AT'] : []),
+      ]),
     }));
   }
 
@@ -753,17 +681,21 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
     const rows = Array.isArray(marketValues.klines?.[period]) ? marketValues.klines[period] : [];
     for (const item of rows) {
       const hasPayload = Array.isArray(item.rows) && item.rows.length > 0;
-      const status = childStatus(item, { hasPayload });
+      const itemObservedAt = toIsoOrNull(item.observedAt);
+      const status = childStatus(item, { hasPayload, observedAt: itemObservedAt, requireObservedAt: true });
       envelopes.push(createStructuredEvidence({
         ...baseEnvelope,
         status,
         ...(item.sourceUrl ? { sourceUrl: item.sourceUrl } : {}),
-        observedAt: null,
-        reason: childReason(item, status, `${period} K线数据缺少有效行`),
+        observedAt: itemObservedAt,
+        reason: childReason(item, status, !itemObservedAt ? 'MISSING_OBSERVED_AT' : `${period} K线数据缺少有效行`),
         data: { dataset: `marketKline.${period}`, values: item },
-        rawOrDerived: 'RAW', evidenceType: 'NUMERIC',
+        rawOrDerived: 'RAW', evidenceType: itemObservedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
         unit: 'declared_per_field', grain: `market_asset_kline_${period}`,
-        qualityFlags: childQualityFlags(item, !hasPayload && item.status === 'READY' ? ['EMPTY_KLINE_ROWS'] : []),
+        qualityFlags: childQualityFlags(item, [
+          ...(!hasPayload && item.status === 'READY' ? ['EMPTY_KLINE_ROWS'] : []),
+          ...(!itemObservedAt && item.status === 'READY' ? ['MISSING_OBSERVED_AT'] : []),
+        ]),
       }));
     }
   }
@@ -787,7 +719,7 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
       breadthValues.downRatio,
       breadthValues.breadthRatio,
     ].every(value => finiteNumber(value) != null) && Boolean(breadthValues.breadthStatus);
-    const status = parentTerminalStatus || (hasCompleteBreadth ? 'READY' : 'DEGRADED');
+    const status = parentTerminalStatus || 'DEGRADED';
     envelopes.push(createStructuredEvidence({
       ...baseEnvelope,
       status,
@@ -795,12 +727,12 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
       observedAt: null,
       reason: parentTerminalStatus
         ? dataset.reason
-        : (hasCompleteBreadth ? null : 'INCOMPLETE_MARKET_BREADTH_FIELDS'),
+        : (hasCompleteBreadth ? 'MISSING_OBSERVED_AT' : 'INCOMPLETE_MARKET_BREADTH_FIELDS'),
       data: { dataset: 'marketBreadth', values: breadthValues },
       rawOrDerived: 'DERIVED', evidenceType: 'NUMERIC',
       unit: 'COUNT_AND_RATIO', grain: 'market_breadth_snapshot',
       methodVersion: 'market-breadth-features.v1', inputRefs: sourceUrls,
-      qualityFlags: childQualityFlags(null, hasCompleteBreadth ? [] : ['INCOMPLETE_MARKET_BREADTH_FIELDS']),
+      qualityFlags: childQualityFlags(null, hasCompleteBreadth ? ['MISSING_OBSERVED_AT'] : ['INCOMPLETE_MARKET_BREADTH_FIELDS']),
     }));
   }
 
@@ -812,9 +744,7 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
     const declaredStatus = STATUS_VALUES.has(marketValues.limitCountsStatus)
       ? marketValues.limitCountsStatus
       : (limitUpCount != null && limitDownCount != null ? 'READY' : 'MISSING');
-    const status = parentTerminalStatus || (declaredStatus === 'READY' && (limitUpCount == null || limitDownCount == null)
-      ? 'DEGRADED'
-      : declaredStatus);
+    const status = parentTerminalStatus || (declaredStatus === 'READY' ? 'DEGRADED' : declaredStatus);
     envelopes.push(createStructuredEvidence({
       ...baseEnvelope,
       status,
@@ -822,11 +752,11 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
       observedAt: null,
       reason: parentTerminalStatus
         ? dataset.reason
-        : (status === 'READY' ? null : (marketValues.limitCountsReason || '涨跌停家数不完整')),
+        : (status === 'READY' ? null : (marketValues.limitCountsReason || (declaredStatus === 'READY' ? 'MISSING_OBSERVED_AT' : '涨跌停家数不完整'))),
       data: { dataset: 'marketLimitCounts', values: { limitUpCount, limitDownCount } },
       rawOrDerived: 'RAW', evidenceType: 'NUMERIC',
       unit: 'COUNT', grain: 'market_limit_counts',
-      qualityFlags: childQualityFlags(null, status === 'READY' ? [] : ['INCOMPLETE_LIMIT_COUNTS']),
+      qualityFlags: childQualityFlags(null, status === 'READY' ? [] : [declaredStatus === 'READY' ? 'MISSING_OBSERVED_AT' : 'INCOMPLETE_LIMIT_COUNTS']),
     }));
   }
 
@@ -865,7 +795,7 @@ export const createDisabledQuantitativeSnapshot = (reason = '本轮未开启大�
 const fetchSectorFlowSnapshot = async (settings, fetchedAt, signal) => {
   try {
     throwIfAborted(signal);
-    const result = await fetchJsonWithFallback(settings, SECTOR_FLOW_URL, signal);
+    const result = await fetchJsonWithProxyFallback(settings, SECTOR_FLOW_URL, { signal });
     const rows = result.data?.data?.diff || [];
     const parsed = rows.map(row => ({
       code: row.f12 || null,
@@ -956,7 +886,7 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
   let northbound;
   try {
     throwIfAborted(signal);
-    const result = await fetchJsonWithFallback(settings, NORTHBOUND_URL, signal);
+    const result = await fetchJsonWithProxyFallback(settings, NORTHBOUND_URL, { signal });
     northbound = createUnverifiedNorthboundDataset(result.data, result.source, fetchedAt);
   } catch {
     if (signal?.aborted) throw createAbortError(signal.reason);

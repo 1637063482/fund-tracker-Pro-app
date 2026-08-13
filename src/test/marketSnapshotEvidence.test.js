@@ -96,7 +96,7 @@ describe('market snapshot evidence', () => {
               day: [],
               week: [],
               month: [
-                { code: 'sh000001', period: 'month', rows: [{ date: '2026-08-01', open: 3700, close: 3800, high: 3810, low: 3690, volume: 100 }], status: 'READY', sourceUrl: 'https://ifzq.gtimg.cn/month/sh000001' },
+                { code: 'sh000001', period: 'month', rows: [{ date: '2026-08-01', open: 3700, close: 3800, high: 3810, low: 3690, volume: 100 }], observedAt, status: 'READY', sourceUrl: 'https://ifzq.gtimg.cn/month/sh000001' },
                 { code: 'sz399001', period: 'month', rows: [], status: 'MISSING', reason: '月K数据缺少有效行', sourceUrl: 'https://ifzq.gtimg.cn/month/sz399001' },
               ],
             },
@@ -120,9 +120,35 @@ describe('market snapshot evidence', () => {
       status: 'MISSING', grain: 'market_asset_kline_month', reason: '月K数据缺少有效行',
     });
     expect(evidence.find(item => item.data?.dataset === 'marketBreadth')).toMatchObject({
-      status: 'READY', grain: 'market_breadth_snapshot',
+      status: 'DEGRADED', grain: 'market_breadth_snapshot', reason: 'MISSING_OBSERVED_AT',
     });
     expect(evidence.some(item => item.grain === 'multi_asset_quote_and_kline_snapshot')).toBe(false);
     evidence.forEach(item => expect(validateEvidenceEnvelope(item).valid).toBe(true));
+  });
+
+  it('does not mark timestamp-free intraday and K-line payloads READY', () => {
+    const snapshot = {
+      schemaVersion: 'quantitative_snapshot.v2',
+      fetchStartedAt: '2026-08-13T07:00:00.000Z',
+      datasets: {
+        market: createDatasetStatus('READY', {
+          source: 'Tencent',
+          observedAt: '2026-08-13T06:59:00.000Z',
+          fetchedAt: '2026-08-13T07:00:00.000Z',
+          values: {
+            intraday: [{ code: 'sh000001', points: [{ time: '10:00', price: 3800 }], status: 'READY' }],
+            klines: { day: [{ code: 'sh000001', rows: [{ date: '2026-08-13', close: 3800 }], status: 'READY' }], week: [], month: [] },
+          },
+        }),
+      },
+    };
+
+    const evidence = buildQuantitativeEvidenceEnvelopes(snapshot);
+    expect(evidence.find(item => item.data?.dataset === 'marketIntraday')).toMatchObject({
+      status: 'DEGRADED', observedAt: null, reason: 'MISSING_OBSERVED_AT',
+    });
+    expect(evidence.find(item => item.data?.dataset === 'marketKline.day')).toMatchObject({
+      status: 'DEGRADED', observedAt: null, reason: 'MISSING_OBSERVED_AT',
+    });
   });
 });

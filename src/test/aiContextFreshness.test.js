@@ -70,7 +70,7 @@ describe('AI context freshness', () => {
     expect(formatContextFreshness(freshness)).toContain('source=蛋卷基金');
   });
 
-  it('labels NAV-derived portfolio values as mark-to-market rather than index valuation', () => {
+  it('labels NAV-derived portfolio values as a portfolio NAV snapshot rather than index valuation', () => {
     clearDataCache();
     const cache = getDataCache({
       totalCurrentValue: 100,
@@ -87,9 +87,10 @@ describe('AI context freshness', () => {
     }, { idleFunds: 0, targetAnnualRate: 5 });
 
     expect(cache.freshnessByDomain.nav).toMatchObject({ domain: 'NAV', fetchedAt: '2026-08-13T07:00:00.000Z', source: 'UNKNOWN' });
-    expect(cache.freshnessByDomain.portfolioMarkToMarket).toMatchObject({
-      domain: 'PORTFOLIO_MARK_TO_MARK', observedAt: '2026-08-13T06:59:00.000Z',
+    expect(cache.freshnessByDomain.portfolioNavSnapshot).toMatchObject({
+      domain: 'PORTFOLIO_NAV_SNAPSHOT', observedAt: '2026-08-13T06:59:00.000Z',
     });
+    expect(cache.freshnessByDomain).not.toHaveProperty('portfolioMarkToMarket');
     expect(cache.freshnessByDomain).not.toHaveProperty('valuation');
     expect(cache.freshnessByDomain.portfolioLedger).toMatchObject({ domain: 'PORTFOLIO_LEDGER', observedAt: '2026-08-12T00:00:00.000Z' });
     clearDataCache();

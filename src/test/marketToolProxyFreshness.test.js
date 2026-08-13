@@ -129,32 +129,15 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
     });
   });
 
-  it('rotates bond quotes and does not claim a missing quote timestamp when one exists', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-08-13T08:00:00.000Z'));
-    const bondQuotes = [
-      tencentQuoteLine({ variable: 'sh000012', name: '国债指数', code: '000012', price: '100.05', previousClose: '100.00' }),
-      tencentQuoteLine({ variable: 'sh000013', name: '企债指数', code: '000013', price: '100.20', previousClose: '100.00' }),
-    ].join('');
-    const fetchSpy = vi.fn()
-      .mockResolvedValueOnce({ ok: false, status: 502 })
-      .mockResolvedValueOnce(allOriginsTextResponse(bondQuotes));
+  it('requires the fixed ChinaBond Worker instead of falling back to bond-index returns', async () => {
+    const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
 
-    const result = await HANDLER_MAP.get('get_bond_market_data')({
-      args: {},
-      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url={{url}}' },
-    });
+    const result = await HANDLER_MAP.get('get_bond_market_data')({ args: {}, settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url={{url}}' } });
 
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(fetchSpy.mock.calls[1][0]).toContain('api.allorigins.win');
-    expect(result.output).toContain('国债指数(000012): +0.05%');
-    expect(result.evidence[0]).toMatchObject({
-      status: 'DEGRADED',
-      observedAt: '2026-08-13T07:59:00.000Z',
-      staleAfter: '2026-08-13T08:14:00.000Z',
-      reason: 'CREDIT_SPREAD_DISABLED',
-    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(result.output).toContain('未使用债券指数涨跌幅替代信用利差');
+    expect(result.evidence[0]).toMatchObject({ status: 'ERROR', reason: 'BOND_CREDIT_SPREAD_WORKER_NOT_CONFIGURED' });
     expect(validateEvidenceEnvelope(result.evidence[0])).toEqual({ valid: true, errors: [] });
   });
 });

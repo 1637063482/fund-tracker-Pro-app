@@ -31,7 +31,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_fund_comparison",
-      description: "横向对比2-5只基金的基础资料、最新净值、阶段表现和费率；相关性仅在至少20个同日区间收益率样本可用时返回。其他风险派生判断保持 DISABLED，直到兼容基准和回撤算法验证完成。",
+      description: "横向对比2-5只基金的基础资料、最新确认日净值、阶段表现和费率；日期对齐收益率相关性仅在至少20个同日区间收益率样本可用时返回。Beta/Alpha/Sharpe 等风险派生指标请使用独立的显式基准工具。",
       parameters: {
         type: "object",
         properties: {
@@ -374,7 +374,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_bond_market_data",
-      description: "获取国债指数(000012)与企债指数(000013)的涨跌幅（百分比）。【信用利差：DISABLED】指数涨跌不等于信用利差；只有接入具有期限、评级、收益率单位和观测时点的可信利差源后才能恢复。",
+      description: "读取中债（中央国债登记结算有限责任公司）公开收益率曲线，按同日同期限计算 AAA 中短期票据/商业银行普通债相对国债的到期收益率信用利差；单位 bp，返回评级、期限、原始收益率、观测时点和来源；仅在同时取得前一有效交易日同期限记录时返回 deltaBps/收窄或走阔方向。缺行、陈旧、方向前日缺失或来源不可用时必须报告 DATA_GAP，不得使用债券指数涨跌幅替代。",
       parameters: { type: "object", properties: {}, required: [] }
     }
   });

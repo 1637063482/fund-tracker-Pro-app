@@ -80,8 +80,8 @@ export const getDataCache = (portfolioStats, settings) => {
         coverage: evidenceCoverage,
         qualityFlags: evidenceFlags,
       }),
-      portfolioMarkToMarket: createContextFreshness({
-        domain: 'PORTFOLIO_MARK_TO_MARK',
+      portfolioNavSnapshot: createContextFreshness({
+        domain: 'PORTFOLIO_NAV_SNAPSHOT',
         observedAt: oldestValue('observedAt'),
         fetchedAt: oldestValue('fetchedAt'),
         ttlMs: 5 * 60 * 1000,

@@ -36,7 +36,6 @@ describe('fund metric safety boundaries', () => {
     expect(result.output).toContain('基金甲');
     expect(result.output).toContain('最新净值');
     expect(result.output).toContain('申购费率');
-    expect(result.output).toContain('DISABLED');
     expect(result.output).toContain('日期对齐收益率相关性矩阵');
     expect(result.output).not.toContain('NAV 水平或数组位置对齐');
     expect(result.output).not.toMatch(/Sharpe|最大回撤|波动率/);
@@ -93,6 +92,33 @@ describe('fund metric safety boundaries', () => {
     expect(result.evidence.slice(0, 2).every(item => item.data.nav === null && item.data.returns.m1 === null)).toBe(true);
   });
 
+  it('rejects fund numeric fields with trailing text instead of partially parsing them', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      json: async () => ({
+        ...fundProfile('000001', '基金甲'),
+        data: { ...fundProfile('000001', '基金甲').data, fund_derived: { ...fundProfile('000001', '基金甲').data.fund_derived, unit_nav: '1.2345x' } },
+      }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_realtime_fund_data')({
+      args: { fundCode: '000001' }, settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url={{url}}' },
+    });
+
+    expect(result.evidence[0]).toMatchObject({ status: 'DEGRADED', data: { unitNav: null } });
+  });
+
+  it('does not partially parse a malformed historical NAV cell', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      json: async () => ({ Data: { LSJZList: navHistory.map((item, index) => index === 0 ? { ...item, DWJZ: '1.01x' } : item) } }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_fund_history_data')({
+      args: { fundCode: '000001' }, settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url={{url}}' },
+    });
+
+    expect(result.evidence[0]).toMatchObject({ status: 'DEGRADED', data: { navs: expect.arrayContaining([null]) } });
+  });
+
   it('keeps tool definitions and handlers in parity', () => {
     const definedNames = defineTools({ serperApiKey: 'test', tavilyApiKey: 'test', exaApiKey: 'test' })
       .map(tool => tool.function.name)
@@ -109,7 +135,7 @@ describe('fund metric safety boundaries', () => {
     const prompt = buildFullSystemPrompt();
 
     expect(comparison.function.description).toContain('至少20个同日区间收益率样本');
-    expect(comparison.function.description).toContain('其他风险派生判断保持 DISABLED');
+    expect(comparison.function.description).toContain('独立的显式基准工具');
     expect(risk.function.description).toContain('显式兼容基准');
     expect(risk.function.description).toContain('缺合同、样本不足或来源不支持时返回 MISSING');
     expect(prompt).toContain('get_fund_risk_metrics(仅在显式兼容');

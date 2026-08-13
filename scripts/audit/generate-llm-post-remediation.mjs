@@ -12,8 +12,17 @@ import {
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDir, '..', '..');
-const outputDir = resolve(repoRoot, 'artifacts', 'llm-data-audit-post-remediation-2026-08-13');
 const generatedAt = new Date().toISOString();
+const reportDateParts = Object.fromEntries(
+  new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date()).map(({ type, value }) => [type, value]),
+);
+const reportDate = `${reportDateParts.year}-${reportDateParts.month}-${reportDateParts.day}`;
+const outputDir = resolve(repoRoot, 'artifacts', `llm-data-audit-post-remediation-${reportDate}`);
 
 const git = (...args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8' }).trim();
 const readJson = (path) => JSON.parse(readFileSync(resolve(repoRoot, path), 'utf8'));
@@ -103,11 +112,11 @@ const batches = [
 ];
 
 const validations = [
-  { order: 1, gate: 'Vitest 全量串行', command: 'rtk npx vitest run --no-file-parallelism --maxWorkers=1', result: 'PASS', evidence: '84 files / 439 tests；5 条 jsdom window.scrollTo 环境警告' },
-  { order: 2, gate: 'Vite 生产构建', command: 'rtk npm run build', result: 'PASS', evidence: '1870 modules；仅 >500 kB chunk 提示' },
-  { order: 3, gate: 'LLM file+rule ESLint', command: 'rtk npm run lint:llm:regression', result: 'PASS', evidence: '8 files / 30 errors / 0 warnings；均未超过固定基线' },
-  { order: 4, gate: 'LLM diff-aware ESLint', command: 'rtk npm run lint:llm:diff -- --base d321069', result: 'PASS', evidence: '31 changed files / 0 added-line errors' },
-  { order: 5, gate: '全仓 ESLint', command: 'rtk npm run lint', result: 'BASELINE_NONZERO', evidence: '492 errors / 8 warnings；包含生成产物和历史源码，不作为本批新增回归' },
+  { order: 1, gate: 'Vitest 全量串行', command: 'rtk npx vitest run --no-file-parallelism --maxWorkers=1', result: 'PASS', evidence: '93 files / 518 tests；Windows 环境分三批串行，保留 jsdom window.scrollTo 提示' },
+  { order: 2, gate: 'Vite 生产构建', command: 'rtk npm run build', result: 'PASS', evidence: '1871 modules；仅 >500 kB chunk 提示' },
+  { order: 3, gate: 'LLM file+rule ESLint', command: 'rtk npm run lint:llm:regression', result: 'PASS', evidence: '6 files / 14 errors / 0 warnings；均未超过固定基线' },
+  { order: 4, gate: 'LLM diff-aware ESLint', command: 'rtk npm run lint:llm:diff -- --base d321069', result: 'PASS', evidence: '37 changed files / 0 added-line errors' },
+  { order: 5, gate: '全仓 ESLint', command: 'rtk npm run lint', result: 'BASELINE_NONZERO', evidence: '477 errors / 8 warnings；包含生成产物、临时补丁脚本和历史源码，不作为本批新增回归' },
   { order: 6, gate: '真实四 Provider', command: '见 docs/ai/LLM_RUNTIME_ACCEPTANCE.md', result: 'PENDING', evidence: '本线程未调用真实 Gemini/DeepSeek/OpenAI/SiliconFlow' },
   { order: 7, gate: '应用浏览器交互', command: '见 docs/ai/LLM_RUNTIME_ACCEPTANCE.md', result: 'PENDING', evidence: '未执行应用 UI、附件、取消、缓存与开关人工验收' },
   { order: 8, gate: '部署启用', command: 'VITE_ENABLE_AI_ANALYSIS_REGENERATION', result: 'BLOCKED', evidence: '功能开关保持 OFF；没有部署或推送授权' },
@@ -155,12 +164,12 @@ const artifact = {
   manifest: {
     version: 1,
     surface: 'report',
-    title: 'Fund Tracker Pro LLM 数据整改再审计（2026-08-13）',
+    title: `Fund Tracker Pro LLM 数据整改再审计（${reportDate}）`,
     description: `以 PortfolioChat 普通投资助手为主验收对象，对 ${totalCount} 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。`,
     generatedAt,
     blocks: [
-      { id: 'title', type: 'markdown', body: '# Fund Tracker Pro LLM 数据整改再审计（2026-08-13）' },
-      { id: 'technical_summary', type: 'markdown', body: `## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 \`PortfolioChat\` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n${totalCount} 项发现的分类仍为 **${confirmedCount} 项已确认代码缺陷、${pendingCount} 项待决策/外部证据、${boundaryCount} 项待接受架构边界**。${confirmedCount} 项代码缺陷均已在代码边界关闭或安全禁用；全量 **84 files / 439 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。` },
+      { id: 'title', type: 'markdown', body: `# Fund Tracker Pro LLM 数据整改再审计（${reportDate}）` },
+      { id: 'technical_summary', type: 'markdown', body: `## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 \`PortfolioChat\` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n${totalCount} 项发现的分类仍为 **${confirmedCount} 项已确认代码缺陷、${pendingCount} 项待决策/外部证据、${boundaryCount} 项待接受架构边界**。${confirmedCount} 项代码缺陷均已在代码边界关闭或安全禁用；全量 **93 files / 518 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。` },
       { id: 'status_heading', type: 'markdown', body: `## ${confirmedCount} 项代码风险已被隔离，${pendingCount + boundaryCount} 项决策边界仍保持显式未完成\n\n“代码关闭”包括修正确定性算法和 fail-closed/禁用不可靠能力。它不代表真实信用利差、VIX、VR、北向字段或 POC/VA 数据产品已经恢复。` },
       { id: 'classification_chart_block', type: 'chart', chartId: 'classification_chart' },
       { id: 'status_table_block', type: 'table', tableId: 'status_table' },
@@ -170,11 +179,11 @@ const artifact = {
       { id: 'findings_table_block', type: 'table', tableId: 'findings_table' },
       { id: 'batch_heading', type: 'markdown', body: '## Batch 0-3 已完成，Batch 4 是安全子集，Batch 5 等待真实运行证据\n\n并行执行没有改变依赖边界：功能开关始终关闭；决策项没有被实现线程代替；Batch 4 的来源增强和 Archive 历史工程不阻塞 fail-closed 安全收口。' },
       { id: 'batch_table_block', type: 'table', tableId: 'batch_table' },
-      { id: 'validation_heading', type: 'markdown', body: '## 自动化门禁全部通过；全仓 lint 仍是明确记录的旧基线\n\nVitest、Vite、file+rule 和 diff-aware 四个本批门禁已通过。全仓 ESLint 的 492 errors / 8 warnings 没有被包装成成功；本批用固定基线防止新增错误，也禁止用修复旧错误抵消新错误。' },
+      { id: 'validation_heading', type: 'markdown', body: '## 自动化门禁全部通过；全仓 lint 仍是明确记录的旧基线\n\nVitest、Vite、file+rule 和 diff-aware 四个本批门禁已通过。全仓 ESLint 的 477 errors / 8 warnings 没有被包装成成功；本批用固定基线防止新增错误，也禁止用修复旧错误抵消新错误。' },
       { id: 'validation_table_block', type: 'table', tableId: 'validation_table' },
       { id: 'decisions_heading', type: 'markdown', body: '## 三项所有者/外部证据决定能力是否可以继续恢复\n\nDEC-01 决定目标金额计算语义；DEC-02 决定北向字段能否使用；DEC-03 同时决定 VR 历史源和 Archive V2 边界。没有证据时，运行时保持 MISSING 或现状，不猜测。' },
       { id: 'decisions_table_block', type: 'table', tableId: 'decisions_table' },
-      { id: 'methodology', type: 'markdown', body: `## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 84 文件测试、生产构建和两种 ESLint 差异门禁。\n\n本报告仅绘制 ${totalCount} 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。\`CLOSED\`、\`SAFE_DISABLED\`、\`PENDING\` 和残余风险的差异仍以精确表格为准，避免造成“${confirmedCount} 项能力已恢复”的误读。` },
+      { id: 'methodology', type: 'markdown', body: `## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 93 文件测试、生产构建和两种 ESLint 差异门禁。\n\n本报告仅绘制 ${totalCount} 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。\`CLOSED\`、\`SAFE_DISABLED\`、\`PENDING\` 和残余风险的差异仍以精确表格为准，避免造成“${confirmedCount} 项能力已恢复”的误读。` },
       { id: 'limitations', type: 'markdown', body: '## 限制：报告可用于继续验收，不能作为生产启用证明\n\n- 未调用真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容 API。\n- 未验证浏览器中的附件、取消、缓存、同名工具、暗色/窄屏和一键分析交互。\n- 未写入测试 Firestore，未部署，未推送，也未开启重新生成开关。\n- VR、北向、Archive V2、真实信用利差/VIX/公告/基金持仓仍受决策或新数据产品约束。\n- 8.9 文件仅称重建/修订历史快照；输入 SHA-256 已记录，不称不可变原件。\n- 23 是当前 HEAD 的工作基线，不是审计最终封顶数量。' },
       { id: 'next_steps', type: 'markdown', body: '## 下一步：先完成真实验收，再决定是否原子开启\n\n1. 用专用测试账户执行四 Provider 矩阵，保存模型、配置、SHA、时间和脱敏响应。\n2. 在隔离环境临时开启开关，完成单基/组合、取消、缓存、附件和同名工具浏览器验收。\n3. 由所有者关闭 DEC-01/02/03；未关闭的能力继续 MISSING/禁用。\n4. 只有同一候选部署通过自动化与真实验收，才允许原子启用重新生成；任一失败都保持 OFF。' },
       { id: 'further_questions', type: 'markdown', body: '## 仍需回答的问题\n\n- `targetAmount` 是目标总资产还是目标累计盈利？\n- 北向字段是否有可保存的官方字典和真实对照样本？\n- VR 选择旧快照补生命周期合同，还是批准 Archive V2 按需只读接入？\n- 谁负责真实 Provider、Firestore、浏览器和候选部署的最终签字？' },
@@ -206,7 +215,7 @@ const artifact = {
       { id: 'batch_table', title: 'Batch 0-5 实施状态', description: '代码完成度与真实运行验收分栏记录。', dataset: 'batches', source: tableSource('batch_source', '拆分整改计划', 'docs/superpowers/plans/2026-08-12-llm-remediation-index.md', 'batches', '汇总各批范围、代码状态与验收状态。'), columns: [
         { field: 'order', label: '#' }, { field: 'batch', label: '批次' }, { field: 'scope', label: '范围' }, { field: 'codeState', label: '代码状态' }, { field: 'acceptance', label: '验收状态' },
       ], defaultSort: { field: 'order', direction: 'asc' } },
-      { id: 'validation_table', title: '验证门禁结果', description: '2026-08-13 当前 audited HEAD；真实运行与部署保持未完成。', dataset: 'validations', source: tableSource('validation_source', '自动化与运行验收记录', 'docs/ai/LLM_RUNTIME_ACCEPTANCE.md', 'validations', '记录实际运行命令、结果与不可替代的人工验收缺口。'), columns: [
+      { id: 'validation_table', title: '验证门禁结果', description: `${reportDate} 当前 audited HEAD；真实运行与部署保持未完成。`, dataset: 'validations', source: tableSource('validation_source', '自动化与运行验收记录', 'docs/ai/LLM_RUNTIME_ACCEPTANCE.md', 'validations', '记录实际运行命令、结果与不可替代的人工验收缺口。'), columns: [
         { field: 'order', label: '#' }, { field: 'gate', label: '门禁' }, { field: 'command', label: '命令/合同' }, { field: 'result', label: '结果' }, { field: 'evidence', label: '证据' },
       ], defaultSort: { field: 'order', direction: 'asc' } },
       { id: 'decisions_table', title: '待所有者或外部证据事项', description: '没有决策或证据时保持 fail-closed。', dataset: 'pending_decisions', source: tableSource('decision_source', 'DEC-01/02/03 合同', 'docs/ai/LLM_RUNTIME_ACCEPTANCE.md', 'pending_decisions', '列出未决语义、当前安全状态和解除阻塞所需证据。'), columns: [
@@ -234,4 +243,4 @@ const artifact = {
 
 mkdirSync(outputDir, { recursive: true });
 writeFileSync(resolve(outputDir, 'artifact.json'), `${JSON.stringify(artifact, null, 2)}\n`, 'utf8');
-console.log(JSON.stringify({ output: 'artifacts/llm-data-audit-post-remediation-2026-08-13/artifact.json', auditedHead, originMain, dirtyPathsBeforeGeneration }, null, 2));
+console.log(JSON.stringify({ output: `artifacts/llm-data-audit-post-remediation-${reportDate}/artifact.json`, auditedHead, originMain, dirtyPathsBeforeGeneration }, null, 2));

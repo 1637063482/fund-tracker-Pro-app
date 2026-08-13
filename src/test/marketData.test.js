@@ -24,9 +24,12 @@ describe('结构化行情历史抓取', () => {
       ] } } } }),
     }));
 
-    const result = await fetchIntradayTrend('sh000001', { proxyMode: 'custom', customProxyUrl: 'https://proxy/?url=' }, { includeStructured: true });
+    const result = await fetchIntradayTrend('sh000001', { proxyMode: 'custom', customProxyUrl: 'https://proxy/?url=' }, {
+      includeStructured: true,
+      observedAt: '2026-08-13T06:59:00.000Z',
+    });
 
-    expect(result.data).toMatchObject({ code: 'sh000001', granularity: 'minute', sample: 'M15' });
+    expect(result.data).toMatchObject({ code: 'sh000001', granularity: 'minute', sample: 'M15', observedAt: '2026-08-13T06:59:00.000Z' });
     expect(result.data.points).toEqual([
       { time: '09:30', price: 3809.66 },
       { time: '09:45', price: 3811.22 },
@@ -41,7 +44,7 @@ describe('结构化行情历史抓取', () => {
 
     const result = await fetchMultiPeriodKLines('sh000001', 'day', 60, { proxyMode: 'custom', customProxyUrl: 'https://proxy/?url=' }, null, { includeStructured: true });
 
-    expect(result.data).toMatchObject({ code: 'sh000001', period: 'day', count: 60 });
+    expect(result.data).toMatchObject({ code: 'sh000001', period: 'day', count: 60, observedAt: '2026-08-01T07:00:00.000Z' });
     expect(result.data.rows).toEqual([{ date: '2026-08-01', open: 3800, close: 3810, high: 3820, low: 3790, volume: 123 }]);
   });
 
@@ -216,12 +219,13 @@ describe('结构化行情历史抓取', () => {
     const result = await fetchAdvancedMarketSnapshot({}, 'summary');
 
     expect(result.snapshot).toMatchObject({
-      status: 'READY',
+      status: 'DEGRADED',
       tradingDate: '2026-08-13',
       observedAt: '2026-08-13T06:59:58.000Z',
       asOf: '2026-08-13T06:59:58.000Z',
     });
     expect(result.snapshot.assets.every(asset => asset.observedAt === result.snapshot.observedAt)).toBe(true);
+    expect(result.snapshot.reason).toContain('MISSING_BREADTH_OBSERVED_AT');
   });
 
   it('does not report a summary READY when quote time or required numeric fields are missing', async () => {

@@ -1,5 +1,6 @@
 // 基金风险指标的显式基准选择与基金元数据兼容性合同
 const REQUIRED_BENCHMARK_FIELDS = ['code', 'market', 'currency', 'priceType'];
+const REQUIRED_FUND_METADATA_FIELDS = ['type', 'market', 'currency'];
 
 const normalizedText = value => String(value || '').trim().toUpperCase();
 
@@ -32,12 +33,16 @@ export const resolveFundBenchmark = ({ fundMetadata = {}, benchmark } = {}) => {
   };
   const fundMarket = normalizedText(fundMetadata.market);
   const fundCurrency = normalizedText(fundMetadata.currency);
-  if (!fundMarket || !fundCurrency) {
+  const fundType = normalizedText(fundMetadata.type);
+  const missingFundFields = REQUIRED_FUND_METADATA_FIELDS
+    .filter(field => !normalizedText(fundMetadata[field]))
+    .map(field => `fundMetadata.${field}`);
+  if (missingFundFields.length > 0) {
     return {
       status: 'MISSING',
       reason: 'MISSING_FUND_COMPATIBILITY_METADATA',
       benchmark: null,
-      missingFields: [!fundMarket ? 'fundMetadata.market' : null, !fundCurrency ? 'fundMetadata.currency' : null].filter(Boolean),
+      missingFields: missingFundFields,
       recovery: '从可信基金资料源补齐主要市场和净值币种后，才能验证显式基准兼容性。',
     };
   }
@@ -51,6 +56,17 @@ export const resolveFundBenchmark = ({ fundMetadata = {}, benchmark } = {}) => {
       benchmark: null,
       incompatibilities,
       recovery: '选择与基金市场和币种兼容的基准，或补充可信的基金暴露元数据。',
+    };
+  }
+
+  if (normalizedBenchmark.market === 'CN'
+    && normalizedBenchmark.currency === 'CNY'
+    && /(QDII|商品|债券|货币|REIT|海外|港股|美股|原油|黄金)/.test(fundType)) {
+    return {
+      status: 'MISSING',
+      reason: 'INCOMPATIBLE_FUND_EXPOSURE',
+      benchmark: null,
+      recovery: '补充与基金实际资产暴露一致的可核验基准；当前不把 A 股宽基作为 QDII、商品、债券或货币基金的默认代理。',
     };
   }
 

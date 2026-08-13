@@ -145,6 +145,10 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
         })],
       });
     }
+    // 预算拦截是在初次 executeAll 之后记录的，必须重新聚合状态，避免
+    // DISABLED 结果被误报为正常完成。
+    if (channel.hasErrors()) toolErrorSeen = true;
+    if (channel.hasIncompleteEvidence()) incompleteEvidenceSeen = true;
 
     if (roundNum >= maxLoops) {
       for (const toolCall of rawToolCalls) {

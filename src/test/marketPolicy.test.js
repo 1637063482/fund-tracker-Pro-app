@@ -111,12 +111,12 @@ describe('equity market risk policy', () => {
     }));
     try {
       const result = await HANDLER_MAP.get('get_market_microstructure')({
-        args: {}, settings: { cfWorkerUrl: 'https://worker.example' },
+        args: {}, settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
       });
       const tool = defineTools({}).find(item => item.function.name === 'get_market_microstructure');
       expect(result.output).toContain('交易所回购代理');
       expect(result.output).not.toContain('银行间流动性');
-      expect(result.output).not.toContain('DR007');
+      expect(result.output).not.toContain('银行间 DR007');
       expect(tool.function.description).toContain('交易所回购代理');
       expect(tool.function.description).not.toContain('银行间流动性');
     } finally {

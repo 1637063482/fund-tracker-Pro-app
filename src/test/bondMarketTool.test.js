@@ -1,4 +1,4 @@
-// 债券指数表现工具的信用利差安全边界测试
+// 中债公开收益率曲线信用利差工具的真实来源与安全边界测试
 import { describe, expect, it, vi } from 'vitest';
 
 // ---
@@ -6,41 +6,213 @@ import { buildFullSystemPrompt } from '../utils/ai/prompts/system';
 import { defineTools } from '../utils/ai/tools-definitions';
 import { HANDLER_MAP } from '../utils/ai/tools/handlers';
 
+const workerPayload = {
+  schemaVersion: 'bond-credit-spread.v1',
+  status: 'READY',
+  sourceUrl: 'https://yield.chinabond.com.cn/cbweb-cbrc-web/cbrc/showCbrc?locale=zh_CN',
+  asOf: '2026-08-13',
+  observedAt: '2026-08-13T09:30:00.000Z',
+  effectiveAvailableAt: '2026-08-13T10:00:00.000Z',
+  fetchedAt: '2026-08-13T10:00:00.000Z',
+  staleAfter: '2026-08-17T09:30:00.000Z',
+  spreads: [
+    { spreadKey: 'AAA_CP_NOTE_MINUS_GOVERNMENT', label: 'AAA中短期票据-国债', maturityYears: 1, rating: 'AAA', governmentYieldPct: 1.21, creditYieldPct: 1.53, spreadBps: 32, unit: 'BASIS_POINTS', asOf: '2026-08-13' },
+    { spreadKey: 'AAA_CP_NOTE_MINUS_GOVERNMENT', label: 'AAA中短期票据-国债', maturityYears: 3, rating: 'AAA', governmentYieldPct: 1.26, creditYieldPct: 1.66, spreadBps: 40, unit: 'BASIS_POINTS', asOf: '2026-08-13' },
+    { spreadKey: 'AAA_CP_NOTE_MINUS_GOVERNMENT', label: 'AAA中短期票据-国债', maturityYears: 5, rating: 'AAA', governmentYieldPct: 1.40, creditYieldPct: 1.76, spreadBps: 36, unit: 'BASIS_POINTS', asOf: '2026-08-13' },
+    { spreadKey: 'AAA_CP_NOTE_MINUS_GOVERNMENT', label: 'AAA中短期票据-国债', maturityYears: 10, rating: 'AAA', governmentYieldPct: 1.70, creditYieldPct: 2.07, spreadBps: 37, unit: 'BASIS_POINTS', asOf: '2026-08-13' },
+    { spreadKey: 'AAA_COMMERCIAL_BANK_MINUS_GOVERNMENT', label: 'AAA商业银行普通债-国债', maturityYears: 1, rating: 'AAA', governmentYieldPct: 1.21, creditYieldPct: 1.49, spreadBps: 28, unit: 'BASIS_POINTS', asOf: '2026-08-13' },
+    { spreadKey: 'AAA_COMMERCIAL_BANK_MINUS_GOVERNMENT', label: 'AAA商业银行普通债-国债', maturityYears: 3, rating: 'AAA', governmentYieldPct: 1.26, creditYieldPct: 1.55, spreadBps: 29, unit: 'BASIS_POINTS', asOf: '2026-08-13' },
+    { spreadKey: 'AAA_COMMERCIAL_BANK_MINUS_GOVERNMENT', label: 'AAA商业银行普通债-国债', maturityYears: 5, rating: 'AAA', governmentYieldPct: 1.40, creditYieldPct: 1.61, spreadBps: 21, unit: 'BASIS_POINTS', asOf: '2026-08-13' },
+    { spreadKey: 'AAA_COMMERCIAL_BANK_MINUS_GOVERNMENT', label: 'AAA商业银行普通债-国债', maturityYears: 10, rating: 'AAA', governmentYieldPct: 1.70, creditYieldPct: 1.96, spreadBps: 26, unit: 'BASIS_POINTS', asOf: '2026-08-13' },
+  ],
+};
+
 describe('get_bond_market_data', () => {
-  it('returns DISABLED rather than treating index returns as a credit spread', async () => {
-    const payload = 'v_sh000012="1~国债指数~000012~100.05~100.00";v_sh000013="1~企业债指数~000013~100.20~100.00";';
+  it('returns same-date same-maturity AAA credit spreads from ChinaBond curves', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ contents: payload }),
-      text: async () => JSON.stringify({ contents: payload }),
+      json: async () => workerPayload,
     }));
 
     const result = await HANDLER_MAP.get('get_bond_market_data')({
       args: {},
-      settings: { proxyMode: 'allorigins' },
+      settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
     });
 
-    expect(result.output).toContain('DISABLED');
-    expect(result.output).toContain('指数涨跌不等于信用利差');
-    expect(result.output).toContain('期限、评级、收益率单位和观测时点');
-    expect(result.output).toContain('国债指数(000012): +0.05%');
-    expect(result.output).toContain('企债指数(000013): +0.20%');
-    expect(result.output).toContain('不代表收益率利差或信用风险溢价');
-    expect(result.output).not.toContain('15bp');
-    expect(result.output).not.toContain('已在大盘雷达中注入');
-    expect(result.output).toContain('仅以本轮上下文实际附带的 EvidenceEnvelope 为准');
-    expect(result.output).not.toMatch(/信用利差.*(?:收窄|走阔)|(?:收窄|走阔).*信用利差/);
+    expect(result.output).toContain('AAA中短期票据-国债');
+    expect(result.output).toContain('1Y');
+    expect(result.output).toContain('32.00 bp');
+    expect(result.output).not.toContain('DISABLED');
+    expect(result.output).not.toContain('000012');
+    expect(result.evidence[0]).toMatchObject({
+      status: 'READY',
+      source: 'ChinaBond CCDC public yield curves',
+      observedAt: '2026-08-13T09:30:00.000Z',
+      effectiveAvailableAt: expect.any(String),
+      unit: 'BASIS_POINTS',
+      grain: 'ccdc_aaa_cp_note_minus_government_by_maturity',
+      data: { asOf: '2026-08-13' },
+    });
   });
 
-  it('does not advertise index returns as a usable credit-spread signal', () => {
+  it('reports tightening or widening only when the Worker supplies a prior-date delta', async () => {
+    const directionalPayload = {
+      ...workerPayload,
+      previousAsOf: '2026-08-12',
+      directionAvailable: true,
+      spreads: workerPayload.spreads.map(item => item.spreadKey === 'AAA_CP_NOTE_MINUS_GOVERNMENT' && item.maturityYears === 1
+        ? { ...item, previousAsOf: '2026-08-12', previousSpreadBps: 33, deltaBps: -1, direction: 'TIGHTENING' }
+        : item),
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => directionalPayload }));
+
+    const result = await HANDLER_MAP.get('get_bond_market_data')({
+      args: {}, settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
+    });
+
+    expect(result.output).toContain('方向=收窄');
+    expect(result.output).toContain('变动=-1.00 bp');
+    expect(result.evidence[0].data).toMatchObject({ previousAsOf: '2026-08-12' });
+  });
+
+  it('fails closed without substituting bond-index returns when the official curve source fails', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      status: 502,
+      json: async () => ({ schemaVersion: 'bond-credit-spread.v1', status: 'ERROR', reason: 'CHINABOND_UPSTREAM_HTTP_503', spreads: [] }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_bond_market_data')({
+      args: {},
+      settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
+    });
+
+    expect(result.output).toContain('未使用债券指数涨跌幅替代信用利差');
+    expect(result.evidence[0]).toMatchObject({
+      status: 'ERROR',
+      reason: 'CHINABOND_UPSTREAM_HTTP_503',
+    });
+  });
+
+  it('fails closed when a worker response has an invalid source or numeric payload', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        schemaVersion: 'bond-credit-spread.v1',
+        status: 'READY',
+        sourceUrl: 'https://untrusted.example/curve',
+        spreads: [{ spreadKey: 'AAA_CP_NOTE_MINUS_GOVERNMENT', maturityYears: 1, spreadBps: '32', unit: 'BASIS_POINTS' }],
+      }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_bond_market_data')({
+      args: {},
+      settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
+    });
+
+    expect(result.evidence[0]).toMatchObject({ status: 'ERROR', reason: 'BOND_CREDIT_SPREAD_WORKER_SCHEMA_INVALID' });
+  });
+
+  it('does not accept an empty READY payload as complete market evidence', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ...workerPayload,
+        spreads: [],
+      }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_bond_market_data')({
+      args: {}, settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
+    });
+
+    expect(result.evidence[0]).toMatchObject({ status: 'ERROR', reason: 'BOND_CREDIT_SPREAD_WORKER_SCHEMA_INVALID' });
+  });
+
+  it('rejects duplicate maturity identities from a supposedly READY worker payload', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ...workerPayload,
+        spreads: workerPayload.spreads.map(item => item.maturityYears === 3
+          ? { ...item, maturityYears: 1 }
+          : item),
+      }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_bond_market_data')({
+      args: {}, settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
+    });
+
+    expect(result.evidence[0]).toMatchObject({ status: 'ERROR', reason: 'BOND_CREDIT_SPREAD_WORKER_SCHEMA_INVALID' });
+  });
+
+  it('rejects a READY worker payload without complete freshness timestamps', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ ...workerPayload, observedAt: null, staleAfter: null }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_bond_market_data')({
+      args: {}, settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
+    });
+
+    expect(result.evidence[0]).toMatchObject({ status: 'ERROR', reason: 'BOND_CREDIT_SPREAD_WORKER_SCHEMA_INVALID' });
+  });
+
+  it('preserves a worker MISSING status instead of converting a validated source gap into transport ERROR', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      status: 502,
+      json: async () => ({
+        schemaVersion: 'bond-credit-spread.v1',
+        status: 'MISSING',
+        reason: 'CHINABOND_CURVE_HEADER_MISSING',
+        sourceUrl: 'https://yield.chinabond.com.cn/cbweb-cbrc-web/cbrc/showCbrc?locale=zh_CN',
+        spreads: [],
+      }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_bond_market_data')({
+      args: {}, settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
+    });
+
+    expect(result.evidence.map(item => item.status)).toEqual(['MISSING', 'MISSING']);
+    expect(result.output).toContain('数据状态：MISSING');
+  });
+
+  it('keeps a complete credit family READY when the other family is missing', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ...workerPayload,
+        status: 'DEGRADED',
+        reason: 'CHINABOND_CURVE_PARTIAL',
+        spreads: workerPayload.spreads.filter(item => item.spreadKey === 'AAA_CP_NOTE_MINUS_GOVERNMENT'),
+      }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_bond_market_data')({
+      args: {}, settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
+    });
+
+    expect(result.evidence.map(item => item.status)).toEqual(['READY', 'MISSING']);
+  });
+
+  it('advertises the official curve definition and not the former index-return proxy', () => {
     const tool = defineTools({}).find(item => item.function.name === 'get_bond_market_data');
     const prompt = buildFullSystemPrompt();
 
-    expect(tool.function.description).toContain('DISABLED');
-    expect(tool.function.description).toContain('指数涨跌不等于信用利差');
-    expect(tool.function.description).toContain('期限、评级、收益率单位和观测时点');
-    expect(prompt).not.toContain('get_bond_market_data(信用利差)');
-    expect(prompt).not.toContain('利差收窄');
-    expect(prompt).not.toContain('利差走阔');
+    expect(tool.function.description).toContain('中债');
+    expect(tool.function.description).toContain('同日同期限');
+    expect(tool.function.description).toContain('bp');
+    expect(tool.function.description).not.toContain('000012');
+    expect(tool.function.description).not.toContain('DISABLED');
+    expect(prompt).toContain('中债同日同期限');
+    expect(prompt).toContain('不得使用债券指数涨跌幅替代信用利差');
   });
 });

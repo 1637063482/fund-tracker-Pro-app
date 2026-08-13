@@ -2,7 +2,7 @@
 
 ## 结论与口径
 
-本矩阵对应 `2026-08-13` 的当前工作基线，代码基准为 `4574e959fcf2239993e7ba29959a317612c8e17e`，比较基准为 `d321069f120c320bdef7c41acc45d5513b2b74e7`。
+本矩阵对应 `2026-08-14` 的当前工作基线，比较基准为 `d321069f120c320bdef7c41acc45d5513b2b74e7`。最终提交哈希以本分支收口提交为准；未提交工作树不得被视为部署证明。
 
 右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。
 
@@ -17,7 +17,7 @@
 
 | ID | 原级别/分类 | 发现 | 代码证据 | 修复提交 | 自动化证据 | 运行时验收/剩余风险 | 当前状态 |
 |---:|---|---|---|---|---|---|---|
-| 01 | P0 / CONFIRMED | 伪信用利差以两个债券指数涨跌幅相减并冒充 bp 利差 | `tools/handlers.js:944-948` | `0da661b`, `40ef4dd` | `fundMetricSafety.test.js`, `highRiskEvidenceMigration.test.js` | 真实信用利差数据源、单位和发布时间仍需独立 RFC | `SAFE_DISABLED` |
+| 01 | P0 / CONFIRMED | 伪信用利差以两个债券指数涨跌幅相减并冒充 bp 利差 | `tools/handlers.js` 旧指数路径已移除；`tools/handlers.js` 中债 Worker 路径 | 当前工作树（CCDC parser/Worker/evidence） | `bondCreditSpread.test.js`, `bondCreditSpreadWorker.test.js`, `bondMarketTool.test.js` | 官方同日同期限水平与前一有效交易日方向已接入；真实 Worker 部署和 CCDC 许可边界仍待验收 | `STRUCTURED_SOURCE_IMPLEMENTED_RUNTIME_AND_LICENSE_REVIEW_PENDING` |
 | 02 | P0 / CONFIRMED | 基金相关性使用 NAV 水平且按数组位置连接 | `tools/handlers.js:228-243` | `afb2b26`, `703acba`, `c9fbe34` | `fundMetricSafety.test.js` | 仅共同日期收益率且样本不少于 20 才可输出；短样本保持 MISSING | `CLOSED_CODE` |
 | 03 | P0 / CONFIRMED | 风险指标存在代理解包、日期错配、MDD 恢复和空值传播错误 | `tools/handlers.js:1177-1252` | `91000fb`, `307fa57`, `c9fbe34`, `40ef4dd` | `fundRiskMetrics.test.js`, `highRiskEvidenceMigration.test.js` | 基准必须显式兼容；真实 QDII/债券/商品基准元数据覆盖仍需数据产品建设 | `CLOSED_CODE` |
 | 04 | P0 / CONFIRMED | MACD 初始化、量价分桶和布林窗口标签错误 | `tools/handlers.js:360-433,502` | `5d621f9`, `62d9b13`, `078bc23` | `technicalIndicators.test.js`, `marketTechnicalSafety.test.js` | MACD/ATR/RSI/布林已修；仅日线 OHLCV 无法恢复真实 POC/VA，继续禁用 | `CLOSED_CODE_AND_SAFE_DISABLED` |
@@ -32,7 +32,7 @@
 | 13 | P1 / CONFIRMED | 未验证正式收盘的旧快照可进入 VR 历史窗口 | `market-snapshot.js:423-455` | `707d24f`, `40ef4dd` | `fundMetricSafety.test.js`, `pendingEvidenceDecisions.test.js` | VR 保持 `MISSING_HISTORY_CONTRACT`；DEC-03 仍需选旧快照补合同或 Archive V2 | `SAFE_DISABLED_OWNER_DECISION_PENDING` |
 | 14 | P1 / PENDING | 北向 `f136-f140` 仅因可转数字即标 READY，字段语义未证实 | `market-snapshot.js:9,251-272` | `40ef4dd`（fail-closed） | `pendingEvidenceDecisions.test.js` | 缺官方字段字典、单位、时点和真实对照样本；不得映射或用于方向判断 | `EXTERNAL_EVIDENCE_PENDING` |
 | 15 | P1 / CONFIRMED | 跨资产缺时点/来源，且 Prompt 虚称 VIX 已注入 | `tools/handlers.js:915` | `40ef4dd`, `4574e95` | `evidenceProvenance.test.js`, `marketSnapshotEvidence.test.js` | 逐资产元数据已补，未知观察时点保持 DEGRADED；真实 VIX 是独立数据产品 | `SAFE_DEGRADED_DATA_PRODUCT_PENDING` |
-| 16 | P1 / CONFIRMED | Exa/Serper 搜索结果丢失 URL，无法核验 | `search-engines.js:149-181` | `40ef4dd` | `newsEvidence.test.js`, `highRiskEvidenceMigration.test.js` | 搜索摘要有原生 evidence 且保留来源；逐条发布时间仍是增强项 | `CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING` |
+| 16 | P1 / CONFIRMED | Exa/Serper 搜索结果丢失 URL，无法核验 | `search-engines.js:149-181` | `40ef4dd` + 当前工作树传输合同 | `newsEvidence.test.js`, `highRiskEvidenceMigration.test.js`, `searchTransportContract.test.js` | 未配置显式搜索代理时 fail-closed；已配置时保留来源，搜索摘要仍只能作 DEGRADED 背景 | `CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING` |
 | 17 | P1 / CONFIRMED | 自动 Worker 微观结构数据错误标成 HUMAN_REVIEW | `tools/handlers.js:1306` | `40ef4dd` | `highRiskEvidenceMigration.test.js`, `evidenceProvenance.test.js` | 改为程序预计算并保留 lineage；来源数据本身仍受采集质量约束 | `CLOSED_CODE` |
 | 18 | P2 / CONFIRMED | 宏观 READY 必需项不含 CPI/PMI | `market-snapshot.js:407-414` | `dc014c6`, `c9fbe34`, `40ef4dd` | `marketSnapshotStatus.test.js`, `marketSnapshotEvidence.test.js` | 缺失指标逐项 MISSING；真实发布时间语义仍不能由抓取时间代替 | `CLOSED_CODE` |
 | 19 | P2 / CONFIRMED | 问候/轻量请求仍注入账户汇总和完整 System Prompt | `context-manager.js; prompts/wrapper.js` | `81da58e`, `341d54e` | `contextRoutingSemantics.test.js`, `systemPrompt.test.js` | minimal wrapper 已收紧；需在浏览器确认不同意图路由没有 UI 回归 | `CLOSED_CODE` |
@@ -43,11 +43,11 @@
 
 ## 自动化验收快照
 
-- `rtk npx vitest run --no-file-parallelism --maxWorkers=1`：84 files / 439 tests passed；5 条 jsdom `window.scrollTo` 环境警告。
-- `rtk npm run build`：通过；Vite 保留大于 500 kB 的 chunk 提示。
-- `rtk npm run lint:llm:regression`：通过；当前 LLM 范围 8 个有存量问题文件、30 errors、0 warnings，没有 file+rule 回归。
-- `rtk npm run lint:llm:diff -- --base d321069`：通过；31 个变更文件，新增/修改行 0 个 ESLint error。
-- `rtk npm run lint`：未通过；全仓当前 492 errors / 8 warnings，包含 Android 构建产物和历史源码。本批不以修复其他存量错误抵消新增错误。
+- `rtk npx vitest run --no-file-parallelism --maxWorkers=1`：因 Windows 单进程环境超时而分三批串行完成，合计 **93 files / 518 tests passed**；仅有既知 jsdom `window.scrollTo` 环境提示。
+- `rtk npm run build`：通过；1871 modules；Vite 保留大于 500 kB 的 chunk 提示。
+- `rtk npm run lint:llm:regression`：通过；当前 LLM 范围 6 个有存量问题文件、14 errors、0 warnings，没有 file+rule 回归。
+- `rtk npm run lint:llm:diff -- --base d321069`：通过；37 个变更文件，新增/修改行 0 个 ESLint error。
+- `rtk npm run lint`：未通过；全仓当前 477 errors / 8 warnings，包含 Android 构建产物、临时补丁脚本和历史源码。本批不以修复其他存量错误抵消新增错误。
 
 ## 尚不能声明的结论
 

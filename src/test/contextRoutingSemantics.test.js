@@ -146,4 +146,30 @@ describe('context routing semantics', () => {
     expect(wrapper).toContain('USER_INPUT');
     expect(wrapper).toContain('MODEL_HISTORY_NOT_CURRENT_FACT');
   });
+
+  it('keeps pure mode free of prefetch data while requiring tools for an explicit market question', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ choices: [{ message: { content: '需要先核验行情。' } }] }),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await orchestratorChat({
+      settings: { aiProvider: 'openai', openaiApiKey: 'test-key', openaiModel: 'gpt-test' },
+      portfolioStats: { ...stats, computedFundsWithMetrics: [] },
+      chatHistory: [],
+      newMessage: '分析今天大盘行情',
+      marketData: '【MARKET_DATA_ON_DEMAND】',
+      todos: [],
+      memos: [],
+      useWebSearch: false,
+    });
+
+    const requestBody = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    const promptText = JSON.stringify(requestBody.messages);
+    expect(promptText).toContain('MARKET_DATA_ON_DEMAND');
+    expect(promptText).toContain('get_market_historical_intraday');
+    expect(promptText).not.toContain('严禁读取、臆测或分析任何 A股');
+  });
 });

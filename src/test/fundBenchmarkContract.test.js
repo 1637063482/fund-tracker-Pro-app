@@ -58,6 +58,18 @@ describe('fund benchmark contract', () => {
     expect(result).toMatchObject({ status: 'MISSING', reason: 'MISSING_FUND_COMPATIBILITY_METADATA' });
   });
 
+  it.each([
+    ['QDII', { type: 'QDII型', market: 'CN', currency: 'CNY' }],
+    ['商品', { type: '商品型', market: 'CN', currency: 'CNY' }],
+    ['债券', { type: '债券型', market: 'CN', currency: 'CNY' }],
+    ['货币', { type: '货币型', market: 'CN', currency: 'CNY' }],
+  ])('rejects an A-share benchmark for a trusted %s fund even when domicile metadata is CN/CNY', (_, fundMetadata) => {
+    const result = resolveFundBenchmark({ fundMetadata, benchmark: explicitBenchmark });
+
+    expect(result).toMatchObject({ status: 'MISSING', reason: 'INCOMPATIBLE_FUND_EXPOSURE' });
+    expect(result.benchmark).toBeNull();
+  });
+
   it('requires all benchmark fields in the risk tool definition', () => {
     const riskTool = defineTools({}).find(tool => tool.function.name === 'get_fund_risk_metrics');
     const benchmarkSchema = riskTool.function.parameters.properties.benchmark;

@@ -1,5 +1,5 @@
 // 工具处理器 — 每个 handler 返回 { output, pendingActions }，无副作用
-import { buildProxyUrl, buildAllOriginsUrl, fetchJsonWithProxyFallback, fetchTextWithProxyFallback } from '../proxy';
+import { fetchJsonWithProxyFallback, fetchTextWithProxyFallback } from '../proxy';
 import { fetchSerperSearch, fetchTavilySearch, fetchExaSearch } from '../search-engines';
 import { formatCashFlows, parseTencentQuoteTimestamp } from '../market-data';
 import { fetchFinancialNews } from '../financial-news';
@@ -11,6 +11,10 @@ import { calculateBenchmarkRiskMetrics, calculatePearsonCorrelation } from '../m
 import { buildAlignedReturnSeries, priceLevelsToReturns } from '../metrics/series';
 import { calculateBollingerWindow, calculateMACD } from '../metrics/technical';
 import { createStructuredEvidence } from '../evidence/tool-result';
+import {
+  CHINABOND_PUBLIC_CURVE_URL,
+  CREDIT_SPREAD_MATURITIES,
+} from '../bond-credit-spread';
 import { collection, query, where, orderBy, limit, getDocs, getDoc, setDoc, doc } from 'firebase/firestore';
 import { themeColors, getThemeColor } from './colors';
 
@@ -20,9 +24,22 @@ import { themeColors, getThemeColor } from './colors';
 const RELATIVE_TIME_RE = /(?:[今明后昨](?:天|日|晚|早|晨|儿)|(?:本|上|下|下下)(?:个)?(?:周|礼拜|星期)[一二三四五六日天]?|(?:本|上|下|下下)(?:个)?(?:月|季度|半年|年)|(?:过)[几两三](?:天|周|个月)|(?:年|月|季|周)(?:初|末|底)|[一二三四五六七八九十两叁\d]+\s*(?:天|周|个月|年|小时)后|近期|短期内)/;
 
 const evidenceNow = () => new Date().toISOString();
+const throwIfCancelled = (ctx, error) => {
+  if (ctx?.signal?.aborted || error?.name === 'AbortError') throw error;
+};
 const parseConfirmedNavDate = value => {
   const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) return null;
+  const [, yearText, monthText, dayText] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const calendarCheck = new Date(Date.UTC(year, month - 1, day));
+  if (
+    calendarCheck.getUTCFullYear() !== year
+    || calendarCheck.getUTCMonth() !== month - 1
+    || calendarCheck.getUTCDate() !== day
+  ) return null;
   const observedAt = new Date(`${value}T15:00:00+08:00`);
   return Number.isNaN(observedAt.getTime()) ? null : observedAt.toISOString();
 };
@@ -37,9 +54,13 @@ const buildConfirmedNavTiming = (navDate, fetchedAt) => {
   };
 };
 const parseFiniteOrNull = value => {
-  const parsed = Number.parseFloat(value);
+  const raw = String(value ?? '').replace(/,/g, '').trim();
+  if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw)) return null;
+  const parsed = Number(raw);
   return Number.isFinite(parsed) ? parsed : null;
 };
+
+const missingFieldFlag = field => `MISSING_${String(field).replace(/[A-Z]/g, letter => `_${letter}`).toUpperCase()}`;
 
 const addMilliseconds = (value, milliseconds) => {
   if (!value) return null;
@@ -51,6 +72,31 @@ const parseObservationDate = value => {
   if (!value) return null;
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+};
+
+const parseMarketBarObservedAt = value => {
+  const raw = String(value || '').trim();
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const [, yearText, monthText, dayText] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const calendarCheck = new Date(Date.UTC(year, month - 1, day));
+  if (
+    calendarCheck.getUTCFullYear() !== year
+    || calendarCheck.getUTCMonth() !== month - 1
+    || calendarCheck.getUTCDate() !== day
+  ) return null;
+  const parsed = new Date(`${raw}T15:00:00+08:00`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+};
+
+const parseStrictMarketNumber = value => {
+  const raw = String(value ?? '').trim();
+  if (!raw || !/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw)) return null;
+  const number = Number(raw);
+  return Number.isFinite(number) ? number : null;
 };
 
 const createDegradedTextEvidence = ({ source, sourceUrl, data, reason, fetchedAt = evidenceNow(), observedAt = null, staleAfter = null, inputRefs = [] }) => (
@@ -85,12 +131,7 @@ const handleGetRealtimeFundData = async (ctx) => {
   const fetchedAt = evidenceNow();
   const targetUrl = `https://danjuanfunds.com/djapi/fund/${ctx.args.fundCode}`;
   try {
-    const fetchUrl = ctx.settings.proxyMode === 'custom' && ctx.settings.customProxyUrl
-      ? buildProxyUrl(ctx.settings, targetUrl)
-      : buildAllOriginsUrl(targetUrl);
-    const res = await fetch(fetchUrl, { cache: 'no-store' });
-    const data = await res.json();
-    const actualData = ctx.settings.proxyMode === 'custom' ? data : JSON.parse(data.contents);
+    const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });
     if (actualData?.data) {
       const fd = actualData.data;
       const der = fd.fund_derived || {};
@@ -126,7 +167,7 @@ ${metaStr ? '【基金概况】' + metaStr + '\n' : ''}【最新确认净值】$
       const nav = parseFiniteOrNull(der.unit_nav);
       const navDate = der.end_date || null;
       const timing = buildConfirmedNavTiming(navDate, fetchedAt);
-      const missingFields = [!fd.fd_code && 'fundCode', nav == null && 'unitNav', !navDate && 'navDate'].filter(Boolean);
+      const missingFields = [!fd.fd_code && 'fundCode', nav == null && 'unitNav', !navDate && 'navDate', !timing.observedAt && 'navObservedAt'].filter(Boolean);
       const status = missingFields.length > 0 ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
       return {
         output, pendingActions: [], evidence: [createStructuredEvidence({
@@ -141,9 +182,9 @@ ${metaStr ? '【基金概况】' + metaStr + '\n' : ''}【最新确认净值】$
             unitNav: nav, navDate, type: typeDesc || null, riskLevel: riskLevel || null,
             fundSize: fundSize || null, manager: manager || null, subscribeFee: effectiveFee || null,
           },
-          evidenceType: 'MARKET_OBSERVATION', unit: 'NAV_CNY_PER_SHARE', grain: 'fund_confirmed_daily_nav',
+          evidenceType: timing.observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'NAV_CNY_PER_SHARE', grain: 'fund_confirmed_daily_nav',
           qualityFlags: [
-            ...missingFields.map(field => `MISSING_${field.toUpperCase()}`),
+            ...missingFields.map(missingFieldFlag),
             ...(timing.isStale ? ['CONFIRMED_NAV_STALE'] : []),
             'NOT_INTRADAY_ESTIMATE',
           ],
@@ -155,6 +196,7 @@ ${metaStr ? '【基金概况】' + metaStr + '\n' : ''}【最新确认净值】$
       output: '未查询到该基金数据，可能是代码错误或退市。',
     });
   } catch (e) {
+    if (ctx.signal?.aborted || e?.name === 'AbortError') throw e;
     console.error('金融API调用失败', e);
     return createToolSourceError({
       source: 'Danjuan fund profile', output: '接口报错；不得用网页搜索结果替代基金净值事实。',
@@ -173,7 +215,10 @@ const handleGetBatchFundData = async (ctx) => {
       try {
         const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });
         return { code, actualData, success: true };
-      } catch { return { code, success: false }; }
+      } catch (error) {
+        if (ctx.signal?.aborted || error?.name === 'AbortError') throw error;
+        return { code, success: false };
+      }
     });
     const results = await Promise.all(promises);
     let output = `【批量基金最新确认净值】\n来源：蛋卷基金公开接口；抓取时间：${fetchedAt}\n`;
@@ -193,7 +238,7 @@ const handleGetBatchFundData = async (ctx) => {
         const timing = buildConfirmedNavTiming(navDate, fetchedAt);
         output += `- ${fd.fd_name}(${fd.fd_code}) | ${meta} | 最新确认净值 ${der.unit_nav || '--'} (确认日: ${navDate || '--'}；非盘中实时估值${timing.isStale ? '；数据已过期' : ''}) | 近1月 ${der.nav_grl1m || '--'}% | 近1年 ${der.nav_grl1y || '--'}%\n`;
         const sourceUrl = `https://danjuanfunds.com/djapi/fund/${item.code}`;
-        const missingFields = [nav == null && 'unitNav', !navDate && 'navDate'].filter(Boolean);
+        const missingFields = [nav == null && 'unitNav', !navDate && 'navDate', !timing.observedAt && 'navObservedAt'].filter(Boolean);
         const status = missingFields.length > 0 ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
         evidence.push(createStructuredEvidence({
           status,
@@ -206,7 +251,7 @@ const handleGetBatchFundData = async (ctx) => {
           evidenceType: timing.observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
           unit: 'NAV_CNY_PER_SHARE', grain: 'fund_confirmed_daily_nav',
           qualityFlags: [
-            ...missingFields.map(field => `MISSING_${field.toUpperCase()}`),
+            ...missingFields.map(missingFieldFlag),
             ...(timing.isStale ? ['CONFIRMED_NAV_STALE'] : []),
             'NOT_INTRADAY_ESTIMATE',
           ],
@@ -225,6 +270,7 @@ const handleGetBatchFundData = async (ctx) => {
     });
     return { output, pendingActions: [], evidence };
   } catch (e) {
+    if (ctx.signal?.aborted || e?.name === 'AbortError') throw e;
     console.warn('[批量基金数据] 数据源处理失败:', e);
     return createToolSourceError({ source: 'Danjuan fund profiles', output: '批量查询异常；不得用模型记忆补齐基金净值。' });
   }
@@ -242,10 +288,10 @@ const handleGetFundHistoryData = async (ctx) => {
       const list = actualData.Data.LSJZList.reverse();
       const fullDates = list.map(item => item.FSRQ);
       const dates = fullDates.map(date => date.substring(5));
-      const navs = list.map(item => parseFloat(item.DWJZ));
+      const navs = list.map(item => parseFiniteOrNull(item.DWJZ));
       const latestNavDate = fullDates.at(-1) || null;
       const timing = buildConfirmedNavTiming(latestNavDate, fetchedAt);
-      const hasInvalidFields = !latestNavDate || navs.some(value => !Number.isFinite(value));
+      const hasInvalidFields = !latestNavDate || !timing.observedAt || navs.some(value => !Number.isFinite(value));
       const status = hasInvalidFields ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
       return {
         output: `【近30个交易日的确认净值序列】\n来源：东方财富基金净值接口；抓取时间：${fetchedAt}；最新确认日：${latestNavDate || '未知'}${timing.isStale ? '；数据已过期' : ''}\n日期序列: [${dates.join(',')}]\n净值序列: [${navs.join(',')}]\n注：为已确认日净值，不是盘中实时估值。`,
@@ -270,6 +316,7 @@ const handleGetFundHistoryData = async (ctx) => {
     }
     return createToolSourceError({ source: 'Eastmoney fund NAV history', reason: 'MISSING_NAV_HISTORY', output: '获取历史净值失败，请告知用户无法画图。' });
   } catch (e) {
+    if (ctx.signal?.aborted || e?.name === 'AbortError') throw e;
     console.warn('[基金历史净值] 数据源处理失败:', e);
     return createToolSourceError({ source: 'Eastmoney fund NAV history', output: '时序接口报错，停止尝试画图。' });
   }
@@ -287,13 +334,8 @@ const handleGetFundComparison = async (ctx) => {
   try {
     const fundDataList = await Promise.all(fundCodes.map(async (code) => {
       const targetUrl = `https://danjuanfunds.com/djapi/fund/${code}`;
-      const fetchUrl = ctx.settings.proxyMode === 'custom' && ctx.settings.customProxyUrl
-        ? buildProxyUrl(ctx.settings, targetUrl)
-        : buildAllOriginsUrl(targetUrl);
       try {
-        const res = await fetch(fetchUrl, { cache: 'no-store' });
-        const data = await res.json();
-        const actualData = ctx.settings.proxyMode === 'custom' ? data : JSON.parse(data.contents);
+        const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });
         if (!actualData?.data) return null;
         const d = actualData.data;
         const der = d.fund_derived || {};
@@ -323,7 +365,10 @@ const handleGetFundComparison = async (ctx) => {
           size: nav != null && shareYi != null ? ((shareYi * nav).toFixed(2) + '亿') : 'N/A',
           fundSize: actualData?.data?.sec_header_base_data?.find(d => d.data_name?.includes('规模'))?.data_value_str || '',
         };
-      } catch { return null; }
+      } catch (error) {
+        throwIfCancelled(ctx, error);
+        return null;
+      }
     }));
     const validFunds = fundDataList.filter(Boolean);
     if (validFunds.length < 2) return createToolSourceError({
@@ -347,20 +392,14 @@ const handleGetFundComparison = async (ctx) => {
     const histories = new Map(await Promise.all(validFunds.map(async fund => {
       try {
         const targetUrl = `https://api.fund.eastmoney.com/f10/lsjz?fundCode=${fund.code}&pageIndex=1&pageSize=30`;
-        const fetchUrl = ctx.settings.proxyMode === 'custom' && ctx.settings.customProxyUrl
-          ? buildProxyUrl(ctx.settings, targetUrl)
-          : buildAllOriginsUrl(targetUrl);
-        const response = await fetch(fetchUrl, { cache: 'no-store' });
-        const payload = await response.json();
-        const actualData = ctx.settings.proxyMode === 'custom'
-          ? payload
-          : JSON.parse(payload.contents);
+        const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });
         const series = (actualData?.Data?.LSJZList || []).map(item => ({
           date: item.FSRQ,
           value: Number(item.DWJZ),
         }));
         return [fund.code, series];
-      } catch {
+      } catch (error) {
+        throwIfCancelled(ctx, error);
         return [fund.code, []];
       }
     })));
@@ -427,6 +466,7 @@ const handleGetFundComparison = async (ctx) => {
     });
     return { output, pendingActions: [], evidence: [...profileEvidence, correlationEvidence, disabledRiskEvidence] };
   } catch (e) {
+    if (ctx.signal?.aborted || e?.name === 'AbortError') throw e;
     console.warn('[基金对比] 数据源处理失败:', e);
     return createToolSourceError({ source: 'fund comparison sources' });
   }
@@ -438,7 +478,7 @@ const handleGetFundComparison = async (ctx) => {
 const handleGetFinancialNews = async (ctx) => {
   try {
     const topic = ctx.args.topic || 'market';
-    const { source, items, actionableClusters = [] } = await fetchFinancialNews(ctx.settings, topic, 12);
+    const { source, fetchedAt: newsFetchedAt, items, actionableClusters = [] } = await fetchFinancialNews(ctx.settings, topic, 12, ctx.signal);
     if (items.length === 0) return { output: '新浪财经快讯API暂不可用。请改用搜索工具获取资讯。', pendingActions: [] };
     const formatted = items.map(n => {
       const provenance = '  来源=' + (n.source || '未知') + ' | 等级=' + (n.sourceTier || 'context')
@@ -461,8 +501,8 @@ const handleGetFinancialNews = async (ctx) => {
       source: item.domain || item.source || 'UNKNOWN',
       ...(item.url ? { sourceKind: 'EXTERNAL', sourceUrl: item.url } : {}),
       provenance: item.evidenceForm || 'SYNDICATED_OR_UNKNOWN',
-      fetchedAt: item.firstSeenAt || evidenceNow(), publishedAt: item.publishedAt || null,
-      effectiveAvailableAt: item.firstSeenAt || evidenceNow(), expiresAt: item.expiresAt || null,
+      fetchedAt: newsFetchedAt || item.firstSeenAt || evidenceNow(), publishedAt: item.publishedAt || null,
+      effectiveAvailableAt: newsFetchedAt || item.firstSeenAt || evidenceNow(), expiresAt: item.expiresAt || null,
       rawOrDerived: 'RAW', reason: item.evidenceEligible ? null : 'NEWS_CONTEXT_ONLY',
       data: {
         title: item.title, content: item.content, publisherDomain: item.domain,
@@ -474,6 +514,7 @@ const handleGetFinancialNews = async (ctx) => {
     }));
     return { output, pendingActions: [], evidence };
   } catch (e) {
+    if (ctx.signal?.aborted || e?.name === 'AbortError') throw e;
     console.warn('[财经快讯] 数据源处理失败:', e);
     return createToolSourceError({ source: 'financial news sources', output: '财经快讯接口异常；请改用搜索工具获取资讯。' });
   }
@@ -491,17 +532,17 @@ const handleSearchTools = async (ctx) => {
     let searchRes = '';
     if (toolName === 'google_macro_search') {
       const tr = ctx.args.timeRange || 'qdr:w';
-      searchRes = await fetchSerperSearch(ctx.settings.serperApiKey, finalQuery + ' (site:cls.cn OR site:wallstreetcn.com OR site:jin10.com OR site:yicai.com)', tr, ctx.settings.searchResultCount, ctx.settings);
+      searchRes = await fetchSerperSearch(ctx.settings.serperApiKey, finalQuery + ' (site:cls.cn OR site:wallstreetcn.com OR site:jin10.com OR site:yicai.com)', tr, ctx.settings.searchResultCount, ctx.settings, ctx.signal);
     } else if (toolName === 'tavily_news_search') {
       const recency = ctx.args.recency || 'd1';
       if (!/快讯|突发|政策|新闻|异动/.test(finalQuery)) finalQuery += ' 最新消息';
-      searchRes = await fetchTavilySearch(ctx.settings.tavilyApiKey, finalQuery, 'news', ctx.settings, recency, ctx.settings.searchResultCount);
+      searchRes = await fetchTavilySearch(ctx.settings.tavilyApiKey, finalQuery, 'news', ctx.settings, recency, ctx.settings.searchResultCount, ctx.signal);
     } else if (toolName === 'exa_research') {
       if (!/研报|分析|解读|展望|策略|报告/.test(finalQuery)) finalQuery += ' 研报 分析 展望';
-      searchRes = await fetchExaSearch(ctx.settings.exaApiKey, finalQuery, ctx.settings);
+      searchRes = await fetchExaSearch(ctx.settings.exaApiKey, finalQuery, ctx.settings, 2, ctx.signal);
     }
     if (!searchRes && ctx.settings.serperApiKey && toolName !== 'google_macro_search') {
-      searchRes = await fetchSerperSearch(ctx.settings.serperApiKey, finalQuery + ' (site:cls.cn OR site:wallstreetcn.com OR site:stcn.com)', 'qdr:w', ctx.settings.searchResultCount, ctx.settings);
+      searchRes = await fetchSerperSearch(ctx.settings.serperApiKey, finalQuery + ' (site:cls.cn OR site:wallstreetcn.com OR site:stcn.com)', 'qdr:w', ctx.settings.searchResultCount, ctx.settings, ctx.signal);
     }
     const timeWarning = '[系统物理防伪探针] 现在的真实时间是 ' + ctx.fullDateTimeStr + '。请严格核对以下搜索结果中的【发布时间】！\n\n';
     const output = searchRes ? (timeWarning + searchRes) : '未检索到精确数据。请使用专用API工具获取数据。';
@@ -522,6 +563,7 @@ const handleSearchTools = async (ctx) => {
       })],
     };
   } catch (e) {
+    if (ctx.signal?.aborted || e?.name === 'AbortError') throw e;
     console.warn('[搜索工具] 数据源处理失败:', e);
     return createToolSourceError({ source: 'search provider', output: '搜索接口异常，请尝试用专用API工具替代搜索。' });
   }
@@ -592,9 +634,7 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
     const period = (ctx.args.period || 'day').toLowerCase();
     const count = Math.min(ctx.args.count || (period === 'day' ? 60 : period === 'week' ? 20 : 12), 250);
     const targetUrl = `https://ifzq.gtimg.cn/appstock/app/kline/kline?param=${code},${period},,,${count},`;
-    const fetchUrl = ctx.settings.proxyMode === 'custom' && ctx.settings.customProxyUrl ? buildProxyUrl(ctx.settings, targetUrl) : buildAllOriginsUrl(targetUrl);
-    const res = await fetch(fetchUrl, { cache: 'no-store' });
-    const resData = await res.json();
+    const { data: resData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });
     const klineData = resData?.data?.[code]?.[period] || resData?.data?.[code]?.[`qfq${period}`];
     const periodLabel = { day: '日K', week: '周K', month: '月K' }[period] || `${period}K`;
     let output = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}\n【${ctx.args.code} ${periodLabel}，共 ${count} 根】\n`;
@@ -602,19 +642,28 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
     if (klineData && Array.isArray(klineData)) {
       // 解析 K 线
       const bars = [];
+      let invalidSourceFields = 0;
       for (const day of klineData) {
-        const open = parseFloat(day[1]), close = parseFloat(day[2]), high = parseFloat(day[3]), low = parseFloat(day[4]);
-        if (isNaN(open)) continue;
-        bars.push({ date: day[0], open, close, high, low, volume: parseFloat(day[5]) || 0 });
+        const open = parseStrictMarketNumber(day[1]);
+        const close = parseStrictMarketNumber(day[2]);
+        const high = parseStrictMarketNumber(day[3]);
+        const low = parseStrictMarketNumber(day[4]);
+        const observedAt = parseMarketBarObservedAt(day[0]);
+        const volume = parseStrictMarketNumber(day[5]);
+        if ([open, close, high, low, observedAt].some(value => value == null) || open <= 0 || close <= 0 || high <= 0 || low <= 0) {
+          invalidSourceFields += 1;
+          continue;
+        }
+        bars.push({ date: day[0], open, close, high, low, volume, observedAt });
       }
       const n = bars.length;
       if (n === 0) {
         output += '暂无历史K线数据。\n';
         evidence = [createStructuredEvidence({
           status: 'MISSING', source: 'Tencent K-line', sourceKind: 'EXTERNAL', sourceUrl: targetUrl,
-          provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, rawOrDerived: 'RAW', reason: 'MISSING_KLINE_ROWS',
+          provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, rawOrDerived: 'RAW', reason: invalidSourceFields > 0 ? 'INVALID_SOURCE_FIELDS' : 'MISSING_KLINE_ROWS',
           data: { code, period, bars: [] }, evidenceType: 'NUMERIC', unit: 'price_and_volume_native_units',
-          grain: period, qualityFlags: ['MISSING_SOURCE_DATA'],
+          grain: period, qualityFlags: [invalidSourceFields > 0 ? 'INVALID_SOURCE_FIELDS' : 'MISSING_SOURCE_DATA'],
         })];
         return { output, pendingActions: [], evidence };
       }
@@ -666,6 +715,10 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
         }
       }
 
+      const technicalDerivativesAvailable = (period === 'day' || period === 'week') && n >= 15;
+      if (!technicalDerivativesAvailable) {
+        output += '\n【技术派生：DISABLED】\n原因：技术指标仅支持日线/周线且至少需要15根有效K线；当前仅保留原始OHLCV。\n恢复条件：提供日线或周线且达到最低样本后重新计算。\n';
+      }
       output += '\n【POC/VA：DISABLED】\n原因：日线 OHLCV 不能解释为真实 volume-at-price。\n恢复条件：只有接入或验证逐笔/价位成交量数据后才能恢复；不得把按收盘价归集的成交量近似称为市场 POC/VA。\n';
 
       // 逐根 OHLC（只展示最近 30 根，控制输出长度）
@@ -679,6 +732,8 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
         output += `- [${b.date}] 开:${b.open} 高:${b.high} 低:${b.low} 收:${b.close} | ${barType} 幅${ampPct.toFixed(1)}% 体${bodyPct>0?'+'+bodyPct.toFixed(1):bodyPct.toFixed(1)}% 影${upperPct.toFixed(1)}/${lowerPct.toFixed(1)}%${volStr}\n`;
       }
       const closes = bars.map(bar => bar.close);
+      const observedAt = [...bars].reverse().map(bar => bar.observedAt).find(Boolean) || null;
+      const marketStatus = invalidSourceFields > 0 ? 'DEGRADED' : (observedAt ? 'READY' : 'DEGRADED');
       const ma = Object.fromEntries([5, 20, 60].map(window => [`ma${window}`, calcSMA(bars, window)]));
       const atr = n >= 15 ? calcATR(bars) : null;
       const rsi = n >= 15 ? calcRSI(bars) : null;
@@ -686,20 +741,38 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
       const bollinger = calculateBollingerWindow(closes, { window: 20, multiplier: 2 });
       evidence = [
         createStructuredEvidence({
-          status: 'READY', source: 'Tencent K-line', sourceKind: 'EXTERNAL', sourceUrl: targetUrl,
-          provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, rawOrDerived: 'RAW', reason: null,
-          data: { code, period, bars }, evidenceType: 'NUMERIC', unit: 'price_and_volume_native_units',
-          grain: period, qualityFlags: [],
+          status: marketStatus, source: 'Tencent K-line', sourceKind: 'EXTERNAL', sourceUrl: targetUrl,
+          provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt, effectiveAvailableAt: fetchedAt,
+          rawOrDerived: 'RAW', reason: invalidSourceFields > 0 ? 'INVALID_SOURCE_FIELDS' : (observedAt ? null : 'MISSING_SOURCE_OBSERVED_AT'),
+          data: { code, period, bars }, evidenceType: observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'price_and_volume_native_units',
+          grain: period, qualityFlags: [
+            ...(invalidSourceFields > 0 ? ['INVALID_SOURCE_FIELDS'] : []),
+            ...(!observedAt ? ['MISSING_OBSERVED_AT'] : []),
+          ],
         }),
         createStructuredEvidence({
-          status: [macd.status, bollinger.status].includes('MISSING') ? 'DEGRADED' : 'READY',
+          status: !technicalDerivativesAvailable
+            ? 'DISABLED'
+            : (invalidSourceFields > 0 || !observedAt || [macd.status, bollinger.status].includes('MISSING') ? 'DEGRADED' : 'READY'),
           source: 'Tencent K-line', sourceKind: 'EXTERNAL', sourceUrl: targetUrl,
-          provenance: 'PROGRAM_PRECOMPUTED', fetchedAt, rawOrDerived: 'DERIVED',
-          reason: [macd.status, bollinger.status].includes('MISSING') ? 'PARTIAL_INDICATOR_WINDOWS' : null,
+          provenance: 'PROGRAM_PRECOMPUTED', fetchedAt, observedAt, effectiveAvailableAt: fetchedAt, rawOrDerived: 'DERIVED',
+          reason: !technicalDerivativesAvailable
+            ? 'TECHNICAL_INDICATORS_REQUIRE_DAY_OR_WEEK_AND_MINIMUM_SAMPLES'
+            : (invalidSourceFields > 0
+              ? 'INVALID_SOURCE_FIELDS'
+              : (!observedAt || [macd.status, bollinger.status].includes('MISSING')
+                ? (observedAt ? 'PARTIAL_INDICATOR_WINDOWS' : 'MISSING_SOURCE_OBSERVED_AT')
+                : null)),
           data: { code, period, sampleSize: n, asOf: bars.at(-1).date, ma, atr, rsi, macd, bollinger },
-          evidenceType: 'NUMERIC', unit: 'mixed_technical_indicator_units', grain: period,
+          evidenceType: observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'mixed_technical_indicator_units', grain: period,
           methodVersion: 'technical-indicators.v2', inputRefs: [`Tencent:${code}:${period}:${bars[0].date}:${bars.at(-1).date}`],
-          qualityFlags: [macd.status, bollinger.status].includes('MISSING') ? ['PARTIAL_INDICATOR_WINDOWS'] : [],
+          qualityFlags: !technicalDerivativesAvailable
+            ? ['DISABLED']
+            : [
+              ...(invalidSourceFields > 0 ? ['INVALID_SOURCE_FIELDS'] : []),
+              ...(!observedAt ? ['MISSING_OBSERVED_AT'] : []),
+              ...([macd.status, bollinger.status].includes('MISSING') ? ['PARTIAL_INDICATOR_WINDOWS'] : []),
+            ],
         }),
         createStructuredEvidence({
           status: 'DISABLED', source: 'POC/VA unavailable', provenance: 'SAFETY_CONTRACT', fetchedAt,
@@ -712,7 +785,8 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
       output += '暂无历史K线数据。\n';
     }
     return { output, pendingActions: [], evidence };
-  } catch {
+  } catch (error) {
+    if (ctx.signal?.aborted || error?.name === 'AbortError') throw error;
     return { output: 'K线数据库调用异常。', pendingActions: [] };
   }
 };
@@ -840,17 +914,11 @@ const handleGenerateTrendChart = async (ctx) => {
     };
     const chartHeight = safeDatasets.length > 5 ? 520 : 420;
     const configStr = JSON.stringify(chartConfig);
-    let getUrl = `https://quickchart.io/chart?c=${encodeURIComponent(configStr)}&bkg=white&w=800&h=${chartHeight}&f=webp&devicePixelRatio=1`;
-    let finalChartUrl = getUrl;
-    if (getUrl.length > 3500) {
-      try {
-        const qcPayload = { chart: chartConfig, width: 800, height: chartHeight, backgroundColor: 'white', format: 'webp', devicePixelRatio: 1 };
-        const qcRes = await fetch('https://quickchart.io/chart/create', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(qcPayload) });
-        const qcData = await qcRes.json();
-        if (qcData.success && qcData.url) finalChartUrl = qcData.url;
-      } catch (e) { console.error('POST失败，退回GET:', e.message); }
+    const finalChartUrl = `https://quickchart.io/chart?c=${encodeURIComponent(configStr)}&bkg=white&w=800&h=${chartHeight}&f=webp&devicePixelRatio=1`;
+    let output = `图表配置已生成。请在最终回复中直接使用这行 Markdown 展示图表（图表服务由客户端按 URL 加载，不参与行情判断）：\n![${cleanTitle}](${finalChartUrl})`;
+    if (finalChartUrl.length > 3500) {
+      output += '\n\n提示：图表 URL 较长，若客户端无法加载，请改用上方数据表格或缩短数据集后重试。';
     }
-    let output = `图表已成功生成。请在最终回复中直接使用这行 Markdown 展示图表：\n![${cleanTitle}](${finalChartUrl})`;
     if (annotationLegend.length > 0) {
       output += '\n\n📐 图表中的标注元素：\n' + annotationLegend.map(a => `- ${a.isBand ? '🟦 色带' : '📏 辅助线'} "${a.label}" (色码: ${a.color})`).join('\n');
     }
@@ -934,9 +1002,9 @@ const handleSearchFundProducts = async (ctx) => {
     const productQuery = `${queryText} 公募基金 基金代码`;
     let searchRes = '';
     if (ctx.settings.serperApiKey) {
-      searchRes = await fetchSerperSearch(ctx.settings.serperApiKey, productQuery, 'all', 5, ctx.settings);
+      searchRes = await fetchSerperSearch(ctx.settings.serperApiKey, productQuery, 'all', 5, ctx.settings, ctx.signal);
     } else if (ctx.settings.exaApiKey) {
-      searchRes = await fetchExaSearch(ctx.settings.exaApiKey, productQuery, ctx.settings);
+      searchRes = await fetchExaSearch(ctx.settings.exaApiKey, productQuery, ctx.settings, 2, ctx.signal);
     }
     if (!searchRes) return searchEvidenceResult({
       output: 'DATA_GAP：基金候选检索不可用或没有结果；不得凭模型记忆推荐新基金。',
@@ -954,8 +1022,9 @@ const handleSearchFundProducts = async (ctx) => {
       output: `【基金候选线索：尚未核验】策略=${queryText}\n候选代码=${candidateCodes.join('、')}\n来源结果：\n${searchRes}\n\n强制下一步：仅可对上述候选调用一次 get_batch_fund_data；再对最多3只有效候选调用历史/风险工具和一次横向对比。代码、名称或类型无法核验时，标记 DATA_GAP，不得推荐、建仓或记账。`,
       searchRes, candidateCodes, reason: 'UNVERIFIED_FUND_CANDIDATES',
     });
-  } catch (e) {
-    console.warn('[基金候选检索] 数据源处理失败:', e);
+    } catch (e) {
+      throwIfCancelled(ctx, e);
+      console.warn('[基金候选检索] 数据源处理失败:', e);
     return createToolSourceError({ source: searchSource.source, output: 'DATA_GAP：基金候选检索异常。不得凭模型记忆推荐新基金。' });
   }
 };
@@ -1055,7 +1124,10 @@ const handleGetIndexValuation = async (ctx) => {
     try {
       const { data } = await fetchJsonWithProxyFallback(ctx.settings, evaUrl, { signal: ctx.signal });
       evaItems = data?.data?.items || [];
-    } catch { /* valuation source is optional */ }
+    } catch (error) {
+      throwIfCancelled(ctx, error);
+      /* valuation source is optional */
+    }
     const findByCode = (code) => evaItems.find(item => { const ic = (item.index_code||'').toUpperCase(); const c=code.toUpperCase(); return ic===c || ic==='SH'+c || ic==='SZ'+c || ic==='CSI'+c; });
     const toQtCode = (code) => (code==='000001'||code.startsWith('000')||code.startsWith('5')||code.startsWith('6')||code.startsWith('9'))?'sh'+code:'sz'+code;
     const qtCodes = codes.map(c=>toQtCode(c)).join(',');
@@ -1070,7 +1142,9 @@ const handleGetIndexValuation = async (ctx) => {
         const timing = parseTencentQuoteTimestamp(dataArr[30]);
         if (rawCode && !isNaN(price)) priceMap[rawCode] = { price, pct, observedAt: timing?.observedAt || null };
       });
-    } catch(e) {}
+    } catch (error) {
+      throwIfCancelled(ctx, error);
+    }
     const resultRecords = codes.map(code => {
       const name = nameMap[code] || code;
       const eva = findByCode(code);
@@ -1185,7 +1259,10 @@ const handleGetCrossAssetData = async (ctx) => {
           });
         }
       });
-    } catch(e) { parts.push('期货数据暂时获取失败'); }
+    } catch (error) {
+      throwIfCancelled(ctx, error);
+      parts.push('期货数据暂时获取失败');
+    }
     const evidence = observations.map(item => {
       const staleAfter = addMilliseconds(item.observedAt, 15 * 60 * 1000);
       const stale = Boolean(staleAfter && fetchedAt > staleAfter);
@@ -1211,6 +1288,7 @@ const handleGetCrossAssetData = async (ctx) => {
       pendingActions: [], evidence,
     };
   } catch (e) {
+    throwIfCancelled(ctx, e);
     console.warn('[跨资产数据] 数据源处理失败:', e);
     return createToolSourceError({ source: 'cross-asset sources' });
   }
@@ -1219,48 +1297,175 @@ const handleGetCrossAssetData = async (ctx) => {
 // ============================================================================
 // 工具 18: 债市数据
 // ============================================================================
+const fetchBondCreditSpreadWorker = async (settings = {}, signal) => {
+  const configuredUrl = String(settings.cfWorkerUrl || '').trim().replace(/\/+$/, '');
+  const secret = String(settings.cfWorkerSecret || '').trim();
+  if (!configuredUrl || !secret) {
+    const error = new Error('BOND_CREDIT_SPREAD_WORKER_NOT_CONFIGURED');
+    error.code = 'BOND_CREDIT_SPREAD_WORKER_NOT_CONFIGURED';
+    throw error;
+  }
+  const endpoint = configuredUrl.endsWith('/api/bond-credit-spreads')
+    ? configuredUrl
+    : `${configuredUrl}/api/bond-credit-spreads`;
+  const response = await fetch(endpoint, {
+    method: 'GET',
+    cache: 'no-store',
+    signal,
+    headers: { Authorization: `Bearer ${secret}`, Accept: 'application/json' },
+  });
+  let payload = null;
+  try { payload = await response.json(); } catch { /* 由下方统一转换为来源错误 */ }
+  if (!payload || payload.schemaVersion !== 'bond-credit-spread.v1') {
+    const error = new Error(payload?.reason || `BOND_CREDIT_SPREAD_WORKER_HTTP_${response.status}`);
+    error.code = payload?.reason || `BOND_CREDIT_SPREAD_WORKER_HTTP_${response.status}`;
+    throw error;
+  }
+  if (payload.status === 'ERROR') {
+    const error = new Error(payload.reason || 'CHINABOND_CURVE_SOURCE_UNAVAILABLE');
+    error.code = payload.reason || 'CHINABOND_CURVE_SOURCE_UNAVAILABLE';
+    throw error;
+  }
+  const validStatuses = new Set(['READY', 'DEGRADED', 'STALE', 'MISSING']);
+  const validSource = payload.sourceUrl === CHINABOND_PUBLIC_CURVE_URL;
+  const validSpreads = Array.isArray(payload.spreads) && payload.spreads.every(item => (
+    item
+    && typeof item.spreadKey === 'string'
+    && ['AAA_CP_NOTE_MINUS_GOVERNMENT', 'AAA_COMMERCIAL_BANK_MINUS_GOVERNMENT'].includes(item.spreadKey)
+    && CREDIT_SPREAD_MATURITIES.includes(item.maturityYears)
+    && item.rating === 'AAA'
+    && Number.isFinite(item.maturityYears)
+    && Number.isFinite(item.governmentYieldPct)
+    && Number.isFinite(item.creditYieldPct)
+    && Number.isFinite(item.spreadBps)
+    && item.unit === 'BASIS_POINTS'
+  ));
+  const validDirections = Array.isArray(payload.spreads) && payload.spreads.every(item => {
+    const hasDirection = item.direction !== undefined || item.previousAsOf !== undefined
+      || item.previousSpreadBps !== undefined || item.deltaBps !== undefined;
+    if (!hasDirection) return true;
+    const validDirection = ['TIGHTENING', 'WIDENING', 'FLAT'].includes(item.direction);
+    const previousDate = parseMarketBarObservedAt(item.previousAsOf);
+    return validDirection
+      && previousDate
+      && item.previousAsOf < item.asOf
+      && Number.isFinite(item.previousSpreadBps)
+      && Number.isFinite(item.deltaBps)
+      && Math.abs(item.deltaBps - (item.spreadBps - item.previousSpreadBps)) < 0.0001;
+  });
+  const identityKeys = payload.spreads.map(item => `${item.spreadKey}:${item.maturityYears}`);
+  const hasDuplicateIdentity = new Set(identityKeys).size !== identityKeys.length;
+  const validObservationTimes = payload.status !== 'READY'
+    || (parseObservationDate(payload.observedAt)
+      && parseObservationDate(payload.effectiveAvailableAt)
+      && parseObservationDate(payload.fetchedAt)
+      && parseObservationDate(payload.staleAfter));
+  const validObservationDates = validSpreads && payload.spreads.every(item => parseMarketBarObservedAt(item.asOf));
+  const readyFamiliesComplete = payload.status !== 'READY' || ['AAA_CP_NOTE_MINUS_GOVERNMENT', 'AAA_COMMERCIAL_BANK_MINUS_GOVERNMENT']
+    .every(spreadKey => CREDIT_SPREAD_MATURITIES.every(maturity => identityKeys.includes(`${spreadKey}:${maturity}`)));
+  const validPreviousAsOf = !payload.previousAsOf || (
+    parseMarketBarObservedAt(payload.previousAsOf)
+    && payload.previousAsOf < payload.asOf
+  );
+  if (!validStatuses.has(payload.status) || !validSource || !validSpreads || !validDirections || !validPreviousAsOf || !validObservationTimes || !validObservationDates || hasDuplicateIdentity || !readyFamiliesComplete) {
+    const error = new Error('BOND_CREDIT_SPREAD_WORKER_SCHEMA_INVALID');
+    error.code = 'BOND_CREDIT_SPREAD_WORKER_SCHEMA_INVALID';
+    throw error;
+  }
+  return payload;
+};
+
 const handleGetBondMarketData = async (ctx) => {
   const fetchedAt = evidenceNow();
-  let quoteObservedAt = null;
   try {
-    const parts = [
-      '【信用利差：DISABLED】\n原因：指数涨跌不等于信用利差；当前数据只包含两个债券指数的价格涨跌幅，不能代表收益率利差或信用风险溢价。\n恢复条件：只有接入具有期限、评级、收益率单位和观测时点的可信利差源后才能恢复。',
-    ];
-    try {
-      const spreadUrl = `https://qt.gtimg.cn/q=sh000012,sh000013`;
-      const { text } = await fetchTextWithProxyFallback(ctx.settings, spreadUrl, { signal: ctx.signal, encoding: 'gbk' });
-      const bondMap = {};
-      (text||'').split(';').filter(l=>l.includes('v_sh')).forEach(line => {
-        const arr = line.substring(line.indexOf('="')+2,line.length-1).split('~');
-        if (arr.length<5) return;
-        const code = arr[2], price = parseFloat(arr[3]), prevClose = parseFloat(arr[4])||0, pct = prevClose>0 ? (price-prevClose)/prevClose*100 : 0;
-        const timing = parseTencentQuoteTimestamp(arr[30]);
-        if (timing?.observedAt && (!quoteObservedAt || timing.observedAt > quoteObservedAt)) quoteObservedAt = timing.observedAt;
-        if (code) bondMap[code] = pct;
+    const payload = await fetchBondCreditSpreadWorker(ctx.settings, ctx.signal);
+    const sourceUrl = payload.sourceUrl || CHINABOND_PUBLIC_CURVE_URL;
+    const observedAt = payload.observedAt || null;
+    const staleAfter = payload.staleAfter || addMilliseconds(observedAt, 96 * 60 * 60 * 1000);
+    const stale = Boolean(staleAfter && fetchedAt > staleAfter);
+    const overallStatus = payload.status === 'MISSING'
+      ? 'MISSING'
+      : (stale ? 'STALE' : payload.status);
+    const overallReason = overallStatus === 'STALE' ? 'CHINABOND_CURVE_STALE' : payload.reason;
+    const observations = Array.isArray(payload.spreads) ? payload.spreads : [];
+    const lines = observations.map(item => (
+      `${item.label} | ${item.maturityYears}Y | 评级=${item.rating} | 国债=${item.governmentYieldPct.toFixed(4)}% | 信用曲线=${item.creditYieldPct.toFixed(4)}% | 利差=${item.spreadBps.toFixed(2)} bp | 观测日=${item.asOf}`
+      + (item.direction
+        ? ` | 前日利差=${item.previousSpreadBps.toFixed(2)} bp | 变动=${item.deltaBps.toFixed(2)} bp | 方向=${({ TIGHTENING: '收窄', WIDENING: '走阔', FLAT: '持平' })[item.direction]}`
+        : '')
+    ));
+    const output = [
+      '【中债同日同期限信用利差】',
+      `来源：中央国债登记结算有限责任公司公开曲线 | 数据日：${payload.asOf || 'MISSING'} | 观测时点：${observedAt || 'MISSING'}`,
+      '定义：同日同期限 AAA 信用曲线到期收益率 - 国债到期收益率；单位 bp。负值保留原值，不代表解析错误。',
+      payload.directionAvailable && payload.previousAsOf
+        ? `方向基准：前一有效交易日 ${payload.previousAsOf}；仅使用每条记录明确返回的 deltaBps/方向。`
+        : '方向缺口：未取得前一有效交易日同期限曲线；不得推断收窄或走阔。',
+      ...lines,
+      ...(overallStatus === 'READY' ? [] : [`数据状态：${overallStatus} | 原因：${overallReason || 'MISSING'}`]),
+      '使用限制：公开页面数据用于个人分析的许可边界仍需产品所有者确认；未确认前不得包装为官方投资基准或对外衍生产品。',
+    ].join('\n');
+    const familyKeys = ['AAA_CP_NOTE_MINUS_GOVERNMENT', 'AAA_COMMERCIAL_BANK_MINUS_GOVERNMENT'];
+    const evidence = familyKeys.map(spreadKey => {
+      const familyObservations = observations.filter(item => item.spreadKey === spreadKey);
+      const familyComplete = familyObservations.length === 4;
+      const familyStatus = overallStatus === 'STALE'
+        ? 'STALE'
+        : (familyComplete && observedAt ? 'READY' : (familyObservations.length ? 'DEGRADED' : 'MISSING'));
+      const familyReason = familyStatus === 'STALE'
+        ? 'CHINABOND_CURVE_STALE'
+        : (familyStatus === 'MISSING' ? 'CHINABOND_CURVE_FAMILY_MISSING' : (familyComplete ? null : 'CHINABOND_CURVE_FAMILY_PARTIAL'));
+      return createStructuredEvidence({
+        status: familyStatus,
+        source: 'ChinaBond CCDC public yield curves',
+        sourceKind: 'EXTERNAL',
+        sourceUrl,
+        provenance: 'EXTERNAL_API_RESPONSE',
+        fetchedAt,
+        observedAt,
+        publishedAt: payload.publishedAt || null,
+        effectiveAvailableAt: payload.effectiveAvailableAt || fetchedAt,
+        staleAfter,
+        rawOrDerived: 'DERIVED',
+        methodVersion: 'ccdc.same-date-same-maturity.v1',
+        reason: familyReason,
+        data: {
+          spreadKey,
+          asOf: payload.asOf || null,
+          previousAsOf: payload.previousAsOf || null,
+          directionAvailable: Boolean(payload.directionAvailable),
+          observations: familyObservations,
+          publicationSchedule: '17:30 Asia/Shanghai on trading days',
+          usageRestriction: 'PUBLIC_PAGE_LICENSE_REVIEW_REQUIRED',
+        },
+        evidenceType: observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
+        unit: 'BASIS_POINTS',
+        grain: `ccdc_${spreadKey.toLowerCase()}_by_maturity`,
+        inputRefs: [sourceUrl, `CCDC:${spreadKey}`],
+        qualityFlags: [
+          'CCDC_PUBLIC_PAGE',
+          'PUBLIC_PAGE_LICENSE_REVIEW_REQUIRED',
+          ...(!payload.directionAvailable ? ['DIRECTION_UNAVAILABLE_WITHOUT_PRIOR_CURVE'] : []),
+          ...(familyStatus !== 'READY' ? [familyReason] : []),
+          ...observations.filter(item => item.spreadKey === spreadKey).flatMap(item => item.qualityFlags || []),
+        ].filter(Boolean),
       });
-      const govPct = bondMap['000012'], corpPct = bondMap['000013'];
-      if (bondMap['000012'] !== undefined) {
-        const corpIndex = corpPct === undefined ? '数据缺失' : `${corpPct > 0 ? '+' : ''}${corpPct.toFixed(2)}%`;
-        parts.push(`【债券指数涨跌幅】\n国债指数(000012): ${govPct > 0 ? '+' : ''}${govPct.toFixed(2)}% | 企债指数(000013): ${corpIndex}\n单位：百分比；仅为指数表现，不代表收益率利差或信用风险溢价。`);
-      }
-    } catch { parts.push('债券指数涨跌幅数据暂不可用。'); }
-    parts.push('\n📌 国债 ETF(511260/511090)仅以本轮上下文实际附带的 EvidenceEnvelope 为准；本工具不保证雷达已开启或相关报价可用。');
+    });
     return {
-      output: `【债市深度数据】\n${parts.join('\n')}`, pendingActions: [],
-      evidence: [createDegradedTextEvidence({
-        source: 'Tencent bond indices', sourceUrl: 'https://qt.gtimg.cn/q=sh000012,sh000013', fetchedAt,
-        observedAt: quoteObservedAt, staleAfter: addMilliseconds(quoteObservedAt, 15 * 60 * 1000),
-        reason: quoteObservedAt ? 'CREDIT_SPREAD_DISABLED' : 'CREDIT_SPREAD_DISABLED_AND_QUOTE_OBSERVED_AT_MISSING',
-        data: { observations: parts },
-      })],
+      output,
+      pendingActions: [],
+      evidence,
     };
-  } catch (e) {
-    console.warn('[债市数据] 数据源处理失败:', e);
-    return createToolSourceError({ source: 'bond market sources' });
+  } catch (error) {
+    if (ctx.signal?.aborted || error?.name === 'AbortError') throw error;
+    return createToolSourceError({
+      source: 'ChinaBond CCDC public yield curves',
+      reason: error?.code || 'CHINABOND_CURVE_SOURCE_UNAVAILABLE',
+      output: '中债公开收益率曲线暂时不可用；未使用债券指数涨跌幅替代信用利差。',
+    });
   }
 };
 
-// ============================================================================
 // 工具 19: 宏观指标
 // ============================================================================
 const handleGetMacroData = async (ctx) => {
@@ -1277,7 +1482,9 @@ const handleGetMacroData = async (ctx) => {
         if (observationPeriod) observationPeriods.push(observationPeriod);
         indicators.push(`CPI同比: ${item.NATIONAL_SAME||item.CPI_GR||item.CPI_SAME||'未知'} | 单位=% | 频率=MONTHLY | 来源=Eastmoney RPT_ECONOMY_CPI | 观测期=${observationPeriod||'MISSING'} | 来源发布时间=MISSING`);
       }
-    } catch(e) {}
+    } catch (error) {
+      throwIfCancelled(ctx, error);
+    }
     try {
       const pmiUrl = `https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1`;
       const { data: d } = await fetchJsonWithProxyFallback(ctx.settings, pmiUrl, { signal: ctx.signal });
@@ -1288,7 +1495,9 @@ const handleGetMacroData = async (ctx) => {
         const pmi = parseFloat(item.PMI_GR||item.PMI||item.MAKE_INDEX||item.MANUFACTURING_PMI);
         if (!isNaN(pmi)) indicators.push(`制造业PMI: ${pmi} | 单位=INDEX_POINT | 频率=MONTHLY | 来源=Eastmoney RPT_ECONOMY_PMI | 观测期=${observationPeriod||'MISSING'} | 来源发布时间=MISSING | 状态=${pmi>50?'扩张':pmi<50?'收缩':'荣枯线'}`);
       }
-    } catch(e) {}
+    } catch (error) {
+      throwIfCancelled(ctx, error);
+    }
     indicators.push('M2/社融/LPR：请读取本轮【预计算量化数据快照】；若状态为 MISSING/DEGRADED，必须原样报告 DATA_GAP，不得用搜索结果或心算补齐。');
     const requestCompletedAt = new Date().toISOString();
     const observedAt = observationPeriods.map(parseObservationDate).filter(Boolean).sort().at(-1) || null;
@@ -1311,19 +1520,13 @@ const handleGetMacroData = async (ctx) => {
 // ============================================================================
 // 工具 20-21: 市场复核快照相关
 // ============================================================================
-const fetchShanghaiCompositeDailyCloses = async (settings) => {
+export const fetchShanghaiCompositeDailyCloses = async (settings, signal) => {
   const code = 'sh000001';
   const targetUrl = `https://ifzq.gtimg.cn/appstock/app/kline/kline?param=${code},day,,,250,`;
-  const fetchUrl = settings.proxyMode === 'custom' && settings.customProxyUrl
-    ? buildProxyUrl(settings, targetUrl)
-    : buildAllOriginsUrl(targetUrl);
-  const response = await fetch(fetchUrl, { cache: 'no-store' });
-  if (!response.ok) return [];
-  const raw = await response.json();
-  const payload = settings.proxyMode === 'custom' ? raw : JSON.parse(raw.contents);
+  const { data: payload } = await fetchJsonWithProxyFallback(settings, targetUrl, { signal });
   const rows = payload?.data?.[code]?.day || payload?.data?.[code]?.qfqday || [];
-  return rows.map(row => ({ date: row[0], close: Number(row[2]) }))
-    .filter(row => row.date && Number.isFinite(row.close) && row.close > 0);
+  return rows.map(row => ({ date: row[0], close: parseStrictMarketNumber(row[2]) }))
+    .filter(row => parseMarketBarObservedAt(row.date) && Number.isFinite(row.close) && row.close > 0);
 };
 
 const handleGetRecentScores = async (ctx) => {
@@ -1354,8 +1557,9 @@ const handleGetRecentScores = async (ctx) => {
     if (officialReviews.length === 0) return missingHistoryResult('MISSING_OFFICIAL_REVIEWS', `近 ${days} 条内无收盘正式市场复核记录。本轮不得假定存在历史许可。`);
     let outcomeBars = [];
     try {
-      outcomeBars = await fetchShanghaiCompositeDailyCloses(ctx.settings);
-    } catch {
+      outcomeBars = await fetchShanghaiCompositeDailyCloses(ctx.settings, ctx.signal);
+    } catch (error) {
+      throwIfCancelled(ctx, error);
       outcomeBars = [];
     }
     const computedOutcomesById = new Map();
@@ -1447,6 +1651,7 @@ const handleGetRecentScores = async (ctx) => {
     }
     return { output, pendingActions: [], evidence };
   } catch (e) {
+    throwIfCancelled(ctx, e);
     console.warn('[市场复核历史] 查询失败:', e);
     return missingHistoryResult('HISTORY_QUERY_ERROR', '市场复核历史查询异常。本轮不得使用历史许可作修正。');
   }
@@ -1519,6 +1724,7 @@ const handleGetMarketOpportunities = async (ctx) => {
       })],
     };
   } catch (error) {
+    throwIfCancelled(ctx, error);
     console.warn('[市场机会池] 读取失败:', error);
     return createToolSourceError({
       source: 'Firestore market_opportunities', reason: 'HISTORY_QUERY_ERROR',
@@ -1566,6 +1772,7 @@ const handleUpsertMarketOpportunities = async (ctx) => {
 // ============================================================================
 const handleGetFundRiskMetrics = async (ctx) => {
   const fundCode = String(ctx.args.fundCode || '').trim();
+  const formatMetric = (value, digits = 4) => Number.isFinite(value) ? value.toFixed(digits) : 'MISSING';
   const missingRiskResult = (reason, output) => ({
     output, pendingActions: [],
     evidence: [createStructuredEvidence({
@@ -1627,6 +1834,10 @@ const handleGetFundRiskMetrics = async (ctx) => {
     }
 
     const drawdown = metrics.drawdown;
+    const metricsObservedAt = parseMarketBarObservedAt(metrics.asOf);
+    if (!metricsObservedAt) {
+      return missingRiskResult('MISSING_SOURCE_OBSERVED_AT', '【基金风险派生指标：MISSING】\n原因：MISSING_SOURCE_OBSERVED_AT。风险序列没有可验证的最新观测日，不输出伪精确指标。');
+    }
     const recovery = drawdown.recoveryDate
       ? `${drawdown.recoveryDate}（谷值后${drawdown.recoveryTradingDays}个交易日）`
       : '未恢复';
@@ -1635,25 +1846,28 @@ const handleGetFundRiskMetrics = async (ctx) => {
 状态：${metrics.status}${metrics.reason ? ` | 原因=${metrics.reason}` : ''}
 基准：${benchmark.code} | 市场=${benchmark.market} | 币种=${benchmark.currency} | 价格类型=${benchmark.priceType}
 方法：同日价格内连接→区间收益率 | 样本数: ${metrics.sampleSize} | 截至: ${metrics.asOf} | 日频252年化 | 年化无风险利率2%
-Beta: ${metrics.beta.toFixed(4)} | Alpha(年化): ${(metrics.alphaAnnualized * 100).toFixed(2)}%
-下行风险(年化): ${(metrics.downsideRiskAnnualized * 100).toFixed(2)}% | 跟踪误差(年化): ${(metrics.trackingErrorAnnualized * 100).toFixed(2)}%
-Sharpe(日频,252年化,样本标准差): ${metrics.sharpe.value.toFixed(4)}
-最大回撤: -${(drawdown.maxDrawdown * 100).toFixed(2)}% | 峰值=${drawdown.peakDate} | 谷值=${drawdown.troughDate} | 恢复=${recovery}`;
+Beta: ${formatMetric(metrics.beta)} | Alpha(年化): ${formatMetric(Number.isFinite(metrics.alphaAnnualized) ? metrics.alphaAnnualized * 100 : null, 2)}%
+下行风险(年化): ${formatMetric(Number.isFinite(metrics.downsideRiskAnnualized) ? metrics.downsideRiskAnnualized * 100 : null, 2)}% | 跟踪误差(年化): ${formatMetric(Number.isFinite(metrics.trackingErrorAnnualized) ? metrics.trackingErrorAnnualized * 100 : null, 2)}%
+Sharpe(日频,252年化,样本标准差): ${formatMetric(metrics.sharpe?.value)}
+最大回撤: ${Number.isFinite(drawdown.maxDrawdown) ? `-${(drawdown.maxDrawdown * 100).toFixed(2)}%` : 'MISSING'} | 峰值=${drawdown.peakDate || 'MISSING'} | 谷值=${drawdown.troughDate || 'MISSING'} | 恢复=${recovery}`;
     const fundNavEvidence = createStructuredEvidence({
       status: 'READY', source: 'Eastmoney fund NAV', sourceKind: 'EXTERNAL', sourceUrl: fundUrl,
-      provenance: 'EXTERNAL_API_RESPONSE', fetchedAt: evidenceNow(), rawOrDerived: 'RAW', reason: null,
+      provenance: 'EXTERNAL_API_RESPONSE', fetchedAt: evidenceNow(), observedAt: metricsObservedAt,
+      effectiveAvailableAt: evidenceNow(), rawOrDerived: 'RAW', reason: null,
       data: { fundCode, prices: fundPrices }, evidenceType: 'NUMERIC', unit: 'NAV_CNY_PER_SHARE',
       grain: 'fund_daily_nav', qualityFlags: [],
     });
     const benchmarkEvidence = createStructuredEvidence({
       status: 'READY', source: 'Tencent benchmark K-line', sourceKind: 'EXTERNAL', sourceUrl: benchmarkUrl,
-      provenance: 'EXTERNAL_API_RESPONSE', fetchedAt: evidenceNow(), rawOrDerived: 'RAW', reason: null,
+      provenance: 'EXTERNAL_API_RESPONSE', fetchedAt: evidenceNow(), observedAt: metricsObservedAt,
+      effectiveAvailableAt: evidenceNow(), rawOrDerived: 'RAW', reason: null,
       data: { benchmark, prices: benchmarkPrices }, evidenceType: 'NUMERIC', unit: 'benchmark_index_or_adjusted_price',
       grain: 'benchmark_daily_price', qualityFlags: benchmark.priceType === 'ETF_PRICE' ? ['QFQ_ADJUSTED'] : ['PRICE_INDEX_NOT_TOTAL_RETURN'],
     });
     const riskEvidence = createStructuredEvidence({
       status: metrics.status, source: 'Eastmoney fund NAV + Tencent benchmark K-line',
       sourceKind: 'EXTERNAL', sourceUrl: fundUrl, provenance: 'PROGRAM_PRECOMPUTED', fetchedAt: evidenceNow(),
+      observedAt: metricsObservedAt, effectiveAvailableAt: evidenceNow(),
       rawOrDerived: 'DERIVED', reason: metrics.reason || null,
       data: {
         fundCode, benchmark, sampleSize: metrics.sampleSize, asOf: metrics.asOf,
@@ -1667,6 +1881,7 @@ Sharpe(日频,252年化,样本标准差): ${metrics.sharpe.value.toFixed(4)}
     });
     return { output, pendingActions: [], evidence: [fundNavEvidence, benchmarkEvidence, riskEvidence] };
   } catch (error) {
+    throwIfCancelled(ctx, error);
     console.warn('[基金风险指标] 来源获取失败:', error);
     return missingRiskResult('MISSING_SOURCE_DATA', '【基金风险派生指标：MISSING】\n原因：MISSING_SOURCE_DATA。代理响应无法解包或来源为空；不得输出伪精确数值。');
   }
@@ -1679,21 +1894,20 @@ Sharpe(日频,252年化,样本标准差): ${metrics.sharpe.value.toFixed(4)}
 // I. 深度微观结构探测器 — 调Worker做数据降维，返回定性信号
 const handleGetMarketMicrostructure = async (ctx) => {
   const { settings } = ctx;
-  // 优先使用自定义代理Worker（microstructure端点部署在my-cors-proxy）
-  // customProxyUrl格式: "https://xxx.workers.dev/?url={{url}}" → 剥离?url=模板
-  const proxyUrl = (settings?.customProxyUrl || '').trim();
   const cfUrl = (settings?.cfWorkerUrl || '').trim();
-  const workerUrl = proxyUrl || cfUrl;
-  if (!workerUrl) {
+  const workerSecret = (settings?.cfWorkerSecret || '').trim();
+  if (!cfUrl || !workerSecret) {
     return createToolSourceError({
       source: 'market microstructure worker', reason: 'MISSING_WORKER_URL',
-      output: '❌ 未配置 Worker URL（自定义代理或巡检大脑至少填一个），无法查询微观结构数据。',
+      output: '❌ 未配置固定 Worker URL 或鉴权密钥，无法查询微观结构数据。',
     });
   }
   try {
-    // 剥离可能存在的模板参数 (?url={{url}}) 和尾部斜杠
-    const base = workerUrl.split('?')[0].replace(/\/+$/, '');
-    const res = await fetch(base + '/api/market-microstructure');
+    const base = cfUrl.split('?')[0].replace(/\/+$/, '');
+    const res = await fetch(base + '/api/market-microstructure', {
+      signal: ctx.signal,
+      headers: { Authorization: `Bearer ${workerSecret}`, Accept: 'application/json' },
+    });
     if (!res.ok) throw new Error('Worker returned ' + res.status);
     const data = await res.json();
 
@@ -1704,7 +1918,7 @@ const handleGetMarketMicrostructure = async (ctx) => {
       output += `├ 交易所隔夜回购代理(GC001): ${data.liquidity.ON_rate?.toFixed(3)}% | 水位: ${data.liquidity.ON_level} (日变${data.liquidity.ON_change_bp ?? '?'}bp)\n`;
     }
     if (data.liquidity?.DR007_proxy_level != null) {
-      output += `├ 交易所7日回购代理(GC007): ${data.liquidity.DR007_proxy_rate?.toFixed(3)}% | 水位: ${data.liquidity.DR007_proxy_level} (日变${data.liquidity.DR007_change_bp ?? '?'}bp)\n`;
+      output += `├ 交易所7日回购代理(GC007，非银行间DR007): ${data.liquidity.DR007_proxy_rate?.toFixed(3)}% | 水位: ${data.liquidity.DR007_proxy_level} (日变${data.liquidity.DR007_change_bp ?? '?'}bp)\n`;
     }
     // 期指基差 — 只给原始数据
     for (const [key, fut] of Object.entries(data.derivatives || {})) {
@@ -1726,6 +1940,7 @@ const handleGetMarketMicrostructure = async (ctx) => {
       })],
     };
   } catch (e) {
+    throwIfCancelled(ctx, e);
     console.warn('[微观结构] 数据源处理失败:', e);
     return createToolSourceError({
       source: 'market microstructure worker',

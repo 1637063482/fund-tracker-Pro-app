@@ -251,7 +251,7 @@ export const ProxySettingsModal = ({ settings, onSave, onClose, triggerRect, ope
                     type="password"
                     value={cfWorkerSecret} 
                     onChange={e => setCfWorkerSecret(e.target.value)} 
-                    placeholder="Worker 同步握手密码 (SYNC_SECRET)" 
+                    placeholder="Worker Bearer 密钥 (BOND_CREDIT_SPREAD_SECRET；未配置时兼容 SYNC_SECRET)"
                     className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-700 rounded-[0.75rem] text-sm focus:ring-2 focus:ring-emerald-500 outline-none transition-all shadow-inner font-mono text-slate-800 dark:text-slate-200" 
                  />
                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400 opacity-80 leading-relaxed mt-1">

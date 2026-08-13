@@ -58,6 +58,45 @@ describe('high-risk evidence migration', () => {
     }
   });
 
+  it('rejects an impossible confirmation date instead of marking the NAV READY', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({
+      data: { fd_code: '000001', fd_name: '非法日期基金', fund_derived: { unit_nav: '1.2', end_date: '2026-02-30' } },
+    })));
+    try {
+      const result = await HANDLER_MAP.get('get_realtime_fund_data')({
+        args: { fundCode: '000001' },
+        settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url={{url}}' },
+      });
+
+      expect(result.evidence[0]).toMatchObject({ status: 'DEGRADED', observedAt: null });
+      expect(result.evidence[0].qualityFlags).toContain('MISSING_NAV_OBSERVED_AT');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('rotates single-fund NAV requests when the configured proxy fails', async () => {
+    const profile = {
+      data: { fd_code: '000001', fd_name: '轮换基金', fund_derived: { unit_nav: '1.2', end_date: '2026-08-12' } },
+    };
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 502, json: async () => null })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ contents: JSON.stringify(profile) }) });
+    vi.stubGlobal('fetch', fetchSpy);
+    try {
+      const result = await HANDLER_MAP.get('get_realtime_fund_data')({
+        args: { fundCode: '000001' },
+        settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url={{url}}' },
+      });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(fetchSpy.mock.calls[1][0]).toContain('api.allorigins.win');
+      expect(result.evidence[0].status).toBe('READY');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('rotates batch NAV requests across proxies and timestamps each confirmed daily NAV', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-08-13T08:00:00.000Z'));
@@ -179,7 +218,8 @@ describe('high-risk evidence migration', () => {
   it('separates raw K-line, derived indicators and disabled POC/VA evidence', async () => {
     const rows = Array.from({ length: 40 }, (_, index) => {
       const value = 100 + index;
-      return [`2026-07-${String(index + 1).padStart(2, '0')}`, value, value + 1, value + 2, value - 1, 1000 + index];
+      const date = new Date(Date.UTC(2026, 5, 1 + index)).toISOString().slice(0, 10);
+      return [date, value, value + 1, value + 2, value - 1, 1000 + index];
     });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ data: { sh000001: { day: rows } } })));
     try {

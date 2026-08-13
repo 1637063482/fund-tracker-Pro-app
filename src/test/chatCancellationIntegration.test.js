@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // ---
 import { chatWithPortfolioAI } from '../utils/ai/core';
+import { HANDLER_MAP } from '../utils/ai/tools/handlers';
 
 describe('normal chat cancellation', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -40,5 +41,16 @@ describe('normal chat cancellation', () => {
 
     await expect(pending).rejects.toMatchObject({ code: 'AI_REQUEST_CANCELLED' });
     expect(fetchSpy).toHaveBeenCalledOnce();
+  });
+
+  it('does not convert a cancelled fund data tool into a normal source error', async () => {
+    const controller = new AbortController();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(Object.assign(new Error('cancelled'), { name: 'AbortError' })));
+
+    await expect(HANDLER_MAP.get('get_realtime_fund_data')({
+      args: { fundCode: '000001' },
+      settings: {},
+      signal: controller.signal,
+    })).rejects.toMatchObject({ name: 'AbortError' });
   });
 });

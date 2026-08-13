@@ -871,7 +871,7 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
       // 当前架构：所有非问候消息全量注入（system prompt 缓存命中 10× 折扣，路由省不了多少 token，不如直接全量保质量）
       const activeMarketData = enableMacroRadar
           ? "FETCH_NOW"
-          : "【系统指令：用户已手动关闭大盘雷达，本次对话进入纯净模式。严禁读取、臆测或分析任何 A股、债市的大盘宏观走势！请彻底抛弃大盘数据，完全基于用户的具体基金持仓和提问作答。】";
+          : "【MARKET_DATA_ON_DEMAND】用户已关闭预取大盘雷达，本轮不注入预取行情；若用户询问市场行情，必须主动调用可用的行情/估值/风险工具并仅依据 READY 证据分析，未取得工具证据不得给出市场结论或精确交易建议。】";
       debugLog('%c[大盘雷达] enableMacroRadar=' + enableMacroRadar + ' | activeMarketData=' + (activeMarketData === 'FETCH_NOW' ? 'FETCH_NOW' : 'PURE_MODE'), 'color: #f59e0b; font-weight: bold;');
       const firestoreContext = user && db ? { db, userId: user.uid, appId } : null;
       const reply = await chatWithPortfolioAI(settings, portfolioStats, chatHistory, userMessage, activeMarketData, useWebSearch, todos, memos, setAiStatus, firestoreContext, { signal: requestController.signal });

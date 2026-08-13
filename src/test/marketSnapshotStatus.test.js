@@ -58,8 +58,8 @@ describe('market snapshot status and time contracts', () => {
     });
 
     expect(indicator).toMatchObject({
-      status: 'READY',
-      reason: null,
+      status: 'DEGRADED',
+      reason: 'MISSING_SOURCE_PUBLICATION_TIME',
       frequency: 'MONTHLY',
       publishedAt: null,
       effectiveAvailableAt: '2026-08-13T07:00:00.000Z',
