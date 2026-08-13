@@ -96,6 +96,9 @@ export const downsampleHistory = (msgs, settings) => {
     // 清洗 assistant 消息
     if (msg.role === 'assistant') {
       content = content.replace(THINKING_PATTERN, '');
+      if (!content.includes('MODEL_HISTORY_NOT_CURRENT_FACT')) {
+        content = `[MODEL_HISTORY_NOT_CURRENT_FACT] 这是模型先前回复，不得作为当前行情、许可、净值或已执行操作的证据。\n${content}`;
+      }
     }
     // 清洗雷达相关噪音
     for (const pat of RADAR_PATTERNS) {

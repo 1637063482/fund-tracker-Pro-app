@@ -123,6 +123,18 @@ describe('context routing semantics', () => {
     expect(buildFullSystemPrompt()).not.toContain('[跨日]标记/AI摘要');
   });
 
+  it('labels same-day assistant analysis as model history instead of current evidence', () => {
+    const now = new Date().toISOString();
+    const history = downsampleHistory([
+      { role: 'user', content: '刚才怎么看？', timestamp: now },
+      { role: 'assistant', content: '当前许可 OPPORTUNISTIC，净值 1.234，已买入。', timestamp: now },
+    ], { maxHistoryMessages: 6 });
+
+    expect(history[1].role).toBe('assistant');
+    expect(history[1].content).toContain('MODEL_HISTORY_NOT_CURRENT_FACT');
+    expect(history[1].content).toContain('不得作为当前行情、许可、净值或已执行操作的证据');
+  });
+
   it('distinguishes ledger, market observations, user input and model history in the wrapper', () => {
     const wrapper = buildLatestStateWrapper(
       'market snapshot', 'memo', stats, { idleFunds: 5, targetAmount: 999999, targetAnnualRate: 5 },
