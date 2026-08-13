@@ -1,0 +1,1037 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "Fund Tracker Pro LLM 数据整改再审计（2026-08-14）",
+    "description": "以 PortfolioChat 普通投资助手为主验收对象，对 23 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。",
+    "generatedAt": "2026-08-13T16:33:03.986Z",
+    "blocks": [
+      {
+        "id": "title",
+        "type": "markdown",
+        "body": "# Fund Tracker Pro LLM 数据整改再审计（2026-08-14）"
+      },
+      {
+        "id": "technical_summary",
+        "type": "markdown",
+        "body": "## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n23 项发现的分类仍为 **20 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。20 项代码缺陷均已在代码边界关闭或安全禁用；全量 **93 files / 518 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。"
+      },
+      {
+        "id": "status_heading",
+        "type": "markdown",
+        "body": "## 20 项代码风险已被隔离，3 项决策边界仍保持显式未完成\n\n“代码关闭”包括修正确定性算法和 fail-closed/禁用不可靠能力。它不代表真实信用利差、VIX、VR、北向字段或 POC/VA 数据产品已经恢复。"
+      },
+      {
+        "id": "classification_chart_block",
+        "type": "chart",
+        "chartId": "classification_chart"
+      },
+      {
+        "id": "status_table_block",
+        "type": "table",
+        "tableId": "status_table"
+      },
+      {
+        "id": "scope_heading",
+        "type": "markdown",
+        "body": "## 口径、范围与比较基准\n\n审计粒度是 2026-08-12 修订基线中的 23 条独立发现；比较基准为 `d321069`，本次审计对象为生成产物前的已提交 HEAD。状态以代码可达性、evidence 合同、自动化门禁和真实运行验收四层分别判断，避免用 build 成功替代运行时证据。"
+      },
+      {
+        "id": "inputs_table_block",
+        "type": "table",
+        "tableId": "inputs_table"
+      },
+      {
+        "id": "findings_heading",
+        "type": "markdown",
+        "body": "## 23 项发现均有可追踪处置，但只有代码层可以宣布收口\n\n每行保留原始分类，并增加代码证据、修复提交、自动化证据和残余风险。`SAFE_DISABLED` 与 `SAFE_DEGRADED` 是安全结果，不是能力完成。"
+      },
+      {
+        "id": "findings_table_block",
+        "type": "table",
+        "tableId": "findings_table"
+      },
+      {
+        "id": "batch_heading",
+        "type": "markdown",
+        "body": "## Batch 0-3 已完成，Batch 4 是安全子集，Batch 5 等待真实运行证据\n\n并行执行没有改变依赖边界：功能开关始终关闭；决策项没有被实现线程代替；Batch 4 的来源增强和 Archive 历史工程不阻塞 fail-closed 安全收口。"
+      },
+      {
+        "id": "batch_table_block",
+        "type": "table",
+        "tableId": "batch_table"
+      },
+      {
+        "id": "validation_heading",
+        "type": "markdown",
+        "body": "## 自动化门禁全部通过；全仓 lint 仍是明确记录的旧基线\n\nVitest、Vite、file+rule 和 diff-aware 四个本批门禁已通过。全仓 ESLint 的 477 errors / 8 warnings 没有被包装成成功；本批用固定基线防止新增错误，也禁止用修复旧错误抵消新错误。"
+      },
+      {
+        "id": "validation_table_block",
+        "type": "table",
+        "tableId": "validation_table"
+      },
+      {
+        "id": "decisions_heading",
+        "type": "markdown",
+        "body": "## 三项所有者/外部证据决定能力是否可以继续恢复\n\nDEC-01 决定目标金额计算语义；DEC-02 决定北向字段能否使用；DEC-03 同时决定 VR 历史源和 Archive V2 边界。没有证据时，运行时保持 MISSING 或现状，不猜测。"
+      },
+      {
+        "id": "decisions_table_block",
+        "type": "table",
+        "tableId": "decisions_table"
+      },
+      {
+        "id": "methodology",
+        "type": "markdown",
+        "body": "## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 93 文件测试、生产构建和两种 ESLint 差异门禁。\n\n本报告仅绘制 23 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。`CLOSED`、`SAFE_DISABLED`、`PENDING` 和残余风险的差异仍以精确表格为准，避免造成“20 项能力已恢复”的误读。"
+      },
+      {
+        "id": "limitations",
+        "type": "markdown",
+        "body": "## 限制：报告可用于继续验收，不能作为生产启用证明\n\n- 未调用真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容 API。\n- 未验证浏览器中的附件、取消、缓存、同名工具、暗色/窄屏和一键分析交互。\n- 未写入测试 Firestore，未部署，未推送，也未开启重新生成开关。\n- VR、北向、Archive V2、真实信用利差/VIX/公告/基金持仓仍受决策或新数据产品约束。\n- 8.9 文件仅称重建/修订历史快照；输入 SHA-256 已记录，不称不可变原件。\n- 23 是当前 HEAD 的工作基线，不是审计最终封顶数量。"
+      },
+      {
+        "id": "next_steps",
+        "type": "markdown",
+        "body": "## 下一步：先完成真实验收，再决定是否原子开启\n\n1. 用专用测试账户执行四 Provider 矩阵，保存模型、配置、SHA、时间和脱敏响应。\n2. 在隔离环境临时开启开关，完成单基/组合、取消、缓存、附件和同名工具浏览器验收。\n3. 由所有者关闭 DEC-01/02/03；未关闭的能力继续 MISSING/禁用。\n4. 只有同一候选部署通过自动化与真实验收，才允许原子启用重新生成；任一失败都保持 OFF。"
+      },
+      {
+        "id": "further_questions",
+        "type": "markdown",
+        "body": "## 仍需回答的问题\n\n- `targetAmount` 是目标总资产还是目标累计盈利？\n- 北向字段是否有可保存的官方字典和真实对照样本？\n- VR 选择旧快照补生命周期合同，还是批准 Archive V2 按需只读接入？\n- 谁负责真实 Provider、Firestore、浏览器和候选部署的最终签字？"
+      }
+    ],
+    "charts": [
+      {
+        "id": "classification_chart",
+        "title": "23 项审计发现的原始分类数量",
+        "description": "三类互斥状态合计 23 项；20 项表示代码风险已隔离，不表示完整能力已恢复。",
+        "type": "bar",
+        "dataset": "classification_counts",
+        "source": {
+          "id": "classification_source",
+          "label": "整改矩阵分类统计",
+          "path": "docs/ai/LLM_DATA_REMEDIATION_MATRIX.md",
+          "query": {
+            "engine": "artifact_snapshot",
+            "description": "按互斥审计分类汇总 23 项发现。",
+            "sql": "SELECT * FROM artifact_snapshot.classification_counts",
+            "tables_used": [
+              "artifact_snapshot.classification_counts"
+            ],
+            "executed_at": "2026-08-13T16:33:03.986Z",
+            "language": "sql"
+          }
+        },
+        "encodings": {
+          "x": {
+            "field": "category",
+            "type": "nominal"
+          },
+          "y": {
+            "field": "count",
+            "type": "quantitative"
+          }
+        }
+      }
+    ],
+    "tables": [
+      {
+        "id": "status_table",
+        "title": "审计分类与当前状态",
+        "description": "23 项当前 HEAD 工作基线；代码安全收口不等于能力恢复。",
+        "dataset": "status_summary",
+        "source": {
+          "id": "status_source",
+          "label": "整改矩阵统计",
+          "path": "docs/ai/LLM_DATA_REMEDIATION_MATRIX.md",
+          "query": {
+            "engine": "artifact_snapshot",
+            "description": "按审计分类复算数量和当前状态。",
+            "sql": "SELECT * FROM artifact_snapshot.status_summary",
+            "tables_used": [
+              "artifact_snapshot.status_summary"
+            ],
+            "executed_at": "2026-08-13T16:33:03.986Z",
+            "language": "sql"
+          }
+        },
+        "columns": [
+          {
+            "field": "order",
+            "label": "#"
+          },
+          {
+            "field": "category",
+            "label": "分类"
+          },
+          {
+            "field": "count",
+            "label": "数量"
+          },
+          {
+            "field": "currentState",
+            "label": "当前状态"
+          },
+          {
+            "field": "interpretation",
+            "label": "解释"
+          }
+        ],
+        "defaultSort": {
+          "field": "order",
+          "direction": "asc"
+        }
+      },
+      {
+        "id": "inputs_table",
+        "title": "可复现输入与代码快照",
+        "description": "产物生成前读取的 Git 状态和历史 artifact SHA-256。",
+        "dataset": "inputs",
+        "source": {
+          "id": "inputs_source",
+          "label": "生成器与输入元数据",
+          "path": "scripts/audit/generate-llm-post-remediation.mjs",
+          "query": {
+            "engine": "artifact_snapshot",
+            "description": "冻结 audited HEAD、origin/main、dirty paths 和输入哈希。",
+            "sql": "SELECT * FROM artifact_snapshot.inputs",
+            "tables_used": [
+              "artifact_snapshot.inputs"
+            ],
+            "executed_at": "2026-08-13T16:33:03.986Z",
+            "language": "sql"
+          }
+        },
+        "columns": [
+          {
+            "field": "order",
+            "label": "#"
+          },
+          {
+            "field": "item",
+            "label": "输入"
+          },
+          {
+            "field": "value",
+            "label": "值"
+          },
+          {
+            "field": "note",
+            "label": "说明"
+          }
+        ],
+        "defaultSort": {
+          "field": "order",
+          "direction": "asc"
+        }
+      },
+      {
+        "id": "findings_table",
+        "title": "23 项整改闭环登记",
+        "description": "逐项展示原分类、代码证据、处置、自动化证据和剩余风险。",
+        "dataset": "findings",
+        "density": "dense",
+        "source": {
+          "id": "findings_source",
+          "label": "23 项整改闭环矩阵",
+          "path": "docs/ai/LLM_DATA_REMEDIATION_MATRIX.md",
+          "query": {
+            "engine": "artifact_snapshot",
+            "description": "将修订审计中的 23 项发现与代码证据、提交、测试和残余风险关联。",
+            "sql": "SELECT * FROM artifact_snapshot.findings",
+            "tables_used": [
+              "artifact_snapshot.findings"
+            ],
+            "executed_at": "2026-08-13T16:33:03.986Z",
+            "language": "sql"
+          }
+        },
+        "columns": [
+          {
+            "field": "id",
+            "label": "ID"
+          },
+          {
+            "field": "severity",
+            "label": "级别"
+          },
+          {
+            "field": "classification",
+            "label": "原分类"
+          },
+          {
+            "field": "component",
+            "label": "组件"
+          },
+          {
+            "field": "finding",
+            "label": "发现"
+          },
+          {
+            "field": "codeEvidence",
+            "label": "代码证据"
+          },
+          {
+            "field": "remediationStatus",
+            "label": "当前状态"
+          },
+          {
+            "field": "commits",
+            "label": "修复提交"
+          },
+          {
+            "field": "automatedEvidence",
+            "label": "自动化证据"
+          },
+          {
+            "field": "residualRisk",
+            "label": "剩余风险"
+          }
+        ],
+        "defaultSort": {
+          "field": "id",
+          "direction": "asc"
+        }
+      },
+      {
+        "id": "batch_table",
+        "title": "Batch 0-5 实施状态",
+        "description": "代码完成度与真实运行验收分栏记录。",
+        "dataset": "batches",
+        "source": {
+          "id": "batch_source",
+          "label": "拆分整改计划",
+          "path": "docs/superpowers/plans/2026-08-12-llm-remediation-index.md",
+          "query": {
+            "engine": "artifact_snapshot",
+            "description": "汇总各批范围、代码状态与验收状态。",
+            "sql": "SELECT * FROM artifact_snapshot.batches",
+            "tables_used": [
+              "artifact_snapshot.batches"
+            ],
+            "executed_at": "2026-08-13T16:33:03.986Z",
+            "language": "sql"
+          }
+        },
+        "columns": [
+          {
+            "field": "order",
+            "label": "#"
+          },
+          {
+            "field": "batch",
+            "label": "批次"
+          },
+          {
+            "field": "scope",
+            "label": "范围"
+          },
+          {
+            "field": "codeState",
+            "label": "代码状态"
+          },
+          {
+            "field": "acceptance",
+            "label": "验收状态"
+          }
+        ],
+        "defaultSort": {
+          "field": "order",
+          "direction": "asc"
+        }
+      },
+      {
+        "id": "validation_table",
+        "title": "验证门禁结果",
+        "description": "2026-08-14 当前 audited HEAD；真实运行与部署保持未完成。",
+        "dataset": "validations",
+        "source": {
+          "id": "validation_source",
+          "label": "自动化与运行验收记录",
+          "path": "docs/ai/LLM_RUNTIME_ACCEPTANCE.md",
+          "query": {
+            "engine": "artifact_snapshot",
+            "description": "记录实际运行命令、结果与不可替代的人工验收缺口。",
+            "sql": "SELECT * FROM artifact_snapshot.validations",
+            "tables_used": [
+              "artifact_snapshot.validations"
+            ],
+            "executed_at": "2026-08-13T16:33:03.986Z",
+            "language": "sql"
+          }
+        },
+        "columns": [
+          {
+            "field": "order",
+            "label": "#"
+          },
+          {
+            "field": "gate",
+            "label": "门禁"
+          },
+          {
+            "field": "command",
+            "label": "命令/合同"
+          },
+          {
+            "field": "result",
+            "label": "结果"
+          },
+          {
+            "field": "evidence",
+            "label": "证据"
+          }
+        ],
+        "defaultSort": {
+          "field": "order",
+          "direction": "asc"
+        }
+      },
+      {
+        "id": "decisions_table",
+        "title": "待所有者或外部证据事项",
+        "description": "没有决策或证据时保持 fail-closed。",
+        "dataset": "pending_decisions",
+        "source": {
+          "id": "decision_source",
+          "label": "DEC-01/02/03 合同",
+          "path": "docs/ai/LLM_RUNTIME_ACCEPTANCE.md",
+          "query": {
+            "engine": "artifact_snapshot",
+            "description": "列出未决语义、当前安全状态和解除阻塞所需证据。",
+            "sql": "SELECT * FROM artifact_snapshot.pending_decisions",
+            "tables_used": [
+              "artifact_snapshot.pending_decisions"
+            ],
+            "executed_at": "2026-08-13T16:33:03.986Z",
+            "language": "sql"
+          }
+        },
+        "columns": [
+          {
+            "field": "order",
+            "label": "#"
+          },
+          {
+            "field": "id",
+            "label": "决策"
+          },
+          {
+            "field": "subject",
+            "label": "主题"
+          },
+          {
+            "field": "currentRuntime",
+            "label": "当前运行状态"
+          },
+          {
+            "field": "evidenceNeeded",
+            "label": "所需证据/决策"
+          }
+        ],
+        "defaultSort": {
+          "field": "order",
+          "direction": "asc"
+        }
+      }
+    ],
+    "sources": [
+      {
+        "id": "matrix",
+        "label": "23 项整改闭环矩阵",
+        "path": "docs/ai/LLM_DATA_REMEDIATION_MATRIX.md",
+        "description": "逐项记录代码证据、提交、测试、运行时验收、残余风险和状态。"
+      },
+      {
+        "id": "runtime",
+        "label": "真实运行验收清单",
+        "path": "docs/ai/LLM_RUNTIME_ACCEPTANCE.md",
+        "description": "四 Provider、浏览器、数据源与原子启用门；当前均未执行。"
+      },
+      {
+        "id": "revision",
+        "label": "2026-08-12 修订审计基线",
+        "path": "artifacts/llm-data-audit-revision-2026-08-12/artifact.json",
+        "description": "23 项发现的修订来源。"
+      },
+      {
+        "id": "plans",
+        "label": "Batch 0-5 整改计划",
+        "path": "docs/superpowers/plans/2026-08-12-llm-remediation-index.md",
+        "description": "分批范围、依赖与退出门。"
+      },
+      {
+        "id": "quality",
+        "label": "可执行 ESLint 差异门禁",
+        "path": "config/quality/llm-eslint-baseline.json",
+        "description": "固定 d321069 的 file+rule 基线和 diff-aware 检查输入。"
+      },
+      {
+        "id": "report_method",
+        "label": "报告呈现方法",
+        "path": "scripts/audit/generate-llm-post-remediation.mjs",
+        "description": "报告仅绘制原始互斥分类数量柱状图；闭环状态、运行验收和残余风险仍以精确表格为准。"
+      }
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "generatedAt": "2026-08-13T16:33:03.986Z",
+    "status": "ready",
+    "datasets": {
+      "status_summary": [
+        {
+          "order": 1,
+          "category": "CONFIRMED_CODE_DEFECTS",
+          "count": 20,
+          "currentState": "20/20 已在代码边界关闭或安全禁用",
+          "interpretation": "不等于真实 Provider、浏览器或完整数据能力已验收"
+        },
+        {
+          "order": 2,
+          "category": "PENDING_DECISION_OR_EXTERNAL_EVIDENCE",
+          "count": 2,
+          "currentState": "DEC-01 与 DEC-02 未关闭",
+          "interpretation": "实现线程不得猜测产品语义或上游字段语义"
+        },
+        {
+          "order": 3,
+          "category": "ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE",
+          "count": 1,
+          "currentState": "Archive V2 未接入 LLM",
+          "interpretation": "等待接受边界或批准只读接入设计"
+        },
+        {
+          "order": 4,
+          "category": "TOTAL_AUDIT_FINDINGS",
+          "count": 23,
+          "currentState": "当前 HEAD 工作基线",
+          "interpretation": "不是最终封顶数量"
+        }
+      ],
+      "classification_counts": [
+        {
+          "order": 1,
+          "category": "CONFIRMED_CODE_DEFECTS",
+          "count": 20
+        },
+        {
+          "order": 2,
+          "category": "PENDING_DECISION_OR_EXTERNAL_EVIDENCE",
+          "count": 2
+        },
+        {
+          "order": 3,
+          "category": "ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE",
+          "count": 1
+        }
+      ],
+      "inputs": [
+        {
+          "order": 1,
+          "item": "audited HEAD",
+          "value": "589448ad5a41fb296f46608c6f214ca1b04f052a",
+          "note": "生成 artifact 前的已提交代码与文档基线"
+        },
+        {
+          "order": 2,
+          "item": "origin/main",
+          "value": "c3496afa4f01818f8dcc2ce3f09218629e95fbe5",
+          "note": "比较用远端主线快照；未执行 fetch/pull/push"
+        },
+        {
+          "order": 3,
+          "item": "ESLint baseline",
+          "value": "d321069f120c320bdef7c41acc45d5513b2b74e7",
+          "note": "file+rule 与 diff-aware 固定比较基线"
+        },
+        {
+          "order": 4,
+          "item": "dirty paths before generation",
+          "value": "(clean)",
+          "note": "产物生成前工作树状态"
+        },
+        {
+          "order": 5,
+          "item": "artifacts/llm-data-audit-2026-08-09/artifact.json",
+          "value": "9A352762AFC1C26E32A8FCD84E5581D5E902B765C2238932079C101110A3B784",
+          "note": "重建/修订历史快照，不称不可变原件"
+        },
+        {
+          "order": 6,
+          "item": "artifacts/llm-data-audit-2026-08-09/report.html",
+          "value": "37C098985080D5F5EECBFADC66D327880CB69E727E14A92AB27B0B6A5C2A30F2",
+          "note": "重建/修订历史快照，不称不可变原件"
+        },
+        {
+          "order": 7,
+          "item": "artifacts/llm-data-audit-refresh-2026-08-12/artifact.json",
+          "value": "9D9744D8F0CD66B79419379EA7FBCDE0FFE26B2FA943DF46621B52A9D4D758F7",
+          "note": "本次再审计输入哈希"
+        },
+        {
+          "order": 8,
+          "item": "artifacts/llm-data-audit-refresh-2026-08-12/report.html",
+          "value": "B64FAB23073B9CFD7A821A145583E4401706C5FC31A79D012140E5F4834EE994",
+          "note": "本次再审计输入哈希"
+        },
+        {
+          "order": 9,
+          "item": "artifacts/llm-data-audit-revision-2026-08-12/artifact.json",
+          "value": "53F9D48850B8F241A17FD46E174302AC4CF0D18955BC54E1D9452FA57D14523C",
+          "note": "本次再审计输入哈希"
+        },
+        {
+          "order": 10,
+          "item": "artifacts/llm-data-audit-revision-2026-08-12/report.html",
+          "value": "1900B5C1C415413B8F42C3FA63EBF0EAAB79597EF33697CB7FE95468D8F38647",
+          "note": "本次再审计输入哈希"
+        }
+      ],
+      "findings": [
+        {
+          "id": 1,
+          "severity": "P0",
+          "classification": "CONFIRMED",
+          "component": "债券/信用利差",
+          "finding": "用企业债指数涨跌幅减国债指数涨跌幅并命名信用利差",
+          "codeEvidence": "tools/handlers.js:944-948",
+          "remediationStatus": "SAFE_DISABLED",
+          "commits": "0da661b, 40ef4dd",
+          "automatedEvidence": "fundMetricSafety; highRiskEvidenceMigration",
+          "residualRisk": "真实信用利差 bp 数据源仍需独立 RFC"
+        },
+        {
+          "id": 2,
+          "severity": "P0",
+          "classification": "CONFIRMED",
+          "component": "基金相关性",
+          "finding": "对 NAV 水平求相关且按数组位置连接",
+          "codeEvidence": "tools/handlers.js:228-243",
+          "remediationStatus": "CLOSED_CODE",
+          "commits": "afb2b26, 703acba, c9fbe34",
+          "automatedEvidence": "fundMetricSafety",
+          "residualRisk": "共同日期收益率且样本不少于 20"
+        },
+        {
+          "id": 3,
+          "severity": "P0",
+          "classification": "CONFIRMED",
+          "component": "基金风险指标",
+          "finding": "代理解包、日期连接、MDD 与恢复逻辑错误",
+          "codeEvidence": "tools/handlers.js:1177-1252",
+          "remediationStatus": "CLOSED_CODE",
+          "commits": "91000fb, 307fa57, c9fbe34, 40ef4dd",
+          "automatedEvidence": "fundRiskMetrics; highRiskEvidenceMigration",
+          "residualRisk": "非股票基金的权威基准元数据仍需建设"
+        },
+        {
+          "id": 4,
+          "severity": "P0",
+          "classification": "CONFIRMED",
+          "component": "技术指标",
+          "finding": "MACD 初始化错误；量价分桶退化；布林窗口标签失真",
+          "codeEvidence": "tools/handlers.js:360-433,502",
+          "remediationStatus": "CLOSED_CODE_AND_SAFE_DISABLED",
+          "commits": "5d621f9, 62d9b13, 078bc23",
+          "automatedEvidence": "technicalIndicators; marketTechnicalSafety",
+          "residualRisk": "日线 OHLCV 无法恢复真实 POC/VA，继续禁用"
+        },
+        {
+          "id": 5,
+          "severity": "P0",
+          "classification": "LATENT_P0_BLOCKED_BY_RUNTIME_FAILURE",
+          "component": "一键分析 Prompt",
+          "finding": "固定快照被称绝对 Ground Truth，并要求精确交易动作",
+          "codeEvidence": "prompts/analysis.js:29,97",
+          "remediationStatus": "CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING",
+          "commits": "40af219, 6be7791, 7f904fc",
+          "automatedEvidence": "analysisPrompt; analysisDegradedChain; analysisModalIntegration",
+          "residualRisk": "功能开关保持 OFF；待四 Provider 与浏览器验收"
+        },
+        {
+          "id": 6,
+          "severity": "P1",
+          "classification": "CONFIRMED",
+          "component": "联网能力开关",
+          "finding": "用户开关未在统一工具能力层生效；Gemini 内置搜索路径不可达",
+          "codeEvidence": "orchestrator.js:114-115; registry.js:12-13; adapters",
+          "remediationStatus": "CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING",
+          "commits": "ef436a3, 3445b6e",
+          "automatedEvidence": "toolCapabilityPolicy",
+          "residualRisk": "联网开关组合待真实 Provider 验收"
+        },
+        {
+          "id": 7,
+          "severity": "P1",
+          "classification": "CONFIRMED",
+          "component": "工具轮次",
+          "finding": "UI 允许 8/12/20，底层硬上限 6且终止原因不一致",
+          "codeEvidence": "tool-budget.js:2,38; PortfolioChat.jsx:1629",
+          "remediationStatus": "CLOSED_CODE",
+          "commits": "d52520e, 3445b6e",
+          "automatedEvidence": "toolBudget; chatPipelineTermination",
+          "residualRisk": "真实流式终止行为待 Provider 抽样"
+        },
+        {
+          "id": 8,
+          "severity": "P1",
+          "classification": "CONFIRMED",
+          "component": "持仓缓存",
+          "finding": "缓存键只有总市值、基金数和日期",
+          "codeEvidence": "precompute.js:8-18",
+          "remediationStatus": "CLOSED_CODE",
+          "commits": "c9fbe34, 81da58e, 3445b6e",
+          "automatedEvidence": "contextRoutingSemantics",
+          "residualRisk": "大组合缓存性能需持续观察"
+        },
+        {
+          "id": 9,
+          "severity": "P1",
+          "classification": "CONFIRMED",
+          "component": "NAV 时效",
+          "finding": "lastNav 回退和手工市值无来源、日期、陈旧标记",
+          "codeEvidence": "useBaseFundsData.js:37-44",
+          "remediationStatus": "CLOSED_CODE",
+          "commits": "81da58e, 341d54e, 3445b6e",
+          "automatedEvidence": "contextFreshness; contextRoutingSemantics",
+          "residualRisk": "真实四源日期解析需运行抽样"
+        },
+        {
+          "id": 10,
+          "severity": "P1",
+          "classification": "PENDING_DECISION_OR_EXTERNAL_EVIDENCE",
+          "component": "目标进度",
+          "finding": "targetAmount 与累计利润相减可能不符总目标语义",
+          "codeEvidence": "usePortfolioStats.js:60-61",
+          "remediationStatus": "OWNER_DECISION_PENDING",
+          "commits": "—",
+          "automatedEvidence": "静态证据",
+          "residualRisk": "等待 DEC-01，公式、UI、Prompt 必须同义"
+        },
+        {
+          "id": 11,
+          "severity": "P1",
+          "classification": "CONFIRMED",
+          "component": "市场状态",
+          "finding": "顶层 READY 不依赖必需分时/K 线完整度",
+          "codeEvidence": "market-data.js:468-552",
+          "remediationStatus": "CLOSED_CODE",
+          "commits": "dc014c6, c9fbe34, 40ef4dd",
+          "automatedEvidence": "marketSnapshotStatus; marketDataDetail; marketSnapshotEvidence",
+          "residualRisk": "真实源失败组合需运行抽样"
+        },
+        {
+          "id": 12,
+          "severity": "P1",
+          "classification": "CONFIRMED",
+          "component": "行情时间",
+          "finding": "asOf 使用 fetchedAt 而非观察时间",
+          "codeEvidence": "market-data.js:613-616",
+          "remediationStatus": "CLOSED_CODE",
+          "commits": "dc014c6, c9fbe34, 3445b6e",
+          "automatedEvidence": "marketData; marketSnapshotStatus; marketSnapshotEvidence",
+          "residualRisk": "未知观察时间不得 READY"
+        },
+        {
+          "id": 13,
+          "severity": "P1",
+          "classification": "CONFIRMED",
+          "component": "历史成交额/VR",
+          "finding": "旧集合未验证正式收盘即可进入 5/20 日历史",
+          "codeEvidence": "market-snapshot.js:423-455",
+          "remediationStatus": "SAFE_DISABLED_OWNER_DECISION_PENDING",
+          "commits": "707d24f, 40ef4dd",
+          "automatedEvidence": "fundMetricSafety; pendingEvidenceDecisions",
+          "residualRisk": "DEC-03 未选择旧快照补合同或 Archive V2"
+        },
+        {
+          "id": 14,
+          "severity": "P1",
+          "classification": "PENDING_DECISION_OR_EXTERNAL_EVIDENCE",
+          "component": "北向资金",
+          "finding": "f136-f140 只因可转数字就标 READY，语义未验证",
+          "codeEvidence": "market-snapshot.js:9,251-272",
+          "remediationStatus": "EXTERNAL_EVIDENCE_PENDING",
+          "commits": "40ef4dd (fail-closed)",
+          "automatedEvidence": "pendingEvidenceDecisions",
+          "residualRisk": "缺官方字段字典、单位、时点和对照样本"
+        },
+        {
+          "id": 15,
+          "severity": "P1",
+          "classification": "CONFIRMED",
+          "component": "跨资产",
+          "finding": "缺状态/时间/来源且虚称 VIX 已注入",
+          "codeEvidence": "tools/handlers.js:915",
+          "remediationStatus": "SAFE_DEGRADED_DATA_PRODUCT_PENDING",
+          "commits": "40ef4dd, 4574e95",
+          "automatedEvidence": "evidenceProvenance; marketSnapshotEvidence",
+          "residualRisk": "真实 observedAt 和 VIX 需独立数据产品"
+        },
+        {
+          "id": 16,
+          "severity": "P1",
+          "classification": "CONFIRMED",
+          "component": "搜索溯源",
+          "finding": "Exa/Serper 结果丢失 URL",
+          "codeEvidence": "search-engines.js:149-181",
+          "remediationStatus": "CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING",
+          "commits": "40ef4dd",
+          "automatedEvidence": "newsEvidence; highRiskEvidenceMigration",
+          "residualRisk": "真实搜索来源与逐条发布时间待抽样"
+        },
+        {
+          "id": 17,
+          "severity": "P1",
+          "classification": "CONFIRMED",
+          "component": "微观结构来源",
+          "finding": "自动 Worker 数据标成 HUMAN_REVIEW",
+          "codeEvidence": "tools/handlers.js:1306",
+          "remediationStatus": "CLOSED_CODE",
+          "commits": "40ef4dd",
+          "automatedEvidence": "highRiskEvidenceMigration; evidenceProvenance",
+          "residualRisk": "上游预计算质量仍受采集约束"
+        },
+        {
+          "id": 18,
+          "severity": "P2",
+          "classification": "CONFIRMED",
+          "component": "宏观状态",
+          "finding": "macro READY required 不含 CPI/PMI",
+          "codeEvidence": "market-snapshot.js:407-414",
+          "remediationStatus": "CLOSED_CODE",
+          "commits": "dc014c6, c9fbe34, 40ef4dd",
+          "automatedEvidence": "marketSnapshotStatus; marketSnapshotEvidence",
+          "residualRisk": "真实发布时间不能由抓取时间代替"
+        },
+        {
+          "id": 19,
+          "severity": "P2",
+          "classification": "CONFIRMED",
+          "component": "轻量路由",
+          "finding": "问候仍注入账户汇总和完整 System Prompt",
+          "codeEvidence": "context-manager.js; prompts/wrapper.js",
+          "remediationStatus": "CLOSED_CODE",
+          "commits": "81da58e, 341d54e",
+          "automatedEvidence": "contextRoutingSemantics; systemPrompt",
+          "residualRisk": "浏览器意图路由仍需交互验收"
+        },
+        {
+          "id": 20,
+          "severity": "P2",
+          "classification": "CONFIRMED",
+          "component": "OCR 重调用",
+          "finding": "确认后调用遗漏 firestoreContext/onStatus",
+          "codeEvidence": "components/Chat/actionHandlers.js:60-63",
+          "remediationStatus": "CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING",
+          "commits": "341d54e, 3445b6e",
+          "automatedEvidence": "ocrContextInjection; ocrConfirmationCancellation",
+          "residualRisk": "OCR 确认、取消、会话隔离待浏览器验收"
+        },
+        {
+          "id": 21,
+          "severity": "P1",
+          "classification": "CONFIRMED",
+          "component": "Gemini 工具结果关联",
+          "finding": "同名调用按名称覆盖并回取最后结果",
+          "codeEvidence": "tools/channel.js:19,30-31; adapters/gemini.js:113-120",
+          "remediationStatus": "CODE_FIXED_PROVIDER_ACCEPTANCE_PENDING",
+          "commits": "b9df44f, 3445b6e, 40ef4dd",
+          "automatedEvidence": "geminiToolResultIdentity; toolResultChannel",
+          "residualRisk": "真实 Gemini 同名并行工具调用待验收"
+        },
+        {
+          "id": 22,
+          "severity": "P1",
+          "classification": "CONFIRMED",
+          "component": "一键分析 dispatch",
+          "finding": "analysisMode 调用不存在的 adapter.sendMessage",
+          "codeEvidence": "orchestrator.js:28; adapters 无 sendMessage",
+          "remediationStatus": "CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING",
+          "commits": "be600e9, f0d92e2, 7f904fc",
+          "automatedEvidence": "analysisDispatch; analysisCancellation; analysisModalIntegration",
+          "residualRisk": "开关继续 OFF，待四 Provider/浏览器原子验收"
+        },
+        {
+          "id": 23,
+          "severity": "—",
+          "classification": "ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE",
+          "component": "Archive V2 与 LLM",
+          "finding": "归档证据库当前不接入 LLM",
+          "codeEvidence": "src/services/dataArchiveV2/**; src/utils/ai/** 无查询路径",
+          "remediationStatus": "ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE",
+          "commits": "—",
+          "automatedEvidence": "pendingEvidenceDecisions; 静态架构复核",
+          "residualRisk": "等待所有者接受边界或批准按需只读接入"
+        }
+      ],
+      "batches": [
+        {
+          "order": 0,
+          "batch": "Batch 0",
+          "scope": "一键分析止血、provider-neutral single-shot 与安全 Prompt",
+          "codeState": "COMPLETE",
+          "acceptance": "RUNTIME_PENDING；功能开关 OFF"
+        },
+        {
+          "order": 1,
+          "batch": "Batch 1",
+          "scope": "伪指标禁用与 Prompt/handler 能力收敛",
+          "codeState": "COMPLETE",
+          "acceptance": "AUTOMATED_PASS"
+        },
+        {
+          "order": 2,
+          "batch": "Batch 2",
+          "scope": "相关性、风险、MACD、行情时间与状态传播",
+          "codeState": "COMPLETE",
+          "acceptance": "AUTOMATED_PASS"
+        },
+        {
+          "order": 3,
+          "batch": "Batch 3",
+          "scope": "工具 identity、能力过滤、缓存、freshness、取消与 OCR 隔离",
+          "codeState": "COMPLETE",
+          "acceptance": "AUTOMATED_PASS；UI_RUNTIME_PENDING"
+        },
+        {
+          "order": 4,
+          "batch": "Batch 4",
+          "scope": "EvidenceEnvelope、fail-closed、高风险工具原生证据与来源合同",
+          "codeState": "SAFE_SUBSET_COMPLETE",
+          "acceptance": "4.4 PARTIAL；4.5-4.7 OWNER/DEC BLOCKED"
+        },
+        {
+          "order": 5,
+          "batch": "Batch 5",
+          "scope": "差异门禁、闭环矩阵、运行验收合同与再审计",
+          "codeState": "AUTOMATED_COMPLETE",
+          "acceptance": "REAL_PROVIDER/BROWSER/DEPLOYMENT_PENDING"
+        }
+      ],
+      "validations": [
+        {
+          "order": 1,
+          "gate": "Vitest 全量串行",
+          "command": "rtk npx vitest run --no-file-parallelism --maxWorkers=1",
+          "result": "PASS",
+          "evidence": "93 files / 518 tests；Windows 环境分三批串行，保留 jsdom window.scrollTo 提示"
+        },
+        {
+          "order": 2,
+          "gate": "Vite 生产构建",
+          "command": "rtk npm run build",
+          "result": "PASS",
+          "evidence": "1871 modules；仅 >500 kB chunk 提示"
+        },
+        {
+          "order": 3,
+          "gate": "LLM file+rule ESLint",
+          "command": "rtk npm run lint:llm:regression",
+          "result": "PASS",
+          "evidence": "6 files / 14 errors / 0 warnings；均未超过固定基线"
+        },
+        {
+          "order": 4,
+          "gate": "LLM diff-aware ESLint",
+          "command": "rtk npm run lint:llm:diff -- --base d321069",
+          "result": "PASS",
+          "evidence": "37 changed files / 0 added-line errors"
+        },
+        {
+          "order": 5,
+          "gate": "全仓 ESLint",
+          "command": "rtk npm run lint",
+          "result": "BASELINE_NONZERO",
+          "evidence": "477 errors / 8 warnings；包含生成产物、临时补丁脚本和历史源码，不作为本批新增回归"
+        },
+        {
+          "order": 6,
+          "gate": "真实四 Provider",
+          "command": "见 docs/ai/LLM_RUNTIME_ACCEPTANCE.md",
+          "result": "PENDING",
+          "evidence": "本线程未调用真实 Gemini/DeepSeek/OpenAI/SiliconFlow"
+        },
+        {
+          "order": 7,
+          "gate": "应用浏览器交互",
+          "command": "见 docs/ai/LLM_RUNTIME_ACCEPTANCE.md",
+          "result": "PENDING",
+          "evidence": "未执行应用 UI、附件、取消、缓存与开关人工验收"
+        },
+        {
+          "order": 8,
+          "gate": "部署启用",
+          "command": "VITE_ENABLE_AI_ANALYSIS_REGENERATION",
+          "result": "BLOCKED",
+          "evidence": "功能开关保持 OFF；没有部署或推送授权"
+        }
+      ],
+      "pending_decisions": [
+        {
+          "order": 1,
+          "id": "DEC-01",
+          "subject": "targetAmount 语义",
+          "currentRuntime": "不改变现有语义",
+          "evidenceNeeded": "产品所有者确认目标总资产或累计盈利，并同步公式/UI/Prompt"
+        },
+        {
+          "order": 2,
+          "id": "DEC-02",
+          "subject": "北向 f136-f140 字段合同",
+          "currentRuntime": "MISSING_UNVERIFIED_FIELD_SEMANTICS",
+          "evidenceNeeded": "官方字典、单位、时点、交易/收盘样本、正负值和缺失规则"
+        },
+        {
+          "order": 3,
+          "id": "DEC-03",
+          "subject": "VR 历史源与 Archive V2 边界",
+          "currentRuntime": "MISSING_HISTORY_CONTRACT",
+          "evidenceNeeded": "选择旧集合补生命周期或 Archive V2 只读接入，批准迁移/回退/fixtures"
+        }
+      ]
+    }
+  },
+  "sources": [
+    {
+      "id": "matrix",
+      "label": "23 项整改闭环矩阵",
+      "path": "docs/ai/LLM_DATA_REMEDIATION_MATRIX.md",
+      "description": "逐项记录代码证据、提交、测试、运行时验收、残余风险和状态。"
+    },
+    {
+      "id": "runtime",
+      "label": "真实运行验收清单",
+      "path": "docs/ai/LLM_RUNTIME_ACCEPTANCE.md",
+      "description": "四 Provider、浏览器、数据源与原子启用门；当前均未执行。"
+    },
+    {
+      "id": "revision",
+      "label": "2026-08-12 修订审计基线",
+      "path": "artifacts/llm-data-audit-revision-2026-08-12/artifact.json",
+      "description": "23 项发现的修订来源。"
+    },
+    {
+      "id": "plans",
+      "label": "Batch 0-5 整改计划",
+      "path": "docs/superpowers/plans/2026-08-12-llm-remediation-index.md",
+      "description": "分批范围、依赖与退出门。"
+    },
+    {
+      "id": "quality",
+      "label": "可执行 ESLint 差异门禁",
+      "path": "config/quality/llm-eslint-baseline.json",
+      "description": "固定 d321069 的 file+rule 基线和 diff-aware 检查输入。"
+    },
+    {
+      "id": "report_method",
+      "label": "报告呈现方法",
+      "path": "scripts/audit/generate-llm-post-remediation.mjs",
+      "description": "报告仅绘制原始互斥分类数量柱状图；闭环状态、运行验收和残余风险仍以精确表格为准。"
+    }
+  ]
+}
