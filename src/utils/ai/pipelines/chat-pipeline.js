@@ -221,13 +221,17 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     maxRounds: maxLoops,
   });
 
+  const safePendingActions = terminationReason === 'NORMAL_COMPLETION'
+    ? allPendingActions
+    : [];
+
   if (finalReasoning) {
     console.groupCollapsed('%c🧠 [最终] 思考过程 ' + finalReasoning.length + ' chars', 'color: #a78bfa; font-weight: bold;');
     console.log(finalReasoning);
     console.groupEnd();
   }
 
-  debugLog('%c🏁 [Pipeline] 完成 | 总轮次=' + roundNum + ' | 输出=' + accumulatedContent.length + ' chars | 推理=' + accumulatedReasoning.length + ' chars | pendingActions=' + allPendingActions.length, 'color: #06b6d4; font-weight: bold;');
+  debugLog('%c🏁 [Pipeline] 完成 | 总轮次=' + roundNum + ' | 输出=' + accumulatedContent.length + ' chars | 推理=' + accumulatedReasoning.length + ' chars | pendingActions=' + safePendingActions.length, 'color: #06b6d4; font-weight: bold;');
 
   // 完整输出到 console（不截断）
   if (accumulatedContent.trim()) {
@@ -236,9 +240,9 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     console.groupEnd();
   }
 
-  if (allPendingActions.length > 0) {
-    debugLog('%c📋 [Pipeline] 待处理操作: ' + allPendingActions.length + ' 条', 'color: #f59e0b;');
-    for (const act of allPendingActions) {
+  if (safePendingActions.length > 0) {
+    debugLog('%c📋 [Pipeline] 待处理操作: ' + safePendingActions.length + ' 条', 'color: #f59e0b;');
+    for (const act of safePendingActions) {
       debugLog('  - ' + (act.toolType || '?') + ': ' + _truncate(JSON.stringify({ fundCode: act.fundCode, fundName: act.fundName, actionType: act.actionType, amount: act.amount }), 150));
     }
   }
@@ -247,7 +251,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     data,
     text: accumulatedContent,
     reasoning: accumulatedReasoning,
-    pendingActions: allPendingActions,
+    pendingActions: safePendingActions,
     roundNum,
     terminationReason,
     request,

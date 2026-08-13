@@ -134,6 +134,40 @@ describe('chat pipeline termination', () => {
     },
   );
 
+  it('blocks later write actions when an earlier decision input was incomplete', async () => {
+    const adapter = createAdapter([
+      toolResponse('missing-market'),
+      toolResponse('write-ledger'),
+      finalResponse('record it'),
+    ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{
+        id: data.id,
+        name: data.id === 'write-ledger' ? 'update_ledger' : 'get_macro_data',
+        args: {},
+      }]
+      : [];
+    const ctx = createCtx(3);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      const call = calls[0];
+      const isWrite = call.function.name === 'update_ledger';
+      channel.record(call.id, isWrite ? 'ready write' : 'missing market', isWrite ? [{ toolType: 'ledger' }] : [], call.function.name, {
+        evidence: [createStructuredEvidence({
+          status: isWrite ? 'READY' : 'MISSING',
+          source: 'test source', provenance: 'TEST', fetchedAt: '2026-08-13T07:00:00.000Z',
+          rawOrDerived: 'RAW', reason: isWrite ? null : 'MISSING_MARKET',
+          data: isWrite ? { action: 'write' } : null, evidenceType: 'TEXT',
+          qualityFlags: isWrite ? ['PENDING_USER_CONFIRMATION'] : ['MISSING_MARKET'],
+        })],
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
+    expect(result.pendingActions).toEqual([]);
+  });
+
   it('reports cancellation before rethrowing the provider error', async () => {
     const cancellation = Object.assign(new Error('cancelled'), { code: 'AI_REQUEST_CANCELLED' });
     const adapter = createAdapter([]);
