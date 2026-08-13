@@ -42,7 +42,7 @@ describe('fund metric safety boundaries', () => {
     expect(result.output).not.toMatch(/Sharpe|最大回撤|波动率/);
   });
 
-  it('fails closed for fund risk metrics until the return and drawdown algorithms are repaired', async () => {
+  it('fails closed before fetching when the explicit benchmark price type has no implemented source', async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
     const result = await HANDLER_MAP.get('get_fund_risk_metrics')({
@@ -54,11 +54,9 @@ describe('fund metric safety boundaries', () => {
       settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
     });
 
-    expect(result.output).toContain('DISABLED');
-    expect(result.output).toContain('当前算法不可靠');
-    expect(result.output).toContain('原始净值序列');
-    expect(result.output).toContain('日期对齐收益率、兼容基准和经测试的回撤逻辑');
-    expect(result.output).not.toMatch(/Beta|Alpha|Sharpe|最大回撤|恢复天数|跟踪误差|\bIR\b|击球区|仓位|选基/);
+    expect(result.output).toContain('MISSING_BENCHMARK_SOURCE');
+    expect(result.output).toContain('不会把价格指数冒充全收益指数');
+    expect(result.output).not.toMatch(/Beta:|Alpha\(年化\)|Sharpe\(|最大回撤:|跟踪误差\(年化\)/);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -79,9 +77,9 @@ describe('fund metric safety boundaries', () => {
 
     expect(comparison.function.description).toContain('至少20个同日区间收益率样本');
     expect(comparison.function.description).toContain('其他风险派生判断保持 DISABLED');
-    expect(risk.function.description).toContain('DISABLED');
-    expect(risk.function.description).toContain('日期对齐收益率、兼容基准和经测试的回撤逻辑');
-    expect(prompt).toContain('get_fund_risk_metrics(已禁用');
+    expect(risk.function.description).toContain('显式兼容基准');
+    expect(risk.function.description).toContain('缺合同、样本不足或来源不支持时返回 MISSING');
+    expect(prompt).toContain('get_fund_risk_metrics(仅在显式兼容');
     expect(prompt).not.toContain('get_fund_comparison(2-5只横向对比:收益/排名/回撤/波动率/费率/规模/经理/相关性矩阵)');
   });
 });

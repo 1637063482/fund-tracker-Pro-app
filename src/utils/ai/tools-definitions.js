@@ -393,7 +393,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_fund_risk_metrics",
-      description: "【基金风险派生指标：DISABLED】当前算法不可靠；仍可通过其他工具读取基金基础资料和明确来源的原始净值序列。只有完成日期对齐收益率、兼容基准和经测试的回撤逻辑后才能恢复。",
+      description: "使用显式兼容基准计算日期对齐收益率上的 Beta/Alpha/下行风险/跟踪误差/Sharpe，并计算峰谷回撤与恢复日。当前来源只支持 CN 价格指数或 ETF 价格基准；缺合同、样本不足或来源不支持时返回 MISSING。",
       parameters: {
         type: "object",
           properties: {

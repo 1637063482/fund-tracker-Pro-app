@@ -7,7 +7,7 @@ import { calculateMarketReviewOutcomes } from '../market-review-outcomes';
 import { buildMarketReviewDigest, selectLatestMarketReviews } from '../market-policy';
 import { RESULT_PROVENANCE, formatResultProvenance, labelResult } from '../result-provenance';
 import { resolveFundBenchmark } from '../benchmark-contract';
-import { calculatePearsonCorrelation } from '../metrics/risk';
+import { calculateBenchmarkRiskMetrics, calculatePearsonCorrelation } from '../metrics/risk';
 import { buildAlignedReturnSeries, priceLevelsToReturns } from '../metrics/series';
 import { collection, query, where, orderBy, limit, getDocs, getDoc, setDoc, doc } from 'firebase/firestore';
 import { themeColors, getThemeColor } from './colors';
@@ -1089,10 +1089,86 @@ const handleGetFundRiskMetrics = async (ctx) => {
       pendingActions: [],
     };
   }
-  return {
-    output: '【基金风险派生指标：DISABLED】\n原因：当前算法不可靠，尚未完成日期对齐收益率、兼容基准和经测试的回撤逻辑。\n仍可读取：基金基础资料和明确来源的原始净值序列。\n恢复条件：只有完成日期对齐收益率、兼容基准和经测试的回撤逻辑后才能恢复。',
-    pendingActions: [],
+  const benchmark = benchmarkContract.benchmark;
+  if (benchmark.market !== 'CN' || !['PRICE_INDEX', 'ETF_PRICE'].includes(benchmark.priceType)) {
+    return {
+      output: '【基金风险派生指标：MISSING】\n原因：MISSING_BENCHMARK_SOURCE。当前实现仅支持可由腾讯 K 线核验的 CN 价格指数或 ETF 价格基准；不会把价格指数冒充全收益指数，也不会跨市场猜测代理。',
+      pendingActions: [],
+    };
+  }
+
+  const unwrapResponse = async response => {
+    const payload = await response.json();
+    if (payload == null) return null;
+    if (typeof payload === 'string') return payload ? JSON.parse(payload) : null;
+    if (Object.hasOwn(payload, 'contents')) {
+      if (!payload.contents) return null;
+      return typeof payload.contents === 'string' ? JSON.parse(payload.contents) : payload.contents;
+    }
+    return payload;
   };
+
+  try {
+    const fundUrl = `https://api.fund.eastmoney.com/f10/lsjz?fundCode=${ctx.args.fundCode}&pageIndex=1&pageSize=160`;
+    const benchmarkUrl = `https://ifzq.gtimg.cn/appstock/app/kline/kline?param=${benchmark.code},day,,,160,`;
+    const proxyUrl = targetUrl => (ctx.settings.proxyMode === 'custom' && ctx.settings.customProxyUrl
+      ? buildProxyUrl(ctx.settings, targetUrl)
+      : buildAllOriginsUrl(targetUrl));
+    const [fundResponse, benchmarkResponse] = await Promise.all([
+      fetch(proxyUrl(fundUrl), { cache: 'no-store' }),
+      fetch(proxyUrl(benchmarkUrl), { cache: 'no-store' }),
+    ]);
+    const [fundPayload, benchmarkPayload] = await Promise.all([
+      unwrapResponse(fundResponse),
+      unwrapResponse(benchmarkResponse),
+    ]);
+    const fundPrices = (fundPayload?.Data?.LSJZList || []).map(item => ({
+      date: item.FSRQ,
+      value: Number(item.DWJZ),
+    }));
+    const benchmarkRows = benchmarkPayload?.data?.[benchmark.code]?.day
+      || benchmarkPayload?.data?.[benchmark.code]?.qfqday
+      || [];
+    const benchmarkPrices = benchmarkRows.map(row => ({ date: row[0], value: Number(row[2]) }));
+    if (fundPrices.length === 0 || benchmarkPrices.length === 0) {
+      return {
+        output: `【基金风险派生指标：MISSING】\n原因：MISSING_SOURCE_DATA。基金净值样本=${fundPrices.length}，基准样本=${benchmarkPrices.length}；不得输出伪精确数值。`,
+        pendingActions: [],
+      };
+    }
+
+    const metrics = calculateBenchmarkRiskMetrics(fundPrices, benchmarkPrices, {
+      minSamples: 20,
+      periodsPerYear: 252,
+      annualRiskFreeRate: 0.02,
+    });
+    if (metrics.status === 'MISSING') {
+      return {
+        output: `【基金风险派生指标：MISSING】\n原因：${metrics.reason}。同日收益率样本=${metrics.sampleSize}，最低要求=20；不得按数组位置对齐或补零。`,
+        pendingActions: [],
+      };
+    }
+
+    const drawdown = metrics.drawdown;
+    const recovery = drawdown.recoveryDate
+      ? `${drawdown.recoveryDate}（谷值后${drawdown.recoveryTradingDays}个交易日）`
+      : '未恢复';
+    const output = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}
+【基金 ${ctx.args.fundCode} 风险指标】
+状态：${metrics.status}${metrics.reason ? ` | 原因=${metrics.reason}` : ''}
+基准：${benchmark.code} | 市场=${benchmark.market} | 币种=${benchmark.currency} | 价格类型=${benchmark.priceType}
+方法：同日价格内连接→区间收益率 | 样本数: ${metrics.sampleSize} | 截至: ${metrics.asOf} | 日频252年化 | 年化无风险利率2%
+Beta: ${metrics.beta.toFixed(4)} | Alpha(年化): ${(metrics.alphaAnnualized * 100).toFixed(2)}%
+下行风险(年化): ${(metrics.downsideRiskAnnualized * 100).toFixed(2)}% | 跟踪误差(年化): ${(metrics.trackingErrorAnnualized * 100).toFixed(2)}%
+Sharpe(日频,252年化,样本标准差): ${metrics.sharpe.value.toFixed(4)}
+最大回撤: -${(drawdown.maxDrawdown * 100).toFixed(2)}% | 峰值=${drawdown.peakDate} | 谷值=${drawdown.troughDate} | 恢复=${recovery}`;
+    return { output, pendingActions: [] };
+  } catch (error) {
+    return {
+      output: `【基金风险派生指标：MISSING】\n原因：MISSING_SOURCE_DATA（${error.message}）。代理响应无法解包或来源为空；不得输出伪精确数值。`,
+      pendingActions: [],
+    };
+  }
 
 };
 

@@ -1,4 +1,6 @@
-// AI 基金分析共用的相关性与 Sharpe 纯计算函数
+// AI 基金分析共用的相关性、Sharpe、基准风险与回撤纯计算函数
+import { buildAlignedReturnSeries, normalizePriceSeries } from './series';
+
 const missing = (reason, sampleSize = 0, extra = {}) => ({
   status: 'MISSING',
   reason,
@@ -79,5 +81,121 @@ export const calculateAnnualizedSharpe = (input, {
     value: (meanExcessReturn / standardDeviation) * Math.sqrt(periodsPerYear),
     periodicRiskFreeRate,
     ...metadata,
+  };
+};
+
+export const calculateMaxDrawdown = input => {
+  const normalized = normalizePriceSeries(input, { minSamples: 1 });
+  const points = normalized.points;
+  if (points.length === 0) return missing('INSUFFICIENT_SAMPLES', 0, { maxDrawdown: null });
+
+  let peak = points[0];
+  let drawdownPeak = points[0];
+  let trough = points[0];
+  let troughIndex = 0;
+  let maxDrawdown = 0;
+  for (let index = 0; index < points.length; index += 1) {
+    const point = points[index];
+    if (point.value > peak.value) peak = point;
+    const drawdown = (peak.value - point.value) / peak.value;
+    if (drawdown > maxDrawdown) {
+      maxDrawdown = drawdown;
+      drawdownPeak = peak;
+      trough = point;
+      troughIndex = index;
+    }
+  }
+
+  let recoveryDate = maxDrawdown === 0 ? drawdownPeak.date : null;
+  let recoveryTradingDays = maxDrawdown === 0 ? 0 : null;
+  if (maxDrawdown > 0) {
+    for (let index = troughIndex + 1; index < points.length; index += 1) {
+      if (points[index].value >= drawdownPeak.value) {
+        recoveryDate = points[index].date;
+        recoveryTradingDays = index - troughIndex;
+        break;
+      }
+    }
+  }
+
+  const unrecovered = maxDrawdown > 0 && recoveryDate == null;
+  return {
+    status: unrecovered || normalized.status === 'DEGRADED' ? 'DEGRADED' : 'READY',
+    reason: unrecovered ? 'UNRECOVERED_DRAWDOWN' : normalized.reason,
+    sampleSize: points.length,
+    maxDrawdown,
+    peakDate: drawdownPeak.date,
+    troughDate: trough.date,
+    recoveryDate,
+    recoveryTradingDays,
+    qualityFlags: normalized.qualityFlags,
+    asOf: normalized.asOf,
+    method: 'HISTORICAL_PEAK_TO_TROUGH',
+  };
+};
+
+export const calculateBenchmarkRiskMetrics = (fundPrices, benchmarkPrices, {
+  minSamples = 20,
+  periodsPerYear = 252,
+  annualRiskFreeRate = 0.02,
+} = {}) => {
+  const aligned = buildAlignedReturnSeries(fundPrices, benchmarkPrices, { minSamples });
+  if (aligned.status === 'MISSING') {
+    return missing(aligned.reason, aligned.sampleSize, {
+      method: 'DATE_ALIGNED_INTERVAL_RETURNS',
+      drawdown: calculateMaxDrawdown(fundPrices),
+    });
+  }
+
+  const points = aligned.points;
+  const fundReturns = points.map(point => point.left);
+  const benchmarkReturns = points.map(point => point.right);
+  const fundMean = fundReturns.reduce((sum, value) => sum + value, 0) / points.length;
+  const benchmarkMean = benchmarkReturns.reduce((sum, value) => sum + value, 0) / points.length;
+  const benchmarkVariance = benchmarkReturns.reduce(
+    (sum, value) => sum + ((value - benchmarkMean) ** 2),
+    0,
+  ) / (points.length - 1);
+  if (benchmarkVariance === 0) {
+    return missing('ZERO_BENCHMARK_VARIANCE', points.length, {
+      method: 'DATE_ALIGNED_INTERVAL_RETURNS',
+      drawdown: calculateMaxDrawdown(fundPrices),
+    });
+  }
+
+  const covariance = points.reduce(
+    (sum, point) => sum + ((point.left - fundMean) * (point.right - benchmarkMean)),
+    0,
+  ) / (points.length - 1);
+  const beta = covariance / benchmarkVariance;
+  const periodicRiskFreeRate = ((1 + annualRiskFreeRate) ** (1 / periodsPerYear)) - 1;
+  const dailyAlpha = (fundMean - periodicRiskFreeRate) - beta * (benchmarkMean - periodicRiskFreeRate);
+  const excessReturns = points.map(point => point.left - point.right);
+  const trackingErrorAnnualized = sampleStandardDeviation(excessReturns) * Math.sqrt(periodsPerYear);
+  const downsideRiskAnnualized = Math.sqrt(
+    fundReturns.reduce((sum, value) => sum + (Math.min(value - periodicRiskFreeRate, 0) ** 2), 0) / fundReturns.length,
+  ) * Math.sqrt(periodsPerYear);
+  const sharpe = calculateAnnualizedSharpe(
+    points.map(point => ({ date: point.date, value: point.left })),
+    { minSamples, periodsPerYear, annualRiskFreeRate },
+  );
+  const drawdown = calculateMaxDrawdown(fundPrices);
+
+  return {
+    status: aligned.status === 'DEGRADED' || drawdown.status === 'DEGRADED' || sharpe.status === 'DEGRADED'
+      ? 'DEGRADED'
+      : 'READY',
+    reason: aligned.reason || drawdown.reason || sharpe.reason || null,
+    sampleSize: points.length,
+    asOf: aligned.asOf,
+    beta,
+    alphaAnnualized: dailyAlpha * periodsPerYear,
+    downsideRiskAnnualized,
+    trackingErrorAnnualized,
+    sharpe,
+    drawdown,
+    periodsPerYear,
+    annualRiskFreeRate,
+    method: 'DATE_ALIGNED_INTERVAL_RETURNS',
   };
 };

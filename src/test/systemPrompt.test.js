@@ -82,7 +82,8 @@ describe('market review system prompt', () => {
 
     expect(promptText).toContain('DISABLED');
     expect(promptText).toContain('不得用 execute_javascript、心算或改名近似重新构造');
-    expect(promptText).not.toMatch(/信用利差方向|利差收窄|利差走阔|MACD|DIF|DEA|金叉|死叉|背离|POC|\bVA\b|Value Area|筹码|NAV水平相关性|相关性：|\bBeta\b|\bSharpe\b|\bMDD\b|恢复天数|跟踪误差|信息比率|\bIR\b|\bAlpha\b/);
+    expect(promptText).not.toMatch(/信用利差方向|利差收窄|利差走阔|MACD|DIF|DEA|金叉|死叉|背离|POC|\bVA\b|Value Area|筹码|NAV水平相关性|相关性：|信息比率|\bIR\b/);
+    expect(promptText).toContain('至少20个同日收益率样本');
     expect(toolText).toContain('DISABLED');
     expect(toolText).toContain('不得重建任何已禁用的金融派生指标');
     expect(toolText).not.toMatch(/相关性计算|相关性分析/);
