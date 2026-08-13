@@ -7,6 +7,9 @@
         "dev": "vite",
         "build": "vite build",
         "lint": "eslint .",
+        "lint:llm:capture": "node scripts/quality/capture-eslint-baseline.mjs --scope config/quality/llm-eslint-scope.txt --output config/quality/llm-eslint-baseline.json --base-sha d321069f120c320bdef7c41acc45d5513b2b74e7",
+        "lint:llm:regression": "node scripts/quality/check-eslint-regression.mjs --scope config/quality/llm-eslint-scope.txt --baseline config/quality/llm-eslint-baseline.json",
+        "lint:llm:diff": "node scripts/quality/check-eslint-diff.mjs --base d321069f120c320bdef7c41acc45d5513b2b74e7 --scope config/quality/llm-eslint-scope.txt",
         "preview": "vite preview",
         "test": "vitest run",
         "test:watch": "vitest"
