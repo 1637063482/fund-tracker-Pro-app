@@ -12,7 +12,7 @@ const dailyBars = Array.from({ length: 120 }, (_, index) => {
 });
 
 describe('get_market_historical_intraday', () => {
-  it('keeps raw OHLCV, ATR, and RSI while disabling invalid MACD and volume-profile signals', async () => {
+  it('keeps raw OHLCV and validated indicators while disabling volume-profile signals', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       json: async () => ({ data: { sh000001: { day: dailyBars } } }),
     }));
@@ -22,24 +22,27 @@ describe('get_market_historical_intraday', () => {
       settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
     });
 
-    expect(result.output).toContain('DISABLED');
+    expect(result.output).toContain('POC/VA：DISABLED');
     expect(result.output).toContain('日线 OHLCV 不能解释为真实 volume-at-price');
     expect(result.output).toContain('ATR(14)');
     expect(result.output).toContain('RSI(14)');
     expect(result.output).toContain('MA20=');
     expect(result.output).toContain('逐根OHLC');
     expect(result.output).toContain('量');
-    expect(result.output).not.toMatch(/MACD|DIF|DEA|金叉|死叉|背离|POC|\bVA\b|Value Area|筹码|机构护盘/);
+    expect(result.output).toContain('MACD(12,26,9): READY');
+    expect(result.output).toContain('布林带(20,2): READY');
+    expect(result.output).not.toMatch(/Value Area|筹码|机构护盘/);
   });
 
   it('does not advertise disabled technical signals or request their reconstruction', () => {
     const tool = defineTools({}).find(item => item.function.name === 'get_market_historical_intraday');
     const prompt = buildFullSystemPrompt();
 
-    expect(tool.function.description).toContain('DISABLED');
+    expect(tool.function.description).toContain('POC/VA：DISABLED');
     expect(tool.function.description).toContain('原始 OHLCV、MA、ATR、RSI');
     expect(tool.function.description).toContain('日线 OHLCV 不能解释为真实 volume-at-price');
-    expect(prompt).not.toMatch(/MACD|DIF|DEA|金叉|死叉|背离|POC|\bVA\b|Value Area|筹码|机构护盘/);
+    expect(prompt).toContain('MACD 与布林带只有在工具明确返回 READY');
+    expect(prompt).not.toMatch(/Value Area|筹码|机构护盘/);
     expect(prompt).toContain('不得用 execute_javascript、心算或改名近似重新构造');
   });
 

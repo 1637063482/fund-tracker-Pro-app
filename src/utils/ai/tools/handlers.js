@@ -9,6 +9,7 @@ import { RESULT_PROVENANCE, formatResultProvenance, labelResult } from '../resul
 import { resolveFundBenchmark } from '../benchmark-contract';
 import { calculateBenchmarkRiskMetrics, calculatePearsonCorrelation } from '../metrics/risk';
 import { buildAlignedReturnSeries, priceLevelsToReturns } from '../metrics/series';
+import { calculateBollingerWindow, calculateMACD } from '../metrics/technical';
 import { collection, query, where, orderBy, limit, getDocs, getDoc, setDoc, doc } from 'firebase/firestore';
 import { themeColors, getThemeColor } from './colors';
 
@@ -417,9 +418,22 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
           output += `ATR(14): ${atrInfo.atr.toFixed(3)} (${atrInfo.atrPct.toFixed(2)}%) | 1.5×ATR=${(atrInfo.atr * 1.5).toFixed(3)}\n`;
           output += `RSI(14): ${rsiInfo.rsi} | 近5根: [${rsiInfo.recentRSI.join(', ')}]\n`;
         }
+        const closes = bars.map(bar => bar.close);
+        const macd = calculateMACD(closes);
+        const bollinger = calculateBollingerWindow(closes, { window: 20, multiplier: 2 });
+        if (macd.status === 'READY') {
+          output += `MACD(12,26,9): READY | DIF=${macd.latest.dif.toFixed(4)} | DEA=${macd.latest.dea.toFixed(4)} | 柱=${macd.latest.histogram.toFixed(4)} | 样本=${macd.sampleSize} | 暖机=${macd.warmupSamples} | asOf=${bars.at(-1).date}\n`;
+        } else {
+          output += `MACD(12,26,9): ${macd.status}(${macd.reason}) | 样本=${macd.sampleSize} | 暖机=${macd.warmupSamples}\n`;
+        }
+        if (bollinger.status === 'READY') {
+          output += `布林带(20,2): READY | 中=${bollinger.middle.toFixed(4)} | 上=${bollinger.upper.toFixed(4)} | 下=${bollinger.lower.toFixed(4)} | 窗口=${bollinger.window} | asOf=${bars.at(-1).date}\n`;
+        } else {
+          output += `布林带(20,2): ${bollinger.status}(${bollinger.reason}) | 样本=${bollinger.sampleSize} | 窗口=${bollinger.window}\n`;
+        }
       }
 
-      output += '\n【未经验证技术派生判断：DISABLED】\n原因：当前派生算法未通过可靠性验证；日线 OHLCV 不能解释为真实 volume-at-price。\n恢复条件：只有完成独立算法验证，并接入或验证逐笔/价位成交量数据后才能恢复。\n';
+      output += '\n【POC/VA：DISABLED】\n原因：日线 OHLCV 不能解释为真实 volume-at-price。\n恢复条件：只有接入或验证逐笔/价位成交量数据后才能恢复；不得把按收盘价归集的成交量近似称为市场 POC/VA。\n';
 
       // 逐根 OHLC（只展示最近 30 根，控制输出长度）
       const showBars = bars.slice(-30);

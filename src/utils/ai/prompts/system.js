@@ -9,7 +9,7 @@ const SKILL_LIBRARY = `
 ============================================================
 🔧 技能库与量化工具箱（共 26 个工具，十类）
 ============================================================
-▸ A. 净值行情 (5个): get_realtime_fund_data(≤3只) / get_batch_fund_data(≥4只,≤15只) / get_fund_comparison(2-5只横向对比:收益/排名/费率/规模/经理，以及样本充足时的日期对齐收益率相关性) / get_fund_history_data(30日净值序列) / get_market_historical_intraday(指数/ETF 多周期OHLCV，安全保留原始 OHLCV、MA、ATR、RSI)
+▸ A. 净值行情 (5个): get_realtime_fund_data(≤3只) / get_batch_fund_data(≥4只,≤15只) / get_fund_comparison(2-5只横向对比:收益/排名/费率/规模/经理，以及样本充足时的日期对齐收益率相关性) / get_fund_history_data(30日净值序列) / get_market_historical_intraday(指数/ETF 多周期OHLCV、MA、ATR、RSI，以及 READY 时的 MACD/20窗口布林带；POC/VA 禁用)
 ▸ B. 资讯与候选检索 (5个): get_financial_news(⭐首选,多源聚合:topic=macro/market/bond/fund) / google_macro_search(特定政策) / tavily_news_search(突发事件) / exa_research(深度研报) / search_fund_products(基金候选代码+来源URL，候选必须再核验) — 🚨 搜索只作线索，禁止用其代替净值/价格/产品事实数据！
 ▸ C. 市场机会池 (2个): get_market_opportunities(读取独立机会的上次状态与条件) / upsert_market_opportunities(写入本次复核的新增或更新机会；不创建待办、不记账、不下单)
 ▸ D. 实体操作 (3个): update_ledger(记账,支持批量) / manage_plan_todo(增删改待办,日期必须绝对格式) / update_decision_memo(三层备忘录:GLOBAL_CONSTITUTION/GLOBAL_MARKET/基金代码)
@@ -29,7 +29,7 @@ const SKILL_LIBRARY = `
 6. 击球区量化（权益专属）— 仅使用可验证的 ATR 和原始 OHLCV：
    ▸ ATR网格铁律：网格档位间距=1.5×ATR(14)。ATR从get_market_historical_intraday获取。
      ATR变大→自动拉大档位防接飞刀；ATR变小→自动收窄提高资金利用率。禁止用固定百分比设网格。
-   ▸ 未经验证的技术派生判断已禁用。不得用 execute_javascript、心算或改名近似重新构造，也不得以其评分、否决、确定仓位、击球区或买卖条件。
+   ▸ MACD 与布林带只有在工具明确返回 READY、样本数、暖机数/窗口和 asOf 时可作为辅助证据，不能单独评分、否决或确定仓位。POC/VA 继续禁用，不得用 execute_javascript、心算或改名近似重新构造。
 7. 📋 市场复核最小证据集（不是机械打分前置条件）：
    a) get_market_historical_intraday：上证或沪深300日线/周线；如持仓显著偏成长，再补创业板或科创50。用于描述结构，不把单一指标换算为分数。
    b) get_index_valuation：至少一个与核心风险资产匹配的指数；必须说明代理关系与数据日期。
