@@ -21,7 +21,7 @@ const fundProfile = (code, name) => ({
 const navHistory = Array.from({ length: 30 }, (_, index) => ({ FSRQ: `2026-07-${String(index + 1).padStart(2, '0')}`, DWJZ: String(1 + index / 100) }));
 
 describe('fund metric safety boundaries', () => {
-  it('keeps base fund fields while withholding the invalid correlation matrix and derived allocation judgment', async () => {
+  it('keeps base fund fields while replacing invalid correlation with date-aligned return correlation', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => ({
       json: async () => (url.includes('danjuanfunds.com')
         ? (url.includes('000001') ? fundProfile('000001', '基金甲') : fundProfile('000002', '基金乙'))
@@ -37,9 +37,9 @@ describe('fund metric safety boundaries', () => {
     expect(result.output).toContain('最新净值');
     expect(result.output).toContain('申购费率');
     expect(result.output).toContain('DISABLED');
-    expect(result.output).toContain('NAV 水平或数组位置对齐');
-    expect(result.output).toContain('日期对齐收益率、兼容基准和经测试的回撤逻辑');
-    expect(result.output).not.toMatch(/相关性矩阵|Sharpe|最大回撤|波动率/);
+    expect(result.output).toContain('日期对齐收益率相关性矩阵');
+    expect(result.output).not.toContain('NAV 水平或数组位置对齐');
+    expect(result.output).not.toMatch(/Sharpe|最大回撤|波动率/);
   });
 
   it('fails closed for fund risk metrics until the return and drawdown algorithms are repaired', async () => {
@@ -73,8 +73,8 @@ describe('fund metric safety boundaries', () => {
     const risk = tools.find(tool => tool.function.name === 'get_fund_risk_metrics');
     const prompt = buildFullSystemPrompt();
 
-    expect(comparison.function.description).toContain('DISABLED');
-    expect(comparison.function.description).toContain('日期对齐收益率');
+    expect(comparison.function.description).toContain('至少20个同日区间收益率样本');
+    expect(comparison.function.description).toContain('其他风险派生判断保持 DISABLED');
     expect(risk.function.description).toContain('DISABLED');
     expect(risk.function.description).toContain('日期对齐收益率、兼容基准和经测试的回撤逻辑');
     expect(prompt).toContain('get_fund_risk_metrics(已禁用');

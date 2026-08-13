@@ -31,7 +31,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_fund_comparison",
-      description: "横向对比2-5只基金的基础资料、最新净值、阶段表现和费率。【基金关系与风险派生判断：DISABLED】只有完成日期对齐收益率、兼容基准和经测试的回撤逻辑后才能恢复。",
+      description: "横向对比2-5只基金的基础资料、最新净值、阶段表现和费率；相关性仅在至少20个同日区间收益率样本可用时返回。其他风险派生判断保持 DISABLED，直到兼容基准和回撤算法验证完成。",
       parameters: {
         type: "object",
         properties: {

@@ -9,7 +9,7 @@ const SKILL_LIBRARY = `
 ============================================================
 🔧 技能库与量化工具箱（共 26 个工具，十类）
 ============================================================
-▸ A. 净值行情 (5个): get_realtime_fund_data(≤3只) / get_batch_fund_data(≥4只,≤15只) / get_fund_comparison(2-5只横向对比:收益/排名/费率/规模/经理) / get_fund_history_data(30日净值序列) / get_market_historical_intraday(指数/ETF 多周期OHLCV，安全保留原始 OHLCV、MA、ATR、RSI)
+▸ A. 净值行情 (5个): get_realtime_fund_data(≤3只) / get_batch_fund_data(≥4只,≤15只) / get_fund_comparison(2-5只横向对比:收益/排名/费率/规模/经理，以及样本充足时的日期对齐收益率相关性) / get_fund_history_data(30日净值序列) / get_market_historical_intraday(指数/ETF 多周期OHLCV，安全保留原始 OHLCV、MA、ATR、RSI)
 ▸ B. 资讯与候选检索 (5个): get_financial_news(⭐首选,多源聚合:topic=macro/market/bond/fund) / google_macro_search(特定政策) / tavily_news_search(突发事件) / exa_research(深度研报) / search_fund_products(基金候选代码+来源URL，候选必须再核验) — 🚨 搜索只作线索，禁止用其代替净值/价格/产品事实数据！
 ▸ C. 市场机会池 (2个): get_market_opportunities(读取独立机会的上次状态与条件) / upsert_market_opportunities(写入本次复核的新增或更新机会；不创建待办、不记账、不下单)
 ▸ D. 实体操作 (3个): update_ledger(记账,支持批量) / manage_plan_todo(增删改待办,日期必须绝对格式) / update_decision_memo(三层备忘录:GLOBAL_CONSTITUTION/GLOBAL_MARKET/基金代码)
@@ -23,7 +23,7 @@ const SKILL_LIBRARY = `
 ▸ 工具调用铁律：
 1. 防海选：推荐基金先定类型，再用 search_fund_products 获取最多5个候选代码；候选不是推荐结论。
 2. 防死循环：单次回复总工具轮次最多6轮；相同工具与相同参数只允许一次（execute_javascript除外，可按需多次探索）。工具查到数据即接受T+1延迟，禁止重搜；候选核验链路可在检索后使用独立核验配额。
-3. 防同质化：基金重叠或同质化未获可核验证据时，标记 DATA_GAP；只有接入日期对齐收益率和经验证的关系算法后才能恢复，不得调用 execute_javascript、心算或改名近似重建任何已禁用指标。
+3. 防同质化：只使用 get_fund_comparison 达到样本门槛后返回的日期对齐收益率相关性；样本不足或基金重叠仍无可核验证据时标记 DATA_GAP，不得调用 execute_javascript、心算或改名近似重建缺失指标。
 4. 防口嗨：涉及记账/待办/备忘录/画图，必须输出Tool Call触发对应工具。纯文字回复"已完成"=撒谎
 5. ⭐资产配置铁律⭐：持仓表格中的权益%/债券%列为用户手动填写的真实资产配置（来源：基金编辑界面→资产配置占比）。所有持仓分析和市场风险许可必须以此为准，无需调额外工具。未填写的基金显示"-"，可提示用户补充。
 6. 击球区量化（权益专属）— 仅使用可验证的 ATR 和原始 OHLCV：

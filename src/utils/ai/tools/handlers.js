@@ -6,6 +6,8 @@ import { fetchFinancialNews } from '../financial-news';
 import { calculateMarketReviewOutcomes } from '../market-review-outcomes';
 import { buildMarketReviewDigest, selectLatestMarketReviews } from '../market-policy';
 import { RESULT_PROVENANCE, formatResultProvenance, labelResult } from '../result-provenance';
+import { calculatePearsonCorrelation } from '../metrics/risk';
+import { buildAlignedReturnSeries, priceLevelsToReturns } from '../metrics/series';
 import { collection, query, where, orderBy, limit, getDocs, getDoc, setDoc, doc } from 'firebase/firestore';
 import { themeColors, getThemeColor } from './colors';
 
@@ -192,7 +194,53 @@ const handleGetFundComparison = async (ctx) => {
     output += `近1年 | ${validFunds.map(f=>(f.returns.y1>0?'+':'')+f.returns.y1.toFixed(2)+'%').join(' | ')}\n`;
     output += `近3年 | ${validFunds.map(f=>(f.returns.y3>0?'+':'')+f.returns.y3.toFixed(2)+'%').join(' | ')}\n`;
     output += `申购费率 | ${validFunds.map(f=>f.subscribeFee).join(' | ')}\n`;
-    output += '\n【未经验证基金派生判断：DISABLED】\n原因：当前算法使用 NAV 水平或数组位置对齐，不能支持基金间关系、分散度或风险决策。\n仍可读取：基金基础资料、最新净值、阶段表现和费率。\n恢复条件：只有完成日期对齐收益率、兼容基准和经测试的回撤逻辑后才能恢复。\n';
+
+    const histories = new Map(await Promise.all(validFunds.map(async fund => {
+      try {
+        const targetUrl = `https://api.fund.eastmoney.com/f10/lsjz?fundCode=${fund.code}&pageIndex=1&pageSize=30`;
+        const fetchUrl = ctx.settings.proxyMode === 'custom' && ctx.settings.customProxyUrl
+          ? buildProxyUrl(ctx.settings, targetUrl)
+          : buildAllOriginsUrl(targetUrl);
+        const response = await fetch(fetchUrl, { cache: 'no-store' });
+        const payload = await response.json();
+        const actualData = ctx.settings.proxyMode === 'custom'
+          ? payload
+          : JSON.parse(payload.contents);
+        const series = (actualData?.Data?.LSJZList || []).map(item => ({
+          date: item.FSRQ,
+          value: Number(item.DWJZ),
+        }));
+        return [fund.code, series];
+      } catch {
+        return [fund.code, []];
+      }
+    })));
+    const correlationCache = new Map();
+    const getCorrelation = (leftCode, rightCode) => {
+      const key = [leftCode, rightCode].sort().join(':');
+      if (!correlationCache.has(key)) {
+        const aligned = buildAlignedReturnSeries(histories.get(leftCode), histories.get(rightCode), { minSamples: 20 });
+        correlationCache.set(key, calculatePearsonCorrelation(aligned, { minSamples: 20 }));
+      }
+      return correlationCache.get(key);
+    };
+    output += '\n【日期对齐收益率相关性矩阵】\n';
+    output += `代码 | ${validFunds.map(fund => fund.code).join(' | ')}\n`;
+    output += `---|${validFunds.map(() => '---').join('|')}\n`;
+    for (const rowFund of validFunds) {
+      const cells = validFunds.map(columnFund => {
+        if (rowFund.code === columnFund.code) {
+          const sampleSize = priceLevelsToReturns(histories.get(rowFund.code), { minSamples: 1 }).sampleSize;
+          return `1.000 (样本=${sampleSize})`;
+        }
+        const correlation = getCorrelation(rowFund.code, columnFund.code);
+        return correlation.value == null
+          ? `MISSING(${correlation.reason},样本=${correlation.sampleSize})`
+          : `${correlation.value.toFixed(3)} (样本=${correlation.sampleSize},截至=${correlation.asOf})`;
+      });
+      output += `${rowFund.code} | ${cells.join(' | ')}\n`;
+    }
+    output += '\n【其他未经验证基金风险派生判断：DISABLED】\n原因：尚未完成兼容基准合同和经测试的回撤逻辑。\n仍可读取：基金基础资料、最新净值、阶段表现、费率和达到样本门槛的日期对齐收益率相关性。\n恢复条件：只有完成兼容基准和风险算法验证后才能恢复。\n';
     return { output, pendingActions: [] };
   } catch (e) {
     return { output: '基金对比引擎异常: ' + e.message, pendingActions: [] };
