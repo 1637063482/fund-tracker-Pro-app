@@ -5,7 +5,7 @@
     "surface": "report",
     "title": "Fund Tracker Pro LLM 数据整改再审计（2026-08-14）",
     "description": "以 PortfolioChat 普通投资助手为主验收对象，对 23 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。",
-    "generatedAt": "2026-08-13T16:38:13.146Z",
+    "generatedAt": "2026-08-13T17:17:26.998Z",
     "blocks": [
       {
         "id": "title",
@@ -15,12 +15,12 @@
       {
         "id": "technical_summary",
         "type": "markdown",
-        "body": "## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n23 项发现的分类仍为 **20 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。20 项代码缺陷均已在代码边界关闭或安全禁用；全量 **93 files / 518 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。"
+        "body": "## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n23 项发现的分类仍为 **20 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。20 项代码缺陷均已在代码边界关闭或安全禁用；全量 **94 files / 525 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。"
       },
       {
         "id": "status_heading",
         "type": "markdown",
-        "body": "## 20 项代码风险已被隔离，3 项决策边界仍保持显式未完成\n\n“代码关闭”包括修正确定性算法和 fail-closed/禁用不可靠能力。它不代表真实信用利差、VIX、VR、北向字段或 POC/VA 数据产品已经恢复。"
+        "body": "## 20 项代码风险已被隔离，3 项决策边界仍保持显式未完成\n\n“代码关闭”包括修正确定性算法和 fail-closed/禁用不可靠能力。它不代表真实信用利差、VIX、北向字段或 POC/VA 数据产品已经恢复；实时 VR 仅在外部两指数同日成交额与至少 20 个前置交易日完整对齐时可用。"
       },
       {
         "id": "classification_chart_block",
@@ -85,12 +85,12 @@
       {
         "id": "methodology",
         "type": "markdown",
-        "body": "## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 93 文件测试、生产构建和两种 ESLint 差异门禁。\n\n本报告仅绘制 23 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。`CLOSED`、`SAFE_DISABLED`、`PENDING` 和残余风险的差异仍以精确表格为准，避免造成“20 项能力已恢复”的误读。"
+        "body": "## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 94 文件测试、生产构建和两种 ESLint 差异门禁。\n\n本报告仅绘制 23 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。`CLOSED`、`SAFE_DISABLED`、`PENDING` 和残余风险的差异仍以精确表格为准，避免造成“20 项能力已恢复”的误读。"
       },
       {
         "id": "limitations",
         "type": "markdown",
-        "body": "## 限制：报告可用于继续验收，不能作为生产启用证明\n\n- 未调用真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容 API。\n- 未验证浏览器中的附件、取消、缓存、同名工具、暗色/窄屏和一键分析交互。\n- 未写入测试 Firestore，未部署，未推送，也未开启重新生成开关。\n- VR、北向、Archive V2、真实信用利差/VIX/公告/基金持仓仍受决策或新数据产品约束。\n- 8.9 文件仅称重建/修订历史快照；输入 SHA-256 已记录，不称不可变原件。\n- 23 是当前 HEAD 的工作基线，不是审计最终封顶数量。"
+        "body": "## 限制：报告可用于继续验收，不能作为生产启用证明\n\n- 未调用真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容 API。\n- 未验证浏览器中的附件、取消、缓存、同名工具、暗色/窄屏和一键分析交互。\n- 未写入测试 Firestore，未部署，未推送，也未开启重新生成开关。\n- 旧归档 VR、北向、Archive V2、真实信用利差/VIX/公告/基金持仓仍受决策或新数据产品约束；实时 VR 已接入东方财富两指数历史成交额，但仍需真实运行抽样。\n- 8.9 文件仅称重建/修订历史快照；输入 SHA-256 已记录，不称不可变原件。\n- 23 是当前 HEAD 的工作基线，不是审计最终封顶数量。"
       },
       {
         "id": "next_steps",
@@ -121,7 +121,7 @@
             "tables_used": [
               "artifact_snapshot.classification_counts"
             ],
-            "executed_at": "2026-08-13T16:38:13.146Z",
+            "executed_at": "2026-08-13T17:17:26.998Z",
             "language": "sql"
           }
         },
@@ -154,7 +154,7 @@
             "tables_used": [
               "artifact_snapshot.status_summary"
             ],
-            "executed_at": "2026-08-13T16:38:13.146Z",
+            "executed_at": "2026-08-13T17:17:26.998Z",
             "language": "sql"
           }
         },
@@ -201,7 +201,7 @@
             "tables_used": [
               "artifact_snapshot.inputs"
             ],
-            "executed_at": "2026-08-13T16:38:13.146Z",
+            "executed_at": "2026-08-13T17:17:26.998Z",
             "language": "sql"
           }
         },
@@ -245,7 +245,7 @@
             "tables_used": [
               "artifact_snapshot.findings"
             ],
-            "executed_at": "2026-08-13T16:38:13.146Z",
+            "executed_at": "2026-08-13T17:17:26.998Z",
             "language": "sql"
           }
         },
@@ -312,7 +312,7 @@
             "tables_used": [
               "artifact_snapshot.batches"
             ],
-            "executed_at": "2026-08-13T16:38:13.146Z",
+            "executed_at": "2026-08-13T17:17:26.998Z",
             "language": "sql"
           }
         },
@@ -359,7 +359,7 @@
             "tables_used": [
               "artifact_snapshot.validations"
             ],
-            "executed_at": "2026-08-13T16:38:13.146Z",
+            "executed_at": "2026-08-13T17:17:26.998Z",
             "language": "sql"
           }
         },
@@ -406,7 +406,7 @@
             "tables_used": [
               "artifact_snapshot.pending_decisions"
             ],
-            "executed_at": "2026-08-13T16:38:13.146Z",
+            "executed_at": "2026-08-13T17:17:26.998Z",
             "language": "sql"
           }
         },
@@ -479,7 +479,7 @@
   },
   "snapshot": {
     "version": 1,
-    "generatedAt": "2026-08-13T16:38:13.146Z",
+    "generatedAt": "2026-08-13T17:17:26.998Z",
     "status": "ready",
     "datasets": {
       "status_summary": [
@@ -533,7 +533,7 @@
         {
           "order": 1,
           "item": "audited HEAD",
-          "value": "e434d8381c8ce791ae3040aaafa106ace5c33f59",
+          "value": "3c1770fa179c83cd6d85c06a20798fca4348c151",
           "note": "生成 artifact 前的已提交代码与文档基线"
         },
         {
@@ -552,7 +552,7 @@
           "order": 4,
           "item": "dirty paths before generation",
           "value": "(clean)",
-          "note": "产物生成前工作树状态；预期输出 artifacts/llm-data-audit-post-remediation-2026-08-14/report.html 不计入输入脏路径"
+          "note": "产物生成前工作树状态；预期输出 artifacts/llm-data-audit-post-remediation-2026-08-14/artifact.json 与 artifacts/llm-data-audit-post-remediation-2026-08-14/report.html 不计入输入脏路径"
         },
         {
           "order": 5,
@@ -599,10 +599,10 @@
           "component": "债券/信用利差",
           "finding": "用企业债指数涨跌幅减国债指数涨跌幅并命名信用利差",
           "codeEvidence": "tools/handlers.js:944-948",
-          "remediationStatus": "SAFE_DISABLED",
-          "commits": "0da661b, 40ef4dd",
-          "automatedEvidence": "fundMetricSafety; highRiskEvidenceMigration",
-          "residualRisk": "真实信用利差 bp 数据源仍需独立 RFC"
+          "remediationStatus": "STRUCTURED_SOURCE_IMPLEMENTED_RUNTIME_AND_LICENSE_REVIEW_PENDING",
+          "commits": "52de7f9, 40ef4dd",
+          "automatedEvidence": "bondCreditSpread; bondCreditSpreadWorker; bondMarketTool",
+          "residualRisk": "CCDC Worker 部署、真实运行验收与公开页面衍生使用许可仍待确认"
         },
         {
           "id": 2,
@@ -743,10 +743,10 @@
           "component": "历史成交额/VR",
           "finding": "旧集合未验证正式收盘即可进入 5/20 日历史",
           "codeEvidence": "market-snapshot.js:423-455",
-          "remediationStatus": "SAFE_DISABLED_OWNER_DECISION_PENDING",
-          "commits": "707d24f, 40ef4dd",
-          "automatedEvidence": "fundMetricSafety; pendingEvidenceDecisions",
-          "residualRisk": "DEC-03 未选择旧快照补合同或 Archive V2"
+          "remediationStatus": "EXTERNAL_HISTORY_IMPLEMENTED_ARCHIVE_CONTRACT_PENDING",
+          "commits": "707d24f, 40ef4dd, dbed20d",
+          "automatedEvidence": "fundMetricSafety; pendingEvidenceDecisions; turnoverHistory",
+          "residualRisk": "实时 VR 使用东方财富两指数同日历史成交额；旧快照/Archive V2 仍待 DEC-03 决策"
         },
         {
           "id": 14,
@@ -919,7 +919,7 @@
           "gate": "Vitest 全量串行",
           "command": "rtk npx vitest run --no-file-parallelism --maxWorkers=1",
           "result": "PASS",
-          "evidence": "93 files / 518 tests；Windows 环境分三批串行，保留 jsdom window.scrollTo 提示"
+          "evidence": "94 files / 525 tests；Windows 环境串行运行，保留 jsdom window.scrollTo 提示"
         },
         {
           "order": 2,
