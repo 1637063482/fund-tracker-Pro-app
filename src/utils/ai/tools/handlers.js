@@ -887,6 +887,12 @@ const handleGetBondMarketData = async (ctx) => {
 // 工具 19: 宏观指标
 // ============================================================================
 const handleGetMacroData = async (ctx) => {
+  const fetchStartedAt = new Date().toISOString();
+  const parseMacroPayload = raw => {
+    const parsed = JSON.parse(raw);
+    if (parsed?.contents == null) return parsed;
+    return typeof parsed.contents === 'string' ? JSON.parse(parsed.contents) : parsed.contents;
+  };
   try {
     const indicators = [];
     try {
@@ -895,9 +901,9 @@ const handleGetMacroData = async (ctx) => {
       if (ctx.settings.proxyMode !== 'custom' || !ctx.settings.customProxyUrl) fetchUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(cpiUrl)}`;
       const res = await fetch(fetchUrl, { cache: 'no-store' });
       const raw = await res.text();
-      let d; try { d=JSON.parse(raw); } catch(e) { if(raw.includes('contents')){ const w=JSON.parse(raw); d=typeof w.contents==='string'?JSON.parse(w.contents):w.contents; } }
+      const d = parseMacroPayload(raw);
       const item = d?.result?.data?.[0];
-      if (item) indicators.push(`CPI 同比: ${item.NATIONAL_SAME||item.CPI_GR||item.CPI_SAME||'未知'}% | 日期: ${item.REPORT_DATE||'未知'}`);
+      if (item) indicators.push(`CPI同比: ${item.NATIONAL_SAME||item.CPI_GR||item.CPI_SAME||'未知'} | 单位=% | 频率=MONTHLY | 来源=Eastmoney RPT_ECONOMY_CPI | 观测期=${item.REPORT_DATE||'MISSING'} | 来源发布时间=MISSING`);
     } catch(e) {}
     try {
       const pmiUrl = `https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1`;
@@ -905,12 +911,13 @@ const handleGetMacroData = async (ctx) => {
       if (ctx.settings.proxyMode !== 'custom' || !ctx.settings.customProxyUrl) fetchUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(pmiUrl)}`;
       const res = await fetch(fetchUrl, { cache: 'no-store' });
       const raw = await res.text();
-      let d; try { d=JSON.parse(raw); } catch(e) { if(raw.includes('contents')){ const w=JSON.parse(raw); d=typeof w.contents==='string'?JSON.parse(w.contents):w.contents; } }
+      const d = parseMacroPayload(raw);
       const item = d?.result?.data?.[0];
-      if (item) { const pmi = parseFloat(item.PMI_GR||item.PMI||item.MAKE_INDEX||item.MANUFACTURING_PMI); if (!isNaN(pmi)) indicators.push(`制造业 PMI: ${pmi} | ${pmi>50?'扩张':pmi<50?'收缩':'荣枯线'} | 日期: ${item.REPORT_DATE||'未知'}`); }
+      if (item) { const pmi = parseFloat(item.PMI_GR||item.PMI||item.MAKE_INDEX||item.MANUFACTURING_PMI); if (!isNaN(pmi)) indicators.push(`制造业PMI: ${pmi} | 单位=INDEX_POINT | 频率=MONTHLY | 来源=Eastmoney RPT_ECONOMY_PMI | 观测期=${item.REPORT_DATE||'MISSING'} | 来源发布时间=MISSING | 状态=${pmi>50?'扩张':pmi<50?'收缩':'荣枯线'}`); }
     } catch(e) {}
     indicators.push('M2/社融/LPR：请读取本轮【预计算量化数据快照】；若状态为 MISSING/DEGRADED，必须原样报告 DATA_GAP，不得用搜索结果或心算补齐。');
-    return { output: `【宏观经济指标快照】\n\n${indicators.join('\n\n')}\n\n📌 CPI<2%=低通胀 | PMI>50=经济扩张`, pendingActions: [] };
+    const requestCompletedAt = new Date().toISOString();
+    return { output: `【宏观经济指标快照】\n抓取开始=${fetchStartedAt} | 请求完成=${requestCompletedAt}\n\n${indicators.join('\n\n')}\n\n📌 CPI<2%=低通胀 | PMI>50=经济扩张`, pendingActions: [] };
   } catch (e) {
     return { output: '宏观数据获取失败: ' + e.message, pendingActions: [] };
   }

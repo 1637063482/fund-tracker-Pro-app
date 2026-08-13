@@ -1,0 +1,117 @@
+// 行情快照的时间语义、完整性传播、宏观元数据与 VR 历史合同测试
+import { describe, expect, it, vi } from 'vitest';
+
+// ---
+import {
+  createDatasetStatus,
+  createMacroIndicatorRecord,
+  createTurnoverFeaturesWithHistoryContract,
+  deriveQuantitativeSnapshotStatus,
+  formatQuantitativeSnapshot,
+} from '../utils/ai/market-snapshot';
+import { HANDLER_MAP } from '../utils/ai/tools/handlers';
+
+describe('market snapshot status and time contracts', () => {
+  it('keeps trading date, observation, fetch start, and completion timestamps distinct', () => {
+    const dataset = createDatasetStatus('READY', {
+      tradingDate: '2026-08-13',
+      observedAt: '2026-08-13T06:59:58.000Z',
+      fetchStartedAt: '2026-08-13T07:00:00.000Z',
+      requestCompletedAt: '2026-08-13T07:00:01.000Z',
+      publishedAt: null,
+    });
+
+    expect(dataset).toMatchObject({
+      tradingDate: '2026-08-13',
+      observedAt: '2026-08-13T06:59:58.000Z',
+      fetchStartedAt: '2026-08-13T07:00:00.000Z',
+      requestCompletedAt: '2026-08-13T07:00:01.000Z',
+      publishedAt: null,
+    });
+  });
+
+  it('propagates child failures into the aggregate status', () => {
+    expect(deriveQuantitativeSnapshotStatus({
+      market: createDatasetStatus('READY'),
+      turnover: createDatasetStatus('READY'),
+      macro: createDatasetStatus('MISSING'),
+    })).toBe('DEGRADED');
+    expect(deriveQuantitativeSnapshotStatus({
+      market: createDatasetStatus('MISSING'),
+      turnover: createDatasetStatus('MISSING'),
+    })).toBe('MISSING');
+    expect(deriveQuantitativeSnapshotStatus({
+      market: createDatasetStatus('READY'),
+      turnover: createDatasetStatus('READY'),
+    })).toBe('READY');
+  });
+
+  it('keeps source publication time distinct from this system first observing a macro value', () => {
+    const indicator = createMacroIndicatorRecord({
+      value: 1.8,
+      unit: '%',
+      source: 'Eastmoney RPT_ECONOMY_CPI',
+      sourceField: 'NATIONAL_SAME',
+      observationPeriod: '2026-07-01',
+      fetchedAt: '2026-08-13T07:00:00.000Z',
+    });
+
+    expect(indicator).toMatchObject({
+      frequency: 'MONTHLY',
+      publishedAt: null,
+      effectiveAvailableAt: '2026-08-13T07:00:00.000Z',
+    });
+    expect(indicator.effectiveAvailableAt).not.toBe(indicator.observationPeriod);
+  });
+
+  it('keeps VR missing until historical snapshots have a lifecycle contract', () => {
+    const result = createTurnoverFeaturesWithHistoryContract(1200);
+
+    expect(result).toMatchObject({
+      status: 'MISSING',
+      vr: null,
+      volumeRatio: null,
+      historyContractStatus: 'MISSING_HISTORY_CONTRACT',
+    });
+    expect(result.reason).toContain('capturePhase/completeness/status');
+  });
+
+  it('formats the distinct snapshot timestamps for LLM consumption', () => {
+    const output = formatQuantitativeSnapshot({
+      schemaVersion: 'quantitative_snapshot.v2',
+      tradingDate: '2026-08-13',
+      observedAt: '2026-08-13T06:59:58.000Z',
+      fetchStartedAt: '2026-08-13T07:00:00.000Z',
+      requestCompletedAt: '2026-08-13T07:00:01.000Z',
+      datasets: {},
+    });
+
+    expect(output).toContain('交易日期=2026-08-13');
+    expect(output).toContain('观测时间=2026-08-13T06:59:58.000Z');
+    expect(output).toContain('抓取开始=2026-08-13T07:00:00.000Z');
+    expect(output).toContain('请求完成=2026-08-13T07:00:01.000Z');
+  });
+
+  it('labels each macro field with unit, frequency, source, period, and unknown publication time', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => ({
+      text: async () => JSON.stringify({
+        contents: JSON.stringify(url.includes('CPI')
+          ? { result: { data: [{ NATIONAL_SAME: 1.8, REPORT_DATE: '2026-07-01' }] } }
+          : { result: { data: [{ PMI: 50.2, REPORT_DATE: '2026-07-01' }] } }),
+      }),
+    })));
+
+    const result = await HANDLER_MAP.get('get_macro_data')({
+      args: {},
+      settings: { proxyMode: 'allorigins' },
+    });
+
+    expect(result.output).toContain('CPI同比: 1.8 | 单位=% | 频率=MONTHLY');
+    expect(result.output).toContain('制造业PMI: 50.2 | 单位=INDEX_POINT | 频率=MONTHLY');
+    expect(result.output).toContain('来源=Eastmoney RPT_ECONOMY_CPI');
+    expect(result.output).toContain('观测期=2026-07-01');
+    expect(result.output).toContain('来源发布时间=MISSING');
+    expect(result.output).toContain('抓取开始=');
+    expect(result.output).toContain('请求完成=');
+  });
+});

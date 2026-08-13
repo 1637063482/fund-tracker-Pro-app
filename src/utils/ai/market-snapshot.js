@@ -1,5 +1,5 @@
 // 量化交易数据快照：统一状态、来源、时间和预计算特征，供 LLM 只读判断
-import { collection, doc, getDocs, getDocsFromCache, limit, orderBy, query, setDoc } from 'firebase/firestore';
+import { doc, setDoc } from 'firebase/firestore';
 import { buildAllOriginsUrl, buildProxyUrl } from './proxy';
 import { buildMarketQuoteQuery, fetchAdvancedMarketSnapshot } from './market-data';
 import { RESULT_PROVENANCE, formatResultProvenance } from './result-provenance';
@@ -44,9 +44,6 @@ const withAbort = (promise, signal) => {
   });
 };
 
-// Firebase getDocs 不接受 AbortSignal；可取消的分析只读本地缓存，避免取消后仍发出不可撤回的网络读取。
-const readFirestoreQuery = (queryRef, signal) => signal ? getDocsFromCache(queryRef) : getDocs(queryRef);
-
 const requestOptions = signal => {
   const options = { cache: 'no-store' };
   if (signal) {
@@ -64,6 +61,12 @@ export const createDatasetStatus = (status, fields = {}) => ({
   sourceUrls: fields.sourceUrls || [],
   asOf: fields.asOf || null,
   fetchedAt: fields.fetchedAt || null,
+  tradingDate: fields.tradingDate || null,
+  observedAt: fields.observedAt || fields.asOf || null,
+  fetchStartedAt: fields.fetchStartedAt || fields.fetchedAt || null,
+  requestCompletedAt: fields.requestCompletedAt || null,
+  publishedAt: fields.publishedAt || null,
+  effectiveAvailableAt: fields.effectiveAvailableAt || null,
   reason: fields.reason || null,
   provenance: fields.provenance || RESULT_PROVENANCE.PROGRAM_PRECOMPUTED,
   values: fields.values || {},
@@ -190,6 +193,47 @@ export const calculateTurnoverFeatures = (todayTurnoverYi, priorTurnoverYi = [])
       : '前5日成交额均值为零，禁止计算 VR。',
   };
 };
+
+export const createTurnoverFeaturesWithHistoryContract = todayTurnoverYi => ({
+  ...calculateTurnoverFeatures(todayTurnoverYi, []),
+  status: 'MISSING',
+  vr: null,
+  volumeRatio: null,
+  average5TurnoverYi: null,
+  fiveDayAverageTurnoverYi: null,
+  average20TurnoverYi: null,
+  historyContractStatus: 'MISSING_HISTORY_CONTRACT',
+  reason: 'MISSING_HISTORY_CONTRACT：旧快照没有 capturePhase/completeness/status 生命周期字段，禁止计算或引用 VR。',
+});
+
+export const deriveQuantitativeSnapshotStatus = datasets => {
+  const statuses = Object.values(datasets || {}).map(dataset => dataset?.status || 'MISSING');
+  if (statuses.length === 0 || statuses.every(status => status === 'MISSING')) return 'MISSING';
+  if (statuses.every(status => status === 'DISABLED')) return 'DISABLED';
+  if (statuses.some(status => ['MISSING', 'STALE', 'DEGRADED', 'DISABLED'].includes(status))) return 'DEGRADED';
+  return 'READY';
+};
+
+export const createMacroIndicatorRecord = ({
+  value,
+  unit,
+  frequency = 'MONTHLY',
+  source,
+  sourceField = null,
+  sourceUrl = null,
+  observationPeriod = null,
+  fetchedAt,
+}) => ({
+  value,
+  unit,
+  frequency,
+  source,
+  sourceField,
+  sourceUrl,
+  observationPeriod,
+  publishedAt: null,
+  effectiveAvailableAt: fetchedAt,
+});
 
 const unwrapJson = (raw) => {
   if (raw && typeof raw === 'object') {
@@ -397,6 +441,7 @@ const fetchPbcLprReport = async (settings, signal) => {
 const fetchMacroSnapshot = async (settings, fetchedAt, signal) => {
   throwIfAborted(signal);
   const values = {};
+  const indicators = {};
   const errors = [];
   const requests = [
     ['cpiYoY', EASTMONEY_CPI_URL, ['NATIONAL_SAME', 'CPI_GR', 'CPI_SAME'], 'CPI同比'],
@@ -421,6 +466,14 @@ const fetchMacroSnapshot = async (settings, fetchedAt, signal) => {
     values[item.key] = item.report.value;
     values[`${item.key}ReportDate`] = item.report.reportDate;
     values[`${item.key}Field`] = item.report.field;
+    indicators[item.key] = createMacroIndicatorRecord({
+      value: item.report.value,
+      unit: item.key === 'cpiYoY' ? '%' : 'INDEX_POINT',
+      source: item.report.source,
+      sourceField: item.report.field,
+      observationPeriod: item.report.reportDate,
+      fetchedAt,
+    });
   }
 
   const [pbcResult, lprResult] = await Promise.allSettled([
@@ -434,6 +487,23 @@ const fetchMacroSnapshot = async (settings, fetchedAt, signal) => {
     values.pbcReportTitle = pbc.reportTitle;
     values.pbcReportDate = pbc.reportDate;
     values.pbcReportUrl = pbc.reportUrl;
+    const pbcUnits = {
+      m2BalanceWanYi: 'TRILLION_CNY',
+      m2YoY: '%',
+      socialFinancingStockWanYi: 'TRILLION_CNY',
+      socialFinancingStockYoY: '%',
+      socialFinancingIncrementWanYi: 'TRILLION_CNY',
+    };
+    for (const [key, value] of Object.entries(pbc.values)) {
+      indicators[key] = createMacroIndicatorRecord({
+        value,
+        unit: pbcUnits[key] || 'UNKNOWN',
+        source: pbc.source,
+        sourceUrl: pbc.reportUrl,
+        observationPeriod: pbc.reportDate,
+        fetchedAt,
+      });
+    }
   } else {
     errors.push(`央行M2/社融: ${pbcResult.reason?.message || pbcResult.reason}`);
   }
@@ -443,12 +513,23 @@ const fetchMacroSnapshot = async (settings, fetchedAt, signal) => {
     values.lprReportTitle = lpr.reportTitle;
     values.lprReportDate = lpr.reportDate;
     values.lprReportUrl = lpr.reportUrl;
+    for (const [key, value] of Object.entries(lpr.values)) {
+      indicators[key] = createMacroIndicatorRecord({
+        value,
+        unit: '%',
+        source: lpr.source,
+        sourceUrl: lpr.reportUrl,
+        observationPeriod: lpr.reportDate,
+        fetchedAt,
+      });
+    }
   } else {
     errors.push(`央行LPR: ${lprResult.reason?.message || lprResult.reason}`);
   }
 
   const required = ['m2YoY', 'socialFinancingStockYoY', 'socialFinancingIncrementWanYi', 'lpr1Y', 'lpr5Y'];
   const missing = required.filter(key => values[key] == null);
+  if (Object.keys(indicators).length > 0) values.indicators = indicators;
   const reason = [
     ...errors,
     missing.length > 0 ? `官方报告仍缺少：${missing.join('、')}。搜索结果不能作为数值替代。` : null,
@@ -461,45 +542,6 @@ const fetchMacroSnapshot = async (settings, fetchedAt, signal) => {
     reason,
     values,
   });
-};
-
-const loadPriorTurnover = async (firestoreContext, excludeDate, signal) => {
-  if (!firestoreContext?.db || !firestoreContext.userId || !firestoreContext.appId) return [];
-
-  const collections = ['market_quant_snapshots', 'market_assessments', 'legacy_scoring_snapshots', 'scoring_snapshots'];
-  const rows = [];
-  for (const collectionName of collections) {
-    throwIfAborted(signal);
-    try {
-      const ref = collection(firestoreContext.db, 'artifacts', firestoreContext.appId, 'users', firestoreContext.userId, collectionName);
-      let snapshot;
-      try {
-        snapshot = await withAbort(readFirestoreQuery(query(ref, orderBy('fetchedAt', 'desc'), limit(30)), signal), signal);
-      } catch {
-        // Old collections may not have fetchedAt or a usable index. A bounded
-        // unordered read still lets the snapshot explain whether VR is ready.
-        throwIfAborted(signal);
-        snapshot = await withAbort(readFirestoreQuery(query(ref, limit(30)), signal), signal);
-      }
-      throwIfAborted(signal);
-      snapshot.forEach(docSnap => {
-        const data = docSnap.data();
-        const value = data?.features?.turnover?.todayTurnoverYi
-          ?? data?.quantitative?.turnover?.todayTurnoverYi
-          ?? data?.equity?.turnoverYi
-          ?? data?.turnoverYi;
-        if (finiteNumber(value) != null) rows.push({ date: data.date || docSnap.id, value: finiteNumber(value) });
-      });
-    } catch {
-      // 某些旧集合没有 fetchedAt 索引或权限时，继续检查下一个集合并保留缺失状态。
-    }
-  }
-  throwIfAborted(signal);
-  return [...new Map(rows
-    .filter(row => !excludeDate || String(row.date) !== String(excludeDate))
-    .map(row => [row.date, row])).values()]
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
-    .map(row => row.value);
 };
 
 export const persistQuantitativeSnapshot = async (snapshot, firestoreContext, signal) => {
@@ -525,7 +567,8 @@ export const persistQuantitativeSnapshot = async (snapshot, firestoreContext, si
 export const formatQuantitativeSnapshot = (snapshot) => {
   const lines = [
     `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}【预计算量化数据快照】schema=${snapshot.schemaVersion || 'quantitative_snapshot.v1'}`,
-    `数据截至=${snapshot.asOf || '未知'} | 抓取时间=${snapshot.fetchedAt || '未知'}`,
+    `总状态=${snapshot.status || deriveQuantitativeSnapshotStatus(snapshot.datasets)}`,
+    `交易日期=${snapshot.tradingDate || '未知'} | 观测时间=${snapshot.observedAt || snapshot.asOf || '未知'} | 抓取开始=${snapshot.fetchStartedAt || snapshot.fetchedAt || '未知'} | 请求完成=${snapshot.requestCompletedAt || '未知'}`,
     '规则：以下数值已经由程序预计算；LLM可在此基础上进行探索性计算，但不得伪造缺失数据或覆盖原始/预计算结果。',
   ];
 
@@ -564,7 +607,17 @@ export const createDisabledQuantitativeSnapshot = (reason = '本轮未开启大�
       reason,
     })]),
   );
-  const snapshot = { schemaVersion: 'quantitative_snapshot.v1', asOf: now, fetchedAt: now, datasets };
+  const snapshot = {
+    schemaVersion: 'quantitative_snapshot.v2',
+    status: 'DISABLED',
+    tradingDate: shanghaiDate(now),
+    observedAt: now,
+    fetchStartedAt: now,
+    requestCompletedAt: now,
+    asOf: now,
+    fetchedAt: now,
+    datasets,
+  };
   return { ...snapshot, text: formatQuantitativeSnapshot(snapshot) };
 };
 
@@ -612,7 +665,8 @@ const fetchSectorFlowSnapshot = async (settings, fetchedAt, signal) => {
 export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => {
   const { signal } = options;
   throwIfAborted(signal);
-  const fetchedAt = new Date().toISOString();
+  const fetchStartedAt = new Date().toISOString();
+  const fetchedAt = fetchStartedAt;
   const marketEnabled = options.marketEnabled !== false;
   const marketQuoteUrl = `https://qt.gtimg.cn/q=${buildMarketQuoteQuery()}`;
   const emptyMarket = createDatasetStatus(marketEnabled ? 'MISSING' : 'DISABLED', {
@@ -645,15 +699,14 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
   );
   const todayTurnover = market?.todayTurnoverYi ?? null;
   throwIfAborted(signal);
-  const priorTurnover = await loadPriorTurnover(options.firestoreContext, shanghaiDate(fetchedAt), signal);
-  const turnoverFeatures = calculateTurnoverFeatures(todayTurnover, priorTurnover);
+  const turnoverFeatures = createTurnoverFeaturesWithHistoryContract(todayTurnover);
   const turnover = createDatasetStatus(turnoverFeatures.status, {
     source: 'Tencent index quote + persisted market snapshots',
     sourceUrls: [
       marketQuoteUrl,
       'Firestore:artifacts/{appId}/users/{userId}/market_quant_snapshots',
     ],
-    asOf: market?.asOf || fetchedAt,
+    asOf: market?.asOf || null,
     fetchedAt,
     reason: turnoverFeatures.reason,
     values: turnoverFeatures,
@@ -686,7 +739,7 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
         'https://push2.eastmoney.com/api/qt/ulist.np/get?secids=1.000001,0.399001&fields=f104,f105,f106',
         ...(market.limitCountsSourceUrl ? [market.limitCountsSourceUrl] : []),
       ],
-      asOf: market.asOf || fetchedAt,
+      asOf: market.asOf || null,
       fetchedAt,
       reason: market.reason,
       values: {
@@ -699,17 +752,27 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
     })
     : emptyMarket;
 
+  const requestCompletedAt = new Date().toISOString();
+  const tradingDate = shanghaiDate(market?.asOf || fetchStartedAt);
+  const rawDatasets = { market: marketDataset, turnover, northbound, macro, sectorFlow };
+  const datasets = Object.fromEntries(Object.entries(rawDatasets).map(([name, dataset]) => [name, {
+    ...dataset,
+    tradingDate: dataset.tradingDate || tradingDate,
+    observedAt: dataset.observedAt || dataset.asOf || null,
+    fetchStartedAt: dataset.fetchStartedAt || fetchStartedAt,
+    requestCompletedAt: dataset.requestCompletedAt || requestCompletedAt,
+    publishedAt: dataset.publishedAt || null,
+  }]));
   const snapshot = {
-    schemaVersion: 'quantitative_snapshot.v1',
-    asOf: market?.asOf || fetchedAt,
-    fetchedAt,
-    datasets: {
-      market: marketDataset,
-      turnover,
-      northbound,
-      macro,
-      sectorFlow,
-    },
+    schemaVersion: 'quantitative_snapshot.v2',
+    status: deriveQuantitativeSnapshotStatus(datasets),
+    tradingDate,
+    observedAt: market?.asOf || null,
+    fetchStartedAt,
+    requestCompletedAt,
+    asOf: market?.asOf || null,
+    fetchedAt: fetchStartedAt,
+    datasets,
     marketText: marketResult?.text || '',
   };
   snapshot.text = formatQuantitativeSnapshot(snapshot);

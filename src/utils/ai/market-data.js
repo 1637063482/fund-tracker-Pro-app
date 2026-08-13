@@ -332,7 +332,7 @@ export const fetchMultiPeriodKLines = async (code, period = 'day', count = 20, s
 export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', options = {}) => {
   const { signal } = options;
   throwIfAborted(signal);
-  const fetchedAt = new Date().toISOString();
+  const fetchStartedAt = new Date().toISOString();
   const marketAssets = DEFAULT_MARKET_ASSETS;
   const marketQuery = buildMarketQuoteQuery(marketAssets);
   const marketAssetByCode = new Map(marketAssets.map(asset => [getMarketAssetCode(asset), asset]));
@@ -731,13 +731,18 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
 
   const dHeader = depth === 'summary' ? `\n【今日大盘行情摘要】\n` : `\n【今日大盘全息盘口与资金面 (已过滤噪音)】\n`;
   const text = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}${dHeader}${marketDataStr}\n`;
+  const requestCompletedAt = new Date().toISOString();
   return {
     text,
       snapshot: {
       status: marketStatus,
       source: `Tencent quote (${quoteTransport}) + Eastmoney breadth`,
-      asOf: fetchedAt,
-      fetchedAt,
+      tradingDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date(fetchStartedAt)),
+      observedAt: null,
+      fetchStartedAt,
+      requestCompletedAt,
+      asOf: null,
+      fetchedAt: fetchStartedAt,
       reason: marketReason,
       todayTurnoverYi: totalTurnoverYi > 0 ? Number(totalTurnoverYi.toFixed(2)) : null,
       upCount: breadthAvailable ? upCount : null,

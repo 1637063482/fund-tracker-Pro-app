@@ -65,28 +65,26 @@ describe('analysis market prefetch cancellation', () => {
     expect(vi.mocked(fetch)).not.toHaveBeenCalled();
   });
 
-  it('uses cache-only Firestore reads for cancellable analysis prefetch', async () => {
+  it('does not read legacy Firestore turnover history without a lifecycle contract', async () => {
     const controller = new AbortController();
-    let resolveCache;
     marketDataSpies.fetchAdvancedMarketSnapshot.mockResolvedValue({
       text: 'market snapshot',
       snapshot: { status: 'READY', asOf: '2026-08-12T09:30:00+08:00' },
     });
-    firestoreSpies.getDocsFromCache.mockReturnValue(new Promise(resolve => {
-      resolveCache = resolve;
-    }));
 
-    const result = fetchQuantitativeSnapshot({}, {
+    const result = await fetchQuantitativeSnapshot({}, {
       depth: 'full',
       marketEnabled: true,
       firestoreContext: { db: {}, appId: 'test-app', userId: 'user-1' },
       signal: controller.signal,
     });
 
-    await vi.waitFor(() => expect(firestoreSpies.getDocsFromCache).toHaveBeenCalled());
+    expect(result.datasets.turnover).toMatchObject({
+      status: 'MISSING',
+      values: { historyContractStatus: 'MISSING_HISTORY_CONTRACT', vr: null },
+    });
+    expect(result.status).toBe('DEGRADED');
+    expect(firestoreSpies.getDocsFromCache).not.toHaveBeenCalled();
     expect(firestoreSpies.getDocs).not.toHaveBeenCalled();
-    controller.abort();
-    await expect(result).rejects.toMatchObject({ name: 'AbortError' });
-    resolveCache({ forEach: vi.fn() });
   });
 });
