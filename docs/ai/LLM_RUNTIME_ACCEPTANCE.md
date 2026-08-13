@@ -4,7 +4,7 @@
 
 状态：`PENDING_RUNTIME_ACCEPTANCE`
 
-本文件是部署前手工/真实服务验收合同，不是自动化测试通过证明。当前功能代码基线 HEAD 为 `2fc85c3`（后续仅审计文档提交不改变该功能基线），`VITE_ENABLE_AI_ANALYSIS_REGENERATION` 必须保持关闭，直到本清单中一键分析的四 Provider、Prompt 安全合同和浏览器交互在同一次部署候选版本上全部通过。
+本文件是部署前手工/真实服务验收合同，不是自动化测试通过证明。当前功能代码基线 HEAD 为 `3568666`，`VITE_ENABLE_AI_ANALYSIS_REGENERATION` 必须保持关闭，直到本清单中一键分析的四 Provider、Prompt 安全合同和浏览器交互在同一次部署候选版本上全部通过。
 
 ## 固定记录字段
 
