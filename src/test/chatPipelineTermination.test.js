@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 // ---
 import { runChatPipeline } from '../utils/ai/pipelines/chat-pipeline';
 import { getEffectiveToolLoopLimit } from '../utils/ai/tool-budget';
+import { createStructuredEvidence } from '../utils/ai/evidence/tool-result';
 
 const toolResponse = id => ({ kind: 'tool', id });
 const finalResponse = text => ({ kind: 'final', text });
@@ -32,7 +33,13 @@ const createCtx = maxToolLoops => ({
   toolRegistry: {
     getDefinitions: () => [],
     executeAll: async (calls, _ctx, channel) => {
-      calls.forEach(call => channel.record(call.id, `result:${call.id}`, [], call.function.name));
+      calls.forEach(call => channel.record(call.id, `result:${call.id}`, [], call.function.name, {
+        evidence: [createStructuredEvidence({
+          status: 'READY', source: 'test source', provenance: 'TEST',
+          fetchedAt: '2026-08-13T07:00:00.000Z', rawOrDerived: 'RAW', reason: null,
+          data: { value: 1 }, evidenceType: 'TEXT', qualityFlags: [],
+        })],
+      }));
     },
   },
 });
@@ -97,6 +104,35 @@ describe('chat pipeline termination', () => {
     expect(result).toMatchObject({ terminationReason: 'TOOL_ERROR' });
     expect(result.text).toContain('TOOL_ERROR');
   });
+
+  it.each(['MISSING', 'STALE', 'DEGRADED', 'DISABLED'])(
+    'marks a %s evidence result as incomplete instead of normal completion',
+    async (status) => {
+      const adapter = createAdapter([toolResponse('call-1'), finalResponse('conditional answer')]);
+      const ctx = createCtx(2);
+      ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+        channel.record(calls[0].id, `tool ${status}`, [{ toolType: 'ledger' }], calls[0].function.name, {
+          evidence: [createStructuredEvidence({
+            status,
+            source: 'test source',
+            provenance: 'TEST',
+            fetchedAt: '2026-08-13T07:00:00.000Z',
+            rawOrDerived: 'RAW',
+            reason: `${status}_TEST_DATA`,
+            data: null,
+            evidenceType: 'TEXT',
+            qualityFlags: [`${status}_TEST_DATA`],
+          })],
+        });
+      };
+
+      const result = await runChatPipeline(adapter, ctx);
+
+      expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
+      expect(result.text).toContain('EVIDENCE_INCOMPLETE');
+      expect(result.pendingActions).toEqual([]);
+    },
+  );
 
   it('reports cancellation before rethrowing the provider error', async () => {
     const cancellation = Object.assign(new Error('cancelled'), { code: 'AI_REQUEST_CANCELLED' });

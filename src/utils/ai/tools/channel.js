@@ -109,6 +109,10 @@ export class ToolResultChannel {
     return [...this._results.values()].some(result => result.status === 'ERROR');
   }
 
+  hasIncompleteEvidence() {
+    return [...this._results.values()].some(result => result.status !== 'READY');
+  }
+
   // 获取所有未完成的 pendingActions
   getPendingActions() {
     return this._pendingActions;

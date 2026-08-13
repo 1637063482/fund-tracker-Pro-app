@@ -47,6 +47,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
   let accumulatedContent = '';
   let roundNum = 0;
   let toolErrorSeen = false;
+  let incompleteEvidenceSeen = false;
 
   const handlerCtx = {
     settings: ctx.settings,
@@ -133,6 +134,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
       throw error;
     }
     if (channel.hasErrors()) toolErrorSeen = true;
+    if (channel.hasIncompleteEvidence()) incompleteEvidenceSeen = true;
     for (const blockedCall of budgetResult.blocked) {
       const completedAt = new Date().toISOString();
       channel.record(blockedCall.id, `【工具预算拦截】${blockedCall.reason}`, [], blockedCall.name, {
@@ -200,6 +202,12 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     accumulatedContent = [
       accumulatedContent.trim(),
       '【TOOL_ERROR】至少一个工具执行失败；现有正文仅为部分结果，不能视为完整分析。',
+    ].filter(Boolean).join('\n\n');
+  } else if (incompleteEvidenceSeen) {
+    terminationReason = 'EVIDENCE_INCOMPLETE';
+    accumulatedContent = [
+      accumulatedContent.trim(),
+      '【EVIDENCE_INCOMPLETE】至少一个工具证据为 DEGRADED、STALE、MISSING 或 DISABLED；只能作条件式参考，不能视为完整分析或据此给出精确交易金额。',
     ].filter(Boolean).join('\n\n');
   } else if (!accumulatedContent.trim() && !accumulatedReasoning.trim()) {
     terminationReason = 'EMPTY_RESPONSE';
