@@ -376,7 +376,9 @@ const handleGetFundComparison = async (ctx) => {
         else if (typeDesc.includes('指数') || typeDesc.includes('ETF') || typeDesc.includes('联接')) mgmtFee = '~0.50%';
         else if (typeDesc.includes('混合') && !typeDesc.includes('偏股')) mgmtFee = '~1.20%';
         return {
-          code, name: d.fd_name || null, type: typeDesc || null, nav, navDate: der.end_date || null,
+          code, name: d.fd_name || null, type: typeDesc || null,
+          navDate: parseConfirmedNavDate(der.end_date) ? der.end_date : null,
+          nav,
           returns: {
             m1: parseFiniteOrNull(der.nav_grl1m), m3: parseFiniteOrNull(der.nav_grl3m),
             m6: parseFiniteOrNull(der.nav_grl6m), y1: parseFiniteOrNull(der.nav_grl1y),
@@ -471,15 +473,18 @@ const handleGetFundComparison = async (ctx) => {
     output += '\n【其他未经验证基金风险派生判断：DISABLED】\n原因：尚未完成兼容基准合同和经测试的回撤逻辑。\n仍可读取：基金基础资料、最新净值、阶段表现、费率和达到样本门槛的日期对齐收益率相关性。\n恢复条件：只有完成兼容基准和风险算法验证后才能恢复。\n';
     const historyUrl = 'https://api.fund.eastmoney.com/f10/lsjz?fundCode={fundCode}';
     const profileEvidence = validFunds.map(fund => {
-      const missingProfileFields = [fund.nav == null && 'UNIT_NAV', !fund.navDate && 'NAV_DATE'].filter(Boolean);
+      const timing = buildConfirmedNavTiming(fund.navDate, fetchedAt);
+      const missingProfileFields = [fund.nav == null && 'UNIT_NAV', !fund.navDate && 'NAV_DATE', !timing.observedAt && 'NAV_OBSERVED_AT'].filter(Boolean);
+      const status = missingProfileFields.length > 0 ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
       return createStructuredEvidence({
-        status: missingProfileFields.length === 0 ? 'READY' : 'DEGRADED',
+        status,
         source: 'Danjuan fund profile', sourceKind: 'EXTERNAL',
         sourceUrl: `https://danjuanfunds.com/djapi/fund/${fund.code}`,
-        provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, rawOrDerived: 'RAW',
-        data: fund, evidenceType: 'NUMERIC', unit: 'mixed_fund_profile_units', grain: 'fund_snapshot',
-        reason: missingProfileFields.length === 0 ? null : 'PARTIAL_FUND_PROFILE_FIELDS',
-        qualityFlags: ['MIXED_UNITS_DECLARED', ...missingProfileFields.map(field => `MISSING_${field}`)],
+        provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: timing.observedAt,
+        effectiveAvailableAt: timing.effectiveAvailableAt, staleAfter: timing.staleAfter, rawOrDerived: 'RAW',
+        data: fund, evidenceType: timing.observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'mixed_fund_profile_units', grain: 'fund_snapshot',
+        reason: missingProfileFields.length > 0 ? 'PARTIAL_FUND_PROFILE_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null),
+        qualityFlags: ['MIXED_UNITS_DECLARED', ...missingProfileFields.map(field => `MISSING_${field}`), ...(timing.isStale ? ['CONFIRMED_NAV_STALE'] : [])],
       });
     });
     const validCorrelations = correlationRecords.filter(item => item.value != null);

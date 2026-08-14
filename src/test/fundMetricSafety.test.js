@@ -40,6 +40,14 @@ describe('fund metric safety boundaries', () => {
     expect(result.output).not.toContain('NAV 水平或数组位置对齐');
     expect(result.output).not.toMatch(/Sharpe|最大回撤|波动率/);
     expect(result.evidence.map(item => item.status)).toEqual(['READY', 'READY', 'READY', 'DISABLED']);
+    expect(result.evidence.slice(0, 2)).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        evidenceType: 'MARKET_OBSERVATION',
+        observedAt: '2026-08-12T07:00:00.000Z',
+        effectiveAvailableAt: expect.any(String),
+        staleAfter: '2026-08-16T07:00:00.000Z',
+      }),
+    ]));
     expect(result.evidence[2]).toMatchObject({
       contractState: 'STRUCTURED', rawOrDerived: 'DERIVED', methodVersion: 'pearson-aligned-returns.v1',
     });
