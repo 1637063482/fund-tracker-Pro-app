@@ -411,6 +411,54 @@ const toIsoOrNull = value => {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 };
 
+export const deriveDatasetStaleAfter = ({
+  observedAt = null,
+  asOf = null,
+  fetchedAt = null,
+  staleAfter = null,
+  ttlMs = null,
+} = {}) => {
+  const explicit = toIsoOrNull(staleAfter);
+  if (explicit) return explicit;
+  if (!Number.isFinite(ttlMs) || ttlMs < 0) return null;
+  const anchor = toIsoOrNull(observedAt || asOf || fetchedAt);
+  return anchor
+    ? new Date(new Date(anchor).getTime() + ttlMs).toISOString()
+    : null;
+};
+
+export const finalizeDatasetFreshness = (dataset, {
+  ttlMs = null,
+  now = new Date().toISOString(),
+} = {}) => {
+  const observedAt = dataset?.observedAt || dataset?.asOf || null;
+  const staleAfter = deriveDatasetStaleAfter({
+    observedAt,
+    fetchedAt: dataset?.fetchedAt,
+    staleAfter: dataset?.staleAfter,
+    ttlMs,
+  });
+  const nowIso = toIsoOrNull(now);
+  const isStale = dataset?.status === 'READY'
+    && staleAfter
+    && nowIso
+    && nowIso > staleAfter;
+  const missingObservation = dataset?.status === 'READY' && !observedAt;
+  const status = isStale ? 'STALE' : (missingObservation ? 'DEGRADED' : dataset?.status);
+  const reason = isStale
+    ? 'DATASET_STALE_BY_SOURCE_OBSERVATION_TIME'
+    : (missingObservation
+      ? [dataset?.reason, 'MISSING_OBSERVED_AT'].filter(Boolean).join(' | ')
+      : dataset?.reason);
+  return {
+    ...dataset,
+    status,
+    observedAt,
+    staleAfter,
+    reason,
+  };
+};
+
 const parseMacroReport = (payload, source, fieldCandidates, valueLabel) => {
   const item = payload?.result?.data?.[0];
   if (!item) throw new Error(`${valueLabel} 返回空记录`);
@@ -1090,23 +1138,17 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
     sectorFlow: 15 * 60 * 1000,
   };
   const datasets = Object.fromEntries(Object.entries(rawDatasets).map(([name, dataset]) => {
-    const datasetObservedAt = dataset.observedAt || dataset.asOf || null;
-    const missingObservation = dataset.status === 'READY' && !datasetObservedAt;
-    return [name, {
+    const finalized = finalizeDatasetFreshness({
       ...dataset,
-      status: missingObservation ? 'DEGRADED' : dataset.status,
       tradingDate: dataset.tradingDate || tradingDate,
-      observedAt: datasetObservedAt,
       fetchStartedAt: dataset.fetchStartedAt || fetchStartedAt,
       requestCompletedAt: dataset.requestCompletedAt || requestCompletedAt,
       publishedAt: dataset.publishedAt || null,
-      staleAfter: dataset.staleAfter || (dataset.fetchedAt
-        ? new Date(new Date(dataset.fetchedAt).getTime() + freshnessTtlByDataset[name]).toISOString()
-        : null),
-      reason: missingObservation
-        ? [dataset.reason, 'MISSING_OBSERVED_AT'].filter(Boolean).join(' | ')
-        : dataset.reason,
-    }];
+    }, {
+      ttlMs: freshnessTtlByDataset[name],
+      now: requestCompletedAt,
+    });
+    return [name, finalized];
   }));
   const snapshot = {
     schemaVersion: 'quantitative_snapshot.v2',

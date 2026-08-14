@@ -7,6 +7,8 @@ import {
   calculateTurnoverFeatures,
   createDisabledQuantitativeSnapshot,
   createDatasetStatus,
+  deriveDatasetStaleAfter,
+  finalizeDatasetFreshness,
   formatQuantitativeSnapshot,
   parseLprReport,
   parsePbcMacroReport,
@@ -94,6 +96,29 @@ describe('quantitative market snapshot', () => {
     expect(output).toContain('M2 and social financing unavailable');
     expect(output).toContain('【程序预计算】turnover');
     expect(output).toContain('【程序预计算】vr=1.2');
+  });
+
+  it('anchors implicit dataset expiry to source observation time, not fetch time', () => {
+    const staleAfter = deriveDatasetStaleAfter({
+      observedAt: '2026-08-13T07:00:00.000Z',
+      fetchedAt: '2026-08-14T03:00:00.000Z',
+      ttlMs: 15 * 60 * 1000,
+    });
+
+    expect(staleAfter).toBe('2026-08-13T07:15:00.000Z');
+  });
+
+  it('marks a ready dataset stale before direct snapshot text injection', () => {
+    const finalized = finalizeDatasetFreshness(
+      createDatasetStatus('READY', {
+        observedAt: '2026-08-13T07:00:00.000Z',
+        fetchedAt: '2026-08-14T03:00:00.000Z',
+      }),
+      { ttlMs: 15 * 60 * 1000, now: '2026-08-14T03:00:01.000Z' },
+    );
+
+    expect(finalized.status).toBe('STALE');
+    expect(finalized.reason).toBe('DATASET_STALE_BY_SOURCE_OBSERVATION_TIME');
   });
 
   it('parses official PBC macro and LPR reports before model injection', () => {
