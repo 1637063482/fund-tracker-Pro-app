@@ -25,7 +25,7 @@
 | 06 | P1 / CONFIRMED | 联网开关没有在统一能力层过滤，Gemini 搜索与函数工具冲突 | `orchestrator.js:114-115; registry.js:12-13; adapters` | `ef436a3`, `3445b6e` | `toolCapabilityPolicy.test.js` | 真实 Provider 的开/关组合仍需验收；默认 Gemini 保留基础函数 | `CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING` |
 | 07 | P1 / CONFIRMED | UI 工具轮次与底层硬上限不一致，终止原因不可靠 | `tool-budget.js:2,38; PortfolioChat.jsx:1629` | `d52520e`, `3445b6e` | `toolBudget.test.js`, `chatPipelineTermination.test.js` | 达到上限时不重复最终文本；真实流式行为待 Provider 验收 | `CLOSED_CODE` |
 | 08 | P1 / CONFIRMED | 持仓缓存键无法区分同日等市值换仓 | `precompute.js:8-18` | `c9fbe34`, `81da58e`, `3445b6e` | `contextRoutingSemantics.test.js` 及预计算回归 | 缓存键已包含稳定持仓摘要与证据覆盖；仍需观察大组合性能 | `CLOSED_CODE` |
-| 09 | P1 / CONFIRMED | NAV 回退/手工市值缺来源、观察时间和陈旧状态 | `useBaseFundsData.js:37-44; services/navFetcher.js:25-100` | `81da58e`, `341d54e`, `3445b6e`, `8d0bfa5`, `e06fd0f`, `d182009`, `8cf3778` | `contextFreshness.test.js`, `contextRoutingSemantics.test.js`, `fundMetricSafety.test.js`, `navFetcherTransport.test.js` | 按基金保留来源和覆盖率；污染基金展示字段显示 MISSING，不回灌原始脏值；基金对比证据补充 observedAt/effectiveAvailableAt/staleAfter，过期相关性标记 STALE；Sina/天天历史/蛋卷代理失败自动轮换并保留日期，真实四源日期解析仍应抽样验收 | `CLOSED_CODE` |
+| 09 | P1 / CONFIRMED | NAV 回退/手工市值缺来源、观察时间和陈旧状态 | `useBaseFundsData.js:37-44; services/navFetcher.js:25-100; utils/ai/context-manager.js:11-42; utils/ai/precompute.js:18-95` | `81da58e`, `341d54e`, `3445b6e`, `8d0bfa5`, `e06fd0f`, `d182009`, `8cf3778`, `6d3d980` | `aiContextFreshness.test.js`, `contextRoutingSemantics.test.js`, `fundMetricSafety.test.js`, `navFetcherTransport.test.js` | 按基金保留来源和覆盖率；确认净值来源统一保留 sourceDate/observedAt/effectiveAvailableAt/staleAfter，严格拒绝部分数值；陈旧阈值以来源观测时间为锚点而非抓取时间；Sina/天天历史/蛋卷代理失败自动轮换并保留日期；真实四源日期语义与默认源仍需运行抽样验收 | `CLOSED_CODE` |
 | 10 | P1 / PENDING | `targetAmount` 与累计利润相减可能不符合总资产目标语义 | `usePortfolioStats.js:60-61` | 未实施 | 仅静态证据；无可验证产品合同 | 等待 DEC-01；公式、UI、Prompt 必须在同一语义下修改 | `OWNER_DECISION_PENDING` |
 | 11 | P1 / CONFIRMED | 顶层 READY 未保守聚合必需行情子域 | `market-data.js:468-552` | `dc014c6`, `c9fbe34`, `40ef4dd`, `6b0be20`, `0657d69`, `6ba7ed6` | `marketSnapshotStatus.test.js`, `marketDataDetail.test.js`, `marketSnapshotEvidence.test.js`, `marketToolProxyFreshness.test.js` | 缺失子域会传播 MISSING/DEGRADED；污染数字字段按资产/子域降级；核心行情与宽度旁路统一代理轮换 | `CLOSED_CODE` |
 | 12 | P1 / CONFIRMED | 行情 `asOf` 使用抓取时间而非观察时间 | `market-data.js:613-616` | `dc014c6`, `c9fbe34`, `3445b6e`, `6b0be20`, `0657d69`, `6ba7ed6` | `marketData.test.js`, `marketSnapshotStatus.test.js`, `marketSnapshotEvidence.test.js`, `evidenceProvenance.test.js`, `marketToolProxyFreshness.test.js` | `observedAt/fetchedAt/staleAfter` 已分离；未知时间戳或污染数字字段不得 READY；代理首源失败继续轮换 | `CLOSED_CODE` |
@@ -43,7 +43,7 @@
 
 ## 自动化验收快照
 
-- `npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent`：Windows 分组串行完成，合计 **95 files / 540 tests passed**（五组分别为 121/127/105/120/67）；单进程全量命令曾被 Windows 异常中止，未计为门禁证据；仅有既知 jsdom `window.scrollTo` 环境提示。
+- `npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent`：Windows 分组串行完成，合计 **95 files / 543 tests passed**（五组分别为 122/127/105/122/67）；单进程全量命令曾被 Windows 异常中止，未计为门禁证据；仅有既知 jsdom `window.scrollTo` 环境提示。
 - 自审计补充：`fadab02` 让异常基金净值/日期/重复日期 fail-closed；`6b0be20` 让行情、分时和 K 线拒绝数字前缀污染；`0657d69` 让指数估值/跨资产/宏观/隔夜外盘拒绝污染数字；`6ba7ed6` 统一行情代理轮换并限制极端信用利差；`8d0bfa5` 让基金工具展示层也不回灌污染数值；`e06fd0f` 让基金对比证据携带净值观测与陈旧时间；对应回归均已纳入上述分组计数。
 - `rtk npm run build`：通过；1871 modules；Vite 保留大于 500 kB 的 chunk 提示。
 - `rtk npm run lint:llm:regression`：通过；当前 LLM 范围 6 个有存量问题文件、14 errors、0 warnings，没有 file+rule 回归。
