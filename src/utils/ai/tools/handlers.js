@@ -1592,45 +1592,91 @@ const handleGetMacroData = async (ctx) => {
   const fetchStartedAt = new Date().toISOString();
   try {
     const indicators = [];
-    const observationPeriods = [];
+    const fieldRecords = [];
+    const recordField = ({ indicator, label, value, unit, source, sourceUrl, sourceField = null, observationPeriod = null, reason = null }) => {
+      const missing = value == null;
+      const fieldReason = missing ? (reason || 'SOURCE_FIELD_MISSING_OR_FETCH_FAILED') : 'MISSING_SOURCE_PUBLICATION_TIME';
+      const record = {
+        indicator, label, value, unit, frequency: 'MONTHLY', source, sourceUrl,
+        sourceField, observationPeriod, status: missing ? 'MISSING' : 'DEGRADED',
+        reason: fieldReason,
+      };
+      fieldRecords.push(record);
+      indicators.push(
+        `${label}: ${value ?? 'MISSING'} | 单位=${unit} | 频率=MONTHLY | 来源=${source} | 观测期=${observationPeriod || 'MISSING'} | 来源发布时间=MISSING`
+        + (indicator === 'PMI' && value != null
+          ? ` | 状态=${value > 50 ? '扩张' : value < 50 ? '收缩' : '荣枯线'}`
+          : ''),
+      );
+      return record;
+    };
+
+    const cpiUrl = `https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_CPI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1`;
     try {
-      const cpiUrl = `https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_CPI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1`;
       const { data: d } = await fetchJsonWithProxyFallback(ctx.settings, cpiUrl, { signal: ctx.signal });
       const item = d?.result?.data?.[0];
-      if (item) {
-        const observationPeriod = item.REPORT_DATE || null;
-        if (observationPeriod) observationPeriods.push(observationPeriod);
-        const cpi = parseStrictMarketNumber(item.NATIONAL_SAME ?? item.CPI_GR ?? item.CPI_SAME);
-        indicators.push(`CPI同比: ${cpi ?? 'MISSING'} | 单位=% | 频率=MONTHLY | 来源=Eastmoney RPT_ECONOMY_CPI | 观测期=${observationPeriod || 'MISSING'} | 来源发布时间=MISSING`);
-      }
+      const observationPeriod = item?.REPORT_DATE || null;
+      const sourceField = ['NATIONAL_SAME', 'CPI_GR', 'CPI_SAME'].find(field => parseStrictMarketNumber(item?.[field]) != null) || null;
+      recordField({
+        indicator: 'CPI', label: 'CPI同比', value: parseStrictMarketNumber(item?.[sourceField]), unit: '%',
+        source: 'Eastmoney RPT_ECONOMY_CPI', sourceUrl: cpiUrl, sourceField, observationPeriod,
+      });
     } catch (error) {
       throwIfCancelled(ctx, error);
+      recordField({
+        indicator: 'CPI', label: 'CPI同比', value: null, unit: '%',
+        source: 'Eastmoney RPT_ECONOMY_CPI', sourceUrl: cpiUrl,
+      });
     }
+
+    const pmiUrl = `https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1`;
     try {
-      const pmiUrl = `https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1`;
       const { data: d } = await fetchJsonWithProxyFallback(ctx.settings, pmiUrl, { signal: ctx.signal });
       const item = d?.result?.data?.[0];
-      if (item) {
-        const observationPeriod = item.REPORT_DATE || null;
-        if (observationPeriod) observationPeriods.push(observationPeriod);
-        const pmi = parseStrictMarketNumber(item.PMI_GR ?? item.PMI ?? item.MAKE_INDEX ?? item.MANUFACTURING_PMI);
-        indicators.push(`制造业PMI: ${pmi ?? 'MISSING'} | 单位=INDEX_POINT | 频率=MONTHLY | 来源=Eastmoney RPT_ECONOMY_PMI | 观测期=${observationPeriod || 'MISSING'} | 来源发布时间=MISSING | 状态=${pmi == null ? 'MISSING' : (pmi > 50 ? '扩张' : pmi < 50 ? '收缩' : '荣枯线')}`);
-      }
+      const observationPeriod = item?.REPORT_DATE || null;
+      const sourceField = ['PMI_GR', 'PMI', 'MAKE_INDEX', 'MANUFACTURING_PMI'].find(field => parseStrictMarketNumber(item?.[field]) != null) || null;
+      recordField({
+        indicator: 'PMI', label: '制造业PMI', value: parseStrictMarketNumber(item?.[sourceField]), unit: 'INDEX_POINT',
+        source: 'Eastmoney RPT_ECONOMY_PMI', sourceUrl: pmiUrl, sourceField, observationPeriod,
+      });
     } catch (error) {
       throwIfCancelled(ctx, error);
+      recordField({
+        indicator: 'PMI', label: '制造业PMI', value: null, unit: 'INDEX_POINT',
+        source: 'Eastmoney RPT_ECONOMY_PMI', sourceUrl: pmiUrl,
+      });
     }
     indicators.push('M2/社融/LPR：请读取本轮【预计算量化数据快照】；若状态为 MISSING/DEGRADED，必须原样报告 DATA_GAP，不得用搜索结果或心算补齐。');
     const requestCompletedAt = new Date().toISOString();
-    const observedAt = observationPeriods.map(parseObservationDate).filter(Boolean).sort().at(-1) || null;
+    const fieldEvidence = fieldRecords.map(record => createStructuredEvidence({
+      status: record.status,
+      source: record.source,
+      sourceKind: 'EXTERNAL',
+      sourceUrl: record.sourceUrl,
+      provenance: 'EXTERNAL_API_RESPONSE',
+      fetchedAt: requestCompletedAt,
+      effectiveAvailableAt: requestCompletedAt,
+      observedAt: null,
+      staleAfter: null,
+      rawOrDerived: 'RAW',
+      reason: record.reason,
+      data: record,
+      evidenceType: 'NUMERIC',
+      unit: record.unit,
+      grain: 'macro_indicator',
+      qualityFlags: record.status === 'MISSING'
+        ? ['SOURCE_FIELD_MISSING_OR_FETCH_FAILED', 'MISSING_OBSERVED_AT']
+        : ['MISSING_SOURCE_PUBLICATION_TIME', 'MISSING_OBSERVED_AT'],
+    }));
     return {
       output: `【宏观经济指标快照】\n抓取开始=${fetchStartedAt} | 请求完成=${requestCompletedAt}\n\n${indicators.join('\n\n')}\n\n📌 CPI<2%=低通胀 | PMI>50=经济扩张`,
       pendingActions: [],
       evidence: [createDegradedTextEvidence({
         source: 'Eastmoney CPI/PMI datasets',
-        sourceUrl: 'https://datacenter-web.eastmoney.com/api/data/v1/get', fetchedAt: fetchStartedAt,
-        observedAt, staleAfter: addMilliseconds(observedAt, 45 * 24 * 60 * 60 * 1000),
-        reason: 'MISSING_SOURCE_PUBLICATION_TIME_AND_NATIVE_FIELD_RECORDS', data: { indicators, requestCompletedAt },
-      })],
+        sourceUrl: 'https://datacenter-web.eastmoney.com/api/data/v1/get', fetchedAt: requestCompletedAt,
+        observedAt: null, staleAfter: null,
+        reason: 'MISSING_SOURCE_PUBLICATION_TIME', data: { indicators: fieldRecords, requestCompletedAt },
+      }), ...fieldEvidence],
     };
   } catch (e) {
     console.warn('[宏观数据] 数据源处理失败:', e);

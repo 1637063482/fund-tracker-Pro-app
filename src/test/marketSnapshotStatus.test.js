@@ -211,4 +211,56 @@ describe('market snapshot status and time contracts', () => {
     expect(result.output).toContain('抓取开始=');
     expect(result.output).toContain('请求完成=');
   });
+
+  it('returns one freshness-aware evidence envelope per CPI/PMI field', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => ({
+      text: async () => JSON.stringify({
+        contents: JSON.stringify(url.includes('CPI')
+          ? { result: { data: [{ NATIONAL_SAME: 1.8, REPORT_DATE: '2026-07-01' }] } }
+          : { result: { data: [{ PMI: 50.2, REPORT_DATE: '2026-07-01' }] } }),
+      }),
+    })));
+
+    const result = await HANDLER_MAP.get('get_macro_data')({
+      args: {},
+      settings: { proxyMode: 'allorigins' },
+    });
+
+    const fieldEvidence = result.evidence.filter(item => item.grain === 'macro_indicator');
+    expect(fieldEvidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        status: 'DEGRADED',
+        observedAt: null,
+        unit: '%',
+        grain: 'macro_indicator',
+        data: expect.objectContaining({ indicator: 'CPI', value: 1.8, observationPeriod: '2026-07-01' }),
+        qualityFlags: expect.arrayContaining(['MISSING_SOURCE_PUBLICATION_TIME']),
+      }),
+      expect.objectContaining({
+        status: 'DEGRADED',
+        observedAt: null,
+        unit: 'INDEX_POINT',
+        grain: 'macro_indicator',
+        data: expect.objectContaining({ indicator: 'PMI', value: 50.2, observationPeriod: '2026-07-01' }),
+      }),
+    ]));
+  });
+
+  it('keeps failed CPI/PMI requests as explicit MISSING field evidence', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network down')));
+
+    const result = await HANDLER_MAP.get('get_macro_data')({
+      args: {},
+      settings: { proxyMode: 'allorigins' },
+    });
+
+    const fieldEvidence = result.evidence.filter(item => item.grain === 'macro_indicator');
+    expect(fieldEvidence).toHaveLength(2);
+    expect(fieldEvidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({ status: 'MISSING', observedAt: null, data: expect.objectContaining({ indicator: 'CPI', value: null }) }),
+      expect.objectContaining({ status: 'MISSING', observedAt: null, data: expect.objectContaining({ indicator: 'PMI', value: null }) }),
+    ]));
+    expect(result.output).toContain('CPI同比: MISSING');
+    expect(result.output).toContain('制造业PMI: MISSING');
+  });
 });

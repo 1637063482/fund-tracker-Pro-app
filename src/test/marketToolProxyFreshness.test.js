@@ -80,10 +80,11 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
     expect(result.output).toContain('制造业PMI: 50.2');
     expect(result.evidence[0]).toMatchObject({
       status: 'DEGRADED',
-      observedAt: '2026-07-01T00:00:00.000Z',
-      reason: 'MISSING_SOURCE_PUBLICATION_TIME_AND_NATIVE_FIELD_RECORDS',
+      observedAt: null,
+      staleAfter: null,
+      reason: 'MISSING_SOURCE_PUBLICATION_TIME',
     });
-    expect(result.evidence[0].staleAfter).toBeTruthy();
+    expect(result.evidence[0].staleAfter).toBeNull();
   });
 
   it('rotates cross-asset sources and separates timestamped quotes from undated futures', async () => {
