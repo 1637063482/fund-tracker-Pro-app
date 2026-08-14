@@ -62,8 +62,14 @@ describe('market snapshot status and time contracts', () => {
       reason: 'MISSING_SOURCE_PUBLICATION_TIME',
       frequency: 'MONTHLY',
       publishedAt: null,
+      observedAt: null,
+      fetchedAt: '2026-08-13T07:00:00.000Z',
       effectiveAvailableAt: '2026-08-13T07:00:00.000Z',
     });
+    expect(indicator.qualityFlags).toEqual(expect.arrayContaining([
+      'MISSING_SOURCE_PUBLICATION_TIME',
+      'MISSING_OBSERVED_AT',
+    ]));
     expect(indicator.effectiveAvailableAt).not.toBe(indicator.observationPeriod);
   });
 

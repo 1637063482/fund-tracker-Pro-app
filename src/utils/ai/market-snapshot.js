@@ -233,7 +233,13 @@ export const createMacroIndicatorRecord = ({
   sourceUrl,
   observationPeriod,
   publishedAt: null,
+  observedAt: null,
+  fetchedAt: fetchedAt || null,
   effectiveAvailableAt: fetchedAt,
+  staleAfter: null,
+  qualityFlags: value == null
+    ? ['SOURCE_FIELD_MISSING', 'MISSING_OBSERVED_AT']
+    : ['MISSING_SOURCE_PUBLICATION_TIME', 'MISSING_OBSERVED_AT'],
 });
 
 const stripHtml = (html) => String(html || '')
