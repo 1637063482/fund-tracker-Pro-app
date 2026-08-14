@@ -25,6 +25,8 @@ const validationRows = (datasets.validations || []).map(item => `<tr>${cell(item
 const decisionRows = (datasets.pending_decisions || []).map(item => `<tr>${cell(item.order)}${cell(item.id)}${cell(item.subject)}${cell(item.currentRuntime)}${cell(item.evidenceNeeded)}</tr>`);
 const batchRows = (datasets.batches || []).map(item => `<tr>${cell(item.order)}${cell(item.batch)}${cell(item.scope)}${cell(item.codeState)}${cell(item.acceptance)}</tr>`);
 const findingRows = (datasets.findings || []).map(item => `<tr>${cell(item.id)}${cell(item.severity)}${cell(item.classification)}${cell(item.component)}${cell(item.remediationStatus)}${cell(item.residualRisk)}</tr>`);
+const totalFindings = (datasets.findings || []).length;
+const classificationCounts = Object.fromEntries((datasets.classification_counts || []).map(item => [item.category, item.count]));
 
 const html = `<!doctype html>
 <html lang="zh-CN">
@@ -53,7 +55,7 @@ const html = `<!doctype html>
       <div>audited HEAD：<code>${escapeHtml(inputs['audited HEAD'])}</code></div>
       <div>origin/main：<code>${escapeHtml(inputs['origin/main'])}</code></div>
       <div>dirty paths：<code>${escapeHtml(inputs['dirty paths before generation'])}</code></div>
-      <div>审计发现：<strong>${escapeHtml((datasets.findings || []).length)}</strong> 项；分类口径为 20 confirmed、2 pending、1 architecture boundary。</div>
+      <div>审计发现：<strong>${escapeHtml(totalFindings)}</strong> 项；分类口径为 ${escapeHtml(classificationCounts.CONFIRMED_CODE_DEFECTS ?? 'MISSING')} confirmed、${escapeHtml(classificationCounts.PENDING_DECISION_OR_EXTERNAL_EVIDENCE ?? 'MISSING')} pending、${escapeHtml(classificationCounts.ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE ?? 'MISSING')} architecture boundary。</div>
     </div>
   </header>
 
@@ -70,7 +72,7 @@ const html = `<!doctype html>
   <h2>Batch 实施状态</h2>
   <div class="scroll">${table(['#', '批次', '范围', '代码状态', '验收状态'], batchRows)}</div>
 
-  <h2>23 项整改追踪</h2>
+  <h2>${escapeHtml(totalFindings)} 项整改追踪</h2>
   <div class="scroll">${table(['ID', '严重度', '分类', '组件', '整改状态', '剩余风险'], findingRows)}</div>
 
   <h2>仍待决策或外部证据</h2>

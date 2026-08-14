@@ -6,14 +6,14 @@
 
 右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。
 
-- `20 CONFIRMED_CODE_DEFECTS`：全部已在代码层消除不安全输出，或以 fail-closed/禁用状态隔离；其中若干能力仍等待真实 Provider、浏览器或数据产品验收。
+- `23 CONFIRMED_CODE_DEFECTS`：全部已在代码层消除不安全输出，或以 fail-closed/禁用状态隔离；其中若干能力仍等待真实 Provider、浏览器或数据产品验收。
 - `2 PENDING_DECISION_OR_EXTERNAL_EVIDENCE`：DEC-01 目标金额语义、DEC-02 北向字段语义。
 - `1 ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE`：Archive V2 是否接入 LLM。
-- `23 TOTAL_AUDIT_FINDINGS`：这是当前 HEAD 的工作基线，不是最终封顶数量。
+- `26 TOTAL_AUDIT_FINDINGS`：由 2026-08-12 修订基线 23 项加本轮沿 PortfolioChat 实际注入链路发现的 3 项确定性问题组成；这是当前 HEAD 的工作基线，不是最终封顶数量。
 
 状态解释：`CLOSED_CODE` 表示自动化证据支持代码缺陷已关闭；`SAFE_DISABLED` 表示错误能力已不可达，但真实能力尚未恢复；`RUNTIME_ACCEPTANCE_PENDING` 表示不能据自动化测试宣称真实 Provider/浏览器已验收；`OWNER_DECISION_PENDING` 表示不得由实现线程代替产品所有者决策。
 
-## 23 项闭环记录
+## 26 项闭环记录
 
 | ID | 原级别/分类 | 发现 | 代码证据 | 修复提交 | 自动化证据 | 运行时验收/剩余风险 | 当前状态 |
 |---:|---|---|---|---|---|---|---|
@@ -40,10 +40,13 @@
 | 21 | P1 / CONFIRMED | Gemini 同轮同名工具结果按名称串线 | `tools/channel.js:19,30-31; adapters/gemini.js:113-120` | `b9df44f`, `3445b6e`, `40ef4dd` | `geminiToolResultIdentity.test.js`, `toolResultChannel.test.js` | 本地与 Provider function id 已关联；真实 Gemini 并发调用仍待验收 | `CODE_FIXED_PROVIDER_ACCEPTANCE_PENDING` |
 | 22 | P1 / CONFIRMED | 一键分析调用不存在的 `adapter.sendMessage` | `orchestrator.js:28; adapters 无 sendMessage` | `be600e9`, `f0d92e2`, `7f904fc` | `analysisDispatch.test.js`, `analysisCancellation.test.js`, `analysisModalIntegration.test.jsx` | provider-neutral single-shot 已恢复；功能开关继续 OFF，等待四 Provider/浏览器原子验收 | `CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING` |
 | 23 | — / BOUNDARY | Archive V2 当前不接入 LLM | `src/services/dataArchiveV2/**; src/utils/ai/** 无查询路径` | 未实施 | `pendingEvidenceDecisions.test.js` 与架构静态复核 | 等待所有者接受长期边界，或批准按需只读接入与严格时间旅行工程 | `ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE` |
+| 24 | P1 / CONFIRMED | 量化快照隐式 staleAfter 以抓取时间而非来源观察时间为锚点，旧行情可能被误标为新鲜 | `utils/ai/market-snapshot.js:596-640,769-790` | `23a3928` | `quantitativeSnapshot.test.js`, `marketSnapshotEvidence.test.js` | 已按 observedAt/asOf 计算过期时间；缺观察时间或已过期时降级；仍需真实源抽样验收 | `CLOSED_CODE` |
+| 25 | P1 / CONFIRMED | PortfolioChat/core 直接拼接 marketText，绕过统一 EvidenceEnvelope 状态与时效合同 | `utils/ai/orchestrator.js:176-180; utils/ai/core.js:119-124` | `b5492db` | `quantitativeSnapshot.test.js`, `analysisPrompt.test.js` | marketText 仅作为结构化快照中的可读摘要注入，非 READY 摘要不得支持确定性建议；仍需真实 Provider payload 验收 | `CLOSED_CODE` |
+| 26 | P2 / CONFIRMED | 宏观数据集已注入但逐指标记录缺少 observedAt/fetchedAt/qualityFlags，无法区分字段级缺失与可用状态 | `utils/ai/market-snapshot.js:407-438` | `b77540f` | `marketSnapshotStatus.test.js` | 每个指标显式携带时间与质量标记；来源发布时间未知时保持 DEGRADED | `CLOSED_CODE` |
 
 ## 自动化验收快照
 
-- `npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent`：Windows 分组串行完成，合计 **95 files / 544 tests passed**（五组分别为 122/127/105/123/67）；单进程全量命令曾被 Windows 异常中止，未计为门禁证据；仅有既知 jsdom `window.scrollTo` 环境提示。
+- `npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent`：Windows 分组串行完成，合计 **95 files / 550 tests passed**（五组分别为 123/127/107/123/70）；单进程全量命令曾被 Windows 异常中止，未计为门禁证据；仅有既知 jsdom `window.scrollTo` 环境提示。
 - 自审计补充：`fadab02` 让异常基金净值/日期/重复日期 fail-closed；`6b0be20` 让行情、分时和 K 线拒绝数字前缀污染；`0657d69` 让指数估值/跨资产/宏观/隔夜外盘拒绝污染数字；`6ba7ed6` 统一行情代理轮换并限制极端信用利差；`8d0bfa5` 让基金工具展示层也不回灌污染数值；`e06fd0f` 让基金对比证据携带净值观测与陈旧时间；对应回归均已纳入上述分组计数。
 - `rtk npm run build`：通过；1871 modules；Vite 保留大于 500 kB 的 chunk 提示。
 - `rtk npm run lint:llm:regression`：通过；当前 LLM 范围 6 个有存量问题文件、14 errors、0 warnings，没有 file+rule 回归。
