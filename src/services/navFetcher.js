@@ -1,4 +1,6 @@
 // 基金净值拉取服务：支持天天基金（盘中估值）/ 新浪财经 / 天天历史 / 蛋卷基金四种数据源
+import { fetchJsonWithProxyFallback, fetchTextWithProxyFallback } from '../utils/ai/proxy';
+
 export async function fetchFundNavService({
   codeToFetch = null,
   funds,
@@ -21,18 +23,6 @@ export async function fetchFundNavService({
   let hasChanges = false;
   let fetchSuccess = false;
   const currentDataSource = settings.navDataSource || 'tiantian';
-
-  const fetchViaProxy = async (targetUrl) => {
-    let fetchUrl = '';
-    if (settings.proxyMode === 'custom' && settings.customProxyUrl) {
-      fetchUrl = settings.customProxyUrl.includes('{{url}}')
-        ? settings.customProxyUrl.replace('{{url}}', encodeURIComponent(targetUrl))
-        : settings.customProxyUrl + targetUrl;
-    } else {
-      fetchUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`;
-    }
-    return await fetch(fetchUrl);
-  };
 
   for (const code of codesToQuery) {
     try {
@@ -79,11 +69,7 @@ export async function fetchFundNavService({
         }
       } else if (currentDataSource === 'sina') {
         const targetUrl = `https://hq.sinajs.cn/list=f_${code}`;
-        const res = await fetchViaProxy(targetUrl);
-
-        const buffer = await res.arrayBuffer();
-        const decoder = new TextDecoder('gbk');
-        const text = decoder.decode(buffer);
+        const { text } = await fetchTextWithProxyFallback(settings, targetUrl, { encoding: 'gbk' });
         const match = text.match(new RegExp(`hq_str_f_${code}="([^"]*)";`));
         if (match && match[1]) {
           const parts = match[1].split(',');
@@ -98,8 +84,7 @@ export async function fetchFundNavService({
         }
       } else if (currentDataSource === 'tiantian_lsjz') {
         const targetUrl = `https://api.fund.eastmoney.com/f10/lsjz?fundCode=${code}&pageIndex=1&pageSize=1`;
-        const res = await fetchViaProxy(targetUrl);
-        const data = await res.json();
+        const { data } = await fetchJsonWithProxyFallback(settings, targetUrl);
         const navStr = data?.Data?.LSJZList?.[0]?.DWJZ;
         if (navStr) {
           const nav = parseFloat(navStr);
@@ -111,8 +96,7 @@ export async function fetchFundNavService({
         }
       } else if (currentDataSource === 'danjuan') {
         const targetUrl = `https://danjuanfunds.com/djapi/fund/${code}`;
-        const res = await fetchViaProxy(targetUrl);
-        const data = await res.json();
+        const { data } = await fetchJsonWithProxyFallback(settings, targetUrl);
         const nav = parseFloat(data?.data?.fund_derived?.unit_nav);
         const name = data?.data?.fd_name || fallbackName;
         if (!isNaN(nav)) {

@@ -1,0 +1,55 @@
+// 基金净值服务代理轮换与编码处理测试
+import { describe, expect, it, vi } from 'vitest';
+
+// ---
+import { fetchFundNavService } from '../services/navFetcher';
+
+describe('fund NAV transport', () => {
+  it('rotates CORS proxies for Sina GBK responses', async () => {
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 503, arrayBuffer: async () => new ArrayBuffer(0) })
+      .mockResolvedValueOnce({
+        ok: true,
+        arrayBuffer: async () => new TextEncoder().encode('hq_str_f_000001="基金甲,1.2345,x,x,2026-08-13";').buffer,
+      });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    let savedNavs;
+    const result = await fetchFundNavService({
+      codeToFetch: '000001',
+      funds: [{ fundCode: '000001', name: '基金甲', mode: 'auto', isArchived: false }],
+      fundNavs: {},
+      settings: { navDataSource: 'sina', proxyMode: 'allorigins' },
+      setFundNavs: value => { savedNavs = value; },
+      setFetchingNavCodes: vi.fn(),
+    });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy.mock.calls[0][0]).toContain('api.allorigins.win');
+    expect(fetchSpy.mock.calls[1][0]).toContain('corsproxy.io');
+    expect(result).toMatchObject({ nav: 1.2345, observedAt: '2026-08-13' });
+    expect(savedNavs['000001']).toMatchObject({ nav: 1.2345, source: '新浪财经' });
+  });
+
+  it('unwraps JSON proxy payloads for confirmed NAV history', async () => {
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 502, text: async () => '' })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ contents: JSON.stringify({ Data: { LSJZList: [{ DWJZ: '1.2345', FSRQ: '2026-08-13' }] } }) }),
+      });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await fetchFundNavService({
+      codeToFetch: '000001',
+      funds: [{ fundCode: '000001', name: '基金甲', mode: 'auto', isArchived: false }],
+      fundNavs: {},
+      settings: { navDataSource: 'tiantian_lsjz', proxyMode: 'allorigins' },
+      setFundNavs: vi.fn(),
+      setFetchingNavCodes: vi.fn(),
+    });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ nav: 1.2345, observedAt: '2026-08-13' });
+  });
+});
