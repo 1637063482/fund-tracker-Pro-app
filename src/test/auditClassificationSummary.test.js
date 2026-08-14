@@ -11,7 +11,7 @@ import {
 } from '../../scripts/audit/audit-classification-summary.mjs';
 
 describe('audit classification summary', () => {
-  it('recomputes the 23/2/1/26 contract from the baseline plus post-baseline findings', () => {
+  it('recomputes the 24/2/1/27 contract from the baseline plus post-baseline findings', () => {
     const findings = [
       ...revisionArtifact.snapshot.datasets.findings,
       {
@@ -24,6 +24,10 @@ describe('audit classification summary', () => {
       },
       {
         rank: 26,
+        classification: 'CONFIRMED',
+      },
+      {
+        rank: 27,
         classification: 'CONFIRMED',
       },
     ];
@@ -39,12 +43,12 @@ describe('audit classification summary', () => {
     ])).toThrow(/unknown audit classification/i);
   });
 
-  it('rejects category drift even when the total still equals 26', () => {
+  it('rejects category drift even when the total still equals 27', () => {
     const driftedSummary = {
-      CONFIRMED_CODE_DEFECTS: 22,
+      CONFIRMED_CODE_DEFECTS: 23,
       PENDING_DECISION_OR_EXTERNAL_EVIDENCE: 3,
       ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE: 1,
-      TOTAL_AUDIT_FINDINGS: 26,
+      TOTAL_AUDIT_FINDINGS: 27,
     };
 
     expect(() => assertAuditFindingContract(driftedSummary)).toThrow(/audit count contract mismatch/i);
