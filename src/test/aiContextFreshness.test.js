@@ -20,6 +20,7 @@ describe('AI context freshness', () => {
       status: 'READY',
       observedAt: '2026-08-13T06:59:00.000Z',
       fetchedAt: '2026-08-13T07:00:00.000Z',
+      effectiveAvailableAt: null,
       staleAfter: '2026-08-13T07:04:00.000Z',
       source: 'UNKNOWN',
       sourceDate: null,
@@ -27,6 +28,7 @@ describe('AI context freshness', () => {
       qualityFlags: [],
     });
     expect(formatContextFreshness(freshness)).toContain('NAV: READY');
+    expect(formatContextFreshness(freshness)).toContain('effectiveAvailableAt=MISSING');
   });
 
   it('preserves source times but marks expired context STALE', () => {

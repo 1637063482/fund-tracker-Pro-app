@@ -30,7 +30,7 @@ export const buildLatestStateWrapper = (
 ⚠️ 致命纪律：上方模型历史均为 MODEL_HISTORY_NOT_CURRENT_FACT；只能按下列证据类别和时效状态判断。
 现在真实物理时间：${fullDateTimeStr()}
 
-▸▸▸ MARKET_OBSERVATION：市场观测（必须遵守其 observedAt/fetchedAt/staleAfter） ▸▸▸
+▸▸▸ MARKET_OBSERVATION：市场观测（必须遵守其 observedAt/effectiveAvailableAt/fetchedAt/staleAfter） ▸▸▸
 ${alertsText}
 ${marketStr}
 

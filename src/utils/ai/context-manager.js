@@ -12,6 +12,7 @@ export const createContextFreshness = ({
   domain,
   observedAt = null,
   fetchedAt = null,
+  effectiveAvailableAt = null,
   ttlMs = null,
   staleAfter: staleAfterOverride = null,
   now = new Date().toISOString(),
@@ -22,6 +23,7 @@ export const createContextFreshness = ({
 }) => {
   const normalizedFetchedAt = asIsoOrNull(fetchedAt);
   const normalizedObservedAt = asIsoOrNull(observedAt);
+  const normalizedEffectiveAvailableAt = asIsoOrNull(effectiveAvailableAt);
   const normalizedStaleAfterOverride = asIsoOrNull(staleAfterOverride);
   // TTL 描述的是来源观测值的有效窗口；不能从“本系统刚抓到”重新起算，
   // 否则昨日净值刚被抓取就会被误报为当前 READY。
@@ -41,6 +43,7 @@ export const createContextFreshness = ({
     status,
     observedAt: normalizedObservedAt,
     fetchedAt: normalizedFetchedAt,
+    effectiveAvailableAt: normalizedEffectiveAvailableAt,
     staleAfter,
     source: String(source || 'UNKNOWN'),
     sourceDate,
@@ -50,7 +53,7 @@ export const createContextFreshness = ({
 };
 
 export const formatContextFreshness = freshness => (
-  `${freshness.domain}: ${freshness.status} | source=${freshness.source || 'UNKNOWN'} | sourceDate=${freshness.sourceDate || 'MISSING'} | coverage=${freshness.coverage ?? 'MISSING'} | qualityFlags=${(freshness.qualityFlags || []).join(',') || 'NONE'} | observedAt=${freshness.observedAt || 'MISSING'} | fetchedAt=${freshness.fetchedAt || 'MISSING'} | staleAfter=${freshness.staleAfter || 'NOT_APPLICABLE'}`
+  `${freshness.domain}: ${freshness.status} | source=${freshness.source || 'UNKNOWN'} | sourceDate=${freshness.sourceDate || 'MISSING'} | coverage=${freshness.coverage ?? 'MISSING'} | qualityFlags=${(freshness.qualityFlags || []).join(',') || 'NONE'} | observedAt=${freshness.observedAt || 'MISSING'} | effectiveAvailableAt=${freshness.effectiveAvailableAt || 'MISSING'} | fetchedAt=${freshness.fetchedAt || 'MISSING'} | staleAfter=${freshness.staleAfter || 'NOT_APPLICABLE'}`
 );
 
 export const assessContextFreshness = (freshness, now = new Date().toISOString()) => {
