@@ -153,6 +153,29 @@ describe('fund metric safety boundaries', () => {
     expect(result.evidence[0].data.subscribeFee).toBeNull();
   });
 
+  it('keeps malformed comparison fee fields as N/A and degrades profile evidence', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => ({
+      json: async () => (url.includes('danjuanfunds.com')
+        ? {
+          ...fundProfile(url.includes('000001') ? '000001' : '000002', '基金甲'),
+          data: {
+            ...fundProfile(url.includes('000001') ? '000001' : '000002', '基金甲').data,
+            fund_rates: { subscribe_rate: '1.5x', subscribe_discount: '0.5x' },
+          },
+        }
+        : { Data: { LSJZList: navHistory } }),
+    })));
+
+    const result = await HANDLER_MAP.get('get_fund_comparison')({
+      args: { fundCodes: ['000001', '000002'] },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+    });
+
+    expect(result.output).toContain('申购费率 | N/A | N/A');
+    expect(result.evidence.slice(0, 2).every(item => item.status === 'DEGRADED')).toBe(true);
+    expect(result.evidence.slice(0, 2).every(item => item.reason === 'INVALID_FUND_RATE_FIELDS')).toBe(true);
+  });
+
   it('does not correlate a comparison history containing malformed NAV or dates', async () => {
     const malformedHistory = navHistory.map((item, index) => index === 0
       ? { ...item, DWJZ: '1.01x' }

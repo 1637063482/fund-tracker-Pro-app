@@ -381,8 +381,11 @@ const handleGetFundComparison = async (ctx) => {
         const shareStr = d.totshare == null ? '' : String(d.totshare);
         const shareYi = parseFiniteOrNull(shareStr.replace(/[^0-9.]/g, ''));
         const nav = parseFiniteOrNull(der.unit_nav);
-        const subRate = rates.subscribe_rate != null ? parseFloat(rates.subscribe_rate) : null;
-        const discount = rates.subscribe_discount != null ? parseFloat(rates.subscribe_discount) : (rates.discount != null ? parseFloat(rates.discount) : 1);
+        const subRateRaw = rates.subscribe_rate;
+        const discountRaw = rates.subscribe_discount != null ? rates.subscribe_discount : rates.discount;
+        const subRate = subRateRaw != null ? parseFiniteOrNull(subRateRaw) : null;
+        const discount = discountRaw != null ? parseFiniteOrNull(discountRaw) : 1;
+        const invalidRateFields = (subRateRaw != null && subRate == null) || (discountRaw != null && discount == null);
         const typeDesc = d.type_desc || '';
         let mgmtFee = '~1.50%';
         if (typeDesc.includes('货币')) mgmtFee = '~0.25%';
@@ -401,7 +404,9 @@ const handleGetFundComparison = async (ctx) => {
           rank: { y1: der.srank_l1y || 'N/A', y3: der.srank_l3y || 'N/A' },
           manager: d.manager_name || 'N/A', company: d.trup_name || 'N/A',
           foundDate: d.found_date || 'N/A', riskLevel: d.risk_level || 'N/A',
-          subscribeFee: subRate != null ? (subRate * discount).toFixed(2)+'%' : 'N/A', mgmtFee,
+          subscribeFee: !invalidRateFields && subRate != null && discount != null ? (subRate * discount).toFixed(2)+'%' : 'N/A',
+          invalidRateFields,
+          mgmtFee,
           size: nav != null && shareYi != null ? ((shareYi * nav).toFixed(2) + '亿') : 'N/A',
           fundSize: actualData?.data?.sec_header_base_data?.find(d => d.data_name?.includes('规模'))?.data_value_str || '',
         };
@@ -489,7 +494,7 @@ const handleGetFundComparison = async (ctx) => {
     const profileEvidence = validFunds.map(fund => {
       const timing = buildConfirmedNavTiming(fund.navDate, fetchedAt);
       const missingProfileFields = [fund.nav == null && 'UNIT_NAV', !fund.navDate && 'NAV_DATE', !timing.observedAt && 'NAV_OBSERVED_AT'].filter(Boolean);
-      const status = missingProfileFields.length > 0 ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
+      const status = missingProfileFields.length > 0 || fund.invalidRateFields ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
       return createStructuredEvidence({
         status,
         source: 'Danjuan fund profile', sourceKind: 'EXTERNAL',
@@ -497,8 +502,8 @@ const handleGetFundComparison = async (ctx) => {
         provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: timing.observedAt,
         effectiveAvailableAt: timing.effectiveAvailableAt, staleAfter: timing.staleAfter, rawOrDerived: 'RAW',
         data: fund, evidenceType: timing.observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'mixed_fund_profile_units', grain: 'fund_snapshot',
-        reason: missingProfileFields.length > 0 ? 'PARTIAL_FUND_PROFILE_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null),
-        qualityFlags: ['MIXED_UNITS_DECLARED', ...missingProfileFields.map(field => `MISSING_${field}`), ...(timing.isStale ? ['CONFIRMED_NAV_STALE'] : [])],
+        reason: fund.invalidRateFields ? 'INVALID_FUND_RATE_FIELDS' : (missingProfileFields.length > 0 ? 'PARTIAL_FUND_PROFILE_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null)),
+        qualityFlags: ['MIXED_UNITS_DECLARED', ...missingProfileFields.map(field => `MISSING_${field}`), ...(fund.invalidRateFields ? ['INVALID_FUND_RATE_FIELDS'] : []), ...(timing.isStale ? ['CONFIRMED_NAV_STALE'] : [])],
       });
     });
     const validCorrelations = correlationRecords.filter(item => item.value != null);
