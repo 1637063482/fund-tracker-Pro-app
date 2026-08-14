@@ -5,7 +5,7 @@
     "surface": "report",
     "title": "Fund Tracker Pro LLM 数据整改再审计（2026-08-14）",
     "description": "以 PortfolioChat 普通投资助手为主验收对象，对 23 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。",
-    "generatedAt": "2026-08-14T01:38:09.942Z",
+    "generatedAt": "2026-08-14T01:47:15.092Z",
     "blocks": [
       {
         "id": "title",
@@ -121,7 +121,7 @@
             "tables_used": [
               "artifact_snapshot.classification_counts"
             ],
-            "executed_at": "2026-08-14T01:38:09.942Z",
+            "executed_at": "2026-08-14T01:47:15.092Z",
             "language": "sql"
           }
         },
@@ -154,7 +154,7 @@
             "tables_used": [
               "artifact_snapshot.status_summary"
             ],
-            "executed_at": "2026-08-14T01:38:09.942Z",
+            "executed_at": "2026-08-14T01:47:15.092Z",
             "language": "sql"
           }
         },
@@ -201,7 +201,7 @@
             "tables_used": [
               "artifact_snapshot.inputs"
             ],
-            "executed_at": "2026-08-14T01:38:09.942Z",
+            "executed_at": "2026-08-14T01:47:15.092Z",
             "language": "sql"
           }
         },
@@ -245,7 +245,7 @@
             "tables_used": [
               "artifact_snapshot.findings"
             ],
-            "executed_at": "2026-08-14T01:38:09.942Z",
+            "executed_at": "2026-08-14T01:47:15.092Z",
             "language": "sql"
           }
         },
@@ -312,7 +312,7 @@
             "tables_used": [
               "artifact_snapshot.batches"
             ],
-            "executed_at": "2026-08-14T01:38:09.942Z",
+            "executed_at": "2026-08-14T01:47:15.092Z",
             "language": "sql"
           }
         },
@@ -359,7 +359,7 @@
             "tables_used": [
               "artifact_snapshot.validations"
             ],
-            "executed_at": "2026-08-14T01:38:09.942Z",
+            "executed_at": "2026-08-14T01:47:15.092Z",
             "language": "sql"
           }
         },
@@ -406,7 +406,7 @@
             "tables_used": [
               "artifact_snapshot.pending_decisions"
             ],
-            "executed_at": "2026-08-14T01:38:09.942Z",
+            "executed_at": "2026-08-14T01:47:15.092Z",
             "language": "sql"
           }
         },
@@ -479,7 +479,7 @@
   },
   "snapshot": {
     "version": 1,
-    "generatedAt": "2026-08-14T01:38:09.942Z",
+    "generatedAt": "2026-08-14T01:47:15.092Z",
     "status": "ready",
     "datasets": {
       "status_summary": [
@@ -533,7 +533,7 @@
         {
           "order": 1,
           "item": "audited HEAD",
-          "value": "18ab93f5883572958e0a538876100b268274831c",
+          "value": "39df5ac3d995f5e8d45cbe46802fcdde47a25bdf",
           "note": "生成 artifact 前的已提交代码与文档基线"
         },
         {
@@ -696,9 +696,9 @@
           "finding": "lastNav 回退和手工市值无来源、日期、陈旧标记",
           "codeEvidence": "useBaseFundsData.js:37-44",
           "remediationStatus": "CLOSED_CODE",
-          "commits": "81da58e, 341d54e, 3445b6e, 8d0bfa5, e06fd0f",
+          "commits": "81da58e, 341d54e, 3445b6e, 8d0bfa5, e06fd0f, d182009",
           "automatedEvidence": "contextFreshness; contextRoutingSemantics; fundMetricSafety",
-          "residualRisk": "真实四源日期解析需运行抽样；污染基金展示字段也会显示为 MISSING，不回灌原始脏值；基金对比证据补充 observedAt/effectiveAvailableAt/staleAfter"
+          "residualRisk": "真实四源日期解析需运行抽样；污染基金展示字段也会显示为 MISSING，不回灌原始脏值；基金对比证据补充 observedAt/effectiveAvailableAt/staleAfter，过期相关性标记 STALE"
         },
         {
           "id": 10,
