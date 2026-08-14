@@ -52,7 +52,7 @@ const resolutionById = {
   1: ['STRUCTURED_SOURCE_IMPLEMENTED_RUNTIME_AND_LICENSE_REVIEW_PENDING', '52de7f9, 40ef4dd, 6ba7ed6', 'bondCreditSpread; bondCreditSpreadWorker; bondMarketTool', 'CCDC Worker 部署、真实运行验收与公开页面衍生使用许可仍待确认'],
   2: ['CLOSED_CODE', 'afb2b26, 703acba, c9fbe34, fadab02', 'fundMetricSafety; aiSeriesMetrics', '共同日期收益率且样本不少于 20；异常净值/日期/重复日期 fail-closed'],
   3: ['CLOSED_CODE', '91000fb, 307fa57, c9fbe34, 40ef4dd, fadab02', 'fundRiskMetrics; aiSeriesMetrics; highRiskEvidenceMigration', '非股票基金的权威基准元数据仍需建设；异常源字段不得进入风险派生'],
-  4: ['CLOSED_CODE_AND_SAFE_DISABLED', '5d621f9, 62d9b13, 078bc23', 'technicalIndicators; marketTechnicalSafety', '日线 OHLCV 无法恢复真实 POC/VA，继续禁用'],
+  4: ['CLOSED_CODE_AND_SAFE_DISABLED', '5d621f9, 62d9b13, 078bc23, 8843003', 'technicalIndicators; marketTechnicalSafety', '重复日期去重并降级；日线 OHLCV 无法恢复真实 POC/VA，继续禁用'],
   5: ['CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING', '40af219, 6be7791, 7f904fc', 'analysisPrompt; analysisDegradedChain; analysisModalIntegration', '功能开关保持 OFF；待四 Provider 与浏览器验收'],
   6: ['CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING', 'ef436a3, 3445b6e', 'toolCapabilityPolicy', '联网开关组合待真实 Provider 验收'],
   7: ['CLOSED_CODE', 'd52520e, 3445b6e', 'toolBudget; chatPipelineTermination', '真实流式终止行为待 Provider 抽样'],
