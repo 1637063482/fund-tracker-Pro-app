@@ -29,9 +29,25 @@ describe('get_market_historical_intraday', () => {
     expect(result.output).toContain('MA20=');
     expect(result.output).toContain('逐根OHLC');
     expect(result.output).toContain('量');
-    expect(result.output).toContain('MACD(12,26,9): READY');
+    expect(result.output).toContain('MACD(12,26,9): MISSING(WARMING_UP)');
     expect(result.output).toContain('布林带(20,2): READY');
     expect(result.output).not.toMatch(/Value Area|筹码|机构护盘/);
+  });
+
+  it('deduplicates repeated source dates and marks the market evidence degraded', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      json: async () => ({ data: { sh000001: { day: dailyBars } } }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_market_historical_intraday')({
+      args: { code: 'sh000001', period: 'day', count: 120 },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+    });
+
+    expect(result.evidence[0].status).toBe('DEGRADED');
+    expect(result.evidence[0].qualityFlags).toContain('DUPLICATE_DATE');
+    expect(result.evidence[0].data.bars).toHaveLength(28);
+    expect(new Set(result.evidence[0].data.bars.map(bar => bar.date)).size).toBe(28);
   });
 
   it('does not advertise disabled technical signals or request their reconstruction', () => {

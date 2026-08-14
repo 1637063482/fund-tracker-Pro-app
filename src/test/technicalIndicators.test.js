@@ -43,7 +43,8 @@ describe('validated technical indicators', () => {
   it('returns MACD and Bollinger metadata from the handler while POC/VA remain disabled', async () => {
     const bars = Array.from({ length: 40 }, (_, index) => {
       const value = index + 1;
-      return [`2026-01-${String((index % 28) + 1).padStart(2, '0')}`, String(value), String(value), String(value + 1), String(Math.max(0.1, value - 1)), '1000'];
+      const date = new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10);
+      return [date, String(value), String(value), String(value + 1), String(Math.max(0.1, value - 1)), '1000'];
     });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ json: async () => ({ data: { sh000001: { day: bars } } }) }));
 

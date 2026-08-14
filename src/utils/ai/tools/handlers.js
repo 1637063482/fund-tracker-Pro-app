@@ -701,6 +701,10 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
       // 解析 K 线
       const bars = [];
       let invalidSourceFields = 0;
+      let duplicateDates = 0;
+      let unsortedSourceRows = false;
+      const seenDates = new Set();
+      let previousObservedAt = null;
       for (const day of klineData) {
         const open = parseStrictMarketNumber(day[1]);
         const close = parseStrictMarketNumber(day[2]);
@@ -712,8 +716,22 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
           invalidSourceFields += 1;
           continue;
         }
+        const dateKey = observedAt.slice(0, 10);
+        if (seenDates.has(dateKey)) {
+          duplicateDates += 1;
+          continue;
+        }
+        if (previousObservedAt && observedAt < previousObservedAt) unsortedSourceRows = true;
+        seenDates.add(dateKey);
+        previousObservedAt = observedAt;
         bars.push({ date: day[0], open, close, high, low, volume, observedAt });
       }
+      bars.sort((left, right) => left.observedAt.localeCompare(right.observedAt));
+      const sourceQualityFlags = [
+        ...(invalidSourceFields > 0 ? ['INVALID_SOURCE_FIELDS'] : []),
+        ...(duplicateDates > 0 ? ['DUPLICATE_DATE'] : []),
+        ...(unsortedSourceRows ? ['UNSORTED_SOURCE_ROWS'] : []),
+      ];
       const n = bars.length;
       if (n === 0) {
         output += '暂无历史K线数据。\n';
@@ -792,7 +810,10 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
       const closes = bars.map(bar => bar.close);
       const observedAt = [...bars].reverse().map(bar => bar.observedAt).find(Boolean) || null;
       const unadjustedEtf = isEtf && adjustment !== 'QFQ';
-      const marketStatus = invalidSourceFields > 0 || unadjustedEtf ? 'DEGRADED' : (observedAt ? 'READY' : 'DEGRADED');
+      const marketStatus = sourceQualityFlags.length > 0 || unadjustedEtf ? 'DEGRADED' : (observedAt ? 'READY' : 'DEGRADED');
+      const sourceReason = sourceQualityFlags.length > 0
+        ? sourceQualityFlags[0]
+        : (unadjustedEtf ? 'ETF_UNADJUSTED_SERIES' : (observedAt ? null : 'MISSING_SOURCE_OBSERVED_AT'));
       const ma = Object.fromEntries([5, 20, 60].map(window => [`ma${window}`, calcSMA(bars, window)]));
       const atr = n >= 15 ? calcATR(bars) : null;
       const rsi = n >= 15 ? calcRSI(bars) : null;
@@ -802,10 +823,10 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
         createStructuredEvidence({
           status: marketStatus, source: 'Tencent K-line', sourceKind: 'EXTERNAL', sourceUrl: targetUrl,
           provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt, effectiveAvailableAt: fetchedAt,
-          rawOrDerived: 'RAW', reason: invalidSourceFields > 0 ? 'INVALID_SOURCE_FIELDS' : (unadjustedEtf ? 'ETF_UNADJUSTED_SERIES' : (observedAt ? null : 'MISSING_SOURCE_OBSERVED_AT')),
+          rawOrDerived: 'RAW', reason: sourceReason,
           data: { code, period, adjustment, bars }, evidenceType: observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'price_and_volume_native_units',
           grain: period, qualityFlags: [
-            ...(invalidSourceFields > 0 ? ['INVALID_SOURCE_FIELDS'] : []),
+            ...sourceQualityFlags,
             ...(unadjustedEtf ? ['RAW_UNADJUSTED_ETF_SERIES'] : []),
             ...(!observedAt ? ['MISSING_OBSERVED_AT'] : []),
           ],
@@ -813,13 +834,13 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
         createStructuredEvidence({
           status: !technicalDerivativesAvailable
             ? 'DISABLED'
-            : (invalidSourceFields > 0 || unadjustedEtf || !observedAt || [macd.status, bollinger.status].includes('MISSING') ? 'DEGRADED' : 'READY'),
+             : (sourceQualityFlags.length > 0 || unadjustedEtf || !observedAt || [macd.status, bollinger.status].includes('MISSING') ? 'DEGRADED' : 'READY'),
           source: 'Tencent K-line', sourceKind: 'EXTERNAL', sourceUrl: targetUrl,
           provenance: 'PROGRAM_PRECOMPUTED', fetchedAt, observedAt, effectiveAvailableAt: fetchedAt, rawOrDerived: 'DERIVED',
           reason: !technicalDerivativesAvailable
             ? 'TECHNICAL_INDICATORS_REQUIRE_DAY_OR_WEEK_AND_MINIMUM_SAMPLES'
-            : (invalidSourceFields > 0
-              ? 'INVALID_SOURCE_FIELDS'
+            : (sourceQualityFlags.length > 0
+              ? sourceQualityFlags[0]
               : (unadjustedEtf
                 ? 'ETF_UNADJUSTED_SERIES'
                 : (!observedAt || [macd.status, bollinger.status].includes('MISSING')
@@ -831,7 +852,7 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
           qualityFlags: !technicalDerivativesAvailable
             ? ['DISABLED']
             : [
-              ...(invalidSourceFields > 0 ? ['INVALID_SOURCE_FIELDS'] : []),
+              ...sourceQualityFlags,
               ...(unadjustedEtf ? ['RAW_UNADJUSTED_ETF_SERIES'] : []),
               ...(!observedAt ? ['MISSING_OBSERVED_AT'] : []),
               ...([macd.status, bollinger.status].includes('MISSING') ? ['PARTIAL_INDICATOR_WINDOWS'] : []),
