@@ -5,7 +5,7 @@
     "surface": "report",
     "title": "Fund Tracker Pro LLM 数据整改再审计（2026-08-14）",
     "description": "以 PortfolioChat 普通投资助手为主验收对象，对 23 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。",
-    "generatedAt": "2026-08-14T01:47:15.092Z",
+    "generatedAt": "2026-08-14T02:21:21.316Z",
     "blocks": [
       {
         "id": "title",
@@ -15,7 +15,7 @@
       {
         "id": "technical_summary",
         "type": "markdown",
-        "body": "## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n23 项发现的分类仍为 **20 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。20 项代码缺陷均已在代码边界关闭或安全禁用；全量 **94 files / 537 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。"
+        "body": "## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n23 项发现的分类仍为 **20 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。20 项代码缺陷均已在代码边界关闭或安全禁用；全量 **94 files / 538 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。"
       },
       {
         "id": "status_heading",
@@ -121,7 +121,7 @@
             "tables_used": [
               "artifact_snapshot.classification_counts"
             ],
-            "executed_at": "2026-08-14T01:47:15.092Z",
+            "executed_at": "2026-08-14T02:21:21.316Z",
             "language": "sql"
           }
         },
@@ -154,7 +154,7 @@
             "tables_used": [
               "artifact_snapshot.status_summary"
             ],
-            "executed_at": "2026-08-14T01:47:15.092Z",
+            "executed_at": "2026-08-14T02:21:21.316Z",
             "language": "sql"
           }
         },
@@ -201,7 +201,7 @@
             "tables_used": [
               "artifact_snapshot.inputs"
             ],
-            "executed_at": "2026-08-14T01:47:15.092Z",
+            "executed_at": "2026-08-14T02:21:21.316Z",
             "language": "sql"
           }
         },
@@ -245,7 +245,7 @@
             "tables_used": [
               "artifact_snapshot.findings"
             ],
-            "executed_at": "2026-08-14T01:47:15.092Z",
+            "executed_at": "2026-08-14T02:21:21.316Z",
             "language": "sql"
           }
         },
@@ -312,7 +312,7 @@
             "tables_used": [
               "artifact_snapshot.batches"
             ],
-            "executed_at": "2026-08-14T01:47:15.092Z",
+            "executed_at": "2026-08-14T02:21:21.316Z",
             "language": "sql"
           }
         },
@@ -359,7 +359,7 @@
             "tables_used": [
               "artifact_snapshot.validations"
             ],
-            "executed_at": "2026-08-14T01:47:15.092Z",
+            "executed_at": "2026-08-14T02:21:21.316Z",
             "language": "sql"
           }
         },
@@ -406,7 +406,7 @@
             "tables_used": [
               "artifact_snapshot.pending_decisions"
             ],
-            "executed_at": "2026-08-14T01:47:15.092Z",
+            "executed_at": "2026-08-14T02:21:21.316Z",
             "language": "sql"
           }
         },
@@ -479,7 +479,7 @@
   },
   "snapshot": {
     "version": 1,
-    "generatedAt": "2026-08-14T01:47:15.092Z",
+    "generatedAt": "2026-08-14T02:21:21.316Z",
     "status": "ready",
     "datasets": {
       "status_summary": [
@@ -533,7 +533,7 @@
         {
           "order": 1,
           "item": "audited HEAD",
-          "value": "39df5ac3d995f5e8d45cbe46802fcdde47a25bdf",
+          "value": "3d401df4c0ca9e0ba3b8b5c4deb4568e8e144cc0",
           "note": "生成 artifact 前的已提交代码与文档基线"
         },
         {
@@ -634,11 +634,11 @@
           "classification": "CONFIRMED",
           "component": "技术指标",
           "finding": "MACD 初始化错误；量价分桶退化；布林窗口标签失真",
-          "codeEvidence": "tools/handlers.js:360-433,502",
+          "codeEvidence": "tools/handlers.js:360-433,502,701-857",
           "remediationStatus": "CLOSED_CODE_AND_SAFE_DISABLED",
-          "commits": "5d621f9, 62d9b13, 078bc23",
+          "commits": "5d621f9, 62d9b13, 078bc23, 8843003",
           "automatedEvidence": "technicalIndicators; marketTechnicalSafety",
-          "residualRisk": "日线 OHLCV 无法恢复真实 POC/VA，继续禁用"
+          "residualRisk": "重复日期去重并降级；日线 OHLCV 无法恢复真实 POC/VA，继续禁用"
         },
         {
           "id": 5,
@@ -919,7 +919,7 @@
           "gate": "Vitest 全量分组串行",
           "command": "npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent",
           "result": "PASS",
-          "evidence": "94 files / 537 tests；五组实际输出分别为 121/127/105/121/63 tests；单进程全量命令曾被 Windows 异常中止，未计为门禁证据"
+          "evidence": "94 files / 538 tests；五组实际输出分别为 121/127/105/122/63 tests；单进程全量命令曾被 Windows 异常中止，未计为门禁证据"
         },
         {
           "order": 2,
