@@ -489,16 +489,29 @@ const handleGetFundComparison = async (ctx) => {
     });
     const validCorrelations = correlationRecords.filter(item => item.value != null);
     const hasInvalidHistoryFields = correlationRecords.some(item => item.reason === 'INVALID_NAV_HISTORY_FIELDS');
+    const correlationAsOf = [...new Set(validCorrelations.map(item => item.asOf).filter(Boolean))].sort().at(-1) || null;
+    const correlationTiming = buildConfirmedNavTiming(correlationAsOf, fetchedAt);
+    const correlationStatus = hasInvalidHistoryFields || validCorrelations.length === 0
+      ? 'MISSING'
+      : (!correlationTiming.observedAt ? 'DEGRADED' : (correlationTiming.isStale ? 'STALE' : 'READY'));
     const correlationEvidence = createStructuredEvidence({
-      status: validCorrelations.length > 0 && !hasInvalidHistoryFields ? 'READY' : 'MISSING',
+      status: correlationStatus,
       source: 'Eastmoney fund NAV histories', sourceKind: 'EXTERNAL', sourceUrl: historyUrl,
-      provenance: 'PROGRAM_PRECOMPUTED', fetchedAt, rawOrDerived: 'DERIVED',
+      provenance: 'PROGRAM_PRECOMPUTED', fetchedAt, observedAt: correlationTiming.observedAt,
+      effectiveAvailableAt: correlationTiming.effectiveAvailableAt, staleAfter: correlationTiming.staleAfter,
+      rawOrDerived: 'DERIVED',
       reason: hasInvalidHistoryFields
         ? 'INVALID_NAV_HISTORY_FIELDS'
-        : (validCorrelations.length > 0 ? null : 'INSUFFICIENT_ALIGNED_RETURN_SAMPLES'),
+        : (!correlationTiming.observedAt
+          ? 'MISSING_CORRELATION_OBSERVED_AT'
+          : (correlationTiming.isStale ? 'CORRELATION_STALE' : (validCorrelations.length > 0 ? null : 'INSUFFICIENT_ALIGNED_RETURN_SAMPLES'))),
       data: correlationRecords, evidenceType: 'NUMERIC', unit: 'pearson_coefficient', grain: 'daily_return_pair',
       methodVersion: 'pearson-aligned-returns.v1', inputRefs: validFunds.map(fund => `${historyUrl}:${fund.code}`),
-      qualityFlags: validCorrelations.length > 0 ? [] : ['INSUFFICIENT_SAMPLES'],
+      qualityFlags: [
+        ...(validCorrelations.length > 0 ? [] : ['INSUFFICIENT_SAMPLES']),
+        ...(correlationTiming.isStale ? ['CORRELATION_STALE'] : []),
+        ...(!correlationTiming.observedAt ? ['MISSING_CORRELATION_OBSERVED_AT'] : []),
+      ],
     });
     const disabledRiskEvidence = createStructuredEvidence({
       status: 'DISABLED', source: 'fund comparison risk derivatives', provenance: 'PROGRAM_PRECOMPUTED',

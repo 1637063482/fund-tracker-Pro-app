@@ -39,7 +39,7 @@ describe('fund metric safety boundaries', () => {
     expect(result.output).toContain('日期对齐收益率相关性矩阵');
     expect(result.output).not.toContain('NAV 水平或数组位置对齐');
     expect(result.output).not.toMatch(/Sharpe|最大回撤|波动率/);
-    expect(result.evidence.map(item => item.status)).toEqual(['READY', 'READY', 'READY', 'DISABLED']);
+    expect(result.evidence.map(item => item.status)).toEqual(['READY', 'READY', 'STALE', 'DISABLED']);
     expect(result.evidence.slice(0, 2)).toEqual(expect.arrayContaining([
       expect.objectContaining({
         evidenceType: 'MARKET_OBSERVATION',
@@ -50,6 +50,9 @@ describe('fund metric safety boundaries', () => {
     ]));
     expect(result.evidence[2]).toMatchObject({
       contractState: 'STRUCTURED', rawOrDerived: 'DERIVED', methodVersion: 'pearson-aligned-returns.v1',
+      observedAt: '2026-07-30T07:00:00.000Z',
+      effectiveAvailableAt: expect.any(String),
+      staleAfter: '2026-08-03T07:00:00.000Z',
     });
   });
 
