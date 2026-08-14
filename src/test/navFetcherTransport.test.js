@@ -119,4 +119,30 @@ describe('fund NAV transport', () => {
     expect(result).toBe(false);
     expect(setFundNavs).not.toHaveBeenCalled();
   });
+
+  it('falls back from a failed JSONP source to confirmed NAV history through proxy rotation', async () => {
+    vi.spyOn(document.head, 'appendChild').mockImplementation(script => {
+      script.onerror?.(new Error('jsonp unavailable'));
+      return script;
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ contents: JSON.stringify({
+        Data: { LSJZList: [{ DWJZ: '1.2345', FSRQ: '2026-08-13' }] },
+      }) }),
+    }));
+
+    const result = await fetchFundNavService({
+      codeToFetch: '000001',
+      funds: [{ fundCode: '000001', name: '基金甲', mode: 'auto', isArchived: false }],
+      fundNavs: {},
+      settings: { navDataSource: 'tiantian', proxyMode: 'allorigins' },
+      setFundNavs: vi.fn(),
+      setFetchingNavCodes: vi.fn(),
+    });
+
+    expect(result).toMatchObject({ nav: 1.2345, source: '天天(Web历史)', navKind: 'LATEST_CONFIRMED_NAV' });
+    expect(result.sourceDate).toBe('2026-08-13');
+    expect(fetch).toHaveBeenCalled();
+  });
 });

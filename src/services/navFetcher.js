@@ -49,6 +49,21 @@ const parseFiniteNav = value => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 };
 
+const fetchTiantianHistoryRecord = async ({ code, fallbackName, settings, fetchedAt }) => {
+  const targetUrl = `https://api.fund.eastmoney.com/f10/lsjz?fundCode=${code}&pageIndex=1&pageSize=1`;
+  const { data } = await fetchJsonWithProxyFallback(settings, targetUrl);
+  const row = data?.Data?.LSJZList?.[0];
+  const nav = parseFiniteNav(row?.DWJZ);
+  if (nav == null || !row?.FSRQ) throw new Error('INVALID_CONFIRMED_NAV_HISTORY_PAYLOAD');
+  return createNavRecord({
+    nav,
+    name: fallbackName,
+    source: '天天(Web历史)',
+    sourceDate: row.FSRQ,
+    fetchedAt,
+  });
+};
+
 export async function fetchFundNavService({
   codeToFetch = null,
   funds,
@@ -73,11 +88,10 @@ export async function fetchFundNavService({
   const currentDataSource = settings.navDataSource || 'tiantian';
 
   for (const code of codesToQuery) {
+    const fundObj = funds.find(f => f.fundCode === code);
+    const fallbackName = fundNavs[code]?.name || fundObj?.name || '未知名称';
+    const fetchedAt = new Date().toISOString();
     try {
-      const fundObj = funds.find(f => f.fundCode === code);
-      const fallbackName = fundNavs[code]?.name || fundObj?.name || '未知名称';
-      const fetchedAt = new Date().toISOString();
-
       if (currentDataSource === 'tiantian') {
         const result = await new Promise((resolve, reject) => {
           const script = document.createElement('script');
@@ -122,50 +136,46 @@ export async function fetchFundNavService({
         if (match && match[1]) {
           const parts = match[1].split(',');
           const currentNav = parseFiniteNav(parts[1]);
-
-          if (currentNav != null) {
-            newNavs[code] = createNavRecord({
-              nav: currentNav, name: parts[0], source: '新浪财经', sourceDate: parts[4] || null, fetchedAt,
-            });
-            hasChanges = true;
-            fetchSuccess = true;
-          }
+          if (currentNav == null || !parts[4]) throw new Error('INVALID_SINA_NAV_PAYLOAD');
+          newNavs[code] = createNavRecord({
+            nav: currentNav, name: parts[0], source: '新浪财经', sourceDate: parts[4], fetchedAt,
+          });
+          hasChanges = true;
+          fetchSuccess = true;
+        } else {
+          throw new Error('INVALID_SINA_NAV_PAYLOAD');
         }
       } else if (currentDataSource === 'tiantian_lsjz') {
-        const targetUrl = `https://api.fund.eastmoney.com/f10/lsjz?fundCode=${code}&pageIndex=1&pageSize=1`;
-        const { data } = await fetchJsonWithProxyFallback(settings, targetUrl);
-        const navStr = data?.Data?.LSJZList?.[0]?.DWJZ;
-        if (navStr) {
-          const nav = parseFiniteNav(navStr);
-          if (nav != null) {
-            newNavs[code] = createNavRecord({
-              nav,
-              name: fallbackName,
-              source: '天天(Web历史)',
-              sourceDate: data?.Data?.LSJZList?.[0]?.FSRQ || null,
-              fetchedAt,
-            });
-            hasChanges = true; fetchSuccess = true;
-          }
-        }
+        newNavs[code] = await fetchTiantianHistoryRecord({ code, fallbackName, settings, fetchedAt });
+        hasChanges = true;
+        fetchSuccess = true;
       } else if (currentDataSource === 'danjuan') {
         const targetUrl = `https://danjuanfunds.com/djapi/fund/${code}`;
         const { data } = await fetchJsonWithProxyFallback(settings, targetUrl);
         const nav = parseFiniteNav(data?.data?.fund_derived?.unit_nav);
         const name = data?.data?.fd_name || fallbackName;
-        if (nav != null) {
-          newNavs[code] = createNavRecord({
-            nav,
-            name,
-            source: '蛋卷基金',
-            sourceDate: data?.data?.fund_derived?.end_date || null,
-            fetchedAt,
-          });
-          hasChanges = true;
-          fetchSuccess = true;
-        }
+        if (nav == null || !data?.data?.fund_derived?.end_date) throw new Error('INVALID_DANJUAN_NAV_PAYLOAD');
+        newNavs[code] = createNavRecord({
+          nav,
+          name,
+          source: '蛋卷基金',
+          sourceDate: data.data.fund_derived.end_date,
+          fetchedAt,
+        });
+        hasChanges = true;
+        fetchSuccess = true;
       }
     } catch (e) {
+      if (currentDataSource !== 'tiantian_lsjz') {
+        try {
+          newNavs[code] = await fetchTiantianHistoryRecord({ code, fallbackName, settings, fetchedAt });
+          hasChanges = true;
+          fetchSuccess = true;
+          continue;
+        } catch (fallbackError) {
+          console.warn(`拉取基金 ${code} 净值失败 (${currentDataSource})，历史回退也失败:`, fallbackError);
+        }
+      }
       console.warn(`拉取基金 ${code} 净值失败 (${currentDataSource}):`, e);
     }
   }
