@@ -20,7 +20,7 @@ describe('AI context freshness', () => {
       status: 'READY',
       observedAt: '2026-08-13T06:59:00.000Z',
       fetchedAt: '2026-08-13T07:00:00.000Z',
-      staleAfter: '2026-08-13T07:05:00.000Z',
+      staleAfter: '2026-08-13T07:04:00.000Z',
       source: 'UNKNOWN',
       sourceDate: null,
       coverage: 1,
@@ -79,14 +79,19 @@ describe('AI context freshness', () => {
         isArchived: false,
         fundCode: '000001',
         navEvidence: {
+          source: 'verified',
+          sourceDate: '2026-08-13',
           observedAt: '2026-08-13T06:59:00.000Z',
           fetchedAt: '2026-08-13T07:00:00.000Z',
+          effectiveAvailableAt: '2026-08-13T07:00:00.000Z',
+          staleAfter: '2026-08-17T07:00:00.000Z',
         },
         transactions: [{ date: '2026-08-12' }],
       }],
     }, { idleFunds: 0, targetAnnualRate: 5 });
 
-    expect(cache.freshnessByDomain.nav).toMatchObject({ domain: 'NAV', fetchedAt: '2026-08-13T07:00:00.000Z', source: 'UNKNOWN' });
+    expect(cache.freshnessByDomain.nav).toMatchObject({ domain: 'NAV', fetchedAt: '2026-08-13T07:00:00.000Z', source: 'verified' });
+    expect(cache.freshnessByDomain.nav.staleAfter).toBe('2026-08-17T07:00:00.000Z');
     expect(cache.freshnessByDomain.portfolioNavSnapshot).toMatchObject({
       domain: 'PORTFOLIO_NAV_SNAPSHOT', observedAt: '2026-08-13T06:59:00.000Z',
     });
@@ -96,13 +101,34 @@ describe('AI context freshness', () => {
     clearDataCache();
   });
 
+  it('anchors NAV freshness to the source observation instead of fetch time', () => {
+    const freshness = createContextFreshness({
+      domain: 'NAV',
+      observedAt: '2026-08-13T06:59:00.000Z',
+      fetchedAt: '2026-08-13T07:30:00.000Z',
+      ttlMs: 5 * 60 * 1000,
+      now: '2026-08-13T07:01:00.000Z',
+    });
+
+    expect(freshness.staleAfter).toBe('2026-08-13T07:04:00.000Z');
+    expect(freshness.status).toBe('READY');
+  });
+
   it('does not count a navEvidence object with missing times as covered', () => {
     clearDataCache();
     const cache = getDataCache({
       totalCurrentValue: 200,
       computedFundsWithMetrics: [
         { currentValue: 100, fundCode: '000001', navEvidence: { source: 'legacy', observedAt: null, fetchedAt: null } },
-        { currentValue: 100, fundCode: '000002', navEvidence: { source: 'verified', observedAt: '2026-08-13T06:00:00.000Z', fetchedAt: '2026-08-13T07:00:00.000Z' } },
+        {
+          currentValue: 100,
+          fundCode: '000002',
+          navEvidence: {
+            source: 'verified', sourceDate: '2026-08-13', observedAt: '2026-08-13T06:00:00.000Z',
+            fetchedAt: '2026-08-13T07:00:00.000Z', effectiveAvailableAt: '2026-08-13T07:00:00.000Z',
+            staleAfter: '2026-08-17T06:00:00.000Z',
+          },
+        },
       ],
     }, { idleFunds: 0, targetAnnualRate: 5 });
 

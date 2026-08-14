@@ -16,7 +16,13 @@ export const getDataCache = (portfolioStats, settings) => {
   const activeFunds = portfolioStats.computedFundsWithMetrics?.filter(f => f.currentValue > 0 && !f.isArchived) || [];
   const fundCount = activeFunds.length;
   const allNavEvidence = activeFunds.map(fund => fund.navEvidence).filter(Boolean);
-  const navEvidence = allNavEvidence.filter(item => item?.observedAt && item?.fetchedAt);
+  const navEvidence = allNavEvidence.filter(item => (
+    item?.sourceDate
+    && item?.observedAt
+    && item?.fetchedAt
+    && item?.effectiveAvailableAt
+    && item?.staleAfter
+  ));
   const latestValue = (field) => navEvidence
     .map(item => item?.[field])
     .filter(Boolean)
@@ -74,7 +80,8 @@ export const getDataCache = (portfolioStats, settings) => {
         domain: 'NAV',
         observedAt: oldestValue('observedAt'),
         fetchedAt: oldestValue('fetchedAt'),
-        ttlMs: 15 * 60 * 1000,
+        staleAfter: oldestValue('staleAfter'),
+        ttlMs: null,
         source: sourceRefs.join(',') || 'UNKNOWN',
         sourceDate: sourceDates.at(0) || null,
         coverage: evidenceCoverage,
@@ -84,7 +91,8 @@ export const getDataCache = (portfolioStats, settings) => {
         domain: 'PORTFOLIO_NAV_SNAPSHOT',
         observedAt: oldestValue('observedAt'),
         fetchedAt: oldestValue('fetchedAt'),
-        ttlMs: 5 * 60 * 1000,
+        staleAfter: oldestValue('staleAfter'),
+        ttlMs: null,
         source: sourceRefs.join(',') || 'UNKNOWN',
         sourceDate: sourceDates.at(0) || null,
         coverage: evidenceCoverage,

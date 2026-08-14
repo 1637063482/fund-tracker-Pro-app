@@ -62,9 +62,13 @@ export function useFundMetrics(funds, fundNavs, settings, fundProfiles) {
       const navObject = f.mode === 'auto' ? safeNavs[f.fundCode] : null;
       const navEvidence = navObject ? {
         source: navObject.source || 'UNKNOWN',
-        sourceDate: navObject.date || null,
+        sourceDate: navObject.sourceDate || navObject.date || null,
         observedAt: navObject.observedAt || null,
         fetchedAt: navObject.fetchedAt || null,
+        effectiveAvailableAt: navObject.effectiveAvailableAt || navObject.fetchedAt || null,
+        staleAfter: navObject.staleAfter || null,
+        navKind: navObject.navKind || 'UNKNOWN',
+        qualityFlags: Array.isArray(navObject.qualityFlags) ? navObject.qualityFlags : [],
       } : null;
 
       // 终值加入现金流用于 XIRR

@@ -13,6 +13,7 @@ export const createContextFreshness = ({
   observedAt = null,
   fetchedAt = null,
   ttlMs = null,
+  staleAfter: staleAfterOverride = null,
   now = new Date().toISOString(),
   source = 'UNKNOWN',
   sourceDate = null,
@@ -21,9 +22,15 @@ export const createContextFreshness = ({
 }) => {
   const normalizedFetchedAt = asIsoOrNull(fetchedAt);
   const normalizedObservedAt = asIsoOrNull(observedAt);
-  const staleAfter = normalizedFetchedAt && Number.isFinite(ttlMs) && ttlMs >= 0
-    ? new Date(new Date(normalizedFetchedAt).getTime() + ttlMs).toISOString()
-    : null;
+  const normalizedStaleAfterOverride = asIsoOrNull(staleAfterOverride);
+  // TTL 描述的是来源观测值的有效窗口；不能从“本系统刚抓到”重新起算，
+  // 否则昨日净值刚被抓取就会被误报为当前 READY。
+  const freshnessAnchor = normalizedObservedAt || normalizedFetchedAt;
+  const staleAfter = normalizedStaleAfterOverride || (
+    freshnessAnchor && Number.isFinite(ttlMs) && ttlMs >= 0
+      ? new Date(new Date(freshnessAnchor).getTime() + ttlMs).toISOString()
+      : null
+  );
   const nowIso = asIsoOrNull(now);
   let status = normalizedFetchedAt ? 'READY' : 'MISSING';
   if (status === 'READY' && !normalizedObservedAt) status = 'DEGRADED';

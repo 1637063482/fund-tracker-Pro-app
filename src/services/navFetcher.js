@@ -1,5 +1,53 @@
-// 基金净值拉取服务：支持天天基金（盘中估值）/ 新浪财经 / 天天历史 / 蛋卷基金四种数据源
+// 基金净值拉取服务：获取最新确认净值，保留来源日期、观测时间和代理轮换信息
 import { fetchJsonWithProxyFallback, fetchTextWithProxyFallback } from '../utils/ai/proxy';
+
+const parseConfirmedNavDate = value => {
+  const raw = String(value || '').trim().replace(/\//g, '-');
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const [, yearText, monthText, dayText] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const calendarCheck = new Date(Date.UTC(year, month - 1, day));
+  if (
+    calendarCheck.getUTCFullYear() !== year
+    || calendarCheck.getUTCMonth() !== month - 1
+    || calendarCheck.getUTCDate() !== day
+  ) return null;
+  const sourceDate = `${yearText}-${monthText}-${dayText}`;
+  // 来源只提供确认日而未提供发布时刻；15:00 Asia/Shanghai 是明确记录的收盘观测约定。
+  const observedAt = new Date(`${sourceDate}T15:00:00+08:00`);
+  if (Number.isNaN(observedAt.getTime())) return null;
+  return { sourceDate, observedAt: observedAt.toISOString() };
+};
+
+const createNavRecord = ({ nav, name, source, sourceDate, fetchedAt }) => {
+  const timing = parseConfirmedNavDate(sourceDate);
+  const staleAfter = timing
+    ? new Date(new Date(timing.observedAt).getTime() + (4 * 24 * 60 * 60 * 1000)).toISOString()
+    : null;
+  return {
+    nav,
+    name,
+    source,
+    navKind: 'LATEST_CONFIRMED_NAV',
+    date: timing?.sourceDate ? timing.sourceDate.substring(5) : String(sourceDate || '').substring(5),
+    sourceDate: timing?.sourceDate || null,
+    observedAt: timing?.observedAt || null,
+    effectiveAvailableAt: fetchedAt,
+    staleAfter,
+    fetchedAt,
+    qualityFlags: timing ? ['CONFIRMED_NAV_DATE_AT_15_00_ASIA_SHANGHAI_CONVENTION'] : ['MISSING_NAV_SOURCE_DATE'],
+  };
+};
+
+const parseFiniteNav = value => {
+  const raw = String(value ?? '').replace(/,/g, '').trim();
+  if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw)) return null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+};
 
 export async function fetchFundNavService({
   codeToFetch = null,
@@ -28,6 +76,7 @@ export async function fetchFundNavService({
     try {
       const fundObj = funds.find(f => f.fundCode === code);
       const fallbackName = fundNavs[code]?.name || fundObj?.name || '未知名称';
+      const fetchedAt = new Date().toISOString();
 
       if (currentDataSource === 'tiantian') {
         const result = await new Promise((resolve, reject) => {
@@ -48,10 +97,9 @@ export async function fetchFundNavService({
           const originalCallback = window.jsonpgz;
           window.jsonpgz = (data) => {
             if (data && data.fundcode === code) {
-              const actualNav = parseFloat(data.dwjz);
-              if (!isNaN(actualNav)) {
-                const dateStr = data.gztime ? data.gztime.substring(5, 16) : (data.jzrq || '');
-                resolve({ nav: actualNav, name: data.name, source: '天天(盘中估值)', date: dateStr, observedAt: data.gztime || null });
+              const actualNav = parseFiniteNav(data.dwjz);
+              if (actualNav != null) {
+                resolve({ nav: actualNav, name: data.name, source: '天天(最新确认净值)', sourceDate: data.jzrq || null });
               } else {
                 reject(new Error('无实际净值数据'));
               }
@@ -62,8 +110,8 @@ export async function fetchFundNavService({
           document.head.appendChild(script);
         });
 
-        if (result && !isNaN(result.nav)) {
-          newNavs[code] = { ...result, fetchedAt: new Date().toISOString() };
+        if (result && result.nav != null) {
+          newNavs[code] = createNavRecord({ ...result, fetchedAt });
           hasChanges = true;
           fetchSuccess = true;
         }
@@ -73,11 +121,12 @@ export async function fetchFundNavService({
         const match = text.match(new RegExp(`hq_str_f_${code}="([^"]*)";`));
         if (match && match[1]) {
           const parts = match[1].split(',');
-          const currentNav = parseFloat(parts[1]);
+          const currentNav = parseFiniteNav(parts[1]);
 
-          if (!isNaN(currentNav)) {
-            const dateStr = parts[4] ? parts[4].substring(5) : '';
-            newNavs[code] = { nav: currentNav, name: parts[0], source: '新浪财经', date: dateStr, observedAt: parts[4] || null, fetchedAt: new Date().toISOString() };
+          if (currentNav != null) {
+            newNavs[code] = createNavRecord({
+              nav: currentNav, name: parts[0], source: '新浪财经', sourceDate: parts[4] || null, fetchedAt,
+            });
             hasChanges = true;
             fetchSuccess = true;
           }
@@ -87,22 +136,33 @@ export async function fetchFundNavService({
         const { data } = await fetchJsonWithProxyFallback(settings, targetUrl);
         const navStr = data?.Data?.LSJZList?.[0]?.DWJZ;
         if (navStr) {
-          const nav = parseFloat(navStr);
-          if (!isNaN(nav)) {
-            const dateStr = data?.Data?.LSJZList?.[0]?.FSRQ?.substring(5) || '';
-            newNavs[code] = { nav, name: fallbackName, source: '天天(Web历史)', date: dateStr, observedAt: data?.Data?.LSJZList?.[0]?.FSRQ || null, fetchedAt: new Date().toISOString() };
+          const nav = parseFiniteNav(navStr);
+          if (nav != null) {
+            newNavs[code] = createNavRecord({
+              nav,
+              name: fallbackName,
+              source: '天天(Web历史)',
+              sourceDate: data?.Data?.LSJZList?.[0]?.FSRQ || null,
+              fetchedAt,
+            });
             hasChanges = true; fetchSuccess = true;
           }
         }
       } else if (currentDataSource === 'danjuan') {
         const targetUrl = `https://danjuanfunds.com/djapi/fund/${code}`;
         const { data } = await fetchJsonWithProxyFallback(settings, targetUrl);
-        const nav = parseFloat(data?.data?.fund_derived?.unit_nav);
+        const nav = parseFiniteNav(data?.data?.fund_derived?.unit_nav);
         const name = data?.data?.fd_name || fallbackName;
-        if (!isNaN(nav)) {
-          const dateStr = data?.data?.fund_derived?.end_date?.substring(5) || '';
-          newNavs[code] = { nav, name, source: '蛋卷基金', date: dateStr, observedAt: data?.data?.fund_derived?.end_date || null, fetchedAt: new Date().toISOString() };
-          hasChanges = true; fetchSuccess = true;
+        if (nav != null) {
+          newNavs[code] = createNavRecord({
+            nav,
+            name,
+            source: '蛋卷基金',
+            sourceDate: data?.data?.fund_derived?.end_date || null,
+            fetchedAt,
+          });
+          hasChanges = true;
+          fetchSuccess = true;
         }
       }
     } catch (e) {
