@@ -4,8 +4,8 @@
     "version": 1,
     "surface": "report",
     "title": "Fund Tracker Pro LLM 数据整改再审计（2026-08-14）",
-    "description": "以 PortfolioChat 普通投资助手为主验收对象，对 23 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。",
-    "generatedAt": "2026-08-14T03:15:53.900Z",
+    "description": "以 PortfolioChat 普通投资助手为主验收对象，对 26 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。",
+    "generatedAt": "2026-08-14T04:04:08.919Z",
     "blocks": [
       {
         "id": "title",
@@ -15,12 +15,12 @@
       {
         "id": "technical_summary",
         "type": "markdown",
-        "body": "## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n23 项发现的分类仍为 **20 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。20 项代码缺陷均已在代码边界关闭或安全禁用；全量 **95 files / 544 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。"
+        "body": "## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n26 项发现的分类仍为 **23 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。其中包含 2026-08-12 修订基线的 23 项，以及本轮自审新增的 3 项确定性代码发现；23 项代码缺陷均已在代码边界关闭或安全禁用；全量 **95 files / 550 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。"
       },
       {
         "id": "status_heading",
         "type": "markdown",
-        "body": "## 20 项代码风险已被隔离，3 项决策边界仍保持显式未完成\n\n“代码关闭”包括修正确定性算法和 fail-closed/禁用不可靠能力。它不代表真实信用利差、VIX、北向字段或 POC/VA 数据产品已经恢复；实时 VR 仅在外部两指数同日成交额与至少 20 个前置交易日完整对齐时可用。"
+        "body": "## 23 项代码风险已被隔离，3 项决策边界仍保持显式未完成\n\n“代码关闭”包括修正确定性算法和 fail-closed/禁用不可靠能力。它不代表真实信用利差、VIX、北向字段或 POC/VA 数据产品已经恢复；实时 VR 仅在外部两指数同日成交额与至少 20 个前置交易日完整对齐时可用。"
       },
       {
         "id": "classification_chart_block",
@@ -35,7 +35,7 @@
       {
         "id": "scope_heading",
         "type": "markdown",
-        "body": "## 口径、范围与比较基准\n\n审计粒度是 2026-08-12 修订基线中的 23 条独立发现；比较基准为 `d321069`，本次审计对象为生成产物前的已提交 HEAD。状态以代码可达性、evidence 合同、自动化门禁和真实运行验收四层分别判断，避免用 build 成功替代运行时证据。"
+        "body": "## 口径、范围与比较基准\n\n审计粒度是 2026-08-12 修订基线的 23 条发现，加上本轮沿 PortfolioChat 实际注入链路发现并已修复的 3 条确定性问题，共 26 条当前 HEAD 工作基线发现；这不是最终封顶数量。比较基准为 `d321069`，本次审计对象为生成产物前的已提交 HEAD。状态以代码可达性、evidence 合同、自动化门禁和真实运行验收四层分别判断，避免用 build 成功替代运行时证据。"
       },
       {
         "id": "inputs_table_block",
@@ -45,7 +45,7 @@
       {
         "id": "findings_heading",
         "type": "markdown",
-        "body": "## 23 项发现均有可追踪处置，但只有代码层可以宣布收口\n\n每行保留原始分类，并增加代码证据、修复提交、自动化证据和残余风险。`SAFE_DISABLED` 与 `SAFE_DEGRADED` 是安全结果，不是能力完成。"
+        "body": "## 26 项发现均有可追踪处置，但只有代码层可以宣布收口\n\n每行保留原始分类，并增加代码证据、修复提交、自动化证据和残余风险。`SAFE_DISABLED` 与 `SAFE_DEGRADED` 是安全结果，不是能力完成。"
       },
       {
         "id": "findings_table_block",
@@ -85,12 +85,12 @@
       {
         "id": "methodology",
         "type": "markdown",
-        "body": "## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 94 文件测试、生产构建和两种 ESLint 差异门禁。\n\n本报告仅绘制 23 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。`CLOSED`、`SAFE_DISABLED`、`PENDING` 和残余风险的差异仍以精确表格为准，避免造成“20 项能力已恢复”的误读。"
+        "body": "## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 95 文件测试、生产构建和两种 ESLint 差异门禁。\n\n本报告仅绘制 26 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。`CLOSED`、`SAFE_DISABLED`、`PENDING` 和残余风险的差异仍以精确表格为准，避免造成“23 项能力已恢复”的误读。"
       },
       {
         "id": "limitations",
         "type": "markdown",
-        "body": "## 限制：报告可用于继续验收，不能作为生产启用证明\n\n- 未调用真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容 API。\n- 未验证浏览器中的附件、取消、缓存、同名工具、暗色/窄屏和一键分析交互。\n- 未写入测试 Firestore，未部署，未推送，也未开启重新生成开关。\n- 旧归档 VR、北向、Archive V2、真实信用利差/VIX/公告/基金持仓仍受决策或新数据产品约束；实时 VR 已接入东方财富两指数历史成交额，但仍需真实运行抽样。\n- 8.9 文件仅称重建/修订历史快照；输入 SHA-256 已记录，不称不可变原件。\n- 23 是当前 HEAD 的工作基线，不是审计最终封顶数量。"
+        "body": "## 限制：报告可用于继续验收，不能作为生产启用证明\n\n- 未调用真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容 API。\n- 未验证浏览器中的附件、取消、缓存、同名工具、暗色/窄屏和一键分析交互。\n- 未写入测试 Firestore，未部署，未推送，也未开启重新生成开关。\n- 旧归档 VR、北向、Archive V2、真实信用利差/VIX/公告/基金持仓仍受决策或新数据产品约束；实时 VR 已接入东方财富两指数历史成交额，但仍需真实运行抽样。\n- 8.9 文件仅称重建/修订历史快照；输入 SHA-256 已记录，不称不可变原件。\n- 当前统计为 23 条修订基线发现加 3 条本轮自审发现，共 26 条 HEAD 工作基线发现，不是审计最终封顶数量。"
       },
       {
         "id": "next_steps",
@@ -106,8 +106,8 @@
     "charts": [
       {
         "id": "classification_chart",
-        "title": "23 项审计发现的原始分类数量",
-        "description": "三类互斥状态合计 23 项；20 项表示代码风险已隔离，不表示完整能力已恢复。",
+        "title": "26 项审计发现的原始分类数量",
+        "description": "三类互斥状态合计 26 项；23 项表示代码风险已隔离，不表示完整能力已恢复。",
         "type": "bar",
         "dataset": "classification_counts",
         "source": {
@@ -116,12 +116,12 @@
           "path": "docs/ai/LLM_DATA_REMEDIATION_MATRIX.md",
           "query": {
             "engine": "artifact_snapshot",
-            "description": "按互斥审计分类汇总 23 项发现。",
+            "description": "按互斥审计分类汇总 26 项发现。",
             "sql": "SELECT * FROM artifact_snapshot.classification_counts",
             "tables_used": [
               "artifact_snapshot.classification_counts"
             ],
-            "executed_at": "2026-08-14T03:15:53.900Z",
+            "executed_at": "2026-08-14T04:04:08.919Z",
             "language": "sql"
           }
         },
@@ -141,7 +141,7 @@
       {
         "id": "status_table",
         "title": "审计分类与当前状态",
-        "description": "23 项当前 HEAD 工作基线；代码安全收口不等于能力恢复。",
+        "description": "26 项当前 HEAD 工作基线；代码安全收口不等于能力恢复。",
         "dataset": "status_summary",
         "source": {
           "id": "status_source",
@@ -154,7 +154,7 @@
             "tables_used": [
               "artifact_snapshot.status_summary"
             ],
-            "executed_at": "2026-08-14T03:15:53.900Z",
+            "executed_at": "2026-08-14T04:04:08.919Z",
             "language": "sql"
           }
         },
@@ -201,7 +201,7 @@
             "tables_used": [
               "artifact_snapshot.inputs"
             ],
-            "executed_at": "2026-08-14T03:15:53.900Z",
+            "executed_at": "2026-08-14T04:04:08.919Z",
             "language": "sql"
           }
         },
@@ -230,22 +230,22 @@
       },
       {
         "id": "findings_table",
-        "title": "23 项整改闭环登记",
+        "title": "26 项整改闭环登记",
         "description": "逐项展示原分类、代码证据、处置、自动化证据和剩余风险。",
         "dataset": "findings",
         "density": "dense",
         "source": {
           "id": "findings_source",
-          "label": "23 项整改闭环矩阵",
+          "label": "26 项整改闭环矩阵",
           "path": "docs/ai/LLM_DATA_REMEDIATION_MATRIX.md",
           "query": {
             "engine": "artifact_snapshot",
-            "description": "将修订审计中的 23 项发现与代码证据、提交、测试和残余风险关联。",
+            "description": "将修订审计中的 26 项发现与代码证据、提交、测试和残余风险关联。",
             "sql": "SELECT * FROM artifact_snapshot.findings",
             "tables_used": [
               "artifact_snapshot.findings"
             ],
-            "executed_at": "2026-08-14T03:15:53.900Z",
+            "executed_at": "2026-08-14T04:04:08.919Z",
             "language": "sql"
           }
         },
@@ -312,7 +312,7 @@
             "tables_used": [
               "artifact_snapshot.batches"
             ],
-            "executed_at": "2026-08-14T03:15:53.900Z",
+            "executed_at": "2026-08-14T04:04:08.919Z",
             "language": "sql"
           }
         },
@@ -359,7 +359,7 @@
             "tables_used": [
               "artifact_snapshot.validations"
             ],
-            "executed_at": "2026-08-14T03:15:53.900Z",
+            "executed_at": "2026-08-14T04:04:08.919Z",
             "language": "sql"
           }
         },
@@ -406,7 +406,7 @@
             "tables_used": [
               "artifact_snapshot.pending_decisions"
             ],
-            "executed_at": "2026-08-14T03:15:53.900Z",
+            "executed_at": "2026-08-14T04:04:08.919Z",
             "language": "sql"
           }
         },
@@ -441,7 +441,7 @@
     "sources": [
       {
         "id": "matrix",
-        "label": "23 项整改闭环矩阵",
+        "label": "26 项整改闭环矩阵",
         "path": "docs/ai/LLM_DATA_REMEDIATION_MATRIX.md",
         "description": "逐项记录代码证据、提交、测试、运行时验收、残余风险和状态。"
       },
@@ -455,7 +455,7 @@
         "id": "revision",
         "label": "2026-08-12 修订审计基线",
         "path": "artifacts/llm-data-audit-revision-2026-08-12/artifact.json",
-        "description": "23 项发现的修订来源。"
+        "description": "26 项发现的修订来源。"
       },
       {
         "id": "plans",
@@ -479,15 +479,15 @@
   },
   "snapshot": {
     "version": 1,
-    "generatedAt": "2026-08-14T03:15:53.900Z",
+    "generatedAt": "2026-08-14T04:04:08.919Z",
     "status": "ready",
     "datasets": {
       "status_summary": [
         {
           "order": 1,
           "category": "CONFIRMED_CODE_DEFECTS",
-          "count": 20,
-          "currentState": "20/20 已在代码边界关闭或安全禁用",
+          "count": 23,
+          "currentState": "23/23 已在代码边界关闭或安全禁用",
           "interpretation": "不等于真实 Provider、浏览器或完整数据能力已验收"
         },
         {
@@ -507,7 +507,7 @@
         {
           "order": 4,
           "category": "TOTAL_AUDIT_FINDINGS",
-          "count": 23,
+          "count": 26,
           "currentState": "当前 HEAD 工作基线",
           "interpretation": "不是最终封顶数量"
         }
@@ -516,7 +516,7 @@
         {
           "order": 1,
           "category": "CONFIRMED_CODE_DEFECTS",
-          "count": 20
+          "count": 23
         },
         {
           "order": 2,
@@ -533,7 +533,7 @@
         {
           "order": 1,
           "item": "audited HEAD",
-          "value": "6c24921ecb78085ef40dc56244af3480b064793b",
+          "value": "17827da217f191163c6df40eee49ae4a6089f88b",
           "note": "生成 artifact 前的已提交代码与文档基线"
         },
         {
@@ -867,6 +867,42 @@
           "commits": "—",
           "automatedEvidence": "pendingEvidenceDecisions; 静态架构复核",
           "residualRisk": "等待所有者接受边界或批准按需只读接入"
+        },
+        {
+          "id": 24,
+          "severity": "P1",
+          "classification": "CONFIRMED",
+          "component": "行情快照陈旧阈值",
+          "finding": "量化快照隐式 staleAfter 以抓取时间而非来源观察时间为锚点，旧行情可能被误标为新鲜",
+          "codeEvidence": "utils/ai/market-snapshot.js:596-640,769-790",
+          "remediationStatus": "CLOSED_CODE",
+          "commits": "23a3928",
+          "automatedEvidence": "quantitativeSnapshot; marketSnapshotEvidence",
+          "residualRisk": "已将隐式 staleAfter 锚定来源 observedAt/asOf；缺少观察时间或已过期的数据不再保持 READY，仍需真实源抽样验收"
+        },
+        {
+          "id": 25,
+          "severity": "P1",
+          "classification": "CONFIRMED",
+          "component": "市场摘要注入边界",
+          "finding": "PortfolioChat/core 直接拼接 marketText，绕过统一 EvidenceEnvelope 状态与时效合同",
+          "codeEvidence": "utils/ai/market-snapshot.js:601-632; utils/ai/orchestrator.js:176-180; utils/ai/core.js:119-124",
+          "remediationStatus": "CLOSED_CODE",
+          "commits": "b5492db",
+          "automatedEvidence": "quantitativeSnapshot; analysisPrompt",
+          "residualRisk": "marketText 只能通过结构化快照包装注入；仍需真实 Provider 验证最终 payload 不重复、不绕过状态合同"
+        },
+        {
+          "id": 26,
+          "severity": "P2",
+          "classification": "CONFIRMED",
+          "component": "宏观字段时效",
+          "finding": "宏观数据集已注入但逐指标记录缺少 observedAt/fetchedAt/qualityFlags，无法区分字段级缺失与可用状态",
+          "codeEvidence": "utils/ai/market-snapshot.js:407-438",
+          "remediationStatus": "CLOSED_CODE",
+          "commits": "b77540f",
+          "automatedEvidence": "marketSnapshotStatus",
+          "residualRisk": "宏观指标逐项携带 observedAt/fetchedAt/effectiveAvailableAt/staleAfter/qualityFlags；来源发布时间未知时保持 DEGRADED"
         }
       ],
       "batches": [
@@ -919,7 +955,7 @@
           "gate": "Vitest 全量分组串行",
           "command": "npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent",
           "result": "PASS",
-          "evidence": "95 files / 544 tests；五组实际输出分别为 122/127/105/123/67 tests；单进程全量命令曾被 Windows 异常中止，未计为门禁证据"
+          "evidence": "95 files / 550 tests；五组实际输出分别为 123/127/107/123/70 tests；单进程全量命令曾被 Windows 异常中止，未计为门禁证据"
         },
         {
           "order": 2,
@@ -999,7 +1035,7 @@
   "sources": [
     {
       "id": "matrix",
-      "label": "23 项整改闭环矩阵",
+      "label": "26 项整改闭环矩阵",
       "path": "docs/ai/LLM_DATA_REMEDIATION_MATRIX.md",
       "description": "逐项记录代码证据、提交、测试、运行时验收、残余风险和状态。"
     },
@@ -1013,7 +1049,7 @@
       "id": "revision",
       "label": "2026-08-12 修订审计基线",
       "path": "artifacts/llm-data-audit-revision-2026-08-12/artifact.json",
-      "description": "23 项发现的修订来源。"
+      "description": "26 项发现的修订来源。"
     },
     {
       "id": "plans",
