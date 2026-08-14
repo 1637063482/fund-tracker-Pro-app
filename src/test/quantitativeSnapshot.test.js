@@ -98,6 +98,22 @@ describe('quantitative market snapshot', () => {
     expect(output).toContain('【程序预计算】vr=1.2');
   });
 
+  it('keeps the human-readable market summary behind the snapshot evidence contract', () => {
+    const output = formatQuantitativeSnapshot({
+      datasets: {
+        market: createDatasetStatus('DEGRADED', {
+          reason: 'MISSING_BREADTH_OBSERVED_AT',
+          values: { assets: [{ code: 'sh000001', cur: 3000 }] },
+        }),
+      },
+      marketText: '上证指数: 3000 (+0.20%)',
+    });
+
+    expect(output).toContain('【MARKET_TEXT_SUMMARY】datasetStatus=DEGRADED');
+    expect(output).toContain('仅作可读摘要；必须以对应结构化证据的 READY 和时效字段为准');
+    expect(output).toContain('上证指数: 3000 (+0.20%)');
+  });
+
   it('anchors implicit dataset expiry to source observation time, not fetch time', () => {
     const staleAfter = deriveDatasetStaleAfter({
       observedAt: '2026-08-13T07:00:00.000Z',

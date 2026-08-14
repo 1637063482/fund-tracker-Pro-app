@@ -146,9 +146,7 @@ export async function orchestratorChat(input) {
       firestoreContext,
       signal: input.signal,
     });
-    marketStr = [quantitativeSnapshot.marketText, quantitativeSnapshot.text]
-      .filter(Boolean)
-      .join('\n');
+    marketStr = quantitativeSnapshot.text || quantitativeSnapshot.marketText || '';
     try {
       await persistQuantitativeSnapshot(quantitativeSnapshot, firestoreContext, input.signal);
     } catch (error) {

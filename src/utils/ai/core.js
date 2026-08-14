@@ -51,7 +51,7 @@ const getQuantitativeMarketText = async (settings, depth = 'full', signal) => {
       console.warn('[量化快照] 分析模式历史持久化失败:', error.message);
     }
   }
-  return [snapshot.marketText, snapshot.text].filter(Boolean).join('\n');
+  return snapshot.text || snapshot.marketText || '';
 };
 
 // ============================================================================

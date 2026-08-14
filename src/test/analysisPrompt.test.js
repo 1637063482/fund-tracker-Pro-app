@@ -167,6 +167,20 @@ describe('single-shot analysis evidence contract', () => {
     expect(analysisPrompt).not.toMatch(/legacy market quote:[^\n]*0\.00%/);
   });
 
+  it('injects the formatted snapshot once instead of bypassing the evidence wrapper with raw marketText', async () => {
+    coreSpies.fetchSnapshot.mockResolvedValue({
+      marketText: 'RAW_MARKET_SUMMARY_SHOULD_NOT_BYPASS_CONTRACT',
+      text: 'FORMATTED_QUANTITATIVE_SNAPSHOT',
+      datasets: { market: { status: 'READY' } },
+    });
+
+    await analyzeFundWithAI({}, fund, profile);
+
+    const analysisPrompt = coreSpies.orchestrator.mock.calls[0][0].analysisPrompt;
+    expect(analysisPrompt).toContain('FORMATTED_QUANTITATIVE_SNAPSHOT');
+    expect(analysisPrompt).not.toContain('RAW_MARKET_SUMMARY_SHOULD_NOT_BYPASS_CONTRACT');
+  });
+
   it('blocks provider dispatch and exposes the market data status when the snapshot is degraded', async () => {
     coreSpies.fetchSnapshot.mockResolvedValue({
       marketText: 'market snapshot',

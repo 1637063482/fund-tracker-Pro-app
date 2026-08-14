@@ -702,6 +702,16 @@ export const formatQuantitativeSnapshot = (snapshot) => {
     '规则：以下数值已经由程序预计算；LLM可在此基础上进行探索性计算，但不得伪造缺失数据或覆盖原始/预计算结果。',
   ];
 
+  if (snapshot.marketText) {
+    const marketStatus = snapshot.datasets?.market?.status
+      || deriveQuantitativeSnapshotStatus(snapshot.datasets);
+    lines.push(
+      `【MARKET_TEXT_SUMMARY】datasetStatus=${marketStatus}`,
+      '以下仅作可读摘要；必须以对应结构化证据的 READY 和时效字段为准，非 READY 摘要不得支持确定性建议。',
+      String(snapshot.marketText),
+    );
+  }
+
   for (const [name, dataset] of Object.entries(snapshot.datasets || {})) {
     const status = dataset?.status || 'MISSING';
     const provenance = dataset?.provenance || RESULT_PROVENANCE.PROGRAM_PRECOMPUTED;
