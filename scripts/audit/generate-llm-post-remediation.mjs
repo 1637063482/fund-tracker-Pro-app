@@ -57,7 +57,7 @@ const resolutionById = {
   6: ['CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING', 'ef436a3, 3445b6e', 'toolCapabilityPolicy', '联网开关组合待真实 Provider 验收'],
   7: ['CLOSED_CODE', 'd52520e, 3445b6e', 'toolBudget; chatPipelineTermination', '真实流式终止行为待 Provider 抽样'],
   8: ['CLOSED_CODE', 'c9fbe34, 81da58e, 3445b6e', 'contextRoutingSemantics', '大组合缓存性能需持续观察'],
-  9: ['CLOSED_CODE', '81da58e, 341d54e, 3445b6e, 8d0bfa5, e06fd0f, d182009', 'contextFreshness; contextRoutingSemantics; fundMetricSafety', '真实四源日期解析需运行抽样；污染基金展示字段也会显示为 MISSING，不回灌原始脏值；基金对比证据补充 observedAt/effectiveAvailableAt/staleAfter，过期相关性标记 STALE'],
+  9: ['CLOSED_CODE', '81da58e, 341d54e, 3445b6e, 8d0bfa5, e06fd0f, d182009, 8cf3778', 'contextFreshness; contextRoutingSemantics; fundMetricSafety; navFetcherTransport', 'Sina/天天历史/蛋卷代理失败自动轮换并保留日期；真实四源日期解析仍需运行抽样；污染基金展示字段也会显示为 MISSING，不回灌原始脏值；基金对比证据补充 observedAt/effectiveAvailableAt/staleAfter，过期相关性标记 STALE'],
   10: ['OWNER_DECISION_PENDING', '—', '静态证据', '等待 DEC-01，公式、UI、Prompt 必须同义'],
   11: ['CLOSED_CODE', 'dc014c6, c9fbe34, 40ef4dd, 6b0be20, 0657d69, 6ba7ed6', 'marketSnapshotStatus; marketDataDetail; marketSnapshotEvidence; marketToolProxyFreshness', '真实源失败组合需运行抽样；污染数字字段按资产/子域降级；代理首源失败会轮换'],
   12: ['CLOSED_CODE', 'dc014c6, c9fbe34, 3445b6e, 6b0be20, 0657d69, 6ba7ed6', 'marketData; marketSnapshotStatus; marketSnapshotEvidence; evidenceProvenance; marketToolProxyFreshness', '未知观察时间或污染数字字段不得 READY；核心报价与宽度旁路统一代理轮换'],
@@ -121,7 +121,7 @@ const batches = [
 ];
 
 const validations = [
-  { order: 1, gate: 'Vitest 全量分组串行', command: 'npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent', result: 'PASS', evidence: '94 files / 538 tests；五组实际输出分别为 121/127/105/122/63 tests；单进程全量命令曾被 Windows 异常中止，未计为门禁证据' },
+  { order: 1, gate: 'Vitest 全量分组串行', command: 'npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent', result: 'PASS', evidence: '95 files / 540 tests；五组实际输出分别为 121/127/105/120/67 tests；单进程全量命令曾被 Windows 异常中止，未计为门禁证据' },
   { order: 2, gate: 'Vite 生产构建', command: 'rtk npm run build', result: 'PASS', evidence: '1871 modules；仅 >500 kB chunk 提示' },
   { order: 3, gate: 'LLM file+rule ESLint', command: 'rtk npm run lint:llm:regression', result: 'PASS', evidence: '6 files / 14 errors / 0 warnings；均未超过固定基线' },
   { order: 4, gate: 'LLM diff-aware ESLint', command: 'rtk npm run lint:llm:diff -- --base d321069', result: 'PASS', evidence: '37 changed files / 0 added-line errors' },
@@ -178,7 +178,7 @@ const artifact = {
     generatedAt,
     blocks: [
       { id: 'title', type: 'markdown', body: `# Fund Tracker Pro LLM 数据整改再审计（${reportDate}）` },
-      { id: 'technical_summary', type: 'markdown', body: `## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 \`PortfolioChat\` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n${totalCount} 项发现的分类仍为 **${confirmedCount} 项已确认代码缺陷、${pendingCount} 项待决策/外部证据、${boundaryCount} 项待接受架构边界**。${confirmedCount} 项代码缺陷均已在代码边界关闭或安全禁用；全量 **94 files / 538 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。` },
+      { id: 'technical_summary', type: 'markdown', body: `## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 \`PortfolioChat\` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n${totalCount} 项发现的分类仍为 **${confirmedCount} 项已确认代码缺陷、${pendingCount} 项待决策/外部证据、${boundaryCount} 项待接受架构边界**。${confirmedCount} 项代码缺陷均已在代码边界关闭或安全禁用；全量 **95 files / 540 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。` },
       { id: 'status_heading', type: 'markdown', body: `## ${confirmedCount} 项代码风险已被隔离，${pendingCount + boundaryCount} 项决策边界仍保持显式未完成\n\n“代码关闭”包括修正确定性算法和 fail-closed/禁用不可靠能力。它不代表真实信用利差、VIX、北向字段或 POC/VA 数据产品已经恢复；实时 VR 仅在外部两指数同日成交额与至少 20 个前置交易日完整对齐时可用。` },
       { id: 'classification_chart_block', type: 'chart', chartId: 'classification_chart' },
       { id: 'status_table_block', type: 'table', tableId: 'status_table' },
