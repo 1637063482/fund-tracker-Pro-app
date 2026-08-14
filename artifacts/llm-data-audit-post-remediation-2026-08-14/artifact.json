@@ -5,7 +5,7 @@
     "surface": "report",
     "title": "Fund Tracker Pro LLM 数据整改再审计（2026-08-14）",
     "description": "以 PortfolioChat 普通投资助手为主验收对象，对 23 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。",
-    "generatedAt": "2026-08-13T18:02:05.154Z",
+    "generatedAt": "2026-08-14T01:06:26.280Z",
     "blocks": [
       {
         "id": "title",
@@ -15,7 +15,7 @@
       {
         "id": "technical_summary",
         "type": "markdown",
-        "body": "## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n23 项发现的分类仍为 **20 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。20 项代码缺陷均已在代码边界关闭或安全禁用；全量 **94 files / 530 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。"
+        "body": "## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n23 项发现的分类仍为 **20 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。20 项代码缺陷均已在代码边界关闭或安全禁用；全量 **94 files / 537 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。"
       },
       {
         "id": "status_heading",
@@ -121,7 +121,7 @@
             "tables_used": [
               "artifact_snapshot.classification_counts"
             ],
-            "executed_at": "2026-08-13T18:02:05.154Z",
+            "executed_at": "2026-08-14T01:06:26.280Z",
             "language": "sql"
           }
         },
@@ -154,7 +154,7 @@
             "tables_used": [
               "artifact_snapshot.status_summary"
             ],
-            "executed_at": "2026-08-13T18:02:05.154Z",
+            "executed_at": "2026-08-14T01:06:26.280Z",
             "language": "sql"
           }
         },
@@ -201,7 +201,7 @@
             "tables_used": [
               "artifact_snapshot.inputs"
             ],
-            "executed_at": "2026-08-13T18:02:05.154Z",
+            "executed_at": "2026-08-14T01:06:26.280Z",
             "language": "sql"
           }
         },
@@ -245,7 +245,7 @@
             "tables_used": [
               "artifact_snapshot.findings"
             ],
-            "executed_at": "2026-08-13T18:02:05.154Z",
+            "executed_at": "2026-08-14T01:06:26.280Z",
             "language": "sql"
           }
         },
@@ -312,7 +312,7 @@
             "tables_used": [
               "artifact_snapshot.batches"
             ],
-            "executed_at": "2026-08-13T18:02:05.154Z",
+            "executed_at": "2026-08-14T01:06:26.280Z",
             "language": "sql"
           }
         },
@@ -359,7 +359,7 @@
             "tables_used": [
               "artifact_snapshot.validations"
             ],
-            "executed_at": "2026-08-13T18:02:05.154Z",
+            "executed_at": "2026-08-14T01:06:26.280Z",
             "language": "sql"
           }
         },
@@ -406,7 +406,7 @@
             "tables_used": [
               "artifact_snapshot.pending_decisions"
             ],
-            "executed_at": "2026-08-13T18:02:05.154Z",
+            "executed_at": "2026-08-14T01:06:26.280Z",
             "language": "sql"
           }
         },
@@ -479,7 +479,7 @@
   },
   "snapshot": {
     "version": 1,
-    "generatedAt": "2026-08-13T18:02:05.154Z",
+    "generatedAt": "2026-08-14T01:06:26.280Z",
     "status": "ready",
     "datasets": {
       "status_summary": [
@@ -533,7 +533,7 @@
         {
           "order": 1,
           "item": "audited HEAD",
-          "value": "3568666df505d3d1ab18a07e235f5db79a8faff2",
+          "value": "f6f63ae8f6fb395d58ec19818bbef3e367a434a5",
           "note": "生成 artifact 前的已提交代码与文档基线"
         },
         {
@@ -600,7 +600,7 @@
           "finding": "用企业债指数涨跌幅减国债指数涨跌幅并命名信用利差",
           "codeEvidence": "tools/handlers.js:944-948",
           "remediationStatus": "STRUCTURED_SOURCE_IMPLEMENTED_RUNTIME_AND_LICENSE_REVIEW_PENDING",
-          "commits": "52de7f9, 40ef4dd",
+          "commits": "52de7f9, 40ef4dd, 6ba7ed6",
           "automatedEvidence": "bondCreditSpread; bondCreditSpreadWorker; bondMarketTool",
           "residualRisk": "CCDC Worker 部署、真实运行验收与公开页面衍生使用许可仍待确认"
         },
@@ -720,9 +720,9 @@
           "finding": "顶层 READY 不依赖必需分时/K 线完整度",
           "codeEvidence": "market-data.js:468-552",
           "remediationStatus": "CLOSED_CODE",
-          "commits": "dc014c6, c9fbe34, 40ef4dd, 6b0be20",
-          "automatedEvidence": "marketSnapshotStatus; marketDataDetail; marketSnapshotEvidence",
-          "residualRisk": "真实源失败组合需运行抽样；污染数字字段按资产/子域降级"
+          "commits": "dc014c6, c9fbe34, 40ef4dd, 6b0be20, 0657d69, 6ba7ed6",
+          "automatedEvidence": "marketSnapshotStatus; marketDataDetail; marketSnapshotEvidence; marketToolProxyFreshness",
+          "residualRisk": "真实源失败组合需运行抽样；污染数字字段按资产/子域降级；代理首源失败会轮换"
         },
         {
           "id": 12,
@@ -732,9 +732,9 @@
           "finding": "asOf 使用 fetchedAt 而非观察时间",
           "codeEvidence": "market-data.js:613-616",
           "remediationStatus": "CLOSED_CODE",
-          "commits": "dc014c6, c9fbe34, 3445b6e, 6b0be20",
-          "automatedEvidence": "marketData; marketSnapshotStatus; marketSnapshotEvidence",
-          "residualRisk": "未知观察时间或污染数字字段不得 READY"
+          "commits": "dc014c6, c9fbe34, 3445b6e, 6b0be20, 0657d69, 6ba7ed6",
+          "automatedEvidence": "marketData; marketSnapshotStatus; marketSnapshotEvidence; evidenceProvenance; marketToolProxyFreshness",
+          "residualRisk": "未知观察时间或污染数字字段不得 READY；核心报价与宽度旁路统一代理轮换"
         },
         {
           "id": 13,
@@ -768,9 +768,9 @@
           "finding": "缺状态/时间/来源且虚称 VIX 已注入",
           "codeEvidence": "tools/handlers.js:915",
           "remediationStatus": "SAFE_DEGRADED_DATA_PRODUCT_PENDING",
-          "commits": "40ef4dd, 4574e95",
-          "automatedEvidence": "evidenceProvenance; marketSnapshotEvidence",
-          "residualRisk": "真实 observedAt 和 VIX 需独立数据产品"
+          "commits": "40ef4dd, 4574e95, 0657d69, 6ba7ed6",
+          "automatedEvidence": "evidenceProvenance; marketSnapshotEvidence; marketToolProxyFreshness",
+          "residualRisk": "真实 observedAt 和 VIX 需独立数据产品；跨资产字段污染与代理首源失败均 fail-closed/轮换"
         },
         {
           "id": 16,
@@ -916,10 +916,10 @@
       "validations": [
         {
           "order": 1,
-          "gate": "Vitest 全量串行",
-          "command": "rtk npx vitest run --no-file-parallelism --maxWorkers=1",
+          "gate": "Vitest 全量分组串行",
+          "command": "npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent",
           "result": "PASS",
-          "evidence": "94 files / 530 tests；Windows 环境串行运行，保留 jsdom window.scrollTo 提示"
+          "evidence": "94 files / 537 tests；4 组分批串行运行，保留 jsdom window.scrollTo 提示；单进程全量命令曾被 Windows 异常中止，未计为门禁证据"
         },
         {
           "order": 2,
