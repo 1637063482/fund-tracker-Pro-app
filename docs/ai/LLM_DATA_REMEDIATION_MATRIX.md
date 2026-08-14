@@ -43,7 +43,7 @@
 
 ## 自动化验收快照
 
-- `npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent`：Windows 分组串行完成，合计 **95 files / 543 tests passed**（五组分别为 122/127/105/122/67）；单进程全量命令曾被 Windows 异常中止，未计为门禁证据；仅有既知 jsdom `window.scrollTo` 环境提示。
+- `npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent`：Windows 分组串行完成，合计 **95 files / 544 tests passed**（五组分别为 122/127/105/123/67）；单进程全量命令曾被 Windows 异常中止，未计为门禁证据；仅有既知 jsdom `window.scrollTo` 环境提示。
 - 自审计补充：`fadab02` 让异常基金净值/日期/重复日期 fail-closed；`6b0be20` 让行情、分时和 K 线拒绝数字前缀污染；`0657d69` 让指数估值/跨资产/宏观/隔夜外盘拒绝污染数字；`6ba7ed6` 统一行情代理轮换并限制极端信用利差；`8d0bfa5` 让基金工具展示层也不回灌污染数值；`e06fd0f` 让基金对比证据携带净值观测与陈旧时间；对应回归均已纳入上述分组计数。
 - `rtk npm run build`：通过；1871 modules；Vite 保留大于 500 kB 的 chunk 提示。
 - `rtk npm run lint:llm:regression`：通过；当前 LLM 范围 6 个有存量问题文件、14 errors、0 warnings，没有 file+rule 回归。
