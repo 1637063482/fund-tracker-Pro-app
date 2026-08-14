@@ -74,6 +74,10 @@ const resolutionById = {
   23: ['ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE', '—', 'pendingEvidenceDecisions; 静态架构复核', '等待所有者接受边界或批准按需只读接入'],
 };
 
+const codeEvidenceById = {
+  4: 'tools/handlers.js:360-433,502,701-857',
+};
+
 const findings = revision.snapshot.datasets.findings.map((row) => {
   const [remediationStatus, commits, automatedEvidence, residualRisk] = resolutionById[row.rank];
   return {
@@ -82,7 +86,7 @@ const findings = revision.snapshot.datasets.findings.map((row) => {
     classification: row.classification,
     component: row.component,
     finding: row.finding,
-    codeEvidence: row.current_evidence,
+    codeEvidence: codeEvidenceById[row.rank] || row.current_evidence,
     remediationStatus,
     commits,
     automatedEvidence,
