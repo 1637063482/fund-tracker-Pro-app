@@ -59,6 +59,10 @@ const parseFiniteOrNull = value => {
   const parsed = Number(raw);
   return Number.isFinite(parsed) ? parsed : null;
 };
+const formatConfirmedPercent = value => {
+  const parsed = parseFiniteOrNull(String(value ?? '').replace(/%$/, ''));
+  return parsed == null ? 'MISSING' : `${parsed}%`;
+};
 
 const normalizeHistoricalNavRows = rows => {
   const seenDates = new Set();
@@ -177,15 +181,15 @@ const handleGetRealtimeFundData = async (ctx) => {
       if (maxDrawdown) meta.push('最大回撤:' + maxDrawdown);
       if (effectiveFee) meta.push('申购费:' + effectiveFee);
       const metaStr = meta.join(' | ');
+      const nav = parseFiniteOrNull(der.unit_nav);
+      const navDate = parseConfirmedNavDate(der.end_date) ? der.end_date : null;
+      const timing = buildConfirmedNavTiming(navDate, fetchedAt);
 
       const output = `【基金名称】${fd.fd_name} (${fd.fd_code})
-${metaStr ? '【基金概况】' + metaStr + '\n' : ''}【最新确认净值】${der.unit_nav || '未知'} (确认日: ${der.end_date || '未知'}；不是盘中实时估值)
-【近1月】${der.nav_grl1m || '--'}% | 【近3月】${der.nav_grl3m || '--'}% | 【近6月】${der.nav_grl6m || '--'}%
-【近1年】${der.nav_grl1y || '--'}% (同类排名: ${der.srank_l1y || '未知'}) | 【近3年】${der.nav_grl3y || '--'}% (同类排名: ${der.srank_l3y || '未知'})
-【成立以来】${der.nav_grbase || '--'}%`;
-      const nav = parseFiniteOrNull(der.unit_nav);
-      const navDate = der.end_date || null;
-      const timing = buildConfirmedNavTiming(navDate, fetchedAt);
+${metaStr ? '【基金概况】' + metaStr + '\n' : ''}【最新确认净值】${nav == null ? 'MISSING' : nav} (确认日: ${navDate || 'MISSING'}；不是盘中实时估值)
+【近1月】${formatConfirmedPercent(der.nav_grl1m)} | 【近3月】${formatConfirmedPercent(der.nav_grl3m)} | 【近6月】${formatConfirmedPercent(der.nav_grl6m)}
+【近1年】${formatConfirmedPercent(der.nav_grl1y)} (同类排名: ${der.srank_l1y || '未知'}) | 【近3年】${formatConfirmedPercent(der.nav_grl3y)} (同类排名: ${der.srank_l3y || '未知'})
+【成立以来】${formatConfirmedPercent(der.nav_grbase)}`;
       const missingFields = [!fd.fd_code && 'fundCode', nav == null && 'unitNav', !navDate && 'navDate', !timing.observedAt && 'navObservedAt'].filter(Boolean);
       const status = missingFields.length > 0 ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
       return {
@@ -253,9 +257,9 @@ const handleGetBatchFundData = async (ctx) => {
         const maxDrawdown = secData.find(d => d.data_name?.includes('回撤'))?.data_value_str || '';
         const meta = [typeDesc, riskLevel ? 'R' + riskLevel : '', totShare, maxDrawdown].filter(Boolean).join(' | ');
         const nav = parseFiniteOrNull(der.unit_nav);
-        const navDate = der.end_date || null;
+        const navDate = parseConfirmedNavDate(der.end_date) ? der.end_date : null;
         const timing = buildConfirmedNavTiming(navDate, fetchedAt);
-        output += `- ${fd.fd_name}(${fd.fd_code}) | ${meta} | 最新确认净值 ${der.unit_nav || '--'} (确认日: ${navDate || '--'}；非盘中实时估值${timing.isStale ? '；数据已过期' : ''}) | 近1月 ${der.nav_grl1m || '--'}% | 近1年 ${der.nav_grl1y || '--'}%\n`;
+        output += `- ${fd.fd_name}(${fd.fd_code}) | ${meta} | 最新确认净值 ${nav == null ? 'MISSING' : nav} (确认日: ${navDate || 'MISSING'}；非盘中实时估值${timing.isStale ? '；数据已过期' : ''}) | 近1月 ${formatConfirmedPercent(der.nav_grl1m)} | 近1年 ${formatConfirmedPercent(der.nav_grl1y)}\n`;
         const sourceUrl = `https://danjuanfunds.com/djapi/fund/${item.code}`;
         const missingFields = [nav == null && 'unitNav', !navDate && 'navDate', !timing.observedAt && 'navObservedAt'].filter(Boolean);
         const status = missingFields.length > 0 ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');

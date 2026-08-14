@@ -105,6 +105,8 @@ describe('fund metric safety boundaries', () => {
     });
 
     expect(result.evidence[0]).toMatchObject({ status: 'DEGRADED', data: { unitNav: null } });
+    expect(result.output).toContain('【最新确认净值】MISSING');
+    expect(result.output).not.toContain('1.2345x');
   });
 
   it('does not partially parse a malformed historical NAV cell', async () => {
