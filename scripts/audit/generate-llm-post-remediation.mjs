@@ -57,7 +57,7 @@ const resolutionById = {
   6: ['CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING', 'ef436a3, 3445b6e', 'toolCapabilityPolicy', '联网开关组合待真实 Provider 验收'],
   7: ['CLOSED_CODE', 'd52520e, 3445b6e', 'toolBudget; chatPipelineTermination', '真实流式终止行为待 Provider 抽样'],
   8: ['CLOSED_CODE', 'c9fbe34, 81da58e, 3445b6e', 'contextRoutingSemantics', '大组合缓存性能需持续观察'],
-  9: ['CLOSED_CODE', '81da58e, 341d54e, 3445b6e, 8d0bfa5, e06fd0f, d182009, 8cf3778, 6d3d980', 'aiContextFreshness; contextRoutingSemantics; fundMetricSafety; navFetcherTransport', '确认净值来源统一保留 sourceDate/observedAt/effectiveAvailableAt/staleAfter，严格拒绝部分数值；陈旧阈值以来源观测时间为锚点而非抓取时间；Sina/天天历史/蛋卷代理失败自动轮换并保留日期；真实四源日期语义与默认源仍需运行抽样验收'],
+  9: ['CLOSED_CODE', '81da58e, 341d54e, 3445b6e, 8d0bfa5, e06fd0f, d182009, 8cf3778, 6d3d980, b4d0ca0, 12f0d6a', 'aiContextFreshness; contextRoutingSemantics; fundMetricSafety; navFetcherTransport', '确认净值来源统一保留 sourceDate/observedAt/effectiveAvailableAt/staleAfter，严格拒绝部分数值；陈旧阈值以来源观测时间为锚点而非抓取时间，effectiveAvailableAt 进入 freshness wrapper 与 Prompt；Sina/天天历史/蛋卷代理失败自动轮换并保留日期，默认天天 JSONP 失败会回退已确认历史源；真实四源日期语义与默认源仍需运行抽样验收'],
   10: ['OWNER_DECISION_PENDING', '—', '静态证据', '等待 DEC-01，公式、UI、Prompt 必须同义'],
   11: ['CLOSED_CODE', 'dc014c6, c9fbe34, 40ef4dd, 6b0be20, 0657d69, 6ba7ed6', 'marketSnapshotStatus; marketDataDetail; marketSnapshotEvidence; marketToolProxyFreshness', '真实源失败组合需运行抽样；污染数字字段按资产/子域降级；代理首源失败会轮换'],
   12: ['CLOSED_CODE', 'dc014c6, c9fbe34, 3445b6e, 6b0be20, 0657d69, 6ba7ed6', 'marketData; marketSnapshotStatus; marketSnapshotEvidence; evidenceProvenance; marketToolProxyFreshness', '未知观察时间或污染数字字段不得 READY；核心报价与宽度旁路统一代理轮换'],
