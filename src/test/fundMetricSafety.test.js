@@ -132,6 +132,27 @@ describe('fund metric safety boundaries', () => {
     expect(result.evidence[0]).toMatchObject({ status: 'DEGRADED', data: { navs: expect.arrayContaining([null]) } });
   });
 
+  it('does not partially parse malformed subscription fee fields', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      json: async () => ({
+        ...fundProfile('000001', '基金甲'),
+        data: {
+          ...fundProfile('000001', '基金甲').data,
+          fund_rates: { subscribe_rate: '1.5x', subscribe_discount: '0.5x' },
+        },
+      }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_realtime_fund_data')({
+      args: { fundCode: '000001' },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url={{url}}' },
+    });
+
+    expect(result.output).not.toContain('申购费:0.75%');
+    expect(result.evidence[0]).toMatchObject({ status: 'DEGRADED', reason: 'INVALID_FUND_RATE_FIELDS' });
+    expect(result.evidence[0].data.subscribeFee).toBeNull();
+  });
+
   it('does not correlate a comparison history containing malformed NAV or dates', async () => {
     const malformedHistory = navHistory.map((item, index) => index === 0
       ? { ...item, DWJZ: '1.01x' }

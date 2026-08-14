@@ -169,9 +169,13 @@ const handleGetRealtimeFundData = async (ctx) => {
       const fundSize = secData.find(d => d.data_name?.includes('规模'))?.data_value_str || totShare;
       // 费率
       const rates = fd.fund_rates || {};
-      const subFee = rates.subscribe_rate != null ? parseFloat(rates.subscribe_rate) : null;
-      const subDiscount = rates.subscribe_discount != null ? parseFloat(rates.subscribe_discount) : (rates.discount != null ? parseFloat(rates.discount) : 1);
-      const effectiveFee = subFee != null ? (subFee * subDiscount).toFixed(2) + '%' : '';
+      const subFeeRaw = rates.subscribe_rate;
+      const subDiscountRaw = rates.subscribe_discount != null ? rates.subscribe_discount : rates.discount;
+      const subFee = subFeeRaw != null ? parseFiniteOrNull(subFeeRaw) : null;
+      const subDiscount = subDiscountRaw != null ? parseFiniteOrNull(subDiscountRaw) : 1;
+      const invalidRateFields = (subFeeRaw != null && subFee == null) || (subDiscountRaw != null && subDiscount == null);
+      const effectiveFee = !invalidRateFields && subFee != null && subDiscount != null
+        ? (subFee * subDiscount).toFixed(2) + '%' : '';
 
       let meta = [];
       if (typeDesc) meta.push(typeDesc);
@@ -191,7 +195,7 @@ ${metaStr ? '【基金概况】' + metaStr + '\n' : ''}【最新确认净值】$
 【近1年】${formatConfirmedPercent(der.nav_grl1y)} (同类排名: ${der.srank_l1y || '未知'}) | 【近3年】${formatConfirmedPercent(der.nav_grl3y)} (同类排名: ${der.srank_l3y || '未知'})
 【成立以来】${formatConfirmedPercent(der.nav_grbase)}`;
       const missingFields = [!fd.fd_code && 'fundCode', nav == null && 'unitNav', !navDate && 'navDate', !timing.observedAt && 'navObservedAt'].filter(Boolean);
-      const status = missingFields.length > 0 ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
+      const status = missingFields.length > 0 || invalidRateFields ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
       return {
         output, pendingActions: [], evidence: [createStructuredEvidence({
           status,
@@ -199,7 +203,7 @@ ${metaStr ? '【基金概况】' + metaStr + '\n' : ''}【最新确认净值】$
           provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: timing.observedAt,
           effectiveAvailableAt: timing.effectiveAvailableAt, staleAfter: timing.staleAfter,
           rawOrDerived: 'RAW',
-          reason: missingFields.length > 0 ? 'PARTIAL_FUND_SNAPSHOT_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null),
+          reason: invalidRateFields ? 'INVALID_FUND_RATE_FIELDS' : (missingFields.length > 0 ? 'PARTIAL_FUND_SNAPSHOT_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null)),
           data: {
             fundCode: fd.fd_code || ctx.args.fundCode, fundName: fd.fd_name || null,
             unitNav: nav, navDate, type: typeDesc || null, riskLevel: riskLevel || null,
@@ -208,6 +212,7 @@ ${metaStr ? '【基金概况】' + metaStr + '\n' : ''}【最新确认净值】$
           evidenceType: timing.observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'NAV_CNY_PER_SHARE', grain: 'fund_confirmed_daily_nav',
           qualityFlags: [
             ...missingFields.map(missingFieldFlag),
+            ...(invalidRateFields ? ['INVALID_FUND_RATE_FIELDS'] : []),
             ...(timing.isStale ? ['CONFIRMED_NAV_STALE'] : []),
             'NOT_INTRADAY_ESTIMATE',
           ],
@@ -255,26 +260,35 @@ const handleGetBatchFundData = async (ctx) => {
         const totShare = fd.totshare || '';
         const secData = fd.sec_header_base_data || [];
         const maxDrawdown = secData.find(d => d.data_name?.includes('回撤'))?.data_value_str || '';
-        const meta = [typeDesc, riskLevel ? 'R' + riskLevel : '', totShare, maxDrawdown].filter(Boolean).join(' | ');
+        const rates = fd.fund_rates || {};
+        const subFeeRaw = rates.subscribe_rate;
+        const subDiscountRaw = rates.subscribe_discount != null ? rates.subscribe_discount : rates.discount;
+        const subFee = subFeeRaw != null ? parseFiniteOrNull(subFeeRaw) : null;
+        const subDiscount = subDiscountRaw != null ? parseFiniteOrNull(subDiscountRaw) : 1;
+        const invalidRateFields = (subFeeRaw != null && subFee == null) || (subDiscountRaw != null && subDiscount == null);
+        const effectiveFee = !invalidRateFields && subFee != null && subDiscount != null
+          ? (subFee * subDiscount).toFixed(2) + '%' : '';
+        const meta = [typeDesc, riskLevel ? 'R' + riskLevel : '', totShare, maxDrawdown, effectiveFee ? `申购费${effectiveFee}` : ''].filter(Boolean).join(' | ');
         const nav = parseFiniteOrNull(der.unit_nav);
         const navDate = parseConfirmedNavDate(der.end_date) ? der.end_date : null;
         const timing = buildConfirmedNavTiming(navDate, fetchedAt);
         output += `- ${fd.fd_name}(${fd.fd_code}) | ${meta} | 最新确认净值 ${nav == null ? 'MISSING' : nav} (确认日: ${navDate || 'MISSING'}；非盘中实时估值${timing.isStale ? '；数据已过期' : ''}) | 近1月 ${formatConfirmedPercent(der.nav_grl1m)} | 近1年 ${formatConfirmedPercent(der.nav_grl1y)}\n`;
         const sourceUrl = `https://danjuanfunds.com/djapi/fund/${item.code}`;
         const missingFields = [nav == null && 'unitNav', !navDate && 'navDate', !timing.observedAt && 'navObservedAt'].filter(Boolean);
-        const status = missingFields.length > 0 ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
+        const status = missingFields.length > 0 || invalidRateFields ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
         evidence.push(createStructuredEvidence({
           status,
           source: 'Danjuan fund profile', sourceKind: 'EXTERNAL', sourceUrl,
           provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: timing.observedAt,
           effectiveAvailableAt: timing.effectiveAvailableAt, staleAfter: timing.staleAfter,
           rawOrDerived: 'RAW',
-          reason: missingFields.length > 0 ? 'PARTIAL_FUND_SNAPSHOT_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null),
-          data: { fundCode: fd.fd_code || item.code, fundName: fd.fd_name || null, unitNav: nav, navDate },
+          reason: invalidRateFields ? 'INVALID_FUND_RATE_FIELDS' : (missingFields.length > 0 ? 'PARTIAL_FUND_SNAPSHOT_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null)),
+          data: { fundCode: fd.fd_code || item.code, fundName: fd.fd_name || null, unitNav: nav, navDate, subscribeFee: effectiveFee || null },
           evidenceType: timing.observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
           unit: 'NAV_CNY_PER_SHARE', grain: 'fund_confirmed_daily_nav',
           qualityFlags: [
             ...missingFields.map(missingFieldFlag),
+            ...(invalidRateFields ? ['INVALID_FUND_RATE_FIELDS'] : []),
             ...(timing.isStale ? ['CONFIRMED_NAV_STALE'] : []),
             'NOT_INTRADAY_ESTIMATE',
           ],
