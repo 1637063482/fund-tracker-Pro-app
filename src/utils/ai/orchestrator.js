@@ -93,6 +93,8 @@ const chooseVixParseReason = qualityFlags => {
   const reasonByFlag = [
     ['FUTURE_DATE_REJECTED', 'CBOE_VIX_FUTURE_DATE_REJECTED'],
     ['NUMERIC_INVALID', 'CBOE_VIX_NUMERIC_INVALID'],
+    ['NEGATIVE_VALUE', 'CBOE_VIX_NEGATIVE_VALUE'],
+    ['OHLC_INVALID', 'CBOE_VIX_OHLC_INVALID'],
     ['DATE_INVALID', 'CBOE_VIX_DATE_INVALID'],
     ['ROW_INVALID', 'CBOE_VIX_ROW_INVALID'],
   ];
@@ -138,6 +140,14 @@ export const buildVixDailyCloseEvidence = (
     const [open, high, low, close] = cells.slice(1).map(parseStrictMarketNumber);
     if ([open, high, low, close].some(value => value == null)) {
       qualityFlags.add('NUMERIC_INVALID');
+      continue;
+    }
+    if ([open, high, low, close].some(value => value < 0)) {
+      qualityFlags.add('NEGATIVE_VALUE');
+      continue;
+    }
+    if (high < low || open < low || open > high || close < low || close > high) {
+      qualityFlags.add('OHLC_INVALID');
       continue;
     }
     if (date > today) {

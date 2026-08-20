@@ -68,6 +68,10 @@ describe('Cboe VIX daily-close overnight evidence', () => {
     ['wrong header', 'DATE,OPEN,HIGH,LOW,VALUE\n2026-08-12,16,17,15,16.8', 'CBOE_VIX_HEADER_INVALID'],
     ['invalid date', 'DATE,OPEN,HIGH,LOW,CLOSE\n2026-02-30,16,17,15,16.8', 'CBOE_VIX_DATE_INVALID'],
     ['invalid numeric', 'DATE,OPEN,HIGH,LOW,CLOSE\n2026-08-12,16,17,15,16.8x', 'CBOE_VIX_NUMERIC_INVALID'],
+    ['non-finite numeric', 'DATE,OPEN,HIGH,LOW,CLOSE\n2026-08-12,16,17,15,Infinity', 'CBOE_VIX_NUMERIC_INVALID'],
+    ['negative value', 'DATE,OPEN,HIGH,LOW,CLOSE\n2026-08-12,-0.1,17,15,16.8', 'CBOE_VIX_NEGATIVE_VALUE'],
+    ['high below low', 'DATE,OPEN,HIGH,LOW,CLOSE\n2026-08-12,16,14,15,14.5', 'CBOE_VIX_OHLC_INVALID'],
+    ['close outside OHLC range', 'DATE,OPEN,HIGH,LOW,CLOSE\n2026-08-12,16,17,15,18', 'CBOE_VIX_OHLC_INVALID'],
   ])('fails closed for %s', (_name, csv, reason) => {
     const result = orchestrator.buildVixDailyCloseEvidence(
       csv,
@@ -77,7 +81,28 @@ describe('Cboe VIX daily-close overnight evidence', () => {
     );
 
     expect(result.lines).toEqual([]);
-    expect(result.evidence[0]).toMatchObject({ status: 'MISSING', reason, sourceUrl: CBOE_VIX_HISTORY_URL });
+    expect(result.evidence[0]).toMatchObject({
+      status: 'MISSING', reason, sourceUrl: CBOE_VIX_HISTORY_URL,
+      observedAt: null, data: { close: null },
+      qualityFlags: expect.arrayContaining([reason]),
+    });
+    expect(result.evidence[0].status).not.toBe('READY');
+  });
+
+  it('keeps a valid older row while excluding a newer polluted OHLC row', () => {
+    const result = orchestrator.buildVixDailyCloseEvidence([
+      'DATE,OPEN,HIGH,LOW,CLOSE',
+      '2026-08-11,16.10,16.50,15.80,16.20',
+      '2026-08-12,16.20,17.00,16.00,18.00',
+    ].join('\n'), '2026-08-13T07:00:00.000Z', CBOE_VIX_HISTORY_URL, '2026-08-13T08:00:00.000Z');
+
+    expect(result.evidence[0]).toMatchObject({
+      status: 'DEGRADED', reason: 'CBOE_VIX_OHLC_INVALID', observedAt: null,
+      data: { observationDate: '2026-08-11', close: 16.2 },
+      qualityFlags: expect.arrayContaining(['OHLC_INVALID']),
+    });
+    expect(result.lines[0]).toContain('observationDate=2026-08-11');
+    expect(result.lines[0]).not.toContain('close=18');
     expect(result.evidence[0].status).not.toBe('READY');
   });
 
