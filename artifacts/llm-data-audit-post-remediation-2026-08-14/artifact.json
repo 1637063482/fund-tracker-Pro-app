@@ -5,7 +5,7 @@
     "surface": "report",
     "title": "Fund Tracker Pro LLM 数据整改再审计（2026-08-14）",
     "description": "以 PortfolioChat 普通投资助手为主验收对象，对 27 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。",
-    "generatedAt": "2026-08-14T04:36:11.009Z",
+    "generatedAt": "2026-08-20T06:31:45.298Z",
     "blocks": [
       {
         "id": "title",
@@ -15,7 +15,7 @@
       {
         "id": "technical_summary",
         "type": "markdown",
-        "body": "## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n27 项发现的分类仍为 **24 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。其中包含 2026-08-12 修订基线的 23 项，以及本轮沿实际注入链路发现的 4 项确定性代码发现；24 项代码缺陷均已在代码边界关闭或安全禁用；全量 **95 files / 552 tests**、生产构建以及两类 LLM ESLint 差异门禁通过。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore 和部署均未执行；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。"
+        "body": "## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n27 项发现的分类仍为 **24 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。其中包含 2026-08-12 修订基线的 23 项，以及本轮沿实际注入链路发现的 4 项确定性代码发现；24 项代码缺陷均已在代码边界关闭或安全禁用；全量 **96 files / 570 tests passed / 1 skipped**、生产构建以及两类 LLM ESLint 差异门禁通过；CCDC 官方源 live 测试 **5/5**。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore、CCDC Worker 部署和许可审查均未完成；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。"
       },
       {
         "id": "status_heading",
@@ -65,7 +65,7 @@
       {
         "id": "validation_heading",
         "type": "markdown",
-        "body": "## 自动化门禁全部通过；全仓 lint 仍是明确记录的旧基线\n\nVitest、Vite、file+rule 和 diff-aware 四个本批门禁已通过。全仓 ESLint 的 477 errors / 8 warnings 没有被包装成成功；本批用固定基线防止新增错误，也禁止用修复旧错误抵消新错误。"
+        "body": "## 自动化门禁全部通过；全仓 lint 仍是明确记录的旧基线\n\nVitest（96 files / 570 passed / 1 skipped）、Vite、file+rule 和 diff-aware 四个本批门禁已通过；CCDC 官方源 live 测试为 5/5。全仓 ESLint 的 477 errors / 8 warnings 没有被包装成成功；本批用固定基线防止新增错误，也禁止用修复旧错误抵消新错误。"
       },
       {
         "id": "validation_table_block",
@@ -85,12 +85,12 @@
       {
         "id": "methodology",
         "type": "markdown",
-        "body": "## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 95 文件测试、生产构建和两种 ESLint 差异门禁。\n\n本报告仅绘制 27 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。`CLOSED`、`SAFE_DISABLED`、`PENDING` 和残余风险的差异仍以精确表格为准，避免造成“24 项能力已恢复”的误读。"
+        "body": "## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 96 文件串行测试、生产构建和两种 ESLint 差异门禁；另运行 CCDC 官方源 live 测试 5/5。\n\n本报告仅绘制 27 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。`CLOSED`、`SAFE_DISABLED`、`PENDING` 和残余风险的差异仍以精确表格为准，避免造成“24 项能力已恢复”的误读。"
       },
       {
         "id": "limitations",
         "type": "markdown",
-        "body": "## 限制：报告可用于继续验收，不能作为生产启用证明\n\n- 未调用真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容 API。\n- 未验证浏览器中的附件、取消、缓存、同名工具、暗色/窄屏和一键分析交互。\n- 未写入测试 Firestore，未部署，未推送，也未开启重新生成开关。\n- 旧归档 VR、北向、Archive V2、真实信用利差/VIX/公告/基金持仓仍受决策或新数据产品约束；实时 VR 已接入东方财富两指数历史成交额，但仍需真实运行抽样。\n- 8.9 文件仅称重建/修订历史快照；输入 SHA-256 已记录，不称不可变原件。\n- 当前统计为 23 条修订基线发现加 4 条本轮自审发现，共 27 条 HEAD 工作基线发现，不是审计最终封顶数量。"
+        "body": "## 限制：报告可用于继续验收，不能作为生产启用证明\n\n- 未调用真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容 API。\n- 未验证浏览器中的附件、取消、缓存、同名工具、暗色/窄屏和一键分析交互。\n- 未写入测试 Firestore，未完成候选部署或推送，也未开启重新生成开关。\n- CCDC 官方源 live 测试虽为 5/5，但 CCDC Worker 部署和公开页面衍生使用许可仍未确认。\n- 旧归档 VR、北向、Archive V2、真实信用利差/VIX/公告/基金持仓仍受决策或新数据产品约束；实时 VR 已接入东方财富两指数历史成交额，但仍需真实运行抽样。\n- 8.9 文件仅称重建/修订历史快照；输入 SHA-256 已记录，不称不可变原件。\n- 当前统计为 23 条修订基线发现加 4 条本轮自审发现，共 27 条 HEAD 工作基线发现，不是审计最终封顶数量。"
       },
       {
         "id": "next_steps",
@@ -121,7 +121,7 @@
             "tables_used": [
               "artifact_snapshot.classification_counts"
             ],
-            "executed_at": "2026-08-14T04:36:11.009Z",
+            "executed_at": "2026-08-20T06:31:45.298Z",
             "language": "sql"
           }
         },
@@ -154,7 +154,7 @@
             "tables_used": [
               "artifact_snapshot.status_summary"
             ],
-            "executed_at": "2026-08-14T04:36:11.009Z",
+            "executed_at": "2026-08-20T06:31:45.298Z",
             "language": "sql"
           }
         },
@@ -201,7 +201,7 @@
             "tables_used": [
               "artifact_snapshot.inputs"
             ],
-            "executed_at": "2026-08-14T04:36:11.009Z",
+            "executed_at": "2026-08-20T06:31:45.298Z",
             "language": "sql"
           }
         },
@@ -245,7 +245,7 @@
             "tables_used": [
               "artifact_snapshot.findings"
             ],
-            "executed_at": "2026-08-14T04:36:11.009Z",
+            "executed_at": "2026-08-20T06:31:45.298Z",
             "language": "sql"
           }
         },
@@ -312,7 +312,7 @@
             "tables_used": [
               "artifact_snapshot.batches"
             ],
-            "executed_at": "2026-08-14T04:36:11.009Z",
+            "executed_at": "2026-08-20T06:31:45.298Z",
             "language": "sql"
           }
         },
@@ -359,7 +359,7 @@
             "tables_used": [
               "artifact_snapshot.validations"
             ],
-            "executed_at": "2026-08-14T04:36:11.009Z",
+            "executed_at": "2026-08-20T06:31:45.298Z",
             "language": "sql"
           }
         },
@@ -406,7 +406,7 @@
             "tables_used": [
               "artifact_snapshot.pending_decisions"
             ],
-            "executed_at": "2026-08-14T04:36:11.009Z",
+            "executed_at": "2026-08-20T06:31:45.298Z",
             "language": "sql"
           }
         },
@@ -449,7 +449,7 @@
         "id": "runtime",
         "label": "真实运行验收清单",
         "path": "docs/ai/LLM_RUNTIME_ACCEPTANCE.md",
-        "description": "四 Provider、浏览器、数据源与原子启用门；当前均未执行。"
+        "description": "四 Provider、浏览器、数据源与原子启用门；CCDC 官方源 live 测试已 5/5，但真实 Provider、部署与许可仍未完成。"
       },
       {
         "id": "revision",
@@ -479,7 +479,7 @@
   },
   "snapshot": {
     "version": 1,
-    "generatedAt": "2026-08-14T04:36:11.009Z",
+    "generatedAt": "2026-08-20T06:31:45.298Z",
     "status": "ready",
     "datasets": {
       "status_summary": [
@@ -533,7 +533,7 @@
         {
           "order": 1,
           "item": "audited HEAD",
-          "value": "586a3e10cae8259d4007bb5733211caba10e7d7b",
+          "value": "ab08bae43c959cf6645b99346356efab23e47173",
           "note": "生成 artifact 前的已提交代码与文档基线"
         },
         {
@@ -551,7 +551,7 @@
         {
           "order": 4,
           "item": "dirty paths before generation",
-          "value": "(clean)",
+          "value": " M docs/ai/LLM_DATA_REMEDIATION_MATRIX.md |  M docs/ai/LLM_RUNTIME_ACCEPTANCE.md |  M scripts/audit/generate-llm-post-remediation.mjs | ?? fundtracker-draft-backup-2026-08-18.json",
           "note": "产物生成前工作树状态；预期输出 artifacts/llm-data-audit-post-remediation-2026-08-14/artifact.json 与 artifacts/llm-data-audit-post-remediation-2026-08-14/report.html 不计入输入脏路径"
         },
         {
@@ -965,9 +965,9 @@
         {
           "order": 1,
           "gate": "Vitest 全量分组串行",
-          "command": "npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent",
+          "command": "rtk npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent",
           "result": "PASS",
-          "evidence": "95 files / 552 tests；五组实际输出分别为 123/127/109/123/70 tests；单进程全量命令曾被 Windows 异常中止，未计为门禁证据"
+          "evidence": "96 files / 570 tests passed / 1 skipped；Windows 分组串行完成；仅有既知 jsdom window.scrollTo 环境提示"
         },
         {
           "order": 2,
@@ -1017,6 +1017,13 @@
           "command": "VITE_ENABLE_AI_ANALYSIS_REGENERATION",
           "result": "BLOCKED",
           "evidence": "功能开关保持 OFF；没有部署或推送授权"
+        },
+        {
+          "order": 9,
+          "gate": "CCDC 官方源 live 测试",
+          "command": "$env:RUN_LIVE_CCDC='1'; rtk npx.cmd vitest run src/test/bondCreditSpreadWorker.test.js --no-file-parallelism --maxWorkers=1 --testTimeout=30000",
+          "result": "PASS",
+          "evidence": "1 file / 5 tests passed；官方 ChinaBond URL、freshness 字段和 8 条 spread 通过；不证明 Worker 部署或许可审查"
         }
       ],
       "pending_decisions": [
@@ -1055,7 +1062,7 @@
       "id": "runtime",
       "label": "真实运行验收清单",
       "path": "docs/ai/LLM_RUNTIME_ACCEPTANCE.md",
-      "description": "四 Provider、浏览器、数据源与原子启用门；当前均未执行。"
+      "description": "四 Provider、浏览器、数据源与原子启用门；CCDC 官方源 live 测试已 5/5，但真实 Provider、部署与许可仍未完成。"
     },
     {
       "id": "revision",

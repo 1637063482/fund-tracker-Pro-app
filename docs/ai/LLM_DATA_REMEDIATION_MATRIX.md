@@ -2,7 +2,7 @@
 
 ## 结论与口径
 
-本矩阵对应 `2026-08-14` 的当前工作基线，比较基准为 `d321069f120c320bdef7c41acc45d5513b2b74e7`。最终提交哈希以本分支收口提交为准；未提交工作树不得被视为部署证明。
+本矩阵对应 `2026-08-14` 的当前工作基线，生成报告前的代码 HEAD 为 `ab08bae43c959cf6645b99346356efab23e47173`，比较基准为 `d321069f120c320bdef7c41acc45d5513b2b74e7`。最终提交哈希以本分支收口提交为准；未提交工作树不得被视为部署证明。
 
 右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。
 
@@ -17,7 +17,7 @@
 
 | ID | 原级别/分类 | 发现 | 代码证据 | 修复提交 | 自动化证据 | 运行时验收/剩余风险 | 当前状态 |
 |---:|---|---|---|---|---|---|---|
-| 01 | P0 / CONFIRMED | 伪信用利差以两个债券指数涨跌幅相减并冒充 bp 利差 | `tools/handlers.js` 旧指数路径已移除；`tools/handlers.js` 中债 Worker 路径 | `52de7f9`, `6ba7ed6` | `bondCreditSpread.test.js`, `bondCreditSpreadWorker.test.js`, `bondMarketTool.test.js` | 官方同日同期限水平与前一有效交易日方向已接入；极端利差 fail-closed；真实 Worker 部署和 CCDC 许可边界仍待验收 | `STRUCTURED_SOURCE_IMPLEMENTED_RUNTIME_AND_LICENSE_REVIEW_PENDING` |
+| 01 | P0 / CONFIRMED | 伪信用利差以两个债券指数涨跌幅相减并冒充 bp 利差 | `tools/handlers.js` 旧指数路径已移除；`tools/handlers.js` 中债 Worker 路径 | `52de7f9`, `6ba7ed6` | `bondCreditSpread.test.js`, `bondCreditSpreadWorker.test.js`, `bondMarketTool.test.js`；官方源 live 测试 `5/5` | 官方同日同期限水平与前一有效交易日方向已接入；极端利差 fail-closed；真实 Worker 部署和 CCDC 许可边界仍待验收 | `STRUCTURED_SOURCE_IMPLEMENTED_RUNTIME_AND_LICENSE_REVIEW_PENDING` |
 | 02 | P0 / CONFIRMED | 基金相关性使用 NAV 水平且按数组位置连接 | `tools/handlers.js:228-243` | `afb2b26`, `703acba`, `c9fbe34`, `fadab02` | `fundMetricSafety.test.js`, `aiSeriesMetrics.test.js` | 仅共同日期收益率且样本不少于 20 才可输出；异常净值/日期/重复日期 fail-closed | `CLOSED_CODE` |
 | 03 | P0 / CONFIRMED | 风险指标存在代理解包、日期错配、MDD 恢复和空值传播错误 | `tools/handlers.js:1177-1252` | `91000fb`, `307fa57`, `c9fbe34`, `40ef4dd` | `fundRiskMetrics.test.js`, `highRiskEvidenceMigration.test.js` | 基准必须显式兼容；真实 QDII/债券/商品基准元数据覆盖仍需数据产品建设 | `CLOSED_CODE` |
 | 04 | P0 / CONFIRMED | MACD 初始化、量价分桶和布林窗口标签错误 | `tools/handlers.js:360-433,502,701-857` | `5d621f9`, `62d9b13`, `078bc23`, `8843003` | `technicalIndicators.test.js`, `marketTechnicalSafety.test.js` | MACD/ATR/RSI/布林已修；重复日期去重并降级；仅日线 OHLCV 无法恢复真实 POC/VA，继续禁用 | `CLOSED_CODE_AND_SAFE_DISABLED` |
@@ -47,9 +47,10 @@
 
 ## 自动化验收快照
 
-- `npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent`：Windows 分组串行完成，合计 **95 files / 552 tests passed**（五组分别为 123/127/109/123/70）；单进程全量命令曾被 Windows 异常中止，未计为门禁证据；仅有既知 jsdom `window.scrollTo` 环境提示。
+- `rtk npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent`：Windows 全量分组串行完成，合计 **96 files / 570 tests passed / 1 skipped**；仅有既知 jsdom `window.scrollTo` 环境提示。
 - 自审计补充：`fadab02` 让异常基金净值/日期/重复日期 fail-closed；`6b0be20` 让行情、分时和 K 线拒绝数字前缀污染；`0657d69` 让指数估值/跨资产/宏观/隔夜外盘拒绝污染数字；`6ba7ed6` 统一行情代理轮换并限制极端信用利差；`8d0bfa5` 让基金工具展示层也不回灌污染数值；`e06fd0f` 让基金对比证据携带净值观测与陈旧时间；对应回归均已纳入上述分组计数。
 - `rtk npm run build`：通过；1871 modules；Vite 保留大于 500 kB 的 chunk 提示。
+- `$env:RUN_LIVE_CCDC='1'; rtk npx.cmd vitest run src/test/bondCreditSpreadWorker.test.js --no-file-parallelism --maxWorkers=1 --testTimeout=30000`：官方 ChinaBond 源测试 **5/5**；不等同于 Worker 部署或许可审查通过。
 - `rtk npm run lint:llm:regression`：通过；当前 LLM 范围 6 个有存量问题文件、14 errors、0 warnings，没有 file+rule 回归。
 - `rtk npm run lint:llm:diff -- --base d321069`：通过；37 个变更文件，新增/修改行 0 个 ESLint error。
 - `rtk npm run lint`：未通过；全仓当前 477 errors / 8 warnings，包含 Android 构建产物、临时补丁脚本和历史源码。本批不以修复其他存量错误抵消新增错误。
@@ -58,5 +59,5 @@
 
 - 不能声明 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容路径已在真实服务上通过。
 - 不能声明一键分析重新生成可部署启用；功能开关必须继续关闭。
-- 不能声明 Firestore、外部行情源、附件上传、手机端或浏览器交互已完成验收。
+- 不能声明 Firestore、外部行情源、附件上传、手机端或浏览器交互已完成验收；CCDC Worker 部署和许可审查也仍未完成。
 - 不能把安全降级的跨资产、北向或 POC/VA 描述成真实数据能力已经恢复；实时 VR 仅在东方财富两指数同日成交额、当前交易日和至少 20 个前置交易日全部满足时可用，旧归档 VR 仍未启用。
