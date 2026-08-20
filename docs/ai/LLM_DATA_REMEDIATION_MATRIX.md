@@ -2,7 +2,7 @@
 
 ## 结论与口径
 
-本矩阵对应 `2026-08-14` 的当前工作基线，生成报告前的代码 HEAD 为 `ab08bae43c959cf6645b99346356efab23e47173`，比较基准为 `d321069f120c320bdef7c41acc45d5513b2b74e7`。最终提交哈希以本分支收口提交为准；未提交工作树不得被视为部署证明。
+本矩阵对应 `2026-08-20` 的当前工作基线，生成报告前的代码 HEAD 为 `6505d943066577db7f28ec7ec03d7ea903390580`，比较基准为 `d321069f120c320bdef7c41acc45d5513b2b74e7`。最终提交哈希以本分支收口提交为准；未提交工作树不得被视为部署证明。
 
 右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。
 
@@ -47,13 +47,13 @@
 
 ## 自动化验收快照
 
-- `rtk npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent`：Windows 全量分组串行完成，合计 **96 files / 570 tests passed / 1 skipped**；仅有既知 jsdom `window.scrollTo` 环境提示。
+- `rtk npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent`：Windows 全量分组串行完成，合计 **97 files / 574 tests passed / 1 skipped**；仅有既知 jsdom `window.scrollTo` 环境提示。
 - 自审计补充：`fadab02` 让异常基金净值/日期/重复日期 fail-closed；`6b0be20` 让行情、分时和 K 线拒绝数字前缀污染；`0657d69` 让指数估值/跨资产/宏观/隔夜外盘拒绝污染数字；`6ba7ed6` 统一行情代理轮换并限制极端信用利差；`8d0bfa5` 让基金工具展示层也不回灌污染数值；`e06fd0f` 让基金对比证据携带净值观测与陈旧时间；对应回归均已纳入上述分组计数。
-- `rtk npm run build`：通过；1871 modules；Vite 保留大于 500 kB 的 chunk 提示。
+- `rtk npm run build`：通过；1872 modules；Vite 保留大于 500 kB 的 chunk 提示。
 - `$env:RUN_LIVE_CCDC='1'; rtk npx.cmd vitest run src/test/bondCreditSpreadWorker.test.js --no-file-parallelism --maxWorkers=1 --testTimeout=30000`：官方 ChinaBond 源测试 **5/5**；不等同于 Worker 部署或许可审查通过。
-- `rtk npm run lint:llm:regression`：通过；当前 LLM 范围 6 个有存量问题文件、14 errors、0 warnings，没有 file+rule 回归。
-- `rtk npm run lint:llm:diff -- --base d321069`：通过；37 个变更文件，新增/修改行 0 个 ESLint error。
-- `rtk npm run lint`：未通过；全仓当前 477 errors / 8 warnings，包含 Android 构建产物、临时补丁脚本和历史源码。本批不以修复其他存量错误抵消新增错误。
+- `rtk npm run lint:llm:regression`：通过；当前 LLM 范围 6 个有存量问题文件、14 errors、0 warnings、newFiles=10，没有 file+rule 回归。
+- `rtk npm run lint:llm:diff -- --base d321069`：通过；38 个变更文件，新增/修改行 0 个 ESLint error。
+- `rtk npm run lint`：未通过；全仓当前 478 errors / 8 warnings，包含 Android 构建产物、临时补丁脚本和历史源码。本批不以修复其他存量错误抵消新增错误。
 
 ## 尚不能声明的结论
 
