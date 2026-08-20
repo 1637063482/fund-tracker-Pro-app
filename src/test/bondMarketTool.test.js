@@ -1,5 +1,5 @@
 // 中债公开收益率曲线信用利差工具的真实来源与安全边界测试
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // ---
 import { buildFullSystemPrompt } from '../utils/ai/prompts/system';
@@ -28,6 +28,16 @@ const workerPayload = {
 };
 
 describe('get_bond_market_data', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-14T00:00:00.000Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
   it('returns same-date same-maturity AAA credit spreads from ChinaBond curves', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
@@ -201,6 +211,21 @@ describe('get_bond_market_data', () => {
     });
 
     expect(result.evidence.map(item => item.status)).toEqual(['READY', 'MISSING']);
+  });
+
+  it('marks an otherwise valid source stale after the declared staleAfter time', async () => {
+    vi.setSystemTime(new Date('2026-08-18T00:00:00.000Z'));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => workerPayload,
+    }));
+
+    const result = await HANDLER_MAP.get('get_bond_market_data')({
+      args: {}, settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
+    });
+
+    expect(result.evidence.map(item => item.status)).toEqual(['STALE', 'STALE']);
+    expect(result.output).toContain('CHINABOND_CURVE_STALE');
   });
 
   it('advertises the official curve definition and not the former index-return proxy', () => {
