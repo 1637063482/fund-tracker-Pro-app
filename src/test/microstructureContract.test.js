@@ -27,6 +27,8 @@ describe('get_market_microstructure', () => {
       expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer secret' }) }),
     );
     expect(result.output).toContain('交易所7日回购代理(GC007，非银行间DR007)');
+    expect(result.output).toContain('【程序预计算】；人工复核必需');
+    expect(result.output).not.toContain('【人工复核】');
     expect(result.output).not.toContain('GC007=银行间 DR007');
     expect(result.evidence[0].status).toBe('DEGRADED');
   });

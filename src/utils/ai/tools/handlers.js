@@ -1329,6 +1329,7 @@ const handleGetIndexValuation = async (ctx) => {
 // ============================================================================
 const handleGetCrossAssetData = async (ctx) => {
   const fetchedAt = evidenceNow();
+  const effectiveAvailableAt = parseObservationDate(fetchedAt);
   try {
     const fxUrl = `https://qt.gtimg.cn/q=fxUSDCNY,fxEURCNY,spAU9999`;
     const { text } = await fetchTextWithProxyFallback(ctx.settings, fxUrl, { signal: ctx.signal, encoding: 'gbk' });
@@ -1395,14 +1396,22 @@ const handleGetCrossAssetData = async (ctx) => {
     const evidence = observations.map(item => {
       const staleAfter = addMilliseconds(item.observedAt, 15 * 60 * 1000);
       const stale = Boolean(staleAfter && fetchedAt >= staleAfter);
+      const missingEffectiveAvailableAt = !effectiveAvailableAt;
       return createStructuredEvidence({
-        status: !item.observedAt ? 'DEGRADED' : (stale ? 'STALE' : (item.qualityFlags?.length ? 'DEGRADED' : 'READY')),
+        status: !item.observedAt || missingEffectiveAvailableAt
+          ? 'DEGRADED'
+          : (stale ? 'STALE' : (item.qualityFlags?.length ? 'DEGRADED' : 'READY')),
         source: item.source, sourceKind: 'EXTERNAL', sourceUrl: item.sourceUrl,
-        provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: item.observedAt, staleAfter,
-        rawOrDerived: 'RAW', reason: !item.observedAt ? 'MISSING_SOURCE_OBSERVED_AT' : (stale ? 'QUOTE_STALE' : (item.qualityFlags?.[0] || null)),
+        provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: item.observedAt, effectiveAvailableAt, staleAfter,
+        rawOrDerived: 'RAW', reason: !item.observedAt
+          ? 'MISSING_SOURCE_OBSERVED_AT'
+          : (missingEffectiveAvailableAt
+            ? 'MISSING_EFFECTIVE_AVAILABLE_AT'
+            : (stale ? 'QUOTE_STALE' : (item.qualityFlags?.[0] || null))),
         data: item, evidenceType: 'NUMERIC', unit: item.unit, grain: 'cross_asset_quote',
         qualityFlags: [
           ...(!item.observedAt ? ['MISSING_OBSERVED_AT'] : []),
+          ...(missingEffectiveAvailableAt ? ['MISSING_EFFECTIVE_AVAILABLE_AT'] : []),
           ...(stale ? ['QUOTE_STALE'] : []),
           ...(item.qualityFlags || []),
         ],
@@ -2038,12 +2047,25 @@ const handleGetFundRiskMetrics = async (ctx) => {
     if (!metricsObservedAt) {
       return missingRiskResult('MISSING_SOURCE_OBSERVED_AT', '【基金风险派生指标：MISSING】\n原因：MISSING_SOURCE_OBSERVED_AT。风险序列没有可验证的最新观测日，不输出伪精确指标。');
     }
+    const riskFetchedAt = evidenceNow();
+    const riskEffectiveAvailableAt = parseObservationDate(riskFetchedAt);
+    const riskStaleAfter = addMilliseconds(metricsObservedAt, 4 * 24 * 60 * 60 * 1000);
+    if (!riskEffectiveAvailableAt || !riskStaleAfter) {
+      return missingRiskResult(
+        'MISSING_RISK_FRESHNESS',
+        '【基金风险派生指标：MISSING】\n原因：MISSING_RISK_FRESHNESS。缺少可验证的有效时点或陈旧边界，不输出 READY 指标。',
+      );
+    }
+    const riskIsStale = new Date(riskFetchedAt).getTime() >= new Date(riskStaleAfter).getTime();
+    const riskStatus = riskIsStale ? 'STALE' : 'READY';
+    const riskReason = riskIsStale ? 'RISK_METRICS_STALE' : null;
+    const riskFreshnessFlags = riskIsStale ? ['RISK_METRICS_STALE'] : [];
     const recovery = drawdown.recoveryDate
       ? `${drawdown.recoveryDate}（谷值后${drawdown.recoveryTradingDays}个交易日）`
       : '未恢复';
     const output = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}
 【基金 ${fundCode} 风险指标】
-状态：${metrics.status}${metrics.reason ? ` | 原因=${metrics.reason}` : ''}
+状态：${riskStatus}${riskReason ? ` | 原因=${riskReason}` : ''}
 基准：${benchmark.code} | 市场=${benchmark.market} | 币种=${benchmark.currency} | 价格类型=${benchmark.priceType}
 方法：同日价格内连接→区间收益率 | 样本数: ${metrics.sampleSize} | 截至: ${metrics.asOf} | 日频252年化 | 年化无风险利率2%
 Beta: ${formatMetric(metrics.beta)} | Alpha(年化): ${formatMetric(Number.isFinite(metrics.alphaAnnualized) ? metrics.alphaAnnualized * 100 : null, 2)}%
@@ -2051,24 +2073,27 @@ Beta: ${formatMetric(metrics.beta)} | Alpha(年化): ${formatMetric(Number.isFin
 Sharpe(日频,252年化,样本标准差): ${formatMetric(metrics.sharpe?.value)}
 最大回撤: ${Number.isFinite(drawdown.maxDrawdown) ? `-${(drawdown.maxDrawdown * 100).toFixed(2)}%` : 'MISSING'} | 峰值=${drawdown.peakDate || 'MISSING'} | 谷值=${drawdown.troughDate || 'MISSING'} | 恢复=${recovery}`;
     const fundNavEvidence = createStructuredEvidence({
-      status: 'READY', source: 'Eastmoney fund NAV', sourceKind: 'EXTERNAL', sourceUrl: fundUrl,
-      provenance: 'EXTERNAL_API_RESPONSE', fetchedAt: evidenceNow(), observedAt: metricsObservedAt,
-      effectiveAvailableAt: evidenceNow(), rawOrDerived: 'RAW', reason: null,
+      status: riskStatus, source: 'Eastmoney fund NAV', sourceKind: 'EXTERNAL', sourceUrl: fundUrl,
+      provenance: 'EXTERNAL_API_RESPONSE', fetchedAt: riskFetchedAt, observedAt: metricsObservedAt,
+      effectiveAvailableAt: riskEffectiveAvailableAt, staleAfter: riskStaleAfter, rawOrDerived: 'RAW', reason: riskReason,
       data: { fundCode, prices: fundPrices }, evidenceType: 'NUMERIC', unit: 'NAV_CNY_PER_SHARE',
-      grain: 'fund_daily_nav', qualityFlags: [],
+      grain: 'fund_daily_nav', qualityFlags: riskFreshnessFlags,
     });
     const benchmarkEvidence = createStructuredEvidence({
-      status: 'READY', source: 'Tencent benchmark K-line', sourceKind: 'EXTERNAL', sourceUrl: benchmarkUrl,
-      provenance: 'EXTERNAL_API_RESPONSE', fetchedAt: evidenceNow(), observedAt: metricsObservedAt,
-      effectiveAvailableAt: evidenceNow(), rawOrDerived: 'RAW', reason: null,
+      status: riskStatus, source: 'Tencent benchmark K-line', sourceKind: 'EXTERNAL', sourceUrl: benchmarkUrl,
+      provenance: 'EXTERNAL_API_RESPONSE', fetchedAt: riskFetchedAt, observedAt: metricsObservedAt,
+      effectiveAvailableAt: riskEffectiveAvailableAt, staleAfter: riskStaleAfter, rawOrDerived: 'RAW', reason: riskReason,
       data: { benchmark, prices: benchmarkPrices }, evidenceType: 'NUMERIC', unit: 'benchmark_index_or_adjusted_price',
-      grain: 'benchmark_daily_price', qualityFlags: benchmark.priceType === 'ETF_PRICE' ? ['QFQ_ADJUSTED'] : ['PRICE_INDEX_NOT_TOTAL_RETURN'],
+      grain: 'benchmark_daily_price', qualityFlags: [
+        ...(benchmark.priceType === 'ETF_PRICE' ? ['QFQ_ADJUSTED'] : ['PRICE_INDEX_NOT_TOTAL_RETURN']),
+        ...riskFreshnessFlags,
+      ],
     });
     const riskEvidence = createStructuredEvidence({
-      status: metrics.status, source: 'Eastmoney fund NAV + Tencent benchmark K-line',
-      sourceKind: 'EXTERNAL', sourceUrl: fundUrl, provenance: 'PROGRAM_PRECOMPUTED', fetchedAt: evidenceNow(),
-      observedAt: metricsObservedAt, effectiveAvailableAt: evidenceNow(),
-      rawOrDerived: 'DERIVED', reason: metrics.reason || null,
+      status: riskStatus, source: 'Eastmoney fund NAV + Tencent benchmark K-line',
+      sourceKind: 'EXTERNAL', sourceUrl: fundUrl, provenance: 'PROGRAM_PRECOMPUTED', fetchedAt: riskFetchedAt,
+      observedAt: metricsObservedAt, effectiveAvailableAt: riskEffectiveAvailableAt, staleAfter: riskStaleAfter,
+      rawOrDerived: 'DERIVED', reason: riskReason,
       data: {
         fundCode, benchmark, sampleSize: metrics.sampleSize, asOf: metrics.asOf,
         beta: metrics.beta, alphaAnnualized: metrics.alphaAnnualized,
@@ -2077,7 +2102,7 @@ Sharpe(日频,252年化,样本标准差): ${formatMetric(metrics.sharpe?.value)}
       },
       evidenceType: 'NUMERIC', unit: 'mixed_risk_metric_units', grain: 'daily_aligned_returns',
       methodVersion: 'benchmark-risk.v1', inputRefs: [fundUrl, benchmarkUrl],
-      qualityFlags: metrics.status === 'READY' ? [] : ['PARTIAL_METRIC_STATUS'],
+      qualityFlags: riskFreshnessFlags,
     });
     return { output, pendingActions: [], evidence: [fundNavEvidence, benchmarkEvidence, riskEvidence] };
   } catch (error) {
@@ -2174,7 +2199,7 @@ const handleGetMarketMicrostructure = async (ctx) => {
     const data = normalizeMicrostructurePayload(rawData);
 
     // 压缩为精炼文本注入 AI — 只提供原始数据，不做定性判断
-    let output = `${formatResultProvenance(RESULT_PROVENANCE.HUMAN_REVIEW)}\n【深度微观结构探测】\n`;
+    let output = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}；人工复核必需\n【深度微观结构探测】\n`;
     // 交易所回购代理；不得等同于银行间 DR 利率。
     if (data.liquidity?.ON_level != null) {
       output += `├ 交易所隔夜回购代理(GC001): ${data.liquidity.ON_rate?.toFixed(3)}% | 水位: ${data.liquidity.ON_level} (日变${data.liquidity.ON_change_bp ?? '?'}bp)\n`;

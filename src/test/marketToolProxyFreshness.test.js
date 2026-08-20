@@ -114,6 +114,7 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
     expect(result.evidence[0]).toMatchObject({
       status: 'READY',
       observedAt: '2026-08-13T07:59:00.000Z',
+      effectiveAvailableAt: '2026-08-13T08:00:00.000Z',
       staleAfter: '2026-08-13T08:14:00.000Z',
       reason: null,
       unit: 'CNY_PER_USD',

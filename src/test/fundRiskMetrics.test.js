@@ -1,5 +1,5 @@
 // 基金风险指标的代理解包、日期对齐、回撤与降级合同测试
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // ---
 import { calculateBenchmarkRiskMetrics, calculateMaxDrawdown } from '../utils/ai/metrics/risk';
@@ -17,6 +17,11 @@ const fundPayload = levels => ({ Data: { LSJZList: levels.map((value, index) => 
 const benchmarkPayload = levels => ({ data: { sh000300: { day: levels.map((value, index) => [dates[index], String(value), String(value), String(value), String(value), '1000']) } } });
 const portfolioStatsFor = (metadata = fundMetadata) => ({
   computedFundsWithMetrics: [{ fundCode: '000001', riskBenchmarkMetadata: metadata }],
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe('fund benchmarked risk metrics', () => {
@@ -68,6 +73,8 @@ describe('fund benchmarked risk metrics', () => {
   });
 
   it('unwraps proxy responses and returns handler metrics with method metadata', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-01T08:00:00.000Z'));
     const benchmarkReturns = Array.from({ length: 30 }, (_, index) => (index % 2 === 0 ? 0.008 : -0.004));
     const fundReturns = benchmarkReturns.map(value => value * 1.2 + 0.0005);
     const fundBody = fundPayload(levelsFromReturns(1, fundReturns));
@@ -94,10 +101,14 @@ describe('fund benchmarked risk metrics', () => {
       status: 'READY', contractState: 'STRUCTURED', rawOrDerived: 'DERIVED',
       methodVersion: 'benchmark-risk.v1',
     });
+    expect(result.evidence.every(item => item.effectiveAvailableAt === '2026-08-01T08:00:00.000Z')).toBe(true);
+    expect(result.evidence.every(item => item.staleAfter === '2026-08-04T07:00:00.000Z')).toBe(true);
     expect(result.evidence[2].inputRefs).toHaveLength(2);
   });
 
   it('rotates both fund and benchmark requests when the first CORS proxy fails', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-01T08:00:00.000Z'));
     const returns = Array.from({ length: 30 }, (_, index) => (index % 2 === 0 ? 0.008 : -0.004));
     const fundBody = fundPayload(levelsFromReturns(1, returns));
     const benchmarkBody = benchmarkPayload(levelsFromReturns(100, returns));
@@ -119,6 +130,26 @@ describe('fund benchmarked risk metrics', () => {
 
     expect(result.output).toContain('状态：READY');
     expect(fetchSpy.mock.calls.filter(([url]) => url.includes('corsproxy.io')).length).toBe(2);
+  });
+
+  it('does not keep risk metrics READY at the observed-date staleAfter boundary', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-04T07:00:00.000Z'));
+    const returns = Array.from({ length: 30 }, (_, index) => (index % 2 === 0 ? 0.008 : -0.004));
+    const fundBody = fundPayload(levelsFromReturns(1, returns));
+    const benchmarkBody = benchmarkPayload(levelsFromReturns(100, returns));
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => ({
+      json: async () => (url.includes('eastmoney.com') ? fundBody : benchmarkBody),
+    })));
+
+    const result = await HANDLER_MAP.get('get_fund_risk_metrics')({
+      args: { fundCode: '000001', fundMetadata, benchmark },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+      portfolioStats: portfolioStatsFor(),
+    });
+
+    expect(result.output).not.toContain('状态：READY');
+    expect(result.evidence.every(item => item.status === 'STALE')).toBe(true);
   });
 
   it('returns structured MISSING for empty responses, short samples, and unsupported benchmark sources', async () => {
