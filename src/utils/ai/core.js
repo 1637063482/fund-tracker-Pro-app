@@ -108,6 +108,7 @@ export const chatWithPortfolioAI = async (
   const pipelineResult = await orchestratorChat({
     settings, portfolioStats, chatHistory, newMessage, marketData,
     todos, memos, onStatus, firestoreContext, useWebSearch, signal: options.signal,
+    runtimeDeps: options.runtimeDeps,
   });
 
   let { text: accumulatedContent, reasoning, pendingActions, roundNum } = pipelineResult;

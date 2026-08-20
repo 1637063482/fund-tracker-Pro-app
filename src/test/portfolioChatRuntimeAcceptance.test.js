@@ -1,0 +1,301 @@
+// 普通 PortfolioChat 运行时合同：公开入口到 provider、工具证据与终局文本
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { chatWithPortfolioAI } from '../utils/ai/core';
+
+const MARKET_SNAPSHOT_TEXT = [
+  '【STRUCTURED_MARKET_SNAPSHOT】',
+  'status=READY source=fixture-market observedAt=2026-08-20T07:00:00.000Z',
+  '【STRUCTURED_EVIDENCE_ENVELOPES】[{"status":"READY","source":"fixture-market"}]',
+].join('\n');
+
+const portfolioStats = {
+  computedFundsWithMetrics: [{
+    fundCode: '000001',
+    name: '验收基金',
+    currentValue: 110,
+    profit: 10,
+    netInvested: 100,
+    totalInvested: 100,
+    shares: 10,
+    xirr: 0.1,
+    isArchived: false,
+    transactions: [{ type: 'buy', date: '2026-08-01', amountRaw: '100', amount: 100, shares: 10 }],
+  }],
+  totalCurrentValue: 110,
+  totalProfit: 10,
+  overallXirr: 0.1,
+  overallSimpleReturn: 0.1,
+  alpha: 0,
+  deviationAmount: 0,
+};
+
+const providerResponse = (body) => ({
+  ok: true,
+  json: async () => body,
+});
+
+const createRuntimeDeps = () => ({
+  fetchQuantitativeSnapshot: vi.fn(async () => ({
+    text: MARKET_SNAPSHOT_TEXT,
+    marketText: MARKET_SNAPSHOT_TEXT,
+    datasets: { market: { status: 'READY' } },
+  })),
+  persistQuantitativeSnapshot: vi.fn(async () => undefined),
+  fetchOvernightMarketEvidence: vi.fn(async () => ({ lines: [], evidence: [] })),
+});
+
+const providerCases = [
+  {
+    name: 'Gemini',
+    id: 'gemini',
+    callId: 'gemini-call-1',
+    settings: { aiProvider: 'gemini', geminiApiKey: 'fixture-key', geminiModel: 'gemini-2.5-pro', maxToolLoops: 2 },
+  },
+  {
+    name: 'DeepSeek',
+    id: 'deepseek',
+    callId: 'deepseek-call-1',
+    settings: { aiProvider: 'deepseek', deepseekApiKey: 'fixture-key', deepseekModel: 'fixture-model', maxToolLoops: 2 },
+  },
+  {
+    name: 'SiliconFlow',
+    id: 'siliconflow',
+    callId: 'siliconflow-call-1',
+    settings: { aiProvider: 'siliconflow', siliconflowApiKey: 'fixture-key', siliconflowModel: 'fixture-model', maxToolLoops: 2 },
+  },
+  {
+    name: 'custom OpenAI-compatible',
+    id: 'custom_fixture',
+    callId: 'custom-call-1',
+    settings: {
+      aiProvider: 'custom_fixture',
+      customAiProviders: [{
+        id: 'custom_fixture', key: 'fixture-key', model: 'fixture-model', apiBase: 'http://localhost:4321/v1',
+      }],
+      maxToolLoops: 2,
+    },
+  },
+];
+
+const createProviderToolResponse = ({ id, gemini, name = 'get_fund_transaction_history', args = { fundCode: '000001' } }) => gemini
+  ? {
+    candidates: [{ content: {
+      role: 'model',
+      parts: [{ functionCall: {
+        id,
+        name,
+        args,
+      } }],
+    } }],
+  }
+  : {
+    choices: [{ message: {
+      role: 'assistant',
+      content: null,
+      tool_calls: [{
+        id,
+        type: 'function',
+        function: {
+          name,
+          arguments: JSON.stringify(args),
+        },
+      }],
+    } }],
+  };
+
+const createProviderFinalResponse = ({ id, gemini }) => gemini
+  ? { candidates: [{ content: { role: 'model', parts: [{ text: `${id} final answer` }] } }] }
+  : { choices: [{ message: { role: 'assistant', content: `${id} final answer` } }] };
+
+const runProviderChat = async ({ providerCase, marketData = 'FETCH_NOW', runtimeDeps = null, initialResponse, finalResponse, settingsOverrides = {}, statuses = [] }) => {
+  const providerRequests = [];
+  const isGemini = providerCase.id === 'gemini';
+  const fetchMock = vi.fn(async (url, options) => {
+    const stringUrl = String(url);
+    if (stringUrl.includes('/chat/completions') || stringUrl.includes(':generateContent')) {
+      providerRequests.push({ url, body: JSON.parse(options.body) });
+      return providerResponse(providerRequests.length === 1 ? initialResponse : finalResponse);
+    }
+    if (stringUrl.includes('/api/market-microstructure')) {
+      return providerResponse({ overall_signal: 'FIXTURE_SIGNAL' });
+    }
+    throw new Error(`unexpected external request: ${url}`);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  const result = await chatWithPortfolioAI(
+    { ...providerCase.settings, ...settingsOverrides },
+    portfolioStats,
+    [],
+    '请读取验收基金交易流水',
+    marketData,
+    false,
+    [],
+    [],
+    status => statuses.push(status),
+    null,
+    { runtimeDeps },
+  );
+  return { result, providerRequests, runtimeDeps, isGemini, statuses };
+};
+
+describe('PortfolioChat runtime acceptance', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('passes a radar snapshot through the public chat entry and completes a real tool loop', async () => {
+    const runtimeDeps = createRuntimeDeps();
+    const providerRequests = [];
+    const fetchMock = vi.fn(async (url, options) => {
+      if (String(url).includes('/chat/completions')) {
+        providerRequests.push({ url, body: JSON.parse(options.body) });
+        return providerResponse(providerRequests.length === 1
+          ? {
+            choices: [{ message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [{
+                id: 'openai-call-1',
+                type: 'function',
+                function: {
+                  name: 'get_fund_transaction_history',
+                  arguments: JSON.stringify({ fundCode: '000001' }),
+                },
+              }],
+            } }],
+          }
+          : { choices: [{ message: { role: 'assistant', content: 'fixture final answer' } }] });
+      }
+      throw new Error(`unexpected external request: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await chatWithPortfolioAI(
+      { aiProvider: 'openai', openaiApiKey: 'fixture-key', openaiModel: 'fixture-model', maxToolLoops: 2 },
+      portfolioStats,
+      [],
+      '请读取验收基金交易流水',
+      'FETCH_NOW',
+      false,
+      [],
+      [],
+      null,
+      null,
+      { runtimeDeps },
+    );
+
+    expect(result).toBe('fixture final answer');
+    expect(runtimeDeps.fetchQuantitativeSnapshot).toHaveBeenCalledOnce();
+    expect(providerRequests).toHaveLength(2);
+    expect(providerRequests[0].body.messages.at(-1).content).toContain('STRUCTURED_MARKET_SNAPSHOT');
+    expect(providerRequests[1].body.messages).toContainEqual(expect.objectContaining({
+      role: 'tool',
+      tool_call_id: 'openai-call-1',
+    }));
+  });
+
+  it.each(providerCases)('$name completes a tool call, evidence rehydration, and final text', async (providerCase) => {
+    const runtimeDeps = createRuntimeDeps();
+    const isGemini = providerCase.id === 'gemini';
+    const { result, providerRequests } = await runProviderChat({
+      providerCase,
+      runtimeDeps,
+      initialResponse: createProviderToolResponse({ id: providerCase.callId, gemini: isGemini }),
+      finalResponse: createProviderFinalResponse({ id: providerCase.id, gemini: isGemini }),
+    });
+
+    expect(result).toBe(`${providerCase.id} final answer`);
+    expect(providerRequests).toHaveLength(2);
+    const stateText = isGemini
+      ? providerRequests[0].body.contents.at(-1).parts[0].text
+      : providerRequests[0].body.messages.at(-1).content;
+    expect(stateText).toContain('STRUCTURED_MARKET_SNAPSHOT');
+
+    if (isGemini) {
+      const functionResponse = providerRequests[1].body.contents.at(-1).parts[0].functionResponse;
+      expect(functionResponse).toMatchObject({ id: providerCase.callId, name: 'get_fund_transaction_history' });
+      expect(functionResponse.response).toMatchObject({
+        call: { id: providerCase.callId, name: 'get_fund_transaction_history' },
+        status: 'READY',
+      });
+      expect(functionResponse.response.evidence[0].status).toBe('READY');
+    } else {
+      const toolMessage = providerRequests[1].body.messages.find(message => message.role === 'tool');
+      const payload = JSON.parse(toolMessage.content);
+      expect(toolMessage.tool_call_id).toBe(providerCase.callId);
+      expect(payload).toMatchObject({
+        call: { id: providerCase.callId, name: 'get_fund_transaction_history' },
+        status: 'READY',
+      });
+      expect(payload.evidence[0].status).toBe('READY');
+    }
+  });
+
+  it.each(providerCases)('$name terminates as EVIDENCE_INCOMPLETE for a MISSING tool result', async (providerCase) => {
+    const statuses = [];
+    const isGemini = providerCase.id === 'gemini';
+    const { result, providerRequests } = await runProviderChat({
+      providerCase,
+      marketData: '【纯净模式】',
+      statuses,
+      initialResponse: createProviderToolResponse({
+        id: `${providerCase.callId}-missing`,
+        gemini: isGemini,
+        args: { fundCode: '999999' },
+      }),
+      finalResponse: createProviderFinalResponse({ id: `${providerCase.id}-missing`, gemini: isGemini }),
+    });
+
+    expect(typeof result).toBe('string');
+    expect(result).toContain('EVIDENCE_INCOMPLETE');
+    expect(result).not.toMatch(/ACTION_REQUIRED/);
+    expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'EVIDENCE_INCOMPLETE' });
+    const callId = `${providerCase.callId}-missing`;
+    if (isGemini) {
+      const payload = providerRequests[1].body.contents.at(-1).parts[0].functionResponse.response;
+      expect(payload).toMatchObject({ call: { id: callId }, status: 'DEGRADED' });
+      expect(payload.evidence[0].status).toBe('MISSING');
+    } else {
+      const toolMessage = providerRequests[1].body.messages.find(message => message.role === 'tool');
+      const payload = JSON.parse(toolMessage.content);
+      expect(toolMessage.tool_call_id).toBe(callId);
+      expect(payload).toMatchObject({ call: { id: callId }, status: 'DEGRADED' });
+      expect(payload.evidence[0].status).toBe('MISSING');
+    }
+  });
+
+  it.each(providerCases)('$name terminates as EVIDENCE_INCOMPLETE for a DEGRADED tool result', async (providerCase) => {
+    const statuses = [];
+    const isGemini = providerCase.id === 'gemini';
+    const { result, providerRequests } = await runProviderChat({
+      providerCase,
+      marketData: '【纯净模式】',
+      statuses,
+      settingsOverrides: { cfWorkerUrl: 'https://fixture-worker.example', cfWorkerSecret: 'fixture-secret' },
+      initialResponse: createProviderToolResponse({
+        id: `${providerCase.callId}-degraded`,
+        gemini: isGemini,
+        name: 'get_market_microstructure',
+        args: {},
+      }),
+      finalResponse: createProviderFinalResponse({ id: `${providerCase.id}-degraded`, gemini: isGemini }),
+    });
+
+    expect(typeof result).toBe('string');
+    expect(result).toContain('EVIDENCE_INCOMPLETE');
+    expect(result).not.toMatch(/ACTION_REQUIRED/);
+    expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'EVIDENCE_INCOMPLETE' });
+    const callId = `${providerCase.callId}-degraded`;
+    if (isGemini) {
+      const payload = providerRequests[1].body.contents.at(-1).parts[0].functionResponse.response;
+      expect(payload).toMatchObject({ call: { id: callId }, status: 'DEGRADED' });
+      expect(payload.evidence[0].status).toBe('DEGRADED');
+    } else {
+      const toolMessage = providerRequests[1].body.messages.find(message => message.role === 'tool');
+      const payload = JSON.parse(toolMessage.content);
+      expect(toolMessage.tool_call_id).toBe(callId);
+      expect(payload).toMatchObject({ call: { id: callId }, status: 'DEGRADED' });
+      expect(payload.evidence[0].status).toBe('DEGRADED');
+    }
+  });
+});

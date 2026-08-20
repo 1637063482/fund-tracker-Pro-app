@@ -21,6 +21,28 @@
 | 结果 | PASS / FAIL / BLOCKED，以及失败证据路径或脱敏摘要 |
 | 验收人 | 人员或线程标识 |
 
+## 自动化普通聊天运行时合同（无真实凭据）
+
+当前 checkout 新增了一个从 `chatWithPortfolioAI` 公开入口运行的可重复验收单元：
+`src/test/portfolioChatRuntimeAcceptance.test.js`。测试使用脱敏持仓 fixture、provider 响应 fixture 和可选的 `runtimeDeps` 测试 seam；不会调用真实 AI、行情、Worker 或 Firestore 服务。
+
+定向串行命令：
+
+```text
+rtk vitest run src/test/portfolioChatRuntimeAcceptance.test.js --no-file-parallelism --maxWorkers=1
+```
+
+结果：`13/13` 通过。
+
+覆盖范围：
+
+- Gemini、DeepSeek、SiliconFlow、自定义 OpenAI-compatible provider 各完成一次真实 `ToolRegistry`/handler 工具调用、结构化证据回灌和最终文本响应；
+- 雷达开启时，结构化市场快照进入各 provider 的请求状态 wrapper；
+- OpenAI-compatible 请求按 `tool_call_id` 回灌，Gemini 请求按 `functionResponse.id` 回灌，并核对证据 envelope 中的 call id；
+- 真实 `get_fund_transaction_history` handler 返回 `MISSING`、真实 `get_market_microstructure` handler 返回 `DEGRADED` 时，终局状态为 `EVIDENCE_INCOMPLETE`，公开聊天结果不生成 `ACTION_REQUIRED`。
+
+该自动化单元只证明当前代码在脱敏 fixture 下的调用链和状态传播；不证明真实 API 凭据、provider 额度/模型行为、真实行情与 Worker、测试 Firestore、浏览器交互、候选部署或网络/CORS 已通过验收。
+
 ## Provider 矩阵
 
 | 场景 | Gemini | DeepSeek | OpenAI | SiliconFlow / 自定义 OpenAI 兼容 |

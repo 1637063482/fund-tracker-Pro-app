@@ -88,6 +88,7 @@ export const fetchOvernightMarketEvidence = async (settings, signal, fetchImpl =
 
 export async function orchestratorChat(input) {
   const { settings, portfolioStats, chatHistory, newMessage, marketData, todos, memos, onStatus, firestoreContext, useWebSearch = true } = input;
+  const runtimeDeps = input.runtimeDeps || {};
 
   // === Analysis Mode (single-shot, no tool loops) ===
   if (input.analysisMode) {
@@ -140,7 +141,7 @@ export async function orchestratorChat(input) {
 
   if (radarEnabled) {
     onStatus && onStatus({ type: 'thinking', label: '大盘雷达全量扫描中...' });
-    const quantitativeSnapshot = await fetchQuantitativeSnapshot(settings, {
+    const quantitativeSnapshot = await (runtimeDeps.fetchQuantitativeSnapshot || fetchQuantitativeSnapshot)(settings, {
       depth: 'full',
       marketEnabled: true,
       firestoreContext,
@@ -148,12 +149,12 @@ export async function orchestratorChat(input) {
     });
     marketStr = quantitativeSnapshot.text || quantitativeSnapshot.marketText || '';
     try {
-      await persistQuantitativeSnapshot(quantitativeSnapshot, firestoreContext, input.signal);
+      await (runtimeDeps.persistQuantitativeSnapshot || persistQuantitativeSnapshot)(quantitativeSnapshot, firestoreContext, input.signal);
     } catch (error) {
       console.warn('[量化快照] 历史持久化失败，已保留本轮注入:', error.message);
       marketStr += '\nmarket_quant_snapshot_persistence: MISSING | DATA_GAP=PERSISTENCE_ERROR_DETAILS_LOCAL_ONLY';
     }
-    const overnight = await fetchOvernightMarketEvidence(settings, input.signal);
+    const overnight = await (runtimeDeps.fetchOvernightMarketEvidence || fetchOvernightMarketEvidence)(settings, input.signal);
     const overnightStr = overnight.lines.length > 0
       ? '\n【隔夜外盘参考】\n' + overnight.lines.join('\n')
         + `\n【STRUCTURED_EVIDENCE_ENVELOPES】${JSON.stringify(overnight.evidence)}\n`
