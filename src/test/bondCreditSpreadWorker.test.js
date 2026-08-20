@@ -87,4 +87,26 @@ describe('Cloudflare Worker bond credit spread route', () => {
     expect(payload).toMatchObject({ schemaVersion: 'bond-credit-spread.v1', status: 'ERROR', reason: 'CHINABOND_UPSTREAM_HTTP_503' });
     expect(payload.spreads).toEqual([]);
   });
+
+  it.runIf(process.env.RUN_LIVE_CCDC === '1')('accepts the current official ChinaBond page and preserves source freshness', async () => {
+    const response = await worker.fetch(
+      makeRequest({ Authorization: 'Bearer live-audit-secret' }),
+      { BOND_CREDIT_SPREAD_SECRET: 'live-audit-secret' },
+      {},
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toMatchObject({
+      schemaVersion: 'bond-credit-spread.v1',
+      status: 'READY',
+      sourceUrl: 'https://yield.chinabond.com.cn/cbweb-cbrc-web/cbrc/showCbrc?locale=zh_CN',
+      asOf: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      observedAt: expect.stringMatching(/T09:30:00\.000Z$/),
+      effectiveAvailableAt: expect.any(String),
+      staleAfter: expect.any(String),
+    });
+    expect(payload.spreads).toHaveLength(8);
+    expect(JSON.stringify(payload)).not.toContain('live-audit-secret');
+  });
 });
