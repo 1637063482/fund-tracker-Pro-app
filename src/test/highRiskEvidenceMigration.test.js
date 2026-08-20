@@ -21,6 +21,8 @@ describe('high-risk evidence migration', () => {
   });
 
   it('returns native structured evidence for realtime and batch fund snapshots', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-13T08:00:00.000Z'));
     const profile = code => ({ data: { fd_code: code, fd_name: `基金${code}`, fund_derived: { unit_nav: '1.2', end_date: '2026-08-12' } } });
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => response(profile(url.includes('000001') ? '000001' : '000002'))));
     try {
@@ -39,6 +41,7 @@ describe('high-risk evidence migration', () => {
       batch.evidence.forEach(item => expect(item.contractState).toBe('STRUCTURED'));
     } finally {
       vi.unstubAllGlobals();
+      vi.useRealTimers();
     }
   });
 
@@ -76,6 +79,8 @@ describe('high-risk evidence migration', () => {
   });
 
   it('rotates single-fund NAV requests when the configured proxy fails', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-13T08:00:00.000Z'));
     const profile = {
       data: { fd_code: '000001', fd_name: '轮换基金', fund_derived: { unit_nav: '1.2', end_date: '2026-08-12' } },
     };
@@ -94,6 +99,7 @@ describe('high-risk evidence migration', () => {
       expect(result.evidence[0].status).toBe('READY');
     } finally {
       vi.unstubAllGlobals();
+      vi.useRealTimers();
     }
   });
 
