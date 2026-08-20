@@ -12,6 +12,7 @@ import { useFileUpload } from '../../hooks/useFileUpload';
 import { ActionCard } from './ActionCard';
 import { MarketOpportunityPool, getActiveMarketOpportunities } from './MarketOpportunityPool';
 import { dispatchAction, handleMarketOpportunityRecord, handleScoreRecord, migrateLegacySnapshots } from './actionHandlers';
+import { isRequestCancelled, releaseRequestController } from './requestController';
 import { ImageModal } from '../UI/ImageModal';
 import { AppleSelect } from '../UI/AppleSelect';
 import { Tooltip } from '../UI/Tooltip';
@@ -803,6 +804,8 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
     // 🌟 核心防串线：记录发起请求时的对话ID，AI回复回来时做比对
     const requestConvId = activeConvId;
     pendingConvIdRef.current = requestConvId; // 🌟 标记在途请求，切回时恢复loading状态
+    const requestController = new AbortController();
+    requestControllersRef.current.set(requestConvId, requestController);
 
     // 生成用户消息
     const newMessages = [...messages, { role: 'user', content: userMessage || '请帮我分析这张图片中的数据。', timestamp: new Date().toISOString() }];
@@ -818,10 +821,10 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
             // 🌟 新增：将当前选择的引擎传给底层解析器
             const extractedText = await extractDataFromImage(attachment, settings, ocrEngine);
 
+            if (requestController.signal.aborted) return;
+
             // 🌟 防串线检查
             if (activeConvIdRef.current !== requestConvId) {
-              pendingConvIdRef.current = null;
-              setConvLoading(requestConvId, false);
               return;
             }
 
@@ -852,19 +855,25 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
 
             persistConversation(requestConvId, finalMessages).catch(err => console.warn('保存OCR回复失败:', err));
         } catch (e) {
-            console.error(`❌ 文件解析失败 [${requestConvId}]:`, e);
-            if (activeConvIdRef.current === requestConvId) {
-              setMessages([...newMessages, { role: 'assistant', content: `❌ 文件解析失败: ${e.message}`, timestamp: new Date().toISOString() }]);
+            const wasCancelled = isRequestCancelled(e, requestController.signal);
+            if (!wasCancelled) {
+              console.error(`❌ 文件解析失败 [${requestConvId}]:`, e);
+              if (activeConvIdRef.current === requestConvId) {
+                setMessages([...newMessages, { role: 'assistant', content: `❌ 文件解析失败: ${e.message}`, timestamp: new Date().toISOString() }]);
+              }
             }
         } finally {
-            pendingConvIdRef.current = null;
-            setConvLoading(requestConvId, false);
+            releaseRequestController({
+              controllers: requestControllersRef.current,
+              conversationId: requestConvId,
+              controller: requestController,
+              pendingConversationRef: pendingConvIdRef,
+              setLoading: setConvLoading,
+            });
         }
         return; // 🚨 阻断！在这里停止执行，等待用户确认卡片
     }
 
-    const requestController = new AbortController();
-    requestControllersRef.current.set(requestConvId, requestController);
     try {
       const chatHistory = newMessages.filter((_, idx) => idx > 0 && idx < newMessages.length - 1);
 
@@ -876,6 +885,7 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
       const firestoreContext = user && db ? { db, userId: user.uid, appId } : null;
       const reply = await chatWithPortfolioAI(settings, portfolioStats, chatHistory, userMessage, activeMarketData, useWebSearch, todos, memos, setAiStatus, firestoreContext, { signal: requestController.signal });
       setAiStatus(null);
+      if (requestController.signal.aborted) return;
 
       // 🌟 核心防串线：AI 回复到达时，检查用户是否已切到其他对话
       if (activeConvIdRef.current !== requestConvId) {
@@ -897,8 +907,13 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
         } catch (archiveErr) {
           console.error('❌ 归档AI回复时异常:', archiveErr);
         }
-        pendingConvIdRef.current = null;
-        setConvLoading(requestConvId, false);
+        releaseRequestController({
+          controllers: requestControllersRef.current,
+          conversationId: requestConvId,
+          controller: requestController,
+          pendingConversationRef: pendingConvIdRef,
+          setLoading: setConvLoading,
+        });
         return;
       }
 
@@ -929,8 +944,8 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
       // 保存 AI 回复到 Firestore
       persistConversation(requestConvId, finalMessages).catch(err => console.error('❌ 保存AI回复失败:', err));
     } catch (e) {
-      console.error(`❌ AI 对话异常 [${requestConvId}]:`, e);
-      const wasCancelled = e?.code === 'AI_REQUEST_CANCELLED' || e?.name === 'AbortError' || requestController.signal.aborted;
+      const wasCancelled = isRequestCancelled(e, requestController.signal);
+      if (!wasCancelled) console.error(`❌ AI 对话异常 [${requestConvId}]:`, e);
       // 🌟 始终在当前对话显示错误（仅当用户未切走时）
       if (!wasCancelled && activeConvIdRef.current === requestConvId) {
         const errorMessages = [...newMessages, { role: 'assistant', content: `❌ 抱歉，连接大脑失败：${e.message}`, timestamp: new Date().toISOString() }];
@@ -939,11 +954,13 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
       }
     } finally {
       // 🌟 无论成功、失败、归档，始终清除该对话的 loading 状态
-      pendingConvIdRef.current = null;
-      setConvLoading(requestConvId, false);
-      if (requestControllersRef.current.get(requestConvId) === requestController) {
-        requestControllersRef.current.delete(requestConvId);
-      }
+      releaseRequestController({
+        controllers: requestControllersRef.current,
+        conversationId: requestConvId,
+        controller: requestController,
+        pendingConversationRef: pendingConvIdRef,
+        setLoading: setConvLoading,
+      });
     }
   };
 
@@ -958,6 +975,7 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
     const confirmConvId = activeConvIdRef.current;
     const requestController = new AbortController();
     requestControllersRef.current.set(confirmConvId, requestController);
+    pendingConvIdRef.current = confirmConvId;
     setConvLoading(confirmConvId, true);
     try {
       await dispatchAction(action, formData, {
@@ -971,9 +989,10 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
         messages: messagesRef.current,
         signal: requestController.signal,
       });
+      if (requestController.signal.aborted) return;
     } catch (e) {
-      console.error("写入失败:", e);
-      const wasCancelled = e?.code === 'AI_REQUEST_CANCELLED' || e?.name === 'AbortError' || requestController.signal.aborted;
+      const wasCancelled = isRequestCancelled(e, requestController.signal);
+      if (!wasCancelled) console.error("写入失败:", e);
       setMessages(prev => {
         const newMsgs = prev.map(m => {
           if (m.isAction && m.actions) return { ...m, actions: m.actions.map(a => a.cardId === action.cardId ? { ...a, status: 'cancelled' } : a) };
@@ -984,10 +1003,13 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
           : [...newMsgs, { role: 'assistant', content: `❌ 操作失败: ${e.message}`, timestamp: new Date().toISOString() }];
       });
     } finally {
-      setConvLoading(confirmConvId, false);
-      if (requestControllersRef.current.get(confirmConvId) === requestController) {
-        requestControllersRef.current.delete(confirmConvId);
-      }
+      releaseRequestController({
+        controllers: requestControllersRef.current,
+        conversationId: confirmConvId,
+        controller: requestController,
+        pendingConversationRef: pendingConvIdRef,
+        setLoading: setConvLoading,
+      });
     }
   }, [user, settings, onAddTodo, onUpdateTodo, onDeleteTodo, enableMacroRadar, useWebSearch, setConvLoading]); // activeConvId/portfolioStats/todos/memos/messages via ref 避免级联重建
 
