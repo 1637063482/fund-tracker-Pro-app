@@ -785,20 +785,30 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
     northbound: 'northbound_daily_flow', macro: 'monthly_macro_indicator', sectorFlow: 'intraday_sector_flow',
   };
   const missingObservedAt = !observedAt && dataset.status === 'READY';
+  const missingMarketFreshness = name === 'market'
+    && dataset.status === 'READY'
+    && Boolean(observedAt)
+    && !isMarketObservation;
   const baseEnvelope = {
-    status: missingObservedAt ? 'DEGRADED' : (dataset.status || 'MISSING'),
+    status: missingObservedAt || missingMarketFreshness ? 'DEGRADED' : (dataset.status || 'MISSING'),
     source: dataset.source || `quantitative_snapshot:${name}`,
     ...(sourceUrl ? { sourceKind: 'EXTERNAL', sourceUrl } : {}),
     provenance: dataset.provenance || RESULT_PROVENANCE.PROGRAM_PRECOMPUTED,
     fetchedAt, observedAt, effectiveAvailableAt, staleAfter, expiresAt,
-    rawOrDerived, reason: missingObservedAt ? 'MISSING_OBSERVED_AT' : (dataset.reason || null),
+    rawOrDerived, reason: missingObservedAt
+      ? 'MISSING_OBSERVED_AT'
+      : (missingMarketFreshness ? 'MISSING_MARKET_FRESHNESS' : (dataset.reason || null)),
     data: { dataset: name, values: dataset.values || {} }, evidenceType,
     unit: unitByDataset[name] || 'declared_per_field', grain: grainByDataset[name] || 'dataset_snapshot',
     ...(rawOrDerived === 'DERIVED' ? {
       methodVersion: 'quantitative-snapshot.v2',
       inputRefs: dataset.sourceUrls?.length > 0 ? dataset.sourceUrls : [dataset.source || name],
     } : {}),
-    qualityFlags: [...(dataset.qualityFlags || []), ...(missingObservedAt ? ['MISSING_OBSERVED_AT'] : [])],
+    qualityFlags: [
+      ...(dataset.qualityFlags || []),
+      ...(missingObservedAt ? ['MISSING_OBSERVED_AT'] : []),
+      ...(missingMarketFreshness ? ['MISSING_MARKET_FRESHNESS'] : []),
+    ],
   };
   if (name !== 'market') return [createStructuredEvidence(baseEnvelope)];
 

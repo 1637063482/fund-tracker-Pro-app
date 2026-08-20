@@ -182,6 +182,26 @@ describe('market snapshot evidence', () => {
     });
   });
 
+  it('degrades the base market envelope when observedAt lacks freshness boundaries', () => {
+    const snapshot = {
+      schemaVersion: 'quantitative_snapshot.v2',
+      fetchStartedAt: '2026-08-13T07:00:00.000Z',
+      datasets: {
+        market: createDatasetStatus('READY', {
+          source: 'Tencent', observedAt: '2026-08-13T06:59:00.000Z',
+          fetchedAt: '2026-08-13T07:00:00.000Z', values: {},
+        }),
+      },
+    };
+
+    const baseMarket = buildQuantitativeEvidenceEnvelopes(snapshot)
+      .find(item => item.data?.dataset === 'marketAvailability');
+
+    expect(baseMarket).toMatchObject({
+      status: 'DEGRADED', reason: 'MISSING_MARKET_FRESHNESS',
+    });
+  });
+
   it('does not emit a READY market observation after its freshness boundary', () => {
     const observedAt = '2026-08-13T06:59:00.000Z';
     const snapshot = {
