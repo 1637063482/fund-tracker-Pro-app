@@ -22,38 +22,45 @@ const navHistory = Array.from({ length: 30 }, (_, index) => ({ FSRQ: `2026-07-${
 
 describe('fund metric safety boundaries', () => {
   it('keeps base fund fields while replacing invalid correlation with date-aligned return correlation', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-13T08:00:00.000Z'));
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => ({
       json: async () => (url.includes('danjuanfunds.com')
         ? (url.includes('000001') ? fundProfile('000001', '基金甲') : fundProfile('000002', '基金乙'))
         : { Data: { LSJZList: navHistory } }),
     })));
 
-    const result = await HANDLER_MAP.get('get_fund_comparison')({
-      args: { fundCodes: ['000001', '000002'] },
-      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
-    });
+    try {
+      const result = await HANDLER_MAP.get('get_fund_comparison')({
+        args: { fundCodes: ['000001', '000002'] },
+        settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+      });
 
-    expect(result.output).toContain('基金甲');
-    expect(result.output).toContain('最新净值');
-    expect(result.output).toContain('申购费率');
-    expect(result.output).toContain('日期对齐收益率相关性矩阵');
-    expect(result.output).not.toContain('NAV 水平或数组位置对齐');
-    expect(result.output).not.toMatch(/Sharpe|最大回撤|波动率/);
-    expect(result.evidence.map(item => item.status)).toEqual(['READY', 'READY', 'STALE', 'DISABLED']);
-    expect(result.evidence.slice(0, 2)).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        evidenceType: 'MARKET_OBSERVATION',
-        observedAt: '2026-08-12T07:00:00.000Z',
+      expect(result.output).toContain('基金甲');
+      expect(result.output).toContain('最新净值');
+      expect(result.output).toContain('申购费率');
+      expect(result.output).toContain('日期对齐收益率相关性矩阵');
+      expect(result.output).not.toContain('NAV 水平或数组位置对齐');
+      expect(result.output).not.toMatch(/Sharpe|最大回撤|波动率/);
+      expect(result.evidence.map(item => item.status)).toEqual(['READY', 'READY', 'STALE', 'DISABLED']);
+      expect(result.evidence.slice(0, 2)).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          evidenceType: 'MARKET_OBSERVATION',
+          observedAt: '2026-08-12T07:00:00.000Z',
+          effectiveAvailableAt: expect.any(String),
+          staleAfter: '2026-08-16T07:00:00.000Z',
+        }),
+      ]));
+      expect(result.evidence[2]).toMatchObject({
+        contractState: 'STRUCTURED', rawOrDerived: 'DERIVED', methodVersion: 'pearson-aligned-returns.v1',
+        observedAt: '2026-07-30T07:00:00.000Z',
         effectiveAvailableAt: expect.any(String),
-        staleAfter: '2026-08-16T07:00:00.000Z',
-      }),
-    ]));
-    expect(result.evidence[2]).toMatchObject({
-      contractState: 'STRUCTURED', rawOrDerived: 'DERIVED', methodVersion: 'pearson-aligned-returns.v1',
-      observedAt: '2026-07-30T07:00:00.000Z',
-      effectiveAvailableAt: expect.any(String),
-      staleAfter: '2026-08-03T07:00:00.000Z',
-    });
+        staleAfter: '2026-08-03T07:00:00.000Z',
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 
   it('fails closed before fetching when the explicit benchmark price type has no implemented source', async () => {
