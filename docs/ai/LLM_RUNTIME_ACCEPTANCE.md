@@ -4,7 +4,7 @@
 
 状态：`PENDING_RUNTIME_ACCEPTANCE`
 
-本文件是部署前手工/真实服务验收合同，不是自动化测试通过证明。当前审计 HEAD（生成报告前的代码 HEAD）为 `ba08366`（完整 SHA：`ba08366df1943cec8977d3d0a9a85df0d5eaf108`），业务代码收口基线为 `9c77d6f`（完整 SHA：`9c77d6f96cfefd38a0a1147e53e5c9d384c42814`；`a161f9f` 接入北向官方活动度，`ba08366` 为后续 live 证据文档提交）。`VITE_ENABLE_AI_ANALYSIS_REGENERATION` 必须保持关闭，直到本清单中一键分析的四 Provider、Prompt 安全合同和浏览器交互在同一次部署候选版本上全部通过。
+本文件是部署前手工/真实服务验收合同，不是自动化测试通过证明。当前审计对象（生成报告前的业务提交）为 `5f3812a`（完整 SHA：`5f3812a69b5e1e11d1e76aebeb92b88826dfa280`），业务代码收口基线为 `9c77d6f`（完整 SHA：`9c77d6f96cfefd38a0a1147e53e5c9d384c42814`；`a161f9f` 接入北向官方活动度，`ba08366` 为后续 live 证据文档提交）。后续 `60ac84f` 仅提交报告产物，不构成业务代码漂移。`VITE_ENABLE_AI_ANALYSIS_REGENERATION` 必须保持关闭，直到本清单中一键分析的四 Provider、Prompt 安全合同和浏览器交互在同一次部署候选版本上全部通过。
 
 ## 固定记录字段
 
@@ -97,4 +97,4 @@ rtk vitest run src/test/portfolioChatRuntimeAcceptance.test.js --no-file-paralle
 
 ## 当前未完成验收记录
 
-截至 `2026-08-20` 审计 HEAD（`ba08366`；业务代码收口基线 `9c77d6f`），自动化侧全量串行 Vitest 为 **100 个测试文件 / 625 个测试（624 个通过 / 1 个跳过 / 0 个失败）**，生产构建为 1873 modules，LLM file+rule 回归门禁和 diff-aware 门禁均 PASS；CCDC 官方源 live 测试为 **5/5**。Cboe VIX 仅作为 `VIX_DAILY_CLOSE` 每日收盘背景，保持 `observedAt=null`、`DEGRADED` 和 `licenseReview=PENDING`，不称实时 VIX 或触发交易许可；北向 `f136-f140` 继续 `MISSING_UNVERIFIED_FIELD_SEMANTICS`，`NORTHBOUND_DAILY_TURNOVER` 仅为缺来源观察时刻的 `DEGRADED` SH/SZ 收市活动度背景，不映射净流入、方向或许可。本线程仍没有调用生产/真实 Gemini、DeepSeek、OpenAI、SiliconFlow API，没有写测试 Firestore，没有启动浏览器完成应用交互，也没有完成候选版本或 CCDC Worker 部署、许可审查。因此真实四 Provider、浏览器、Firestore、Worker 部署和许可项目继续保持 `PENDING`，不能用 Vitest、Vite build 或官方源测试代替。
+截至 `2026-08-20` 审计对象（生成报告前的业务提交）`5f3812a`（业务代码收口基线 `9c77d6f`），自动化侧全量串行 Vitest 为 **100 个测试文件 / 625 个测试（624 个通过 / 1 个跳过 / 0 个失败）**，生产构建为 1873 modules，LLM file+rule 回归门禁和 diff-aware 门禁均 PASS；CCDC 官方源 live 测试为 **5/5**。后续 `60ac84f` 仅提交报告产物，不构成业务代码漂移。Cboe VIX 仅作为 `VIX_DAILY_CLOSE` 每日收盘背景，保持 `observedAt=null`、`DEGRADED` 和 `licenseReview=PENDING`，不称实时 VIX 或触发交易许可；北向 `f136-f140` 继续 `MISSING_UNVERIFIED_FIELD_SEMANTICS`，`NORTHBOUND_DAILY_TURNOVER` 仅为缺来源观察时刻的 `DEGRADED` SH/SZ 收市活动度背景，不映射净流入、方向或许可。本线程仍没有调用生产/真实 Gemini、DeepSeek、OpenAI、SiliconFlow API，没有写测试 Firestore，没有启动浏览器完成应用交互，也没有完成候选版本或 CCDC Worker 部署、许可审查。因此真实四 Provider、浏览器、Firestore、Worker 部署和许可项目继续保持 `PENDING`，不能用 Vitest、Vite build 或官方源测试代替。
