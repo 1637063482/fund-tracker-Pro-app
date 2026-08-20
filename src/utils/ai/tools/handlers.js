@@ -732,7 +732,9 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
         const low = parseStrictMarketNumber(day[4]);
         const observedAt = parseMarketBarObservedAt(day[0]);
         const volume = parseStrictMarketNumber(day[5]);
-        if ([open, close, high, low, observedAt].some(value => value == null) || open <= 0 || close <= 0 || high <= 0 || low <= 0) {
+        if ([open, close, high, low, volume, observedAt].some(value => value == null)
+          || [open, close, high, low].some(value => value <= 0)
+          || volume < 0) {
           invalidSourceFields += 1;
           continue;
         }

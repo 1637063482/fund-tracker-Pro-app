@@ -122,6 +122,30 @@ describe('get_market_historical_intraday source contract', () => {
     expect(result.evidence[0].data.bars).toHaveLength(1);
   });
 
+  it('degrades a K-line series when volume is non-numeric or negative', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-13T12:00:00Z'));
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: { sh000001: { day: [
+        ['2026-08-12', '100', '101', '102', '99', 'not-a-number'],
+        ['2026-08-13', '100', '101', '102', '99', '-1'],
+      ] } } }),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    try {
+      const result = await HANDLER_MAP.get('get_market_historical_intraday')({
+        args: { code: 'sh000001', period: 'day', count: 2 }, settings: {},
+      });
+
+      expect(result.evidence[0]).toMatchObject({ status: 'MISSING', reason: 'INVALID_SOURCE_FIELDS' });
+      expect(result.evidence[0].data.bars).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('propagates caller cancellation instead of converting it into a normal tool error', async () => {
     const controller = new AbortController();
     const fetchSpy = vi.fn().mockRejectedValue(Object.assign(new Error('cancelled'), { name: 'AbortError' }));
