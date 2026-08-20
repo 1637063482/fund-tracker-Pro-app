@@ -4,7 +4,7 @@
 
 状态：`PENDING_RUNTIME_ACCEPTANCE`
 
-本文件是部署前手工/真实服务验收合同，不是自动化测试通过证明。当前待验收业务代码基线（生成报告前的代码 HEAD）为 `201ca9a`（完整候选 SHA：`201ca9a85f14ed1e285083b88e4d58bf1e40ab91`），`VITE_ENABLE_AI_ANALYSIS_REGENERATION` 必须保持关闭，直到本清单中一键分析的四 Provider、Prompt 安全合同和浏览器交互在同一次部署候选版本上全部通过。
+本文件是部署前手工/真实服务验收合同，不是自动化测试通过证明。当前待验收业务代码基线（生成报告前的代码 HEAD）为 `48d8465`（完整候选 SHA：`48d846570ffe965046676e9febde7cd807f9a840`），`VITE_ENABLE_AI_ANALYSIS_REGENERATION` 必须保持关闭，直到本清单中一键分析的四 Provider、Prompt 安全合同和浏览器交互在同一次部署候选版本上全部通过。
 
 ## 固定记录字段
 
@@ -76,6 +76,7 @@ rtk vitest run src/test/portfolioChatRuntimeAcceptance.test.js --no-file-paralle
 
 - [ ] 使用测试 Firestore 验证会话、缓存分析、备忘录、待办和账本动作；禁止使用真实不可恢复交易数据。
 - [ ] 腾讯/新浪/天天/蛋卷至少各抽样一个成功、一个失败或超时路径，核对 source、observedAt、fetchedAt、状态传播。
+- [ ] Cboe `VIX_History.csv` 仅作为 `VIX_DAILY_CLOSE` 官方每日收盘背景；无法证明具体收盘时刻时必须保留 `observedAt=null`、状态最多 `DEGRADED`、`licenseReview=PENDING`，不得称实时 VIX 或触发交易许可；真实源、Provider、浏览器、Firestore、Worker 部署和许可审查仍为 `PENDING`。
 - [ ] CCDC 信用利差必须通过已配置并部署的 `/api/bond-credit-spreads` Worker；核对同日同期限 AAA 曲线、前一有效交易日方向、Bearer 鉴权、`observedAt/effectiveAvailableAt/staleAfter` 和许可审查记录；不得回退旧 `/api/bond-yields`。当前官方源 live 自动化测试为 `5/5`，但不等同于 Worker 部署或许可审查完成。
 - [ ] 隔夜美股来源时间语义未被证实前，只能为 DEGRADED 且保留原始时间字符串；空/不可解析响应为 MISSING。
 - [ ] VR 继续返回 `MISSING_HISTORY_CONTRACT`，直到 DEC-03 已签署并有正式收盘 fixture。
@@ -96,4 +97,4 @@ rtk vitest run src/test/portfolioChatRuntimeAcceptance.test.js --no-file-paralle
 
 ## 当前未完成验收记录
 
-截至 `2026-08-20` 业务代码快照（`201ca9a`），自动化侧全量串行 Vitest 为 **98 个测试文件 / 601 个测试（600 个通过 / 1 个跳过 / 0 个失败）**，生产构建为 1872 modules，LLM file+rule 回归门禁和 diff-aware 门禁均 PASS；CCDC 官方源 live 测试为 **5/5**。本线程仍没有调用生产/真实 Gemini、DeepSeek、OpenAI、SiliconFlow API，没有写测试 Firestore，没有启动浏览器完成应用交互，也没有完成候选版本或 CCDC Worker 部署、许可审查。因此真实四 Provider、浏览器、Firestore、Worker 部署和许可项目继续保持 `PENDING`，不能用 Vitest、Vite build 或官方源测试代替。
+截至 `2026-08-20` 业务代码快照（`48d8465`），自动化侧全量串行 Vitest 为 **99 个测试文件 / 614 个测试（613 个通过 / 1 个跳过 / 0 个失败）**，生产构建为 1872 modules，LLM file+rule 回归门禁和 diff-aware 门禁均 PASS；CCDC 官方源 live 测试为 **5/5**。Cboe VIX 仅作为 `VIX_DAILY_CLOSE` 每日收盘背景，保持 `observedAt=null`、`DEGRADED` 和 `licenseReview=PENDING`，不称实时 VIX 或触发交易许可。本线程仍没有调用生产/真实 Gemini、DeepSeek、OpenAI、SiliconFlow API，没有写测试 Firestore，没有启动浏览器完成应用交互，也没有完成候选版本或 CCDC Worker 部署、许可审查。因此真实四 Provider、浏览器、Firestore、Worker 部署和许可项目继续保持 `PENDING`，不能用 Vitest、Vite build 或官方源测试代替。
