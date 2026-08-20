@@ -128,7 +128,7 @@ describe('evidence provenance', () => {
       }
       if (decodedUrl.includes('query.sse.com.cn')) {
         return url.includes('allorigins.win')
-          ? { ok: true, text: async () => JSON.stringify({ contents: 'jsonpNorthbound({"result":[{"totalVolume":"689.38","totalAmount":"1,551.63","tradeDate":"20260820"}]})' }) }
+          ? { ok: true, text: async () => JSON.stringify({ contents: '?({"result":[{"TOTAL_VOLUME":"689.38","TOTAL_AMOUNT":"1,551.63","TRADE_DATE":"2026-08-20"}]})' }) }
           : { ok: false, status: 502 };
       }
       if (decodedUrl.includes('www.szse.cn/api/report/ShowReport/data')) {
@@ -152,7 +152,7 @@ describe('evidence provenance', () => {
     expect(result.evidence.some(item => item.data?.code === 'IXIC')).toBe(true);
     expect(result.lines.some(line => line.includes('VIX_DAILY_CLOSE'))).toBe(true);
     expect(result.evidence.some(item => item.data?.metric === 'NORTHBOUND_DAILY_TURNOVER')).toBe(true);
-    expect(fetchImpl).toHaveBeenCalledTimes(8);
+    expect(fetchImpl).toHaveBeenCalledTimes(9);
     expect(fetchImpl.mock.calls.every(([url]) => !url.startsWith('https://qt.gtimg.cn/'))).toBe(true);
   });
 });

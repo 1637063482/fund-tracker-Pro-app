@@ -127,7 +127,7 @@ describe('Cboe VIX daily-close overnight evidence', () => {
   });
 
   it('keeps existing US index evidence and rotates the Cboe request through the next proxy', async () => {
-    const northboundSse = 'jsonpNorthbound({"result":[{"totalVolume":"689.38","totalAmount":"1,551.63","tradeDate":"20260813"}]})';
+    const northboundSse = '?({"result":[{"TOTAL_VOLUME":"689.38","TOTAL_AMOUNT":"1,551.63","TRADE_DATE":"2026-08-13"}]})';
     const northboundSzse = [{
       metadata: { catalogid: 'SGT_SGTJYRB', subname: '2026-08-13', tabkey: 'tab1' },
       data: [
@@ -169,7 +169,7 @@ describe('Cboe VIX daily-close overnight evidence', () => {
     expect(result.lines.some(line => line.includes('VIX_DAILY_CLOSE'))).toBe(true);
     expect(result.evidence.some(item => item.data?.metric === 'VIX_DAILY_CLOSE')).toBe(true);
     expect(result.evidence.some(item => item.data?.metric === 'NORTHBOUND_DAILY_TURNOVER')).toBe(true);
-    expect(fetchImpl).toHaveBeenCalledTimes(7);
+    expect(fetchImpl).toHaveBeenCalledTimes(8);
     expect(fetchImpl.mock.calls.every(([url]) => !url.startsWith(CBOE_VIX_HISTORY_URL))).toBe(true);
     expect(fetchImpl.mock.calls.some(([url]) => url.includes('allorigins.win'))).toBe(true);
   });

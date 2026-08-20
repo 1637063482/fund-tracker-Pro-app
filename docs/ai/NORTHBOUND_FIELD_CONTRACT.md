@@ -16,9 +16,9 @@ The original `f136`-`f140` decision remains unchanged: no public source verified
 
 - Official page: <https://www.sse.com.cn/services/hkexsc/hgtscsj/hgtcjgk/>
 - Official page script: <https://www.sse.com.cn/xhtml/home/2021public/querySearch/search_southboundStock_2021.js>
-- Request: `GET` (the page script uses JSONP `POST`) to `https://query.sse.com.cn/sseQuery/commonSoaQuery.do` with `jsonCallBack`, `sqlId=FW_HGTZL_HGTSCSJ_HGTCJGK_MRTJ`, `tradeDate=YYYYMMDD`, `type=inParams`, and `isPagination=false`.
-- Verified response for `tradeDate=20260819`: JSONP `result[0]` contained `tradeDate=20260819`, `totalAmount=1,551.63` (CNY 亿元), `totalVolume=689.38` (万笔), and `etfTotalAmount=29.12` (CNY 亿元).
-- The source has no Northbound buy amount, sell amount, or net-flow field. The endpoint returned HTTP 200 but no `Access-Control-Allow-Origin` header in the direct check; the app must use the existing proxy rotation and parse the JSONP body.
+- Request: the official page script uses JSONP `POST` to `https://query.sse.com.cn/ggt/getQuatationInfo.do?jsonCallBack=?` with form body `tradeDate=YYYYMMDD` (compact `YYYYMMDD`, for example `tradeDate=20260819`). The direct check also accepted `GET` with `&tradeDate=20260819`; the app uses that GET form only as the existing proxy fallback because the generic proxy helper is GET-only.
+- Verified response for `tradeDate=20260819`: JSONP `result[0]` contained uppercase `TRADE_DATE=2026-08-19`, `TOTAL_AMOUNT=683.68` (CNY 亿元), and `TOTAL_VOLUME=135.78` (万笔). The payload also contains BUY/SELL fields, but this product intentionally discards them and emits activity only.
+- The source has no licensed Northbound net-flow contract. The endpoint returned HTTP 200 but no `Access-Control-Allow-Origin` header in the direct check; the app must use the configured project proxy/Worker or the existing proxy rotation. Runtime proxy/Worker reachability remains pending and failures stay `MISSING`/degraded.
 
 ### SZSE (Shenzhen Northbound daily report)
 

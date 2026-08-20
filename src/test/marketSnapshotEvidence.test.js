@@ -8,6 +8,7 @@ import {
   formatQuantitativeSnapshot,
 } from '../utils/ai/market-snapshot';
 import { validateEvidenceEnvelope } from '../utils/ai/evidence/normalize';
+import { SSE_NORTHBOUND_DAILY_URL } from '../utils/ai/northbound-evidence';
 
 describe('market snapshot evidence', () => {
   it('keeps official Northbound turnover as an activity dataset separate from net-flow evidence', () => {
@@ -20,7 +21,7 @@ describe('market snapshot evidence', () => {
         }),
         northboundDailyTurnover: createDatasetStatus('DEGRADED', {
           source: 'SSE/SZSE official daily reports',
-          sourceUrl: 'https://query.sse.com.cn/sseQuery/commonSoaQuery.do',
+          sourceUrl: SSE_NORTHBOUND_DAILY_URL,
           fetchedAt: '2026-08-20T08:00:00.000Z', effectiveAvailableAt: '2026-08-20T08:00:00.000Z',
           staleAfter: '2026-08-21T20:00:00.000Z',
           values: { metric: 'NORTHBOUND_DAILY_TURNOVER', buyAmount: null, sellAmount: null, netFlow: null },

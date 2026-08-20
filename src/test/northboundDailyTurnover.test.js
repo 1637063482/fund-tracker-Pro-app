@@ -17,7 +17,8 @@ import {
 const EXPECTED_DATE = '2026-08-19';
 const FETCHED_AT = '2026-08-20T08:00:00.000Z';
 
-const SSE_JSONP = 'jsonpNorthbound({"result":[{"totalVolume":"689.38","totalAmount":"1,551.63","tradeDate":"20260819","etfTotalAmount":"29.12"}]})';
+const SSE_JSONP = '?({"actionErrors":[],"actionMessages":[],"fieldErrors":{},"isPagination":"false","jsonCallBack":"?","quatationInfo":"success","result":[{"BUY_AMOUNT":"700.12","BUY_VOLUME":"70.73","ETF_TOTAL_AMOUNT":"29.12","SELL_AMOUNT":"851.51","SELL_VOLUME":"65.05","TOTAL_AMOUNT":"1,551.63","TOTAL_VOLUME":"689.38","TRADE_DATE":"2026-08-19"}],"tradeDate":"20260819"})';
+const SSE_OFFICIAL_POST_JSONP = '?({"actionErrors":[],"actionMessages":[],"fieldErrors":{},"isPagination":"false","jsonCallBack":"?","quatationInfo":"success","result":[{"BUY_AMOUNT":"325.29","BUY_VOLUME":"70.73","ETF_TOTAL_AMOUNT":"29.16","SELL_AMOUNT":"358.39","SELL_VOLUME":"65.05","TOTAL_AMOUNT":"683.68","TOTAL_VOLUME":"135.78","TRADE_DATE":"2026-08-19"}],"tradeDate":"20260819"})';
 const SZSE_JSON = [{
   metadata: {
     catalogid: 'SGT_SGTJYRB',
@@ -31,6 +32,32 @@ const SZSE_JSON = [{
 }];
 
 describe('NORTHBOUND_DAILY_TURNOVER official evidence', () => {
+  it('follows the official SSE POST endpoint and uppercase response fields', async () => {
+    const fetchImpl = vi.fn(async (url, options = {}) => {
+      const decodedUrl = decodeURIComponent(String(url));
+      if (String(url).startsWith('https://proxy.example/') && decodedUrl.includes('ggt/getQuatationInfo.do')) {
+        return options.method === 'POST' && options.body === 'tradeDate=20260819'
+          ? { ok: true, text: async () => SSE_OFFICIAL_POST_JSONP }
+          : { ok: false, status: 400 };
+      }
+      return { ok: false, status: 502 };
+    });
+
+    const result = await fetchNorthboundDailyTurnoverEvidence({
+      proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url={{url}}',
+    }, undefined, fetchImpl, new Date('2026-08-19T08:00:00.000Z'));
+
+    expect(SSE_NORTHBOUND_DAILY_URL).toBe('https://query.sse.com.cn/ggt/getQuatationInfo.do?jsonCallBack=?');
+    expect(fetchImpl.mock.calls.some(([url, options]) => (
+      decodeURIComponent(String(url)).includes('ggt/getQuatationInfo.do')
+      && options.method === 'POST'
+      && options.body === 'tradeDate=20260819'
+    ))).toBe(true);
+    expect(result.evidence[0].data.markets).toEqual(expect.arrayContaining([
+      { market: 'SH', turnoverYi: 683.68, tradeCountWan: 135.78 },
+    ]));
+  });
+
   it('parses the official SSE JSONP fields without creating a net-flow field', () => {
     expect(parseSseNorthboundDailyTurnover(SSE_JSONP, {
       expectedDate: EXPECTED_DATE,
@@ -84,15 +111,15 @@ describe('NORTHBOUND_DAILY_TURNOVER official evidence', () => {
   it('rejects empty, malformed, future, and mismatched-date source records', () => {
     expect(parseSseNorthboundDailyTurnover('', { expectedDate: EXPECTED_DATE, sourceUrl: SSE_NORTHBOUND_DAILY_URL })).toBeNull();
     expect(parseSseNorthboundDailyTurnover(
-      'jsonpNorthbound({"result":[{"totalVolume":"NaN","totalAmount":"1,551.63","tradeDate":"20260819"}]})',
+      '?({"result":[{"TOTAL_VOLUME":"NaN","TOTAL_AMOUNT":"1,551.63","TRADE_DATE":"2026-08-19"}]})',
       { expectedDate: EXPECTED_DATE, sourceUrl: SSE_NORTHBOUND_DAILY_URL },
     )).toBeNull();
     expect(parseSseNorthboundDailyTurnover(
-      'jsonpNorthbound({"result":[{"totalVolume":"689.38","totalAmount":"1,551.63","tradeDate":"20260821"}]})',
+      '?({"result":[{"TOTAL_VOLUME":"689.38","TOTAL_AMOUNT":"1,551.63","TRADE_DATE":"2026-08-21"}]})',
       { sourceUrl: SSE_NORTHBOUND_DAILY_URL, now: '2026-08-20T08:00:00.000Z' },
     )).toBeNull();
     expect(parseSseNorthboundDailyTurnover(
-      'jsonpNorthbound({"result":[{"totalVolume":"689.38","totalAmount":"1,551.63","tradeDate":"20260819"},{"totalVolume":"689.38","totalAmount":"1,551.63","tradeDate":"20260819"}]})',
+      '?({"result":[{"TOTAL_VOLUME":"689.38","TOTAL_AMOUNT":"1,551.63","TRADE_DATE":"2026-08-19"},{"TOTAL_VOLUME":"689.38","TOTAL_AMOUNT":"1,551.63","TRADE_DATE":"2026-08-19"}]})',
       { expectedDate: EXPECTED_DATE, sourceUrl: SSE_NORTHBOUND_DAILY_URL },
     )).toBeNull();
     expect(parseSzseNorthboundDailyTurnover([{ metadata: { catalogid: 'SGT_SGTJYRB', subname: '2027-01-01', tabkey: 'tab1' }, data: SZSE_JSON[0].data }], {
@@ -135,6 +162,12 @@ describe('NORTHBOUND_DAILY_TURNOVER official evidence', () => {
       SSE_NORTHBOUND_DAILY_URL, SZSE_NORTHBOUND_DAILY_URL,
     ]));
     expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('allorigins.win'))).toBe(true);
+    expect(fetchImpl.mock.calls.some(([url, options]) => {
+      const decodedUrl = decodeURIComponent(String(url));
+      return decodedUrl.includes('ggt/getQuatationInfo.do')
+        && decodedUrl.includes('tradeDate=20260819')
+        && !options?.method;
+    })).toBe(true);
     expect(fetchImpl.mock.calls.every(([url]) => !String(url).startsWith(SSE_NORTHBOUND_DAILY_URL))).toBe(true);
     expect(fetchImpl.mock.calls.every(([url]) => !String(url).startsWith(SZSE_NORTHBOUND_DAILY_URL))).toBe(true);
   });

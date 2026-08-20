@@ -1,15 +1,14 @@
 // 北向官方收市后成交额与成交笔数证据解析及代理拉取
-import { fetchJsonWithProxyFallback, fetchTextWithProxyFallback } from './proxy';
+import { buildProxyUrl, fetchJsonWithProxyFallback, fetchTextWithProxyFallback } from './proxy';
 import { parseStrictMarketNumber } from './market-data';
 import { createStructuredEvidence } from './evidence/tool-result';
 
-export const SSE_NORTHBOUND_DAILY_URL = 'https://query.sse.com.cn/sseQuery/commonSoaQuery.do?jsonCallBack=jsonpNorthbound&sqlId=FW_HGTZL_HGTSCSJ_HGTCJGK_MRTJ&tradeDate=TRADE_DATE&type=inParams&isPagination=false';
+export const SSE_NORTHBOUND_DAILY_URL = 'https://query.sse.com.cn/ggt/getQuatationInfo.do?jsonCallBack=?';
 export const SZSE_NORTHBOUND_DAILY_URL = 'https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=SGT_SGTJYRB&TABKEY=tab1&txtDate=TRADE_DATE';
 export const SSE_NORTHBOUND_PAGE_URL = 'https://www.sse.com.cn/services/hkexsc/hgtscsj/hgtcjgk/';
 export const SZSE_NORTHBOUND_PAGE_URL = 'https://www.szse.cn/szhk/szhktradeinfo/szdaily/';
 
 const NORTHBOUND_TTL_MS = 36 * 60 * 60 * 1000;
-const SSE_SQL_ID = 'FW_HGTZL_HGTSCSJ_HGTCJGK_MRTJ';
 const SZSE_CATALOG_ID = 'SGT_SGTJYRB';
 const SZSE_TAB_KEY = 'tab1';
 const SZSE_TURNOVER_LABEL = '当日交易总额（亿元人民币）';
@@ -58,11 +57,11 @@ const parseOfficialNumber = value => {
 
 const parseJsonOrJsonp = payload => {
   if (payload && typeof payload === 'object') return payload;
-  const text = String(payload ?? '').trim();
+  const text = String(payload ?? '').trim().replace(/^\uFEFF/, '');
   if (!text) return null;
   try {
     if (text.startsWith('{') || text.startsWith('[')) return JSON.parse(text);
-    const match = text.match(/^[A-Za-z_$][\w$]*\s*\(([\s\S]*)\)\s*;?$/);
+    const match = text.match(/^(?:[A-Za-z_$][\w$]*|\?)\s*\(([\s\S]*)\)\s*;?$/);
     return match ? JSON.parse(match[1]) : null;
   } catch {
     return null;
@@ -74,11 +73,11 @@ const withSource = (record, sourceUrl) => (record ? { ...record, sourceUrl } : n
 export const parseSseNorthboundDailyTurnover = (payload, { expectedDate, sourceUrl = SSE_NORTHBOUND_DAILY_URL, now = new Date() } = {}) => {
   const data = parseJsonOrJsonp(payload);
   const rows = Array.isArray(data?.result) ? data.result : [];
-  if (rows.length !== 1 || data?.sqlId && data.sqlId !== SSE_SQL_ID) return null;
+  if (rows.length !== 1) return null;
   const row = rows[0];
-  const observationDate = parseNorthboundDate(row?.tradeDate);
-  const turnoverYi = parseOfficialNumber(row?.totalAmount);
-  const tradeCountWan = parseOfficialNumber(row?.totalVolume);
+  const observationDate = parseNorthboundDate(row?.TRADE_DATE);
+  const turnoverYi = parseOfficialNumber(row?.TOTAL_AMOUNT);
+  const tradeCountWan = parseOfficialNumber(row?.TOTAL_VOLUME);
   if (!hasExpectedDate(observationDate, expectedDate, now) || turnoverYi == null || tradeCountWan == null) return null;
   return withSource({
     market: 'SH', observationDate, turnoverYi, tradeCountWan,
@@ -190,20 +189,42 @@ export const fetchNorthboundDailyTurnoverEvidence = async (
 ) => {
   const fetchedAt = new Date().toISOString();
   const expectedDate = formatShanghaiDate(now);
-  const sseUrl = replaceTradeDate(SSE_NORTHBOUND_DAILY_URL, expectedDate || '');
+  const expectedTradeDate = expectedDate?.replace(/-/g, '') || '';
+  const sseGetUrl = `${SSE_NORTHBOUND_DAILY_URL}&tradeDate=${encodeURIComponent(expectedTradeDate)}`;
   const szseUrl = replaceTradeDate(SZSE_NORTHBOUND_DAILY_URL, expectedDate || '');
   const sourceErrors = [];
   const fetchSse = async () => {
+    const parseRecord = text => parseSseNorthboundDailyTurnover(text, {
+      expectedDate, sourceUrl: SSE_NORTHBOUND_DAILY_URL, now,
+    });
+    let postError = null;
+    if (settings?.proxyMode === 'custom' && settings.customProxyUrl) {
+      try {
+        const response = await fetchImpl(buildProxyUrl(settings, SSE_NORTHBOUND_DAILY_URL), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+          body: `tradeDate=${encodeURIComponent(expectedTradeDate)}`,
+          cache: 'no-store',
+          signal,
+        });
+        if (response.ok === false) throw new Error(`HTTP ${response.status || 'ERROR'}`);
+        const record = parseRecord(await response.text());
+        if (!record) throw new Error('INVALID_SOURCE_PAYLOAD');
+        return record;
+      } catch (error) {
+        if (signal?.aborted || error?.name === 'AbortError') throw error;
+        postError = error;
+      }
+    }
     try {
-      const response = await fetchTextWithProxyFallback(settings, sseUrl, { signal, fetchImpl });
-      const record = parseSseNorthboundDailyTurnover(response.text, {
-        expectedDate, sourceUrl: SSE_NORTHBOUND_DAILY_URL, now,
-      });
-      if (!record) sourceErrors.push('SH:INVALID_SOURCE_PAYLOAD');
+      const response = await fetchTextWithProxyFallback(settings, sseGetUrl, { signal, fetchImpl });
+      const record = parseRecord(response.text);
+      if (!record) throw new Error('INVALID_SOURCE_PAYLOAD');
+      if (postError) sourceErrors.push('SH:POST_FALLBACK_TO_GET');
       return record;
     } catch (error) {
       if (signal?.aborted || error?.name === 'AbortError') throw error;
-      sourceErrors.push(`SH:${error.message}`);
+      sourceErrors.push(`SH:${postError ? 'POST_AND_GET' : 'GET'}:${error.message}`);
       return null;
     }
   };
