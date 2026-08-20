@@ -5,7 +5,7 @@
     "surface": "report",
     "title": "Fund Tracker Pro LLM 数据整改再审计（2026-08-20）",
     "description": "以 PortfolioChat 普通投资助手为主验收对象，对 27 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。",
-    "generatedAt": "2026-08-20T13:39:46.235Z",
+    "generatedAt": "2026-08-20T13:56:07.311Z",
     "blocks": [
       {
         "id": "title",
@@ -121,7 +121,7 @@
             "tables_used": [
               "artifact_snapshot.classification_counts"
             ],
-            "executed_at": "2026-08-20T13:39:46.235Z",
+            "executed_at": "2026-08-20T13:56:07.311Z",
             "language": "sql"
           }
         },
@@ -154,7 +154,7 @@
             "tables_used": [
               "artifact_snapshot.status_summary"
             ],
-            "executed_at": "2026-08-20T13:39:46.235Z",
+            "executed_at": "2026-08-20T13:56:07.311Z",
             "language": "sql"
           }
         },
@@ -201,7 +201,7 @@
             "tables_used": [
               "artifact_snapshot.inputs"
             ],
-            "executed_at": "2026-08-20T13:39:46.235Z",
+            "executed_at": "2026-08-20T13:56:07.311Z",
             "language": "sql"
           }
         },
@@ -245,7 +245,7 @@
             "tables_used": [
               "artifact_snapshot.findings"
             ],
-            "executed_at": "2026-08-20T13:39:46.235Z",
+            "executed_at": "2026-08-20T13:56:07.311Z",
             "language": "sql"
           }
         },
@@ -312,7 +312,7 @@
             "tables_used": [
               "artifact_snapshot.batches"
             ],
-            "executed_at": "2026-08-20T13:39:46.235Z",
+            "executed_at": "2026-08-20T13:56:07.311Z",
             "language": "sql"
           }
         },
@@ -359,7 +359,7 @@
             "tables_used": [
               "artifact_snapshot.validations"
             ],
-            "executed_at": "2026-08-20T13:39:46.235Z",
+            "executed_at": "2026-08-20T13:56:07.311Z",
             "language": "sql"
           }
         },
@@ -406,7 +406,7 @@
             "tables_used": [
               "artifact_snapshot.pending_decisions"
             ],
-            "executed_at": "2026-08-20T13:39:46.235Z",
+            "executed_at": "2026-08-20T13:56:07.311Z",
             "language": "sql"
           }
         },
@@ -479,7 +479,7 @@
   },
   "snapshot": {
     "version": 1,
-    "generatedAt": "2026-08-20T13:39:46.235Z",
+    "generatedAt": "2026-08-20T13:56:07.311Z",
     "status": "ready",
     "datasets": {
       "status_summary": [
@@ -539,7 +539,7 @@
         {
           "order": 2,
           "item": "audited HEAD",
-          "value": "d9071c98c5c5c2a14195188853617a39bd34b29a",
+          "value": "67623a1133ca583ae4b5e30c3784eea744813bd2",
           "note": "生成 artifact 前的已提交代码与文档基线"
         },
         {
@@ -762,9 +762,9 @@
           "finding": "f136-f140 只因可转数字就标 READY，语义未验证",
           "codeEvidence": "market-snapshot.js:9,251-272",
           "remediationStatus": "EXTERNAL_EVIDENCE_PENDING",
-          "commits": "40ef4dd (fail-closed)",
-          "automatedEvidence": "pendingEvidenceDecisions",
-          "residualRisk": "缺官方字段字典、单位、时点和对照样本"
+          "commits": "40ef4dd, b6de288",
+          "automatedEvidence": "pendingEvidenceDecisions; NORTHBOUND_FIELD_CONTRACT",
+          "residualRisk": "40ef4dd 保持 f136-f140 fail-closed；b6de288 记录 HKEX/SSE/SZSE 官方证据：北向实时买卖/总成交额不再公开，DQB 是含买单/卖单/调整项的额度余额而非净流入，SH/SZ 买卖日统计是需授权/付费候选；因此仍缺经批准的字段字典、单位、观察时点、样本和衍生使用许可，不能恢复 READY"
         },
         {
           "id": 15,
@@ -1045,7 +1045,7 @@
           "id": "DEC-02",
           "subject": "北向 f136-f140 字段合同",
           "currentRuntime": "MISSING_UNVERIFIED_FIELD_SEMANTICS",
-          "evidenceNeeded": "官方字典、单位、时点、交易/收盘样本、正负值和缺失规则"
+          "evidenceNeeded": "b6de288 已记录 HKEX/SSE/SZSE 官方披露、DQB 非净流入及 HKEX 付费日统计候选；仍需 owner 决定独立 DQB 或授权 SH/SZ 日统计，并取得字段字典、单位、观察时点、样本、负值/缺失规则和衍生使用许可"
         },
         {
           "order": 3,
