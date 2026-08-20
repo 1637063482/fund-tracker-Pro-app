@@ -70,9 +70,13 @@ describe('get_bond_market_data', () => {
       ...workerPayload,
       previousAsOf: '2026-08-12',
       directionAvailable: true,
-      spreads: workerPayload.spreads.map(item => item.spreadKey === 'AAA_CP_NOTE_MINUS_GOVERNMENT' && item.maturityYears === 1
-        ? { ...item, previousAsOf: '2026-08-12', previousSpreadBps: 33, deltaBps: -1, direction: 'TIGHTENING' }
-        : item),
+      spreads: workerPayload.spreads.map(item => ({
+        ...item,
+        previousAsOf: '2026-08-12',
+        previousSpreadBps: item.spreadBps + 1,
+        deltaBps: -1,
+        direction: 'TIGHTENING',
+      })),
     };
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => directionalPayload }));
 
@@ -210,7 +214,7 @@ describe('get_bond_market_data', () => {
       args: {}, settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
     });
 
-    expect(result.evidence.map(item => item.status)).toEqual(['READY', 'MISSING']);
+    expect(result.evidence.map(item => item.status)).toEqual(['DEGRADED', 'MISSING']);
   });
 
   it('marks an otherwise valid source stale after the declared staleAfter time', async () => {
@@ -239,5 +243,54 @@ describe('get_bond_market_data', () => {
     expect(tool.function.description).not.toContain('DISABLED');
     expect(prompt).toContain('中债同日同期限');
     expect(prompt).toContain('不得使用债券指数涨跌幅替代信用利差');
+  });
+
+  it('does not upgrade a DEGRADED worker payload to READY family evidence', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ...workerPayload,
+        status: 'DEGRADED',
+        reason: 'CHINABOND_CURVE_PARTIAL',
+        spreads: workerPayload.spreads.filter(item => item.spreadKey === 'AAA_CP_NOTE_MINUS_GOVERNMENT'),
+      }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_bond_market_data')({
+      args: {}, settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
+    });
+
+    expect(result.evidence.map(item => item.status)).toEqual(['DEGRADED', 'MISSING']);
+  });
+
+  it('rejects a READY worker payload whose curve rows are not same-day as the declared observation', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ...workerPayload,
+        spreads: workerPayload.spreads.map((item, index) => index === 0
+          ? { ...item, asOf: '2026-08-12' }
+          : item),
+      }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_bond_market_data')({
+      args: {}, settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
+    });
+
+    expect(result.evidence[0]).toMatchObject({ status: 'ERROR', reason: 'BOND_CREDIT_SPREAD_WORKER_SCHEMA_INVALID' });
+  });
+
+  it('rejects a direction claim without a previous direction for every curve row', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ...workerPayload, directionAvailable: true, previousAsOf: '2026-08-12' }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_bond_market_data')({
+      args: {}, settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
+    });
+
+    expect(result.evidence[0]).toMatchObject({ status: 'ERROR', reason: 'BOND_CREDIT_SPREAD_WORKER_SCHEMA_INVALID' });
   });
 });

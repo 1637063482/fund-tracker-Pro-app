@@ -141,10 +141,11 @@ export const compareCurveSpreadObservations = (current, previous) => {
       direction: deltaBps < 0 ? 'TIGHTENING' : (deltaBps > 0 ? 'WIDENING' : 'FLAT'),
     };
   });
+  const directionAvailable = observations.length > 0 && observations.every(item => item.direction);
   return {
     ...current,
-    previousAsOf: observations.some(item => item.direction) ? previous.asOf : null,
-    directionAvailable: observations.some(item => item.direction),
+    previousAsOf: directionAvailable ? previous.asOf : null,
+    directionAvailable,
     observations,
   };
 };

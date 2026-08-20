@@ -12,6 +12,7 @@ describe('结构化行情历史抓取', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it('行情报价首个代理失败后会轮换到后续代理，不直连腾讯源', async () => {
@@ -213,6 +214,8 @@ describe('结构化行情历史抓取', () => {
   });
 
   it('derives the observation time and trading date from every Tencent quote before reporting READY', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-13T07:00:00.000Z'));
     const fieldsFor = (name, code) => {
       const fields = Array(40).fill('');
       fields[1] = name;
@@ -268,6 +271,7 @@ describe('结构化行情历史抓取', () => {
     });
     expect(result.snapshot.assets.every(asset => asset.observedAt === result.snapshot.observedAt)).toBe(true);
     expect(result.snapshot.reason).toContain('MISSING_BREADTH_OBSERVED_AT');
+    expect(result.snapshot.staleAfter).toBe('2026-08-13T07:14:58.000Z');
   });
 
   it('does not accept numeric-prefix pollution in Tencent quote fields', async () => {
@@ -313,6 +317,32 @@ describe('结构化行情历史抓取', () => {
 
     expect(result.snapshot.assets.find(asset => asset.code === '000001')).toMatchObject({ status: 'MISSING', cur: null });
     expect(result.snapshot.reason).toContain('INVALID_ASSET_FIELDS');
+  });
+
+  it('does not coerce polluted breadth counts into numeric market evidence', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => {
+      if (url.includes('getStockCountChanges')) {
+        return { ok: true, text: async () => JSON.stringify({ data: { ydlist: [{ t: 4, ct: 1 }, { t: 8, ct: 2 }] } }) };
+      }
+      if (url.includes('allorigins.win/get') && decodeURIComponent(url).includes('ulist.np/get')) {
+        return { ok: true, text: async () => JSON.stringify({ contents: JSON.stringify({ data: { diff: [{ f104: '100x', f105: '50x' }] } }) }) };
+      }
+      if (url.includes('allorigins.win/get')) {
+        return { ok: true, text: async () => JSON.stringify({ contents: '' }) };
+      }
+      throw new Error(`unexpected request: ${url}`);
+    }));
+    vi.spyOn(document.head, 'appendChild').mockImplementation(script => {
+      script.onerror?.();
+      return script;
+    });
+
+    const result = await fetchAdvancedMarketSnapshot({}, 'summary');
+
+    expect(result.snapshot.upCount).toBeNull();
+    expect(result.snapshot.downCount).toBeNull();
+    expect(result.snapshot.reason).toContain('INVALID_BREADTH_FIELDS');
+    expect(result.text).not.toContain('100x');
   });
 
   it('does not report a summary READY when quote time or required numeric fields are missing', async () => {

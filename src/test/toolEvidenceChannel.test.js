@@ -136,6 +136,7 @@ describe('tool evidence channel', () => {
     const expired = createStructuredEvidence({
       status: 'READY', source: 'test market source', provenance: 'TEST',
       fetchedAt: '2026-08-13T07:00:00.000Z', observedAt: '2026-08-13T06:59:00.000Z',
+      effectiveAvailableAt: '2026-08-13T07:00:00.000Z',
       staleAfter: '2026-08-13T07:01:00.000Z', rawOrDerived: 'RAW', reason: null,
       data: { value: 1 }, evidenceType: 'MARKET_OBSERVATION', unit: 'point',
       grain: 'quote', qualityFlags: [],

@@ -237,6 +237,80 @@ describe('PortfolioChat runtime acceptance', () => {
     }));
   });
 
+  it('does not claim a READY radar injection when the prefetched market snapshot is missing', async () => {
+    const runtimeDeps = {
+      fetchQuantitativeSnapshot: vi.fn(async () => ({
+        status: 'READY',
+        text: 'status=MISSING source=fixture-market',
+        marketText: 'status=MISSING source=fixture-market',
+        datasets: {},
+      })),
+      persistQuantitativeSnapshot: vi.fn(async () => undefined),
+      fetchOvernightMarketEvidence: vi.fn(async () => ({ lines: [], evidence: [] })),
+    };
+    const providerRequests = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, options) => {
+      if (String(url).includes('/chat/completions')) {
+        providerRequests.push({ url, body: JSON.parse(options.body) });
+        return providerResponse({ choices: [{ message: { content: 'fixture final answer' } }] });
+      }
+      throw new Error(`unexpected external request: ${url}`);
+    }));
+
+    const result = await chatWithPortfolioAI(
+      { aiProvider: 'openai', openaiApiKey: 'fixture-key', openaiModel: 'fixture-model', maxToolLoops: 2 },
+      portfolioStats,
+      [],
+      'market data check',
+      'FETCH_NOW',
+      false,
+      [],
+      [],
+      null,
+      null,
+      { testRuntimeDeps: runtimeDeps },
+    );
+
+    expect(result).toBe('fixture final answer');
+    expect(providerRequests[0].body.messages.at(-1).content).toContain('RADAR_PREFETCH_STATUS=MISSING');
+    expect(providerRequests[0].body.messages.at(-1).content).not.toContain('RADAR_READY_INJECTION');
+  });
+
+  it('does not claim a radar injection when the radar switch is disabled', async () => {
+    const runtimeDeps = {
+      fetchQuantitativeSnapshot: vi.fn(async () => { throw new Error('radar must remain disabled'); }),
+      persistQuantitativeSnapshot: vi.fn(async () => undefined),
+      fetchOvernightMarketEvidence: vi.fn(async () => ({ lines: [], evidence: [] })),
+    };
+    const providerRequests = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, options) => {
+      if (String(url).includes('/chat/completions')) {
+        providerRequests.push({ url, body: JSON.parse(options.body) });
+        return providerResponse({ choices: [{ message: { content: 'fixture final answer' } }] });
+      }
+      throw new Error(`unexpected external request: ${url}`);
+    }));
+
+    const result = await chatWithPortfolioAI(
+      { aiProvider: 'openai', openaiApiKey: 'fixture-key', openaiModel: 'fixture-model', maxToolLoops: 2 },
+      portfolioStats,
+      [],
+      'market data check',
+      'RADAR_OFF',
+      false,
+      [],
+      [],
+      null,
+      null,
+      { testRuntimeDeps: runtimeDeps },
+    );
+
+    expect(result).toBe('fixture final answer');
+    expect(runtimeDeps.fetchQuantitativeSnapshot).not.toHaveBeenCalled();
+    expect(providerRequests[0].body.messages.at(-1).content).not.toContain('RADAR_READY_INJECTION');
+    expect(providerRequests[0].body.messages.at(-1).content).not.toContain('RADAR_PREFETCH_STATUS');
+  });
+
   it.each(providerCases)('$name completes a tool call, evidence rehydration, and final text', async (providerCase) => {
     const runtimeDeps = createRuntimeDeps();
     const isGemini = providerCase.id === 'gemini';

@@ -401,6 +401,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
   const marketQuery = buildMarketQuoteQuery(marketAssets);
   const marketAssetByCode = new Map(marketAssets.map(asset => [getMarketAssetCode(asset), asset]));
   let breadthAvailable = false;
+  let breadthInvalid = false;
   let marketStatus = 'MISSING';
   let marketReason = '行情报价未获取';
   let structuredAssets = [];
@@ -500,11 +501,19 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
     // 解析最终结果
     throwIfAborted(signal);
     if (actualEmData?.data?.diff && Array.isArray(actualEmData.data.diff)) {
-      actualEmData.data.diff.forEach((market) => {
-        upCount += market.f104 || 0;
-        downCount += market.f105 || 0;
+      const breadthRows = actualEmData.data.diff;
+      breadthRows.forEach((market) => {
+        const rowUp = parseStrictMarketNumber(market.f104);
+        const rowDown = parseStrictMarketNumber(market.f105);
+        if (rowUp == null || rowDown == null) {
+          breadthInvalid = true;
+          return;
+        }
+        upCount += rowUp;
+        downCount += rowDown;
       });
-      breadthAvailable = true;
+      breadthAvailable = breadthRows.length > 0 && !breadthInvalid;
+      if (breadthInvalid) marketReason = 'INVALID_BREADTH_FIELDS';
       debugLog(`📊 [情绪探针] 涨跌家数获取成功: ↑${upCount} / ↓${downCount}`);
     } else if (!actualEmData) {
       console.warn('❌ [情绪探针] 全部策略均失败，涨跌比数据暂不可用。请检查网络或代理配置。');
@@ -636,6 +645,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
         ? 'READY'
         : 'DEGRADED';
       marketReason = [
+        breadthInvalid ? 'INVALID_BREADTH_FIELDS' : null,
         breadthAvailable ? null : '核心行情可用，但上涨/下跌家数不可用',
         limitCountsStatus === 'READY' ? null : limitCountsReason,
         breadthTimeReady ? null : 'MISSING_BREADTH_OBSERVED_AT',
@@ -832,7 +842,9 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
   const dHeader = depth === 'summary' ? `\n【今日大盘行情摘要】\n` : `\n【今日大盘全息盘口与资金面 (已过滤噪音)】\n`;
   const text = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}${dHeader}${marketDataStr}\n`;
   const requestCompletedAt = new Date().toISOString();
-  const staleAfter = new Date(new Date(fetchStartedAt).getTime() + 15 * 60 * 1000).toISOString();
+  const staleAfter = quoteObservedAt
+    ? new Date(new Date(quoteObservedAt).getTime() + 15 * 60 * 1000).toISOString()
+    : null;
   return {
     text,
       snapshot: {
@@ -842,6 +854,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
       observedAt: quoteObservedAt,
       fetchStartedAt,
       requestCompletedAt,
+      effectiveAvailableAt: requestCompletedAt,
       asOf: quoteObservedAt,
       fetchedAt: fetchStartedAt,
       staleAfter,

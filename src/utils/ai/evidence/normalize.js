@@ -41,7 +41,13 @@ export const validateEvidenceEnvelope = envelope => {
   if (envelope.contractState && !CONTRACT_STATES.includes(envelope.contractState)) errors.push('INVALID_CONTRACT_STATE');
 
   appendTimestampError(errors, envelope, 'fetchedAt', 'FETCHED_AT_REQUIRED');
-  appendTimestampError(errors, envelope, 'observedAt');
+  if (envelope.evidenceType === 'MARKET_OBSERVATION') {
+    appendTimestampError(errors, envelope, 'observedAt', 'MARKET_OBSERVED_AT_REQUIRED');
+    appendTimestampError(errors, envelope, 'effectiveAvailableAt', 'MARKET_EFFECTIVE_AVAILABLE_AT_REQUIRED');
+    appendTimestampError(errors, envelope, 'staleAfter', 'MARKET_STALE_AFTER_REQUIRED');
+  } else {
+    appendTimestampError(errors, envelope, 'observedAt');
+  }
   appendTimestampError(errors, envelope, 'publishedAt');
   appendTimestampError(errors, envelope, 'effectiveAvailableAt');
   appendTimestampError(errors, envelope, 'staleAfter');
@@ -54,10 +60,6 @@ export const validateEvidenceEnvelope = envelope => {
   if (['NUMERIC', 'MARKET_OBSERVATION'].includes(envelope.evidenceType)) {
     if (!hasValue(envelope.unit)) errors.push('NUMERIC_UNIT_REQUIRED');
     if (!hasValue(envelope.grain)) errors.push('NUMERIC_GRAIN_REQUIRED');
-  }
-
-  if (envelope.evidenceType === 'MARKET_OBSERVATION' && !hasValue(envelope.observedAt)) {
-    errors.push('MARKET_OBSERVED_AT_REQUIRED');
   }
 
   if (envelope.usage === 'HISTORICAL_REPLAY' && !hasValue(envelope.effectiveAvailableAt)) {
@@ -97,8 +99,16 @@ export const normalizeEvidenceEnvelope = input => {
   };
 };
 
-export const isEvidenceDecisionReady = envelope => (
-  envelope?.status === 'READY'
-  && envelope?.contractState === 'STRUCTURED'
-  && validateEvidenceEnvelope(envelope).valid
-);
+export const isEvidenceDecisionReady = (envelope, now = new Date().toISOString()) => {
+  if (
+    envelope?.status !== 'READY'
+    || envelope?.contractState !== 'STRUCTURED'
+    || !validateEvidenceEnvelope(envelope).valid
+  ) return false;
+
+  const nowDate = new Date(now);
+  const staleAfter = new Date(envelope.staleAfter);
+  return !Number.isNaN(nowDate.getTime())
+    && !Number.isNaN(staleAfter.getTime())
+    && nowDate.getTime() < staleAfter.getTime();
+};

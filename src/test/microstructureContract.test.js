@@ -40,4 +40,31 @@ describe('get_market_microstructure', () => {
     expect(result.evidence[0]).toMatchObject({ status: 'ERROR', reason: 'MISSING_WORKER_URL' });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it('keeps strict numeric strings usable while dropping polluted derivative fields', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        liquidity: {
+          ON_level: 'normal', ON_rate: '1.8', ON_change_bp: '2',
+          DR007_proxy_level: 'high', DR007_proxy_rate: '2.1', DR007_change_bp: '5',
+        },
+        derivatives: {
+          IF: { settlement: '4001x', spotClose: '4000', basisPct: '-0.2%', volume: 'bad', openInterest: null },
+        },
+        overall_signal: 'BUY', timestamp: '2026-08-13T08:00:00.000Z',
+      }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_market_microstructure')({
+      args: {}, settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
+    });
+
+    expect(result.evidence[0].status).toBe('DEGRADED');
+    expect(result.output).toContain('1.800');
+    expect(result.output).toContain('2.100');
+    expect(result.output).not.toContain('4001');
+    expect(result.output).not.toContain('BUY');
+    expect(result.output).toContain('DATA_GAP');
+  });
 });

@@ -232,7 +232,7 @@ describe('high-risk evidence migration', () => {
       const result = await HANDLER_MAP.get('get_market_historical_intraday')({
         args: { code: 'sh000001', period: 'day', count: 40 }, settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy/?url={{url}}' },
       });
-      expect(result.evidence.map(item => item.status)).toEqual(['READY', 'READY', 'DISABLED']);
+      expect(result.evidence.map(item => item.status)).toEqual(['STALE', 'STALE', 'DISABLED']);
       expect(result.evidence[1]).toMatchObject({ rawOrDerived: 'DERIVED', methodVersion: 'technical-indicators.v2' });
       result.evidence.forEach(item => expect(validateEvidenceEnvelope(item).valid).toBe(true));
     } finally {

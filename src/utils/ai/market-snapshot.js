@@ -757,10 +757,24 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
   const sourceUrl = dataset.sourceUrl || dataset.sourceUrls?.find(url => /^https?:\/\//i.test(url));
   const fetchedAt = toIsoOrNull(dataset.fetchedAt || snapshot.fetchStartedAt || snapshot.fetchedAt);
   const observedAt = toIsoOrNull(dataset.observedAt || dataset.asOf);
+  const effectiveAvailableAt = toIsoOrNull(dataset.effectiveAvailableAt);
   const staleAfter = toIsoOrNull(dataset.staleAfter);
   const expiresAt = toIsoOrNull(dataset.expiresAt);
   const rawOrDerived = name === 'turnover' ? 'DERIVED' : 'RAW';
-  const isMarketObservation = name === 'market' && Boolean(observedAt);
+  const isMarketObservation = name === 'market' && Boolean(observedAt && effectiveAvailableAt && staleAfter);
+  const freshnessNow = toIsoOrNull(snapshot.requestCompletedAt || snapshot.fetchedAt || snapshot.fetchStartedAt)
+    || new Date().toISOString();
+  const freshnessTtlMs = observedAt && staleAfter
+    ? new Date(staleAfter).getTime() - new Date(observedAt).getTime()
+    : null;
+  const deriveChildStaleAfter = (child, childObservedAt, fallbackTtlMs = freshnessTtlMs) => {
+    const explicit = toIsoOrNull(child?.staleAfter);
+    if (explicit) return explicit;
+    if (childObservedAt && Number.isFinite(fallbackTtlMs) && fallbackTtlMs >= 0) {
+      return new Date(new Date(childObservedAt).getTime() + fallbackTtlMs).toISOString();
+    }
+    return null;
+  };
   const evidenceType = isMarketObservation ? 'MARKET_OBSERVATION' : 'NUMERIC';
   const unitByDataset = {
     market: 'declared_per_field', turnover: 'declared_per_field', northbound: 'CNY_YI',
@@ -776,7 +790,7 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
     source: dataset.source || `quantitative_snapshot:${name}`,
     ...(sourceUrl ? { sourceKind: 'EXTERNAL', sourceUrl } : {}),
     provenance: dataset.provenance || RESULT_PROVENANCE.PROGRAM_PRECOMPUTED,
-    fetchedAt, observedAt, staleAfter, expiresAt,
+    fetchedAt, observedAt, effectiveAvailableAt, staleAfter, expiresAt,
     rawOrDerived, reason: missingObservedAt ? 'MISSING_OBSERVED_AT' : (dataset.reason || null),
     data: { dataset: name, values: dataset.values || {} }, evidenceType,
     unit: unitByDataset[name] || 'declared_per_field', grain: grainByDataset[name] || 'dataset_snapshot',
@@ -800,6 +814,8 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
     if (declared !== 'READY') return declared;
     if (options.hasPayload === false) return 'MISSING';
     if (options.requireObservedAt && !options.observedAt) return 'DEGRADED';
+    if (options.requireFreshness && !options.hasFreshness) return 'DEGRADED';
+    if (options.isExpired) return 'STALE';
     if (options.hasRequiredFields === false) return 'DEGRADED';
     return 'READY';
   };
@@ -818,15 +834,24 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
   for (const asset of Array.isArray(marketValues.assets) ? marketValues.assets : []) {
     const code = asset.marketCode || asset.code || null;
     const assetObservedAt = toIsoOrNull(asset.observedAt);
+    const assetEffectiveAvailableAt = toIsoOrNull(asset.effectiveAvailableAt || effectiveAvailableAt);
+    const assetStaleAfter = deriveChildStaleAfter(asset, assetObservedAt);
+    const assetHasFreshness = Boolean(assetObservedAt && assetEffectiveAvailableAt && assetStaleAfter);
+    const assetExpired = Boolean(assetHasFreshness && freshnessNow > assetStaleAfter);
     const hasRequiredFields = [asset.cur, asset.prevClose, asset.open, asset.high, asset.low, asset.pct]
       .every(value => finiteNumber(value) != null);
     const status = childStatus(asset, {
       observedAt: assetObservedAt,
       requireObservedAt: true,
+      hasFreshness: assetHasFreshness,
+      requireFreshness: true,
+      isExpired: assetExpired,
       hasRequiredFields,
     });
     const flags = [
       ...(!assetObservedAt && asset.status === 'READY' ? ['MISSING_OBSERVED_AT'] : []),
+      ...(assetObservedAt && !assetHasFreshness && asset.status === 'READY' ? ['MISSING_MARKET_FRESHNESS'] : []),
+      ...(assetExpired && asset.status === 'READY' ? ['MARKET_OBSERVATION_STALE'] : []),
       ...(!hasRequiredFields && asset.status === 'READY' ? ['INVALID_ASSET_FIELDS'] : []),
     ];
     envelopes.push(createStructuredEvidence({
@@ -834,12 +859,14 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
       status,
       sourceUrl: sourceUrlFor(/qt\.gtimg\.cn/i),
       observedAt: assetObservedAt,
+      effectiveAvailableAt: assetEffectiveAvailableAt,
+      staleAfter: assetStaleAfter,
       reason: childReason(asset, status, !assetObservedAt
         ? 'MISSING_OBSERVED_AT'
-        : 'INVALID_ASSET_FIELDS'),
+        : (!assetHasFreshness ? 'MISSING_MARKET_FRESHNESS' : (assetExpired ? 'MARKET_OBSERVATION_STALE' : 'INVALID_ASSET_FIELDS'))),
       data: { dataset: 'marketQuote', values: { ...asset, code } },
       rawOrDerived: 'RAW',
-      evidenceType: assetObservedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
+      evidenceType: assetHasFreshness ? 'MARKET_OBSERVATION' : 'NUMERIC',
       unit: 'declared_per_field',
       grain: 'market_asset_quote',
       qualityFlags: childQualityFlags(asset, flags),
@@ -849,19 +876,31 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
   for (const item of Array.isArray(marketValues.intraday) ? marketValues.intraday : []) {
     const hasPayload = Array.isArray(item.points) && item.points.length > 0;
     const itemObservedAt = toIsoOrNull(item.observedAt);
-    const status = childStatus(item, { hasPayload, observedAt: itemObservedAt, requireObservedAt: true });
+    const itemEffectiveAvailableAt = toIsoOrNull(item.effectiveAvailableAt || effectiveAvailableAt);
+    const itemStaleAfter = deriveChildStaleAfter(item, itemObservedAt);
+    const itemHasFreshness = Boolean(itemObservedAt && itemEffectiveAvailableAt && itemStaleAfter);
+    const itemExpired = Boolean(itemHasFreshness && freshnessNow > itemStaleAfter);
+    const status = childStatus(item, {
+      hasPayload, observedAt: itemObservedAt, requireObservedAt: true,
+      hasFreshness: itemHasFreshness, requireFreshness: true,
+      isExpired: itemExpired,
+    });
     envelopes.push(createStructuredEvidence({
       ...baseEnvelope,
       status,
       ...(item.sourceUrl ? { sourceUrl: item.sourceUrl } : {}),
       observedAt: itemObservedAt,
+      effectiveAvailableAt: itemEffectiveAvailableAt,
+      staleAfter: itemStaleAfter,
       reason: childReason(item, status, !itemObservedAt ? 'MISSING_OBSERVED_AT' : '分时数据缺少有效采样点'),
       data: { dataset: 'marketIntraday', values: item },
-      rawOrDerived: 'RAW', evidenceType: itemObservedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
+      rawOrDerived: 'RAW', evidenceType: itemHasFreshness ? 'MARKET_OBSERVATION' : 'NUMERIC',
       unit: 'declared_per_field', grain: 'market_asset_intraday_path',
       qualityFlags: childQualityFlags(item, [
         ...(!hasPayload && item.status === 'READY' ? ['EMPTY_INTRADAY_POINTS'] : []),
         ...(!itemObservedAt && item.status === 'READY' ? ['MISSING_OBSERVED_AT'] : []),
+        ...(itemObservedAt && !itemHasFreshness && item.status === 'READY' ? ['MISSING_MARKET_FRESHNESS'] : []),
+        ...(itemExpired && item.status === 'READY' ? ['MARKET_OBSERVATION_STALE'] : []),
       ]),
     }));
   }
@@ -871,19 +910,34 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
     for (const item of rows) {
       const hasPayload = Array.isArray(item.rows) && item.rows.length > 0;
       const itemObservedAt = toIsoOrNull(item.observedAt);
-      const status = childStatus(item, { hasPayload, observedAt: itemObservedAt, requireObservedAt: true });
+      const itemEffectiveAvailableAt = toIsoOrNull(item.effectiveAvailableAt || effectiveAvailableAt);
+      const itemTtlMs = period === 'day'
+        ? 36 * 60 * 60 * 1000
+        : (period === 'week' ? 8 * 24 * 60 * 60 * 1000 : 32 * 24 * 60 * 60 * 1000);
+      const itemStaleAfter = deriveChildStaleAfter(item, itemObservedAt, itemTtlMs);
+      const itemHasFreshness = Boolean(itemObservedAt && itemEffectiveAvailableAt && itemStaleAfter);
+      const itemExpired = Boolean(itemHasFreshness && freshnessNow > itemStaleAfter);
+      const status = childStatus(item, {
+        hasPayload, observedAt: itemObservedAt, requireObservedAt: true,
+        hasFreshness: itemHasFreshness, requireFreshness: true,
+        isExpired: itemExpired,
+      });
       envelopes.push(createStructuredEvidence({
         ...baseEnvelope,
         status,
         ...(item.sourceUrl ? { sourceUrl: item.sourceUrl } : {}),
         observedAt: itemObservedAt,
+        effectiveAvailableAt: itemEffectiveAvailableAt,
+        staleAfter: itemStaleAfter,
         reason: childReason(item, status, !itemObservedAt ? 'MISSING_OBSERVED_AT' : `${period} K线数据缺少有效行`),
         data: { dataset: `marketKline.${period}`, values: item },
-        rawOrDerived: 'RAW', evidenceType: itemObservedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
+        rawOrDerived: 'RAW', evidenceType: itemHasFreshness ? 'MARKET_OBSERVATION' : 'NUMERIC',
         unit: 'declared_per_field', grain: `market_asset_kline_${period}`,
         qualityFlags: childQualityFlags(item, [
           ...(!hasPayload && item.status === 'READY' ? ['EMPTY_KLINE_ROWS'] : []),
           ...(!itemObservedAt && item.status === 'READY' ? ['MISSING_OBSERVED_AT'] : []),
+          ...(itemObservedAt && !itemHasFreshness && item.status === 'READY' ? ['MISSING_MARKET_FRESHNESS'] : []),
+          ...(itemExpired && item.status === 'READY' ? ['MARKET_OBSERVATION_STALE'] : []),
         ]),
       }));
     }
@@ -1131,6 +1185,8 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
       observedAt: market.observedAt || market.asOf || null,
       fetchStartedAt: market.fetchStartedAt || fetchStartedAt,
       requestCompletedAt: market.requestCompletedAt || null,
+      effectiveAvailableAt: market.effectiveAvailableAt || market.requestCompletedAt || fetchedAt,
+      staleAfter: market.staleAfter || null,
       reason: market.reason,
       values: {
         todayTurnoverYi: market.todayTurnoverYi,

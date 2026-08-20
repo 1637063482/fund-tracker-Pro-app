@@ -77,6 +77,8 @@ describe('EvidenceEnvelope', () => {
     const explicitObservedAt = validateEvidenceEnvelope(baseEvidence({
       evidenceType: 'MARKET_OBSERVATION',
       observedAt: '2026-08-13T06:59:59.000Z',
+      effectiveAvailableAt: '2026-08-13T07:00:00.000Z',
+      staleAfter: '2026-08-13T07:15:00.000Z',
       data: { value: 3100 },
       unit: 'INDEX_POINT',
       grain: 'REALTIME',
@@ -101,5 +103,37 @@ describe('EvidenceEnvelope', () => {
     });
     expect(isEvidenceDecisionReady(envelope)).toBe(false);
     expect(validateEvidenceEnvelope(envelope).valid).toBe(true);
+  });
+
+  it('requires complete freshness timestamps for market observations', () => {
+    const result = validateEvidenceEnvelope(baseEvidence({
+      contractState: 'STRUCTURED',
+      evidenceType: 'MARKET_OBSERVATION',
+      observedAt: '2026-08-13T06:59:59.000Z',
+      data: { value: 3100 },
+      unit: 'INDEX_POINT',
+      grain: 'REALTIME',
+    }));
+
+    expect(result.valid).toBe(false);
+    expect(result.errors).toEqual(expect.arrayContaining([
+      'MARKET_EFFECTIVE_AVAILABLE_AT_REQUIRED',
+      'MARKET_STALE_AFTER_REQUIRED',
+    ]));
+  });
+
+  it('does not treat an expired market observation as decision-ready', () => {
+    const envelope = normalizeEvidenceEnvelope(baseEvidence({
+      contractState: 'STRUCTURED',
+      evidenceType: 'MARKET_OBSERVATION',
+      observedAt: '2026-08-13T06:59:59.000Z',
+      effectiveAvailableAt: '2026-08-13T07:00:00.000Z',
+      staleAfter: '2026-08-13T07:15:00.000Z',
+      data: { value: 3100 },
+      unit: 'INDEX_POINT',
+      grain: 'REALTIME',
+    }));
+
+    expect(isEvidenceDecisionReady(envelope, '2026-08-13T07:15:00.001Z')).toBe(false);
   });
 });

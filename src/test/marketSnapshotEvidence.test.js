@@ -18,6 +18,7 @@ describe('market snapshot evidence', () => {
         market: createDatasetStatus('READY', {
           source: 'Tencent', sourceUrl: 'https://qt.gtimg.cn/',
           observedAt: '2026-08-13T06:59:00.000Z', fetchedAt: '2026-08-13T07:00:00.000Z',
+          effectiveAvailableAt: '2026-08-13T07:00:00.000Z', staleAfter: '2026-08-13T07:15:00.000Z',
           values: {
             upCount: 3000,
             downCount: 1800,
@@ -70,11 +71,13 @@ describe('market snapshot evidence', () => {
       schemaVersion: 'quantitative_snapshot.v2',
       fetchStartedAt: fetchedAt,
       datasets: {
-        market: createDatasetStatus('DEGRADED', {
+        market: createDatasetStatus('READY', {
           source: 'Tencent + Eastmoney',
           sourceUrls: ['https://qt.gtimg.cn/q=sh000001,sz399001'],
           observedAt,
           fetchedAt,
+          effectiveAvailableAt: fetchedAt,
+          staleAfter: '2026-08-13T07:15:00.000Z',
           reason: '必需行情子域缺失：月K',
           values: {
             upCount: 3000,
@@ -149,6 +152,96 @@ describe('market snapshot evidence', () => {
     });
     expect(evidence.find(item => item.data?.dataset === 'marketKline.day')).toMatchObject({
       status: 'DEGRADED', observedAt: null, reason: 'MISSING_OBSERVED_AT',
+    });
+  });
+
+  it('does not emit a READY market observation when freshness boundaries are missing', () => {
+    const observedAt = '2026-08-13T06:59:00.000Z';
+    const snapshot = {
+      schemaVersion: 'quantitative_snapshot.v2',
+      fetchStartedAt: '2026-08-13T07:00:00.000Z',
+      datasets: {
+        market: createDatasetStatus('READY', {
+          source: 'Tencent', sourceUrl: 'https://qt.gtimg.cn/', observedAt,
+          fetchedAt: '2026-08-13T07:00:00.000Z',
+          values: {
+            assets: [{
+              code: '000001', marketCode: 'sh000001', cur: 3800, prevClose: 3780,
+              open: 3790, high: 3810, low: 3770, pct: 0.53, observedAt, status: 'READY',
+            }],
+          },
+        }),
+      },
+    };
+
+    const marketQuote = buildQuantitativeEvidenceEnvelopes(snapshot)
+      .find(item => item.data?.dataset === 'marketQuote');
+
+    expect(marketQuote).toMatchObject({
+      status: 'DEGRADED', evidenceType: 'NUMERIC', reason: 'MISSING_MARKET_FRESHNESS',
+    });
+  });
+
+  it('does not emit a READY market observation after its freshness boundary', () => {
+    const observedAt = '2026-08-13T06:59:00.000Z';
+    const snapshot = {
+      schemaVersion: 'quantitative_snapshot.v2',
+      fetchStartedAt: '2026-08-13T07:00:00.000Z',
+      requestCompletedAt: '2026-08-13T07:16:00.000Z',
+      datasets: {
+        market: createDatasetStatus('DEGRADED', {
+          source: 'Tencent', sourceUrl: 'https://qt.gtimg.cn/', observedAt,
+          fetchedAt: '2026-08-13T07:00:00.000Z',
+          effectiveAvailableAt: '2026-08-13T07:00:00.000Z',
+          staleAfter: '2026-08-13T07:15:00.000Z',
+          values: {
+            assets: [{
+              code: '000001', marketCode: 'sh000001', cur: 3800, prevClose: 3780,
+              open: 3790, high: 3810, low: 3770, pct: 0.53, observedAt, status: 'READY',
+            }],
+          },
+        }),
+      },
+    };
+
+    const marketQuote = buildQuantitativeEvidenceEnvelopes(snapshot)
+      .find(item => item.data?.dataset === 'marketQuote');
+
+    expect(marketQuote).toMatchObject({
+      status: 'STALE', evidenceType: 'MARKET_OBSERVATION', reason: 'MARKET_OBSERVATION_STALE',
+    });
+  });
+
+  it('uses a period-appropriate freshness window for historical K-lines', () => {
+    const observedAt = '2026-08-13T07:00:00.000Z';
+    const snapshot = {
+      schemaVersion: 'quantitative_snapshot.v2',
+      fetchStartedAt: observedAt,
+      requestCompletedAt: '2026-08-13T08:00:00.000Z',
+      datasets: {
+        market: createDatasetStatus('READY', {
+          source: 'Tencent', observedAt, fetchedAt: observedAt,
+          effectiveAvailableAt: observedAt, staleAfter: '2026-08-13T07:15:00.000Z',
+          values: {
+            klines: {
+              day: [{
+                code: 'sh000001', period: 'day',
+                rows: [{ date: '2026-08-13', open: 3800, close: 3810, high: 3820, low: 3790, volume: 100 }],
+                observedAt, status: 'READY',
+              }],
+              week: [], month: [],
+            },
+          },
+        }),
+      },
+    };
+
+    const dayKline = buildQuantitativeEvidenceEnvelopes(snapshot)
+      .find(item => item.data?.dataset === 'marketKline.day');
+
+    expect(dayKline).toMatchObject({
+      status: 'READY', evidenceType: 'MARKET_OBSERVATION',
+      staleAfter: '2026-08-14T19:00:00.000Z',
     });
   });
 });

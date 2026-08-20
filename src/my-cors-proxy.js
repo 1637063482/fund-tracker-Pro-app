@@ -25,6 +25,20 @@ const parseFiniteNumber = (value) => {
   return Number.isFinite(number) ? number : null;
 };
 
+const parseStrictMicrostructureNumber = (value) => {
+  const text = String(value ?? '').trim();
+  if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text)) return null;
+  const number = Number(text);
+  return Number.isFinite(number) ? number : null;
+};
+
+const parseStrictMicrostructurePercent = (value) => {
+  const text = String(value ?? '').trim();
+  const match = text.match(/^([+-]?(?:\d+(?:\.\d+)?|\.\d+))%$/);
+  if (!match) return null;
+  return parseStrictMicrostructureNumber(match[1]);
+};
+
 const stripHtml = (html) => String(html || '')
   .replace(/<script[\s\S]*?<\/script>/gi, ' ')
   .replace(/<style[\s\S]*?<\/style>/gi, ' ')
@@ -1220,9 +1234,14 @@ export default {
         if (!m) continue;
         const p = m[1].split(',');
         if (p.length < 6) continue;
-        const name = p[0], open = parseFloat(p[1]) || 0, prevClose = parseFloat(p[2]) || 0,
-              current = parseFloat(p[3]) || 0, high = parseFloat(p[4]) || 0, low = parseFloat(p[5]) || 0,
-              change = current - prevClose;
+        const name = p[0];
+        const open = parseStrictMicrostructureNumber(p[1]);
+        const prevClose = parseStrictMicrostructureNumber(p[2]);
+        const current = parseStrictMicrostructureNumber(p[3]);
+        const high = parseStrictMicrostructureNumber(p[4]);
+        const low = parseStrictMicrostructureNumber(p[5]);
+        if ([open, prevClose, current, high, low].some(value => value == null)) continue;
+        const change = current - prevClose;
         result.repo_rates[name] = { name, current, prevClose, high, low, change, open };
         if (name === 'GC001') {
           result.liquidity.ON_rate = current;
@@ -1255,8 +1274,13 @@ export default {
                     name.includes('沪深300') ? 'HS300' : name.includes('上证50') ? 'SZ50' :
                     name.includes('中证500') ? 'ZZ500' : name.includes('中证1000') ? 'ZZ1000' :
                     name.includes('科创') ? 'STAR50' : name.includes('深证') ? 'SZ' : null;
-        if (key) spots[key] = { current: parseFloat(p[3]) || 0, prevClose: parseFloat(p[2]) || 0,
-                                high: parseFloat(p[4]) || 0, low: parseFloat(p[5]) || 0 };
+        const current = parseStrictMicrostructureNumber(p[3]);
+        const prevClose = parseStrictMicrostructureNumber(p[2]);
+        const high = parseStrictMicrostructureNumber(p[4]);
+        const low = parseStrictMicrostructureNumber(p[5]);
+        if (key && [current, prevClose, high, low].every(Number.isFinite)) {
+          spots[key] = { current, prevClose, high, low };
+        }
       }
     }
 
@@ -1273,17 +1297,18 @@ export default {
         for (let j = p.length - 1; j >= Math.max(0, p.length - 6); j--) {
           if (p[j] && /[一-龥]/.test(p[j])) { name = p[j]; break; }
         }
-        const settlement = parseFloat(p[1]) || 0,
-              vol = parseInt(p[4]) || 0, oi = parseInt(p[6]) || 0;
+        const settlement = parseStrictMicrostructureNumber(p[1]);
+        const vol = parseStrictMicrostructureNumber(p[4]);
+        const oi = parseStrictMicrostructureNumber(p[6]);
         const spotKey = name.includes('中证1000') ? 'ZZ1000' : name.includes('沪深300') ? 'HS300' :
                         name.includes('中证500') ? 'ZZ500' : null;
         const futKey  = name.includes('中证1000') ? 'IM' : name.includes('沪深300') ? 'IF' :
                         name.includes('中证500') ? 'IC' : null;
-        if (!spotKey || !futKey) continue;
+        if (!spotKey || !futKey || [settlement, vol, oi].some(value => value == null)) continue;
         const spot = spots[spotKey];
         const basis = spot ? settlement - spot.current : null;
         const basisPct = spot && spot.current > 0 ? (basis / spot.current * 100) : null;
-        result.derivatives[futKey] = { name, settlement, spotClose: spot?.current || null, basis,
+        result.derivatives[futKey] = { name, settlement, spotClose: spot?.current ?? null, basis,
           basisPct: basisPct !== null ? basisPct.toFixed(2) + '%' : null, volume: vol, openInterest: oi };
       }
     }
@@ -1303,7 +1328,7 @@ export default {
       if (vixRes.ok) {
         const vixText = new TextDecoder('gbk').decode(await vixRes.arrayBuffer());
         const vixMatch = vixText.match(/v_us\.VIX="[^"]*~[^"]*~[^"]*~([\d.]+)/);
-        if (vixMatch) vixValue = parseFloat(vixMatch[1]);
+        if (vixMatch) vixValue = parseStrictMicrostructureNumber(vixMatch[1]);
       }
     } catch (e) { /* VIX不可用不影响 */ }
     result.vix = vixValue;
@@ -1313,10 +1338,10 @@ export default {
     const onLvl = result.liquidity.ON_level || '', d7Lvl = result.liquidity.DR007_proxy_level || '';
 
     // ── 流动性收紧判定 ──
-    const gc001Rate = result.liquidity.ON_rate || 0;
-    const gc001Change = result.liquidity.ON_change_bp || 0;
-    const gc001Tight = isQuarterEnd ? (gc001Rate > 4.0) : (gc001Rate > 2.5);
-    const gc001Surge = gc001Change > 50; // 日变>50bp = 急剧变化
+    const gc001Rate = result.liquidity.ON_rate ?? null;
+    const gc001Change = result.liquidity.ON_change_bp ?? null;
+    const gc001Tight = Number.isFinite(gc001Rate) && (isQuarterEnd ? (gc001Rate > 4.0) : (gc001Rate > 2.5));
+    const gc001Surge = Number.isFinite(gc001Change) && gc001Change > 50; // 日变>50bp = 急剧变化
     const liquidityTight = onLvl.includes('收紧') || d7Lvl.includes('收紧');
     if (liquidityTight || gc001Tight) {
       const tag = isQuarterEnd && gc001Rate > 2.5 && gc001Rate <= 4.0
@@ -1333,16 +1358,17 @@ export default {
     const imBasis = result.derivatives.IM?.basisPct || null;
     const ifBasis = result.derivatives.IF?.basisPct || null;
     const icBasis = result.derivatives.IC?.basisPct || null;
-    const imVol = result.derivatives.IM?.volume || 0;
-    const ifVol = result.derivatives.IF?.volume || 0;
-    const icVol = result.derivatives.IC?.volume || 0;
-    const imOI = result.derivatives.IM?.openInterest || 0;
-    const ifOI = result.derivatives.IF?.openInterest || 0;
-    const icOI = result.derivatives.IC?.openInterest || 0;
+    const imVol = result.derivatives.IM?.volume ?? null;
+    const ifVol = result.derivatives.IF?.volume ?? null;
+    const icVol = result.derivatives.IC?.volume ?? null;
+    const imOI = result.derivatives.IM?.openInterest ?? null;
+    const ifOI = result.derivatives.IF?.openInterest ?? null;
+    const icOI = result.derivatives.IC?.openInterest ?? null;
 
     const basisCheck = (basisPct, futKey, threshold, vol, oi) => {
       if (!basisPct) return null;
-      const bps = parseFloat(basisPct);
+      const bps = parseStrictMicrostructurePercent(basisPct);
+      if (bps == null) return null;
       const absBps = Math.abs(bps);
       const volWeight = (vol > 150000 || oi > 150000) ? 1.3 : 1.0;
       const effectiveThreshold = (threshold * vixMultiplier) / volWeight;
@@ -1368,11 +1394,11 @@ export default {
     addBasisWarning(basisCheck(icBasis, 'IC', 1.0, icVol, icOI));
 
     // ── 基差日间变化趋势（期货今日结算 vs 昨结算）──
-    const imSettlement = result.derivatives.IM?.settlement || 0;
-    const ifSettlement = result.derivatives.IF?.settlement || 0;
-    const icSettlement = result.derivatives.IC?.settlement || 0;
+    const imSettlement = result.derivatives.IM?.settlement ?? null;
+    const ifSettlement = result.derivatives.IF?.settlement ?? null;
+    const icSettlement = result.derivatives.IC?.settlement ?? null;
     // 从原始期货数据读昨结算
-    let imPrevSettle = 0, ifPrevSettle = 0, icPrevSettle = 0;
+    let imPrevSettle = null, ifPrevSettle = null, icPrevSettle = null;
     if (sinaFutures.status === 'fulfilled' && sinaFutures.value) {
       const flines = sinaFutures.value.split(';').filter(l => l.includes('hq_str_'));
       for (const line of flines) {
@@ -1380,7 +1406,8 @@ export default {
         if (!m) continue;
         const p = m[1].split(',');
         if (p.length < 8) continue;
-        const prevSettle = parseFloat(p[2]) || 0;
+        const prevSettle = parseStrictMicrostructureNumber(p[2]);
+        if (prevSettle == null) continue;
         let name = '';
         for (let j = p.length - 1; j >= Math.max(0, p.length - 6); j--) {
           if (p[j] && /[一-龥]/.test(p[j])) { name = p[j]; break; }
@@ -1392,7 +1419,7 @@ export default {
     }
     // 日间变化>0.3% → 贴水在加速扩大
     const trendCheck = (settle, prevSettle, futKey) => {
-      if (!settle || !prevSettle || prevSettle <= 0) return null;
+      if (!Number.isFinite(settle) || !Number.isFinite(prevSettle) || prevSettle <= 0) return null;
       const pctDrop = (prevSettle - settle) / prevSettle * 100;
       if (pctDrop > 0.3) return { tag: `${futKey}基差加速扩大(+${pctDrop.toFixed(1)}%)`, severity: 1 };
       return null;
@@ -1423,6 +1450,8 @@ export default {
       result.overall_signal = '⚪ neutral';
       result.signal_detail = '各项指标在正常范围';
     }
+    result.overall_signal = 'DATA_GAP';
+    result.signal_detail = 'MISSING_SOURCE_OBSERVED_AT_AND_REPLAY_CONTRACT';
     result.warnings = warnings;
     result.warning_count = totalWarnings;
     result.signal_grades = signalGrades;

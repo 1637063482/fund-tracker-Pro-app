@@ -147,6 +147,7 @@ export async function orchestratorChat(input) {
       firestoreContext,
       signal: input.signal,
     });
+    const prefetchMarketStatus = String(quantitativeSnapshot?.datasets?.market?.status || 'MISSING').toUpperCase();
     marketStr = quantitativeSnapshot.text || quantitativeSnapshot.marketText || '';
     try {
       await (runtimeDeps.persistQuantitativeSnapshot || persistQuantitativeSnapshot)(quantitativeSnapshot, firestoreContext, input.signal);
@@ -159,7 +160,9 @@ export async function orchestratorChat(input) {
       ? '\n【隔夜外盘参考】\n' + overnight.lines.join('\n')
         + `\n【STRUCTURED_EVIDENCE_ENVELOPES】${JSON.stringify(overnight.evidence)}\n`
       : `\n【隔夜外盘参考：MISSING】\n【STRUCTURED_EVIDENCE_ENVELOPES】${JSON.stringify(overnight.evidence)}\n`;
-    radarOverride = '雷达已开启：本轮已注入按数据域标注 READY/DEGRADED/MISSING 的市场快照；仅可使用结构化证据中 READY 且时效有效的数据进行市场复核。\n\n';
+    radarOverride = prefetchMarketStatus === 'READY'
+      ? 'RADAR_READY_INJECTION=READY；雷达已开启：本轮已注入按数据域标注 READY/DEGRADED/MISSING 的市场快照；仅可使用结构化证据中 READY 且时效有效的数据进行市场复核。\n\n'
+      : `RADAR_PREFETCH_STATUS=${prefetchMarketStatus}；雷达预取已执行，但本轮没有可用于确定性市场结论的 READY 行情证据；仅可在结构化证据明确 READY 且时效有效时引用。\n\n`;
     marketStr = marketStr + overnightStr;
   } else {
     const disabledSnapshot = createDisabledQuantitativeSnapshot();

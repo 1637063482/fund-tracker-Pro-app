@@ -828,11 +828,19 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
       }
       const closes = bars.map(bar => bar.close);
       const observedAt = [...bars].reverse().map(bar => bar.observedAt).find(Boolean) || null;
+      const staleAfter = observedAt
+        ? addMilliseconds(observedAt, period === 'day' ? 36 * 60 * 60 * 1000 : (period === 'week' ? 8 * 24 * 60 * 60 * 1000 : 32 * 24 * 60 * 60 * 1000))
+        : null;
       const unadjustedEtf = isEtf && adjustment !== 'QFQ';
-      const marketStatus = sourceQualityFlags.length > 0 || unadjustedEtf ? 'DEGRADED' : (observedAt ? 'READY' : 'DEGRADED');
+      const isStale = Boolean(staleAfter && fetchedAt > staleAfter);
+      const marketStatus = sourceQualityFlags.length > 0 || unadjustedEtf
+        ? 'DEGRADED'
+        : (isStale ? 'STALE' : (observedAt ? 'READY' : 'DEGRADED'));
       const sourceReason = sourceQualityFlags.length > 0
         ? sourceQualityFlags[0]
-        : (unadjustedEtf ? 'ETF_UNADJUSTED_SERIES' : (observedAt ? null : 'MISSING_SOURCE_OBSERVED_AT'));
+        : (unadjustedEtf
+          ? 'ETF_UNADJUSTED_SERIES'
+          : (isStale ? 'MARKET_OBSERVATION_STALE' : (observedAt ? null : 'MISSING_SOURCE_OBSERVED_AT')));
       const ma = Object.fromEntries([5, 20, 60].map(window => [`ma${window}`, calcSMA(bars, window)]));
       const atr = n >= 15 ? calcATR(bars) : null;
       const rsi = n >= 15 ? calcRSI(bars) : null;
@@ -841,29 +849,32 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
       evidence = [
         createStructuredEvidence({
           status: marketStatus, source: 'Tencent K-line', sourceKind: 'EXTERNAL', sourceUrl: targetUrl,
-          provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt, effectiveAvailableAt: fetchedAt,
+          provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt, effectiveAvailableAt: fetchedAt, staleAfter,
           rawOrDerived: 'RAW', reason: sourceReason,
           data: { code, period, adjustment, bars }, evidenceType: observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'price_and_volume_native_units',
           grain: period, qualityFlags: [
             ...sourceQualityFlags,
             ...(unadjustedEtf ? ['RAW_UNADJUSTED_ETF_SERIES'] : []),
+            ...(isStale ? ['MARKET_OBSERVATION_STALE'] : []),
             ...(!observedAt ? ['MISSING_OBSERVED_AT'] : []),
           ],
         }),
         createStructuredEvidence({
           status: !technicalDerivativesAvailable
             ? 'DISABLED'
-             : (sourceQualityFlags.length > 0 || unadjustedEtf || !observedAt || [macd.status, bollinger.status].includes('MISSING') ? 'DEGRADED' : 'READY'),
+            : (isStale
+              ? 'STALE'
+              : (sourceQualityFlags.length > 0 || unadjustedEtf || !observedAt || [macd.status, bollinger.status].includes('MISSING') ? 'DEGRADED' : 'READY')),
           source: 'Tencent K-line', sourceKind: 'EXTERNAL', sourceUrl: targetUrl,
-          provenance: 'PROGRAM_PRECOMPUTED', fetchedAt, observedAt, effectiveAvailableAt: fetchedAt, rawOrDerived: 'DERIVED',
+          provenance: 'PROGRAM_PRECOMPUTED', fetchedAt, observedAt, effectiveAvailableAt: fetchedAt, staleAfter, rawOrDerived: 'DERIVED',
           reason: !technicalDerivativesAvailable
             ? 'TECHNICAL_INDICATORS_REQUIRE_DAY_OR_WEEK_AND_MINIMUM_SAMPLES'
             : (sourceQualityFlags.length > 0
               ? sourceQualityFlags[0]
               : (unadjustedEtf
                 ? 'ETF_UNADJUSTED_SERIES'
-                : (!observedAt || [macd.status, bollinger.status].includes('MISSING')
-                ? (observedAt ? 'PARTIAL_INDICATOR_WINDOWS' : 'MISSING_SOURCE_OBSERVED_AT')
+              : (!observedAt || isStale || [macd.status, bollinger.status].includes('MISSING')
+                ? (isStale ? 'MARKET_OBSERVATION_STALE' : (observedAt ? 'PARTIAL_INDICATOR_WINDOWS' : 'MISSING_SOURCE_OBSERVED_AT'))
                 : null))),
           data: { code, period, adjustment, sampleSize: n, asOf: bars.at(-1).date, ma, atr, rsi, macd, bollinger },
           evidenceType: observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'mixed_technical_indicator_units', grain: period,
@@ -873,6 +884,7 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
             : [
               ...sourceQualityFlags,
               ...(unadjustedEtf ? ['RAW_UNADJUSTED_ETF_SERIES'] : []),
+              ...(isStale ? ['MARKET_OBSERVATION_STALE'] : []),
               ...(!observedAt ? ['MISSING_OBSERVED_AT'] : []),
               ...([macd.status, bollinger.status].includes('MISSING') ? ['PARTIAL_INDICATOR_WINDOWS'] : []),
             ],
@@ -1460,10 +1472,11 @@ const fetchBondCreditSpreadWorker = async (settings = {}, signal) => {
     && Number.isFinite(item.spreadBps)
     && item.unit === 'BASIS_POINTS'
   ));
+  const requiresCompleteDirection = payload.status === 'READY' && payload.directionAvailable === true;
   const validDirections = Array.isArray(payload.spreads) && payload.spreads.every(item => {
     const hasDirection = item.direction !== undefined || item.previousAsOf !== undefined
       || item.previousSpreadBps !== undefined || item.deltaBps !== undefined;
-    if (!hasDirection) return true;
+    if (!hasDirection && !requiresCompleteDirection) return true;
     const validDirection = ['TIGHTENING', 'WIDENING', 'FLAT'].includes(item.direction);
     const previousDate = parseMarketBarObservedAt(item.previousAsOf);
     return validDirection
@@ -1471,7 +1484,8 @@ const fetchBondCreditSpreadWorker = async (settings = {}, signal) => {
       && item.previousAsOf < item.asOf
       && Number.isFinite(item.previousSpreadBps)
       && Number.isFinite(item.deltaBps)
-      && Math.abs(item.deltaBps - (item.spreadBps - item.previousSpreadBps)) < 0.0001;
+      && Math.abs(item.deltaBps - (item.spreadBps - item.previousSpreadBps)) < 0.0001
+      && (!payload.previousAsOf || item.previousAsOf === payload.previousAsOf);
   });
   const identityKeys = payload.spreads.map(item => `${item.spreadKey}:${item.maturityYears}`);
   const hasDuplicateIdentity = new Set(identityKeys).size !== identityKeys.length;
@@ -1480,13 +1494,21 @@ const fetchBondCreditSpreadWorker = async (settings = {}, signal) => {
       && parseObservationDate(payload.effectiveAvailableAt)
       && parseObservationDate(payload.fetchedAt)
       && parseObservationDate(payload.staleAfter));
-  const validObservationDates = validSpreads && payload.spreads.every(item => parseMarketBarObservedAt(item.asOf));
+  const validObservationDates = payload.status !== 'READY' && payload.spreads.length === 0
+    ? true
+    : parseMarketBarObservedAt(payload.asOf)
+      && validSpreads
+      && payload.spreads.every(item => parseMarketBarObservedAt(item.asOf) && item.asOf === payload.asOf);
   const readyFamiliesComplete = payload.status !== 'READY' || ['AAA_CP_NOTE_MINUS_GOVERNMENT', 'AAA_COMMERCIAL_BANK_MINUS_GOVERNMENT']
     .every(spreadKey => CREDIT_SPREAD_MATURITIES.every(maturity => identityKeys.includes(`${spreadKey}:${maturity}`)));
-  const validPreviousAsOf = !payload.previousAsOf || (
-    parseMarketBarObservedAt(payload.previousAsOf)
-    && payload.previousAsOf < payload.asOf
-  );
+  const validPreviousAsOf = payload.directionAvailable
+    ? Boolean(payload.previousAsOf)
+      && parseMarketBarObservedAt(payload.previousAsOf)
+      && payload.previousAsOf < payload.asOf
+    : !payload.previousAsOf || (
+      parseMarketBarObservedAt(payload.previousAsOf)
+      && payload.previousAsOf < payload.asOf
+    );
   if (!validStatuses.has(payload.status) || !validSource || !validSpreads || !validDirections || !validPreviousAsOf || !validObservationTimes || !validObservationDates || hasDuplicateIdentity || !readyFamiliesComplete) {
     const error = new Error('BOND_CREDIT_SPREAD_WORKER_SCHEMA_INVALID');
     error.code = 'BOND_CREDIT_SPREAD_WORKER_SCHEMA_INVALID';
@@ -1531,10 +1553,16 @@ const handleGetBondMarketData = async (ctx) => {
       const familyComplete = familyObservations.length === 4;
       const familyStatus = overallStatus === 'STALE'
         ? 'STALE'
-        : (familyComplete && observedAt ? 'READY' : (familyObservations.length ? 'DEGRADED' : 'MISSING'));
+        : (overallStatus !== 'READY'
+          ? (familyObservations.length ? overallStatus : 'MISSING')
+          : (familyComplete && observedAt ? 'READY' : (familyObservations.length ? 'DEGRADED' : 'MISSING')));
       const familyReason = familyStatus === 'STALE'
         ? 'CHINABOND_CURVE_STALE'
-        : (familyStatus === 'MISSING' ? 'CHINABOND_CURVE_FAMILY_MISSING' : (familyComplete ? null : 'CHINABOND_CURVE_FAMILY_PARTIAL'));
+        : (familyStatus === 'MISSING'
+          ? 'CHINABOND_CURVE_FAMILY_MISSING'
+          : (familyStatus !== 'READY'
+            ? (payload.reason || (familyComplete ? 'CHINABOND_CURVE_SOURCE_DEGRADED' : 'CHINABOND_CURVE_FAMILY_PARTIAL'))
+            : (familyComplete ? null : 'CHINABOND_CURVE_FAMILY_PARTIAL')));
       return createStructuredEvidence({
         status: familyStatus,
         source: 'ChinaBond CCDC public yield curves',
@@ -2063,6 +2091,67 @@ Sharpe(日频,252年化,样本标准差): ${formatMetric(metrics.sharpe?.value)}
 // ============================================================================
 
 // I. 深度微观结构探测器 — 调Worker做数据降维，返回定性信号
+const parseMicrostructurePercent = value => {
+  const match = String(value ?? '').trim().match(/^([+-]?(?:\d+(?:\.\d+)?|\.\d+))%$/);
+  if (!match) return null;
+  const parsed = Number(match[1]);
+  return Number.isFinite(parsed) ? `${parsed.toFixed(2)}%` : null;
+};
+
+const normalizeMicrostructurePayload = payload => {
+  const liquidity = payload?.liquidity || {};
+  const normalizedLiquidity = {};
+  const addLiquidity = (rateKey, changeKey, levelKey) => {
+    const rate = parseStrictMarketNumber(liquidity[rateKey]);
+    const change = parseStrictMarketNumber(liquidity[changeKey]);
+    const level = typeof liquidity[levelKey] === 'string' && !/[\r\n]/.test(liquidity[levelKey])
+      ? liquidity[levelKey].trim()
+      : '';
+    if (rate == null || change == null || !level) return;
+    normalizedLiquidity[rateKey] = rate;
+    normalizedLiquidity[changeKey] = change;
+    normalizedLiquidity[levelKey] = level;
+  };
+  addLiquidity('ON_rate', 'ON_change_bp', 'ON_level');
+  addLiquidity('DR007_proxy_rate', 'DR007_change_bp', 'DR007_proxy_level');
+
+  const repoRates = Object.fromEntries(Object.entries(payload?.repo_rates || {}).flatMap(([key, value]) => {
+    const fields = {
+      current: parseStrictMarketNumber(value?.current),
+      prevClose: parseStrictMarketNumber(value?.prevClose),
+      high: parseStrictMarketNumber(value?.high),
+      low: parseStrictMarketNumber(value?.low),
+      change: parseStrictMarketNumber(value?.change),
+      open: parseStrictMarketNumber(value?.open),
+    };
+    return Object.values(fields).every(Number.isFinite)
+      ? [[key, { name: typeof value?.name === 'string' ? value.name : key, ...fields }]]
+      : [];
+  }));
+
+  const derivatives = Object.fromEntries(Object.entries(payload?.derivatives || {}).flatMap(([key, value]) => {
+    const settlement = parseStrictMarketNumber(value?.settlement);
+    const spotClose = parseStrictMarketNumber(value?.spotClose);
+    const volume = parseStrictMarketNumber(value?.volume);
+    const openInterest = parseStrictMarketNumber(value?.openInterest);
+    const basisPct = parseMicrostructurePercent(value?.basisPct);
+    return [settlement, spotClose, volume, openInterest, basisPct].every(value => value != null)
+      ? [[key, {
+        name: typeof value?.name === 'string' ? value.name : key,
+        settlement, spotClose, basisPct, volume, openInterest,
+      }]]
+      : [];
+  }));
+
+  return {
+    liquidity: normalizedLiquidity,
+    repo_rates: repoRates,
+    derivatives,
+    overall_signal: 'DATA_GAP',
+    signal_detail: 'MISSING_SOURCE_OBSERVED_AT_AND_REPLAY_CONTRACT',
+  };
+};
+
 const handleGetMarketMicrostructure = async (ctx) => {
   const { settings } = ctx;
   const cfUrl = (settings?.cfWorkerUrl || '').trim();
@@ -2080,7 +2169,8 @@ const handleGetMarketMicrostructure = async (ctx) => {
       headers: { Authorization: `Bearer ${workerSecret}`, Accept: 'application/json' },
     });
     if (!res.ok) throw new Error('Worker returned ' + res.status);
-    const data = await res.json();
+    const rawData = await res.json();
+    const data = normalizeMicrostructurePayload(rawData);
 
     // 压缩为精炼文本注入 AI — 只提供原始数据，不做定性判断
     let output = `${formatResultProvenance(RESULT_PROVENANCE.HUMAN_REVIEW)}\n【深度微观结构探测】\n`;
