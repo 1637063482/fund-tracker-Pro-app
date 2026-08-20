@@ -5,7 +5,7 @@
     "surface": "report",
     "title": "Fund Tracker Pro LLM 数据整改再审计（2026-08-14）",
     "description": "以 PortfolioChat 普通投资助手为主验收对象，对 27 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。",
-    "generatedAt": "2026-08-20T06:31:45.298Z",
+    "generatedAt": "2026-08-20T06:37:35.969Z",
     "blocks": [
       {
         "id": "title",
@@ -121,7 +121,7 @@
             "tables_used": [
               "artifact_snapshot.classification_counts"
             ],
-            "executed_at": "2026-08-20T06:31:45.298Z",
+            "executed_at": "2026-08-20T06:37:35.969Z",
             "language": "sql"
           }
         },
@@ -154,7 +154,7 @@
             "tables_used": [
               "artifact_snapshot.status_summary"
             ],
-            "executed_at": "2026-08-20T06:31:45.298Z",
+            "executed_at": "2026-08-20T06:37:35.969Z",
             "language": "sql"
           }
         },
@@ -201,7 +201,7 @@
             "tables_used": [
               "artifact_snapshot.inputs"
             ],
-            "executed_at": "2026-08-20T06:31:45.298Z",
+            "executed_at": "2026-08-20T06:37:35.969Z",
             "language": "sql"
           }
         },
@@ -245,7 +245,7 @@
             "tables_used": [
               "artifact_snapshot.findings"
             ],
-            "executed_at": "2026-08-20T06:31:45.298Z",
+            "executed_at": "2026-08-20T06:37:35.969Z",
             "language": "sql"
           }
         },
@@ -312,7 +312,7 @@
             "tables_used": [
               "artifact_snapshot.batches"
             ],
-            "executed_at": "2026-08-20T06:31:45.298Z",
+            "executed_at": "2026-08-20T06:37:35.969Z",
             "language": "sql"
           }
         },
@@ -359,7 +359,7 @@
             "tables_used": [
               "artifact_snapshot.validations"
             ],
-            "executed_at": "2026-08-20T06:31:45.298Z",
+            "executed_at": "2026-08-20T06:37:35.969Z",
             "language": "sql"
           }
         },
@@ -406,7 +406,7 @@
             "tables_used": [
               "artifact_snapshot.pending_decisions"
             ],
-            "executed_at": "2026-08-20T06:31:45.298Z",
+            "executed_at": "2026-08-20T06:37:35.969Z",
             "language": "sql"
           }
         },
@@ -479,7 +479,7 @@
   },
   "snapshot": {
     "version": 1,
-    "generatedAt": "2026-08-20T06:31:45.298Z",
+    "generatedAt": "2026-08-20T06:37:35.969Z",
     "status": "ready",
     "datasets": {
       "status_summary": [
@@ -533,7 +533,7 @@
         {
           "order": 1,
           "item": "audited HEAD",
-          "value": "ab08bae43c959cf6645b99346356efab23e47173",
+          "value": "4f3da9b3b7271db0a80cce0dabd4885ce6c7a025",
           "note": "生成 artifact 前的已提交代码与文档基线"
         },
         {
@@ -551,7 +551,7 @@
         {
           "order": 4,
           "item": "dirty paths before generation",
-          "value": " M docs/ai/LLM_DATA_REMEDIATION_MATRIX.md |  M docs/ai/LLM_RUNTIME_ACCEPTANCE.md |  M scripts/audit/generate-llm-post-remediation.mjs | ?? fundtracker-draft-backup-2026-08-18.json",
+          "value": "?? fundtracker-draft-backup-2026-08-18.json",
           "note": "产物生成前工作树状态；预期输出 artifacts/llm-data-audit-post-remediation-2026-08-14/artifact.json 与 artifacts/llm-data-audit-post-remediation-2026-08-14/report.html 不计入输入脏路径"
         },
         {
