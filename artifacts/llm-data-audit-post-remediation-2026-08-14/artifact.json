@@ -5,7 +5,7 @@
     "surface": "report",
     "title": "Fund Tracker Pro LLM 数据整改再审计（2026-08-14）",
     "description": "以 PortfolioChat 普通投资助手为主验收对象，对 27 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。",
-    "generatedAt": "2026-08-20T06:48:28.759Z",
+    "generatedAt": "2026-08-20T07:34:16.774Z",
     "blocks": [
       {
         "id": "title",
@@ -15,7 +15,7 @@
       {
         "id": "technical_summary",
         "type": "markdown",
-        "body": "## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n27 项发现的分类仍为 **24 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。其中包含 2026-08-12 修订基线的 23 项，以及本轮沿实际注入链路发现的 4 项确定性代码发现；24 项代码缺陷均已在代码边界关闭或安全禁用；全量 **96 files / 570 tests passed / 1 skipped**、生产构建以及两类 LLM ESLint 差异门禁通过；CCDC 官方源 live 测试 **5/5**。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore、CCDC Worker 部署和许可审查均未完成；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。"
+        "body": "## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n27 项发现的分类仍为 **24 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。其中包含 2026-08-12 修订基线的 23 项，以及本轮沿实际注入链路发现的 4 项确定性代码发现；24 项代码缺陷均已在代码边界关闭或安全禁用；全量 **97 files / 574 tests passed / 1 skipped**、生产构建以及两类 LLM ESLint 差异门禁通过；CCDC 官方源 live 测试 **5/5**。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore、CCDC Worker 部署和许可审查均未完成；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。"
       },
       {
         "id": "status_heading",
@@ -65,7 +65,7 @@
       {
         "id": "validation_heading",
         "type": "markdown",
-        "body": "## 自动化门禁全部通过；全仓 lint 仍是明确记录的旧基线\n\nVitest（96 files / 570 passed / 1 skipped）、Vite、file+rule 和 diff-aware 四个本批门禁已通过；CCDC 官方源 live 测试为 5/5。全仓 ESLint 的 477 errors / 8 warnings 没有被包装成成功；本批用固定基线防止新增错误，也禁止用修复旧错误抵消新错误。"
+        "body": "## 自动化门禁全部通过；全仓 lint 仍是明确记录的旧基线\n\nVitest（97 files / 574 passed / 1 skipped）、Vite、file+rule 和 diff-aware 四个本批门禁已通过；CCDC 官方源 live 测试为 5/5。全仓 ESLint 的 478 errors / 8 warnings 没有被包装成成功；本批用固定基线防止新增错误，也禁止用修复旧错误抵消新错误。"
       },
       {
         "id": "validation_table_block",
@@ -85,7 +85,7 @@
       {
         "id": "methodology",
         "type": "markdown",
-        "body": "## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 96 文件串行测试、生产构建和两种 ESLint 差异门禁；另运行 CCDC 官方源 live 测试 5/5。\n\n本报告仅绘制 27 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。`CLOSED`、`SAFE_DISABLED`、`PENDING` 和残余风险的差异仍以精确表格为准，避免造成“24 项能力已恢复”的误读。"
+        "body": "## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 97 文件串行测试、生产构建和两种 ESLint 差异门禁；另运行 CCDC 官方源 live 测试 5/5。\n\n本报告仅绘制 27 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。`CLOSED`、`SAFE_DISABLED`、`PENDING` 和残余风险的差异仍以精确表格为准，避免造成“24 项能力已恢复”的误读。"
       },
       {
         "id": "limitations",
@@ -121,7 +121,7 @@
             "tables_used": [
               "artifact_snapshot.classification_counts"
             ],
-            "executed_at": "2026-08-20T06:48:28.759Z",
+            "executed_at": "2026-08-20T07:34:16.774Z",
             "language": "sql"
           }
         },
@@ -154,7 +154,7 @@
             "tables_used": [
               "artifact_snapshot.status_summary"
             ],
-            "executed_at": "2026-08-20T06:48:28.759Z",
+            "executed_at": "2026-08-20T07:34:16.774Z",
             "language": "sql"
           }
         },
@@ -201,7 +201,7 @@
             "tables_used": [
               "artifact_snapshot.inputs"
             ],
-            "executed_at": "2026-08-20T06:48:28.759Z",
+            "executed_at": "2026-08-20T07:34:16.774Z",
             "language": "sql"
           }
         },
@@ -245,7 +245,7 @@
             "tables_used": [
               "artifact_snapshot.findings"
             ],
-            "executed_at": "2026-08-20T06:48:28.759Z",
+            "executed_at": "2026-08-20T07:34:16.774Z",
             "language": "sql"
           }
         },
@@ -312,7 +312,7 @@
             "tables_used": [
               "artifact_snapshot.batches"
             ],
-            "executed_at": "2026-08-20T06:48:28.759Z",
+            "executed_at": "2026-08-20T07:34:16.774Z",
             "language": "sql"
           }
         },
@@ -359,7 +359,7 @@
             "tables_used": [
               "artifact_snapshot.validations"
             ],
-            "executed_at": "2026-08-20T06:48:28.759Z",
+            "executed_at": "2026-08-20T07:34:16.774Z",
             "language": "sql"
           }
         },
@@ -406,7 +406,7 @@
             "tables_used": [
               "artifact_snapshot.pending_decisions"
             ],
-            "executed_at": "2026-08-20T06:48:28.759Z",
+            "executed_at": "2026-08-20T07:34:16.774Z",
             "language": "sql"
           }
         },
@@ -479,7 +479,7 @@
   },
   "snapshot": {
     "version": 1,
-    "generatedAt": "2026-08-20T06:48:28.759Z",
+    "generatedAt": "2026-08-20T07:34:16.774Z",
     "status": "ready",
     "datasets": {
       "status_summary": [
@@ -533,7 +533,7 @@
         {
           "order": 1,
           "item": "audited HEAD",
-          "value": "9b49bfb2f69343e159bac5e050d65c2918ccc62f",
+          "value": "ffb5b97b2213fade47978d10dd10033ec5350eef",
           "note": "生成 artifact 前的已提交代码与文档基线"
         },
         {
@@ -967,35 +967,35 @@
           "gate": "Vitest 全量分组串行",
           "command": "rtk npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent",
           "result": "PASS",
-          "evidence": "96 files / 570 tests passed / 1 skipped；Windows 分组串行完成；仅有既知 jsdom window.scrollTo 环境提示"
+          "evidence": "97 files / 574 tests passed / 1 skipped；Windows 分组串行完成；仅有既知 jsdom window.scrollTo 环境提示"
         },
         {
           "order": 2,
           "gate": "Vite 生产构建",
           "command": "rtk npm run build",
           "result": "PASS",
-          "evidence": "1871 modules；仅 >500 kB chunk 提示"
+          "evidence": "1872 modules；仅 >500 kB chunk 提示"
         },
         {
           "order": 3,
           "gate": "LLM file+rule ESLint",
           "command": "rtk npm run lint:llm:regression",
           "result": "PASS",
-          "evidence": "6 files / 14 errors / 0 warnings；均未超过固定基线"
+          "evidence": "6 files / 14 errors / 0 warnings / newFiles=10；均未超过固定基线"
         },
         {
           "order": 4,
           "gate": "LLM diff-aware ESLint",
           "command": "rtk npm run lint:llm:diff -- --base d321069",
           "result": "PASS",
-          "evidence": "37 changed files / 0 added-line errors"
+          "evidence": "38 changed files / 0 added-line errors"
         },
         {
           "order": 5,
           "gate": "全仓 ESLint",
           "command": "rtk npm run lint",
           "result": "BASELINE_NONZERO",
-          "evidence": "477 errors / 8 warnings；包含生成产物、临时补丁脚本和历史源码，不作为本批新增回归"
+          "evidence": "478 errors / 8 warnings；包含生成产物、临时补丁脚本和历史源码，不作为本批新增回归"
         },
         {
           "order": 6,
