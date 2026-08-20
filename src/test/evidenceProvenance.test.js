@@ -126,6 +126,22 @@ describe('evidence provenance', () => {
           ? { ok: true, text: async () => JSON.stringify({ contents: 'DATE,OPEN,HIGH,LOW,CLOSE\n2026-08-12,16,17,15,16.8' }) }
           : { ok: false, status: 502 };
       }
+      if (decodedUrl.includes('query.sse.com.cn')) {
+        return url.includes('allorigins.win')
+          ? { ok: true, text: async () => JSON.stringify({ contents: 'jsonpNorthbound({"result":[{"totalVolume":"689.38","totalAmount":"1,551.63","tradeDate":"20260820"}]})' }) }
+          : { ok: false, status: 502 };
+      }
+      if (decodedUrl.includes('www.szse.cn/api/report/ShowReport/data')) {
+        return url.includes('allorigins.win')
+          ? { ok: true, json: async () => ({ contents: JSON.stringify([{
+            metadata: { catalogid: 'SGT_SGTJYRB', subname: '2026-08-20', tabkey: 'tab1' },
+            data: [
+              { label: '当日交易总额（亿元人民币）', total: '1,733.02' },
+              { label: '当日交易总笔数（万笔）', total: '785.61' },
+            ],
+          }]) }) }
+          : { ok: false, status: 502 };
+      }
       return { ok: false, status: 404 };
     });
 
@@ -135,7 +151,8 @@ describe('evidence provenance', () => {
 
     expect(result.evidence.some(item => item.data?.code === 'IXIC')).toBe(true);
     expect(result.lines.some(line => line.includes('VIX_DAILY_CLOSE'))).toBe(true);
-    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect(result.evidence.some(item => item.data?.metric === 'NORTHBOUND_DAILY_TURNOVER')).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(8);
     expect(fetchImpl.mock.calls.every(([url]) => !url.startsWith('https://qt.gtimg.cn/'))).toBe(true);
   });
 });

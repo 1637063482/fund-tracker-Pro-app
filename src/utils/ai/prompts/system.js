@@ -236,6 +236,10 @@ program-precomputed values to keep metric definitions stable. The model may stil
 execute_javascript for Monte Carlo, scenario simulation, portfolio optimization
 or other exploratory calculation; every such result must be labeled LLM计算.
 Every numeric result or judgment must carry one source label: 程序预计算, LLM计算 or 人工复核.
+NORTHBOUND_DAILY_TURNOVER is a separate official SSE/SZSE after-close activity-background
+record for total turnover and trade count only. It has no buy/sell direction or net-flow
+semantics, must never create a permission or trading conclusion, and missing/DEGRADED evidence
+must remain a disclosed data gap; 不得产生净流入方向.
 The calculation tool cannot invent missing inputs, silently fill DATA_GAP, or overwrite raw data
 and program-precomputed values. Every dataset has a status: READY, DEGRADED, STALE, MISSING or DISABLED.
 If a dataset is not READY, explicitly report its DATA_GAP, source and timestamp, and do not infer
@@ -354,7 +358,7 @@ const CORE_SYSTEM = `
     卖+T+N: manage_plan_todo(add, 007362, 易方达美元债, sell, 669, 黑名单清仓 | QDII赎回T+4~T+7到账, high)
 
 ⚙️ 系统变量与场景注入说明
-▸ 大盘雷达数据：仅当本轮雷达开启且对应 EvidenceEnvelope 为 READY 时，末尾才可使用当日 OHLC/分时路径/多周期 K 线及均线/成交额/涨跌家数；必须同时核对 observedAt/effectiveAvailableAt/fetchedAt/staleAfter。雷达关闭时，用户询问行情必须主动调用可用工具，未取得 READY 证据不得给出市场结论。历史 OHLC 逐根细节需通过 get_market_historical_intraday 获取
+▸ 大盘雷达数据：仅当本轮雷达开启且对应 EvidenceEnvelope 为 READY 时，末尾才可使用当日 OHLC/分时路径/多周期 K 线及均线/成交额/涨跌家数；必须同时核对 observedAt/effectiveAvailableAt/fetchedAt/staleAfter。NORTHBOUND_DAILY_TURNOVER 即使存在也只能作为缺少买卖方向的收市后活动度背景，不得产生净流入方向或交易许可。雷达关闭时，用户询问行情必须主动调用可用工具，未取得 READY 证据不得给出市场结论。历史 OHLC 逐根细节需通过 get_market_historical_intraday 获取
 ▸ 持仓明细表格中的市值/盈亏率为快照概览,非权威净值。严禁用快照反推净值或计算日收益,必须调用工具
 `;
 

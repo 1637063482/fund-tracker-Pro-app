@@ -10,6 +10,36 @@ import {
 import { validateEvidenceEnvelope } from '../utils/ai/evidence/normalize';
 
 describe('market snapshot evidence', () => {
+  it('keeps official Northbound turnover as an activity dataset separate from net-flow evidence', () => {
+    const snapshot = {
+      fetchStartedAt: '2026-08-20T08:00:00.000Z',
+      datasets: {
+        northbound: createDatasetStatus('MISSING', {
+          source: 'Eastmoney', sourceUrl: 'https://push2delay.eastmoney.com/',
+          fetchedAt: '2026-08-20T08:00:00.000Z', reason: 'MISSING_UNVERIFIED_FIELD_SEMANTICS',
+        }),
+        northboundDailyTurnover: createDatasetStatus('DEGRADED', {
+          source: 'SSE/SZSE official daily reports',
+          sourceUrl: 'https://query.sse.com.cn/sseQuery/commonSoaQuery.do',
+          fetchedAt: '2026-08-20T08:00:00.000Z', effectiveAvailableAt: '2026-08-20T08:00:00.000Z',
+          staleAfter: '2026-08-21T20:00:00.000Z',
+          values: { metric: 'NORTHBOUND_DAILY_TURNOVER', buyAmount: null, sellAmount: null, netFlow: null },
+        }),
+      },
+    };
+
+    const activity = buildQuantitativeEvidenceEnvelopes(snapshot)
+      .find(item => item.data?.dataset === 'northboundDailyTurnover');
+    const flow = buildQuantitativeEvidenceEnvelopes(snapshot)
+      .find(item => item.data?.dataset === 'northbound');
+
+    expect(activity).toMatchObject({
+      status: 'DEGRADED', unit: 'CNY_YI_AND_WAN_TRADES', grain: 'northbound_daily_turnover',
+      data: { values: { metric: 'NORTHBOUND_DAILY_TURNOVER', netFlow: null } },
+    });
+    expect(flow).toMatchObject({ unit: 'CNY_YI', grain: 'northbound_daily_flow', status: 'MISSING' });
+  });
+
   it('builds and serializes one valid envelope per injected dataset', () => {
     const snapshot = {
       schemaVersion: 'quantitative_snapshot.v2',

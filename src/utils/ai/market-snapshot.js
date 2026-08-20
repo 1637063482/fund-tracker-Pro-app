@@ -778,11 +778,13 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
   const evidenceType = isMarketObservation ? 'MARKET_OBSERVATION' : 'NUMERIC';
   const unitByDataset = {
     market: 'declared_per_field', turnover: 'declared_per_field', northbound: 'CNY_YI',
+    northboundDailyTurnover: 'CNY_YI_AND_WAN_TRADES',
     macro: 'declared_per_indicator', sectorFlow: 'CNY_YI_AND_PERCENT',
   };
   const grainByDataset = {
     market: 'multi_asset_quote_snapshot', turnover: 'market_daily_turnover',
-    northbound: 'northbound_daily_flow', macro: 'monthly_macro_indicator', sectorFlow: 'intraday_sector_flow',
+    northbound: 'northbound_daily_flow', northboundDailyTurnover: 'northbound_daily_turnover',
+    macro: 'monthly_macro_indicator', sectorFlow: 'intraday_sector_flow',
   };
   const missingObservedAt = !observedAt && dataset.status === 'READY';
   const missingFreshness = dataset.status === 'READY'

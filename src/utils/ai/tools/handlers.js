@@ -1426,7 +1426,7 @@ const handleGetCrossAssetData = async (ctx) => {
       }));
     }
     return {
-      output: `【国内跨资产宏观快照】\n${parts.join('\n')}\n\n📌 USD/CNY↑=人民币贬值 | 铜↑=复苏 | 原油↑=通胀 | 黄金↑=避险\n👉 隔夜外盘仅以当前上下文实际附带的 EvidenceEnvelope 为准；本工具不提供 VIX。`,
+      output: `【国内跨资产宏观快照】\n${parts.join('\n')}\n\n📌 USD/CNY↑=人民币贬值 | 铜↑=复苏 | 原油↑=通胀 | 黄金↑=避险\n👉 隔夜外盘仅以当前上下文实际附带的 EvidenceEnvelope 为准；本工具不提供 VIX；若附带 NORTHBOUND_DAILY_TURNOVER，只能作为官方收市后总成交额/总笔数的活动度背景，买卖方向=缺失，不得产生净流入方向或交易许可。`,
       pendingActions: [], evidence,
     };
   } catch (e) {

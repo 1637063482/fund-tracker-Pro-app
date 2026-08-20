@@ -8,7 +8,44 @@ Runtime state: MISSING_UNVERIFIED_FIELD_SEMANTICS
 
 Research date: 2026-08-20
 
-结论：本次核查没有找到同时满足“公开稳定机器端点、可通过项目代理/Worker 访问、字段与时间语义完整、允许本产品衍生使用”的免费北向净流入替代。因此不解除 `f136`–`f140` 的禁用，不写业务接入；运行时继续不映射、不注入、不用于方向判断。
+## 2026-08-20 verified public daily-turnover candidate
+
+The original `f136`-`f140` decision remains unchanged: no public source verified here provides a licensed, timestamped Northbound buy/sell/net-flow contract. A separate activity-only product is now technically reproducible from official exchange endpoints and must not be mapped to those fields.
+
+### SSE (Shanghai Northbound daily report)
+
+- Official page: <https://www.sse.com.cn/services/hkexsc/hgtscsj/hgtcjgk/>
+- Official page script: <https://www.sse.com.cn/xhtml/home/2021public/querySearch/search_southboundStock_2021.js>
+- Request: `GET` (the page script uses JSONP `POST`) to `https://query.sse.com.cn/sseQuery/commonSoaQuery.do` with `jsonCallBack`, `sqlId=FW_HGTZL_HGTSCSJ_HGTCJGK_MRTJ`, `tradeDate=YYYYMMDD`, `type=inParams`, and `isPagination=false`.
+- Verified response for `tradeDate=20260819`: JSONP `result[0]` contained `tradeDate=20260819`, `totalAmount=1,551.63` (CNY 亿元), `totalVolume=689.38` (万笔), and `etfTotalAmount=29.12` (CNY 亿元).
+- The source has no Northbound buy amount, sell amount, or net-flow field. The endpoint returned HTTP 200 but no `Access-Control-Allow-Origin` header in the direct check; the app must use the existing proxy rotation and parse the JSONP body.
+
+### SZSE (Shenzhen Northbound daily report)
+
+- Official page: <https://www.szse.cn/szhk/szhktradeinfo/szdaily/>
+- Request: `GET` to `https://www.szse.cn/api/report/ShowReport/data` with `SHOWTYPE=JSON`, `CATALOGID=SGT_SGTJYRB`, `TABKEY=tab1`, and `txtDate=YYYY-MM-DD`.
+- Verified responses: `2026-08-19` returned `当日交易总额（亿元人民币）=1,733.02`, `当日交易总笔数（万笔）=785.61`, and ETF total `26.99`; `2026-08-20` was also returned by the public endpoint. The response is JSON and returned `Access-Control-Allow-Origin: *` in the direct check, but the app still routes through its proxy fallback for a uniform runtime contract.
+- The Northbound report exposes total turnover/trade count and ETF total, not Northbound buy/sell amounts. Therefore it cannot produce a net-flow direction or permission signal.
+
+### Separate structured evidence contract
+
+`NORTHBOUND_DAILY_TURNOVER` is an independent structured evidence envelope:
+
+| Field | Contract |
+|---|---|
+| `sourceUrl` / `sourceUrls` | The official SSE/SZSE endpoint templates above; proxy URL is not the source identity |
+| `data.observationDate` | Exchange trading date returned by the source; SH and SZ records must agree |
+| `data.markets` | `SH`/`SZ` records containing `turnoverYi` and `tradeCountWan` only |
+| `observedAt` | `null`; the public pages do not prove a publication/observation clock time |
+| `effectiveAvailableAt` | Application fetch completion time, only an availability lower bound |
+| `fetchedAt` / `staleAfter` | Proxy fetch time and a bounded 36-hour freshness window |
+| `unit` / `grain` | `CNY_YI_AND_WAN_TRADES` / `northbound_daily_turnover` |
+| `status` | At most `DEGRADED` while `observedAt` is unproven; `MISSING` for empty, malformed, future, mismatched, or proxy-failed data |
+| `licenseReview` / usage | `PENDING` / activity background only; never a trading permission |
+
+The parser rejects invalid JSON/JSONP, invalid or future dates, non-finite/negative numbers, duplicate required labels, and partial required-field payloads. Missing SH or SZ data remains degraded/missing; no numeric placeholder is emitted. This candidate does not relax the `f136`-`f140` `MISSING_UNVERIFIED_FIELD_SEMANTICS` gate, and production provider/browser/Worker acceptance and license review remain pending.
+
+结论：本次核查没有找到同时满足“公开稳定机器端点、可通过项目代理/Worker 访问、字段与时间语义完整、允许本产品衍生使用”的免费北向净流入替代。因此不解除 `f136`–`f140` 的禁用；仅接入独立的 `NORTHBOUND_DAILY_TURNOVER` 活动度背景，运行时不将其映射为净流入、不用于方向判断或交易许可。
 
 ## 官方证据
 
