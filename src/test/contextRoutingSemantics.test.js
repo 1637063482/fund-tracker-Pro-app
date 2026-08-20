@@ -147,6 +147,15 @@ describe('context routing semantics', () => {
     expect(wrapper).toContain('MODEL_HISTORY_NOT_CURRENT_FACT');
   });
 
+  it('uses the normalized target rate that the portfolio derivation used', () => {
+    const wrapper = buildLatestStateWrapper(
+      '', '', { ...stats, alpha: 0.03, targetAnnualRate: 5 },
+      { idleFunds: 0, targetAnnualRate: '0' }, '', '', '', '检查组合',
+    );
+
+    expect(wrapper).toContain('基准年化: 5%');
+  });
+
   it('keeps pure mode free of prefetch data while requiring tools for an explicit market question', async () => {
     const fetchSpy = vi.fn().mockResolvedValue({
       ok: true,

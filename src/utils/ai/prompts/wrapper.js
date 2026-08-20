@@ -21,7 +21,10 @@ export const buildLatestStateWrapper = (
   activeFundsDetailCompact, todosContext, alertsText, newMessage
 ) => {
   const idleFunds = Number(settings.idleFunds) || 0;
-  const targetRate = settings.targetAnnualRate || 5;
+  // 优先使用组合派生层已经归一化的基准，避免原始设置类型/默认值与 Alpha 不一致。
+  const targetRate = Number(portfolioStats.targetAnnualRate)
+    || Number(settings.targetAnnualRate)
+    || 5;
 
   return `
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

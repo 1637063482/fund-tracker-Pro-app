@@ -139,4 +139,60 @@ describe('AI context freshness', () => {
     expect(cache.freshnessByDomain.nav.source).toBe('verified');
     clearDataCache();
   });
+
+  it('does not count manual valuations in the NAV coverage denominator', () => {
+    clearDataCache();
+    const cache = getDataCache({
+      totalCurrentValue: 200,
+      computedFundsWithMetrics: [
+        { mode: 'manual', currentValue: 100, fundCode: 'manual-1' },
+        {
+          mode: 'auto',
+          currentValue: 100,
+          fundCode: '000001',
+          shares: 10,
+          navEvidence: {
+            source: 'verified',
+            sourceDate: '2026-08-19',
+            observedAt: '2026-08-19T07:00:00.000Z',
+            fetchedAt: '2026-08-19T07:01:00.000Z',
+            effectiveAvailableAt: '2026-08-19T07:01:00.000Z',
+            staleAfter: '2026-12-31T07:00:00.000Z',
+          },
+        },
+      ],
+    }, { idleFunds: 0, targetAnnualRate: 5 });
+
+    expect(cache.freshnessByDomain.nav).toMatchObject({ status: 'READY', coverage: 1 });
+    expect(cache.freshnessByDomain.portfolioNavSnapshot).toMatchObject({ status: 'READY', coverage: 1 });
+    clearDataCache();
+  });
+
+  it('keeps a zero-valued auto holding in the NAV coverage denominator', () => {
+    clearDataCache();
+    const cache = getDataCache({
+      totalCurrentValue: 100,
+      computedFundsWithMetrics: [
+        { mode: 'auto', currentValue: 0, fundCode: '000002', shares: 10, navEvidence: null },
+        {
+          mode: 'auto',
+          currentValue: 100,
+          fundCode: '000001',
+          shares: 10,
+          navEvidence: {
+            source: 'verified',
+            sourceDate: '2026-08-19',
+            observedAt: '2026-08-19T07:00:00.000Z',
+            fetchedAt: '2026-08-19T07:01:00.000Z',
+            effectiveAvailableAt: '2026-08-19T07:01:00.000Z',
+            staleAfter: '2026-12-31T07:00:00.000Z',
+          },
+        },
+      ],
+    }, { idleFunds: 0, targetAnnualRate: 5 });
+
+    expect(cache.freshnessByDomain.nav).toMatchObject({ status: 'DEGRADED', coverage: 0.5 });
+    expect(cache.freshnessByDomain.nav.qualityFlags).toContain('PARTIAL_FUND_COVERAGE');
+    clearDataCache();
+  });
 });

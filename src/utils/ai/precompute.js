@@ -13,9 +13,17 @@ let _cache = null;
 export const getDataCache = (portfolioStats, settings) => {
   const currentDate = new Date().toDateString();
   const currentValue = portfolioStats.totalCurrentValue || 0;
-  const activeFunds = portfolioStats.computedFundsWithMetrics?.filter(f => f.currentValue > 0 && !f.isArchived) || [];
-  const fundCount = activeFunds.length;
-  const allNavEvidence = activeFunds.map(fund => fund.navEvidence).filter(Boolean);
+  const allFunds = portfolioStats.computedFundsWithMetrics || [];
+  const activeFunds = allFunds.filter(f => f.currentValue > 0 && !f.isArchived);
+  // NAV 覆盖率只针对需要单位净值的持仓；手工估值不应污染 NAV 分母，
+  // 零市值但仍有份额的自动持仓也必须保留在缺失证据的覆盖统计中。
+  const navTrackedFunds = allFunds.filter(f => (
+    !f.isArchived
+    && (f.mode === 'auto' || Boolean(f.navEvidence))
+    && (Number(f.currentValue) > 0 || Number(f.shares) > 0)
+  ));
+  const fundCount = navTrackedFunds.length;
+  const allNavEvidence = navTrackedFunds.map(fund => fund.navEvidence).filter(Boolean);
   const navEvidence = allNavEvidence.filter(item => (
     item?.sourceDate
     && item?.observedAt
