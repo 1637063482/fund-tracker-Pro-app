@@ -1,0 +1,124 @@
+// Cboe VIX 日收盘背景证据与隔夜雷达注入合同测试
+import { describe, expect, it, vi } from 'vitest';
+
+// ---
+import * as orchestrator from '../utils/ai/orchestrator';
+
+const CBOE_VIX_HISTORY_URL = 'https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv';
+const VALID_CSV = [
+  'DATE,OPEN,HIGH,LOW,CLOSE',
+  '2026-08-11,16.10,16.50,15.80,16.20',
+  '2026-08-12,16.20,17.00,16.00,16.80',
+].join('\n');
+
+const tencentQuote = () => {
+  const fields = Array(33).fill('');
+  fields[1] = 'NASDAQ';
+  fields[2] = 'IXIC';
+  fields[3] = '22000.5';
+  fields[32] = '1.25';
+  return `v_usIXIC="${fields.join('~')}";`;
+};
+
+describe('Cboe VIX daily-close overnight evidence', () => {
+  it('parses the latest valid Cboe close as degraded background, never realtime VIX', () => {
+    const result = orchestrator.buildVixDailyCloseEvidence(
+      VALID_CSV,
+      '2026-08-13T07:00:00.000Z',
+      CBOE_VIX_HISTORY_URL,
+      '2026-08-13T08:00:00.000Z',
+    );
+
+    expect(result.lines).toHaveLength(1);
+    expect(result.lines[0]).toContain('VIX_DAILY_CLOSE');
+    expect(result.lines[0]).toContain('observationDate=2026-08-12');
+    expect(result.lines[0]).toContain('close=16.8');
+    expect(result.lines[0]).toContain('非实时');
+    expect(result.lines[0]).toContain('licenseReview=PENDING');
+    expect(result.lines[0]).not.toContain('实时 VIX');
+    expect(result.lines[0]).toContain('不触发交易许可');
+    expect(result.lines[0]).toContain(CBOE_VIX_HISTORY_URL);
+    expect(result.evidence[0]).toMatchObject({
+      status: 'DEGRADED', evidenceType: 'NUMERIC', observedAt: null,
+      fetchedAt: '2026-08-13T07:00:00.000Z', reason: 'MISSING_OBSERVATION_TIME',
+      sourceUrl: CBOE_VIX_HISTORY_URL,
+      data: {
+        metric: 'VIX_DAILY_CLOSE', observationDate: '2026-08-12', asOfDate: '2026-08-12', close: 16.8,
+      },
+      qualityFlags: expect.arrayContaining(['MISSING_OBSERVATION_TIME', 'LICENSE_REVIEW_PENDING']),
+    });
+    expect(result.evidence[0].status).not.toBe('READY');
+  });
+
+  it('accepts the official Cboe MM/DD/YYYY date format only after strict round-trip normalization', () => {
+    const result = orchestrator.buildVixDailyCloseEvidence([
+      'DATE,OPEN,HIGH,LOW,CLOSE',
+      '08/11/2026,16.10,16.50,15.80,16.20',
+      '08/12/2026,16.20,17.00,16.00,16.80',
+    ].join('\n'), '2026-08-13T07:00:00.000Z', CBOE_VIX_HISTORY_URL, '2026-08-13T08:00:00.000Z');
+
+    expect(result.evidence[0].data).toMatchObject({
+      observationDate: '2026-08-12', asOfDate: '2026-08-12', close: 16.8,
+    });
+    expect(result.evidence[0].status).toBe('DEGRADED');
+  });
+
+  it.each([
+    ['empty source', '', 'CBOE_VIX_EMPTY_SOURCE'],
+    ['wrong header', 'DATE,OPEN,HIGH,LOW,VALUE\n2026-08-12,16,17,15,16.8', 'CBOE_VIX_HEADER_INVALID'],
+    ['invalid date', 'DATE,OPEN,HIGH,LOW,CLOSE\n2026-02-30,16,17,15,16.8', 'CBOE_VIX_DATE_INVALID'],
+    ['invalid numeric', 'DATE,OPEN,HIGH,LOW,CLOSE\n2026-08-12,16,17,15,16.8x', 'CBOE_VIX_NUMERIC_INVALID'],
+  ])('fails closed for %s', (_name, csv, reason) => {
+    const result = orchestrator.buildVixDailyCloseEvidence(
+      csv,
+      '2026-08-13T07:00:00.000Z',
+      CBOE_VIX_HISTORY_URL,
+      '2026-08-13T08:00:00.000Z',
+    );
+
+    expect(result.lines).toEqual([]);
+    expect(result.evidence[0]).toMatchObject({ status: 'MISSING', reason, sourceUrl: CBOE_VIX_HISTORY_URL });
+    expect(result.evidence[0].status).not.toBe('READY');
+  });
+
+  it('rejects duplicate dates and future dates without selecting them as a READY close', () => {
+    const duplicate = orchestrator.buildVixDailyCloseEvidence([
+      'DATE,OPEN,HIGH,LOW,CLOSE',
+      '2026-08-12,16,17,15,16.8',
+      '2026-08-12,16,17,15,16.9',
+    ].join('\n'), '2026-08-13T07:00:00.000Z', CBOE_VIX_HISTORY_URL, '2026-08-13T08:00:00.000Z');
+    expect(duplicate.lines).toEqual([]);
+    expect(duplicate.evidence[0]).toMatchObject({ status: 'MISSING', reason: 'CBOE_VIX_DUPLICATE_DATE' });
+
+    const future = orchestrator.buildVixDailyCloseEvidence([
+      'DATE,OPEN,HIGH,LOW,CLOSE',
+      '2026-08-12,16,17,15,16.8',
+      '2026-08-14,17,18,16,17.4',
+    ].join('\n'), '2026-08-13T07:00:00.000Z', CBOE_VIX_HISTORY_URL, '2026-08-13T08:00:00.000Z');
+    expect(future.lines[0]).toContain('observationDate=2026-08-12');
+    expect(future.evidence[0]).toMatchObject({ status: 'DEGRADED', reason: 'CBOE_VIX_FUTURE_DATE_REJECTED' });
+    expect(future.evidence[0].qualityFlags).toContain('FUTURE_DATE_REJECTED');
+    expect(future.evidence[0].status).not.toBe('READY');
+  });
+
+  it('keeps existing US index evidence and rotates the Cboe request through the next proxy', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce({ ok: true, text: async () => tencentQuote() })
+      .mockResolvedValueOnce({ ok: false, status: 502 })
+      .mockResolvedValueOnce({ ok: true, text: async () => JSON.stringify({ contents: VALID_CSV }) });
+
+    const result = await orchestrator.fetchOvernightMarketEvidence(
+      { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url={{url}}' },
+      undefined,
+      fetchImpl,
+      '2026-08-13T08:00:00.000Z',
+    );
+
+    expect(result.lines.some(line => line.includes('NASDAQ'))).toBe(true);
+    expect(result.lines.some(line => line.includes('VIX_DAILY_CLOSE'))).toBe(true);
+    expect(result.evidence.some(item => item.data?.metric === 'VIX_DAILY_CLOSE')).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(fetchImpl.mock.calls.every(([url]) => !url.startsWith(CBOE_VIX_HISTORY_URL))).toBe(true);
+    expect(fetchImpl.mock.calls[2][0]).toContain('allorigins.win');
+  });
+});

@@ -114,19 +114,28 @@ describe('evidence provenance', () => {
     fields[1] = '纳斯达克';
     fields[2] = 'IXIC';
     fields[3] = '22000.5';
-    const fetchImpl = vi.fn()
-      .mockResolvedValueOnce({ ok: false, status: 502 })
-      .mockResolvedValueOnce({
-        ok: true,
-        text: async () => JSON.stringify({ contents: `v_usIXIC="${fields.join('~')}";` }),
-      });
+    const fetchImpl = vi.fn(async url => {
+      const decodedUrl = decodeURIComponent(url);
+      if (decodedUrl.includes('qt.gtimg.cn')) {
+        return url.includes('allorigins.win')
+          ? { ok: true, text: async () => JSON.stringify({ contents: `v_usIXIC="${fields.join('~')}";` }) }
+          : { ok: false, status: 502 };
+      }
+      if (decodedUrl.includes('cdn.cboe.com')) {
+        return url.includes('allorigins.win')
+          ? { ok: true, text: async () => JSON.stringify({ contents: 'DATE,OPEN,HIGH,LOW,CLOSE\n2026-08-12,16,17,15,16.8' }) }
+          : { ok: false, status: 502 };
+      }
+      return { ok: false, status: 404 };
+    });
 
     const result = await fetchOvernightMarketEvidence({
       proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url={{url}}',
     }, undefined, fetchImpl);
 
-    expect(result.lines).toHaveLength(1);
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(result.evidence.some(item => item.data?.code === 'IXIC')).toBe(true);
+    expect(result.lines.some(line => line.includes('VIX_DAILY_CLOSE'))).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
     expect(fetchImpl.mock.calls.every(([url]) => !url.startsWith('https://qt.gtimg.cn/'))).toBe(true);
   });
 });

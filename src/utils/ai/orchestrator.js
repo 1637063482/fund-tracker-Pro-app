@@ -24,6 +24,157 @@ import { fetchTextWithProxyFallback } from './proxy';
 import { parseStrictMarketNumber } from './market-data';
 
 const OVERNIGHT_SOURCE_URL = 'https://qt.gtimg.cn/q=us.IXIC,us.INX,us.DJI';
+export const CBOE_VIX_HISTORY_URL = 'https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv';
+
+const CBOE_VIX_HEADERS = ['DATE', 'OPEN', 'HIGH', 'LOW', 'CLOSE'];
+
+const parseCsvLine = line => {
+  const cells = [];
+  let value = '';
+  let quoted = false;
+  for (let index = 0; index < line.length; index += 1) {
+    const character = line[index];
+    if (character === '"') {
+      if (quoted && line[index + 1] === '"') {
+        value += '"';
+        index += 1;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (character === ',' && !quoted) {
+      cells.push(value.trim());
+      value = '';
+    } else {
+      value += character;
+    }
+  }
+  if (quoted) return null;
+  cells.push(value.trim());
+  return cells;
+};
+
+const parseCboeDate = value => {
+  const date = String(value ?? '').trim();
+  let year;
+  let month;
+  let day;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    [year, month, day] = date.split('-').map(Number);
+  } else if (/^\d{2}\/\d{2}\/\d{4}$/.test(date)) {
+    [month, day, year] = date.split('/').map(Number);
+  } else {
+    return null;
+  }
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    Number.isNaN(parsed.getTime())
+    || parsed.getUTCFullYear() !== year
+    || parsed.getUTCMonth() !== month - 1
+    || parsed.getUTCDate() !== day
+  ) return null;
+  return parsed.toISOString().slice(0, 10);
+};
+
+const buildMissingVixDailyCloseEvidence = (fetchedAt, sourceUrl, reason) => ({
+  lines: [],
+  evidence: [createStructuredEvidence({
+    status: 'MISSING', source: 'Cboe VIX daily close history', sourceKind: 'EXTERNAL', sourceUrl,
+    provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: null, rawOrDerived: 'RAW', reason,
+    data: {
+      metric: 'VIX_DAILY_CLOSE', symbol: 'VIX', observationDate: null, asOfDate: null,
+      close: null, licenseReview: 'PENDING',
+    },
+    evidenceType: 'NUMERIC', unit: 'VIX_INDEX_POINTS', grain: 'vix_daily_close',
+    qualityFlags: [reason, 'LICENSE_REVIEW_PENDING'],
+  })],
+});
+
+const chooseVixParseReason = qualityFlags => {
+  const reasonByFlag = [
+    ['FUTURE_DATE_REJECTED', 'CBOE_VIX_FUTURE_DATE_REJECTED'],
+    ['NUMERIC_INVALID', 'CBOE_VIX_NUMERIC_INVALID'],
+    ['DATE_INVALID', 'CBOE_VIX_DATE_INVALID'],
+    ['ROW_INVALID', 'CBOE_VIX_ROW_INVALID'],
+  ];
+  return reasonByFlag.find(([flag]) => qualityFlags.has(flag))?.[1] || 'CBOE_VIX_NO_VALID_RECORD';
+};
+
+export const buildVixDailyCloseEvidence = (
+  text,
+  fetchedAt,
+  sourceUrl = CBOE_VIX_HISTORY_URL,
+  now = new Date(),
+) => {
+  const lines = String(text || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  if (lines.length === 0) return buildMissingVixDailyCloseEvidence(fetchedAt, sourceUrl, 'CBOE_VIX_EMPTY_SOURCE');
+
+  const header = parseCsvLine(lines[0])?.map((cell, index) => (
+    index === 0 ? cell.replace(/^\uFEFF/, '').toUpperCase() : cell.toUpperCase()
+  ));
+  if (!header || header.length !== CBOE_VIX_HEADERS.length || header.some((cell, index) => cell !== CBOE_VIX_HEADERS[index])) {
+    return buildMissingVixDailyCloseEvidence(fetchedAt, sourceUrl, 'CBOE_VIX_HEADER_INVALID');
+  }
+
+  const referenceDate = new Date(now);
+  const today = Number.isNaN(referenceDate.getTime()) ? null : referenceDate.toISOString().slice(0, 10);
+  if (!today) return buildMissingVixDailyCloseEvidence(fetchedAt, sourceUrl, 'CBOE_VIX_REFERENCE_DATE_INVALID');
+
+  const records = [];
+  const seenDates = new Set();
+  const qualityFlags = new Set();
+  for (const line of lines.slice(1)) {
+    const cells = parseCsvLine(line);
+    if (!cells || cells.length !== CBOE_VIX_HEADERS.length) {
+      qualityFlags.add('ROW_INVALID');
+      continue;
+    }
+    const date = parseCboeDate(cells[0]);
+    if (!date) {
+      qualityFlags.add('DATE_INVALID');
+      continue;
+    }
+    if (seenDates.has(date)) return buildMissingVixDailyCloseEvidence(fetchedAt, sourceUrl, 'CBOE_VIX_DUPLICATE_DATE');
+    seenDates.add(date);
+    const [open, high, low, close] = cells.slice(1).map(parseStrictMarketNumber);
+    if ([open, high, low, close].some(value => value == null)) {
+      qualityFlags.add('NUMERIC_INVALID');
+      continue;
+    }
+    if (date > today) {
+      qualityFlags.add('FUTURE_DATE_REJECTED');
+      continue;
+    }
+    records.push({ date, open, high, low, close });
+  }
+
+  if (records.length === 0) {
+    return buildMissingVixDailyCloseEvidence(fetchedAt, sourceUrl, chooseVixParseReason(qualityFlags));
+  }
+
+  records.sort((left, right) => left.date.localeCompare(right.date));
+  const latest = records.at(-1);
+  const parseReason = chooseVixParseReason(qualityFlags);
+  const reason = qualityFlags.size > 0 ? parseReason : 'MISSING_OBSERVATION_TIME';
+  const status = 'DEGRADED';
+  const evidenceQualityFlags = [
+    'VIX_DAILY_CLOSE', 'MISSING_OBSERVATION_TIME', 'LICENSE_REVIEW_PENDING', ...qualityFlags,
+  ];
+  const evidence = createStructuredEvidence({
+    status, source: 'Cboe VIX daily close history', sourceKind: 'EXTERNAL', sourceUrl,
+    provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: null, rawOrDerived: 'RAW', reason,
+    data: {
+      metric: 'VIX_DAILY_CLOSE', symbol: 'VIX', observationDate: latest.date, asOfDate: latest.date,
+      open: latest.open, high: latest.high, low: latest.low, close: latest.close,
+      licenseReview: 'PENDING',
+    },
+    evidenceType: 'NUMERIC', unit: 'VIX_INDEX_POINTS', grain: 'vix_daily_close',
+    qualityFlags: evidenceQualityFlags,
+  });
+  return {
+    lines: [`Cboe VIX_DAILY_CLOSE: close=${latest.close} (observationDate=${latest.date}; asOfDate=${latest.date}; status=${status}; observedAt=MISSING; source=${sourceUrl}; fetchedAt=${fetchedAt}; qualityFlags=${evidenceQualityFlags.join(',')}; licenseReview=PENDING; 非实时日收盘背景；不触发交易许可)`],
+    evidence: [evidence],
+  };
+};
 
 export const buildOvernightMarketEvidence = (text, fetchedAt, sourceUrl) => {
   const lines = [];
@@ -69,21 +220,48 @@ export const buildMissingOvernightEvidence = (fetchedAt, sourceUrl, reason = 'SO
   })
 );
 
-export const fetchOvernightMarketEvidence = async (settings, signal, fetchImpl = fetch) => {
+export const fetchOvernightMarketEvidence = async (settings, signal, fetchImpl = fetch, now = new Date()) => {
   const fetchedAt = new Date().toISOString();
-  try {
-    const response = await fetchTextWithProxyFallback(settings, OVERNIGHT_SOURCE_URL, {
-      signal, encoding: 'gbk', fetchImpl,
-    });
-    return buildOvernightMarketEvidence(response.text, fetchedAt, OVERNIGHT_SOURCE_URL);
-  } catch (error) {
-    if (signal?.aborted || error?.name === 'AbortError') throw error;
-    console.warn('[外盘] 获取失败:', error.message);
-    return {
-      lines: [],
-      evidence: [buildMissingOvernightEvidence(fetchedAt, OVERNIGHT_SOURCE_URL)],
-    };
-  }
+  const fetchTencentEvidence = async () => {
+    try {
+      const response = await fetchTextWithProxyFallback(settings, OVERNIGHT_SOURCE_URL, {
+        signal, encoding: 'gbk', fetchImpl,
+      });
+      return buildOvernightMarketEvidence(response.text, fetchedAt, OVERNIGHT_SOURCE_URL);
+    } catch (error) {
+      if (signal?.aborted || error?.name === 'AbortError') throw error;
+      console.warn('[外盘] 获取失败:', error.message);
+      return {
+        lines: [],
+        evidence: [buildMissingOvernightEvidence(fetchedAt, OVERNIGHT_SOURCE_URL)],
+      };
+    }
+  };
+  const fetchVixEvidence = async () => {
+    try {
+      const response = await fetchTextWithProxyFallback(settings, CBOE_VIX_HISTORY_URL, {
+        signal, fetchImpl,
+      });
+      const parsed = buildVixDailyCloseEvidence(response.text, fetchedAt, CBOE_VIX_HISTORY_URL, now);
+      return {
+        lines: parsed.lines.map(line => `${line}; fetchSource=${response.source}`),
+        evidence: parsed.evidence.map(item => ({
+          ...item,
+          data: { ...item.data, fetchSource: response.source },
+        })),
+      };
+    } catch (error) {
+      if (signal?.aborted || error?.name === 'AbortError') throw error;
+      console.warn('[Cboe VIX] 获取失败:', error.message);
+      return buildMissingVixDailyCloseEvidence(fetchedAt, CBOE_VIX_HISTORY_URL, 'CBOE_VIX_SOURCE_FETCH_ERROR');
+    }
+  };
+
+  const [tencent, vix] = await Promise.all([fetchTencentEvidence(), fetchVixEvidence()]);
+  return {
+    lines: [...tencent.lines, ...vix.lines],
+    evidence: [...tencent.evidence, ...vix.evidence],
+  };
 };
 
 export async function orchestratorChat(input) {
