@@ -5,7 +5,7 @@
     "surface": "report",
     "title": "Fund Tracker Pro LLM 数据整改再审计（2026-08-20）",
     "description": "以 PortfolioChat 普通投资助手为主验收对象，对 27 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。",
-    "generatedAt": "2026-08-20T12:45:07.976Z",
+    "generatedAt": "2026-08-20T13:39:46.235Z",
     "blocks": [
       {
         "id": "title",
@@ -15,7 +15,7 @@
       {
         "id": "technical_summary",
         "type": "markdown",
-        "body": "## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n27 项发现的分类仍为 **24 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。其中包含 2026-08-12 修订基线的 23 项，以及本轮沿实际注入链路发现的 4 项确定性代码发现；24 项代码缺陷均已在代码边界关闭或安全禁用；业务代码基线为 `201ca9a`；全量 **98 files / 601 tests (600 passed / 1 skipped / 0 failed)**、生产构建以及两类 LLM ESLint 差异门禁通过；CCDC 官方源 live 测试 **5/5**。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore、CCDC Worker 部署和许可审查均未完成；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。"
+        "body": "## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n27 项发现的分类仍为 **24 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。其中包含 2026-08-12 修订基线的 23 项，以及本轮沿实际注入链路发现的 4 项确定性代码发现；24 项代码缺陷均已在代码边界关闭或安全禁用；业务代码基线为 `48d8465`；全量 **99 files / 614 tests (613 passed / 1 skipped / 0 failed)**、生产构建以及两类 LLM ESLint 差异门禁通过；CCDC 官方源 live 测试 **5/5**。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore、CCDC Worker 部署和许可审查均未完成；Cboe VIX 仅为 observedAt 缺失的 DEGRADED 日收盘背景，licenseReview 仍为 PENDING，不得称实时或触发交易许可；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。"
       },
       {
         "id": "status_heading",
@@ -65,7 +65,7 @@
       {
         "id": "validation_heading",
         "type": "markdown",
-        "body": "## 自动化门禁全部通过；全仓 lint 仍是明确记录的旧基线\n\nVitest（98 files / 601 tests / 600 passed / 1 skipped / 0 failed）、Vite、file+rule 和 diff-aware 四个本批门禁已通过；CCDC 官方源 live 测试为 5/5。全仓 ESLint 的 478 errors / 8 warnings 没有被包装成成功；本批用固定基线防止新增错误，也禁止用修复旧错误抵消新错误。"
+        "body": "## 自动化门禁全部通过；全仓 lint 仍是明确记录的旧基线\n\nVitest（99 files / 614 tests / 613 passed / 1 skipped / 0 failed）、Vite、file+rule 和 diff-aware 四个本批门禁已通过；CCDC 官方源 live 测试为 5/5。全仓 ESLint 的 478 errors / 8 warnings 没有被包装成成功；本批用固定基线防止新增错误，也禁止用修复旧错误抵消新错误。"
       },
       {
         "id": "validation_table_block",
@@ -85,12 +85,12 @@
       {
         "id": "methodology",
         "type": "markdown",
-        "body": "## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 98 文件串行测试（601 tests / 600 passed / 1 skipped / 0 failed）、生产构建和两种 ESLint 差异门禁；另运行 CCDC 官方源 live 测试 5/5。\n\n本报告仅绘制 27 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。`CLOSED`、`SAFE_DISABLED`、`PENDING` 和残余风险的差异仍以精确表格为准，避免造成“24 项能力已恢复”的误读。"
+        "body": "## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 99 文件串行测试（614 tests / 613 passed / 1 skipped / 0 failed）、生产构建和两种 ESLint 差异门禁；另运行 CCDC 官方源 live 测试 5/5。\n\n本报告仅绘制 27 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。`CLOSED`、`SAFE_DISABLED`、`PENDING` 和残余风险的差异仍以精确表格为准，避免造成“24 项能力已恢复”的误读。"
       },
       {
         "id": "limitations",
         "type": "markdown",
-        "body": "## 限制：报告可用于继续验收，不能作为生产启用证明\n\n- 未调用真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容 API。\n- 未验证浏览器中的附件、取消、缓存、同名工具、暗色/窄屏和一键分析交互。\n- 未写入测试 Firestore，未完成候选部署或推送，也未开启重新生成开关。\n- CCDC 官方源 live 测试虽为 5/5，但 CCDC Worker 部署和公开页面衍生使用许可仍未确认。\n- 旧归档 VR、北向、Archive V2、真实信用利差/VIX/公告/基金持仓仍受决策或新数据产品约束；实时 VR 已接入东方财富两指数历史成交额，但仍需真实运行抽样。\n- 8.9 文件仅称重建/修订历史快照；输入 SHA-256 已记录，不称不可变原件。\n- 当前统计为 23 条修订基线发现加 4 条本轮自审发现，共 27 条 HEAD 工作基线发现，不是审计最终封顶数量。"
+        "body": "## 限制：报告可用于继续验收，不能作为生产启用证明\n\n- 未调用真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容 API。\n- 未验证浏览器中的附件、取消、缓存、同名工具、暗色/窄屏和一键分析交互。\n- 未写入测试 Firestore，未完成候选部署或推送，也未开启重新生成开关。\n- CCDC 官方源 live 测试虽为 5/5，但 CCDC Worker 部署和公开页面衍生使用许可仍未确认。\n- Cboe VIX 仅为 observedAt 缺失的 DEGRADED 日收盘背景，licenseReview=PENDING，不称实时 VIX、不触发交易许可；真实 VIX 数据产品、Provider、浏览器、Firestore、Worker 部署和许可验收仍未完成。\n- 旧归档 VR、北向、Archive V2、真实信用利差/公告/基金持仓仍受决策或新数据产品约束；实时 VR 已接入东方财富两指数历史成交额，但仍需真实运行抽样。\n- 8.9 文件仅称重建/修订历史快照；输入 SHA-256 已记录，不称不可变原件。\n- 当前统计为 23 条修订基线发现加 4 条本轮自审发现，共 27 条 HEAD 工作基线发现，不是审计最终封顶数量。"
       },
       {
         "id": "next_steps",
@@ -121,7 +121,7 @@
             "tables_used": [
               "artifact_snapshot.classification_counts"
             ],
-            "executed_at": "2026-08-20T12:45:07.976Z",
+            "executed_at": "2026-08-20T13:39:46.235Z",
             "language": "sql"
           }
         },
@@ -154,7 +154,7 @@
             "tables_used": [
               "artifact_snapshot.status_summary"
             ],
-            "executed_at": "2026-08-20T12:45:07.976Z",
+            "executed_at": "2026-08-20T13:39:46.235Z",
             "language": "sql"
           }
         },
@@ -201,7 +201,7 @@
             "tables_used": [
               "artifact_snapshot.inputs"
             ],
-            "executed_at": "2026-08-20T12:45:07.976Z",
+            "executed_at": "2026-08-20T13:39:46.235Z",
             "language": "sql"
           }
         },
@@ -245,7 +245,7 @@
             "tables_used": [
               "artifact_snapshot.findings"
             ],
-            "executed_at": "2026-08-20T12:45:07.976Z",
+            "executed_at": "2026-08-20T13:39:46.235Z",
             "language": "sql"
           }
         },
@@ -312,7 +312,7 @@
             "tables_used": [
               "artifact_snapshot.batches"
             ],
-            "executed_at": "2026-08-20T12:45:07.976Z",
+            "executed_at": "2026-08-20T13:39:46.235Z",
             "language": "sql"
           }
         },
@@ -359,7 +359,7 @@
             "tables_used": [
               "artifact_snapshot.validations"
             ],
-            "executed_at": "2026-08-20T12:45:07.976Z",
+            "executed_at": "2026-08-20T13:39:46.235Z",
             "language": "sql"
           }
         },
@@ -406,7 +406,7 @@
             "tables_used": [
               "artifact_snapshot.pending_decisions"
             ],
-            "executed_at": "2026-08-20T12:45:07.976Z",
+            "executed_at": "2026-08-20T13:39:46.235Z",
             "language": "sql"
           }
         },
@@ -479,7 +479,7 @@
   },
   "snapshot": {
     "version": 1,
-    "generatedAt": "2026-08-20T12:45:07.976Z",
+    "generatedAt": "2026-08-20T13:39:46.235Z",
     "status": "ready",
     "datasets": {
       "status_summary": [
@@ -533,13 +533,13 @@
         {
           "order": 1,
           "item": "business code baseline",
-          "value": "201ca9a85f14ed1e285083b88e4d58bf1e40ab91",
+          "value": "48d846570ffe965046676e9febde7cd807f9a840",
           "note": "本轮可靠性修复对应的业务代码收口；文档提交不改变该基线"
         },
         {
           "order": 2,
           "item": "audited HEAD",
-          "value": "440790b33d368598d73264a1affc0663bf11d15f",
+          "value": "d9071c98c5c5c2a14195188853617a39bd34b29a",
           "note": "生成 artifact 前的已提交代码与文档基线"
         },
         {
@@ -772,11 +772,11 @@
           "classification": "CONFIRMED",
           "component": "跨资产",
           "finding": "缺状态/时间/来源且虚称 VIX 已注入",
-          "codeEvidence": "tools/handlers.js:915",
+          "codeEvidence": "tools/handlers.js:915; utils/ai/orchestrator.js:27-184,233-266",
           "remediationStatus": "SAFE_DEGRADED_DATA_PRODUCT_PENDING",
-          "commits": "40ef4dd, 4574e95, 0657d69, 6ba7ed6, 95c76f7, bb0251e, 201ca9a",
-          "automatedEvidence": "evidenceProvenance; marketSnapshotEvidence; marketToolProxyFreshness",
-          "residualRisk": "真实 observedAt 和 VIX 需独立数据产品；跨资产字段污染与代理首源失败均 fail-closed/轮换；201ca9a 将缺任一 freshness 时间的 READY NUMERIC/MARKET 数据降为 DEGRADED；95c76f7/bb0251e/201ca9a code closure does not replace real source/provider/browser/Firestore/Worker deploy/license acceptance"
+          "commits": "40ef4dd, 4574e95, 0657d69, 6ba7ed6, 95c76f7, bb0251e, 201ca9a, 053f9e8, 48d8465",
+          "automatedEvidence": "evidenceProvenance; marketSnapshotEvidence; marketToolProxyFreshness; vixOvernightEvidence",
+          "residualRisk": "真实 observedAt 和 VIX 需独立数据产品；053f9e8 接入 Cboe VIX_DAILY_CLOSE 官方日收盘背景，保持 observedAt=null、DEGRADED、licenseReview=PENDING，不得称实时 VIX 或触发交易许可；48d8465 拒绝负值、非有限值和异常 OHLC 行；跨资产字段污染与代理首源失败均 fail-closed/轮换；201ca9a 将缺任一 freshness 时间的 READY NUMERIC/MARKET 数据降为 DEGRADED；95c76f7/bb0251e/201ca9a/053f9e8/48d8465 code closure does not replace real source/provider/browser/Firestore/Worker deploy/license acceptance"
         },
         {
           "id": 16,
@@ -882,9 +882,9 @@
           "finding": "量化快照隐式 staleAfter 以抓取时间而非来源观察时间为锚点，旧行情可能被误标为新鲜",
           "codeEvidence": "utils/ai/market-snapshot.js:596-640,769-790",
           "remediationStatus": "CLOSED_CODE",
-          "commits": "23a3928, 95c76f7, 2fbccfb, bb0251e, 201ca9a",
-          "automatedEvidence": "quantitativeSnapshot; marketSnapshotEvidence",
-          "residualRisk": "已将隐式 staleAfter 锚定来源 observedAt/asOf；缺少观察时间或已过期的数据不再保持 READY，201ca9a 进一步覆盖所有 READY NUMERIC/MARKET freshness 三时间缺失及父子状态传播，仍需真实源抽样验收；95c76f7/2fbccfb/bb0251e/201ca9a close code freshness only; real source/provider/browser/Firestore/Worker deploy/license gates remain PENDING"
+          "commits": "23a3928, 95c76f7, 2fbccfb, bb0251e, 201ca9a, 053f9e8, 48d8465",
+          "automatedEvidence": "quantitativeSnapshot; marketSnapshotEvidence; vixOvernightEvidence",
+          "residualRisk": "已将隐式 staleAfter 锚定来源 observedAt/asOf；缺少观察时间或已过期的数据不再保持 READY，201ca9a 进一步覆盖所有 READY NUMERIC/MARKET freshness 三时间缺失及父子状态传播；053f9e8/48d8465 的 VIX_DAILY_CLOSE 保持 observedAt=null、DEGRADED，不能绕过 freshness 合同；仍需真实源抽样验收；95c76f7/2fbccfb/bb0251e/201ca9a/053f9e8/48d8465 close code freshness only; real source/provider/browser/Firestore/Worker deploy/license gates remain PENDING"
         },
         {
           "id": 25,
@@ -894,9 +894,9 @@
           "finding": "PortfolioChat/core 直接拼接 marketText，绕过统一 EvidenceEnvelope 状态与时效合同",
           "codeEvidence": "utils/ai/market-snapshot.js:601-632; utils/ai/orchestrator.js:176-180; utils/ai/core.js:119-124",
           "remediationStatus": "CLOSED_CODE",
-          "commits": "b5492db, 95c76f7, 2fbccfb, bb0251e, 201ca9a",
-          "automatedEvidence": "quantitativeSnapshot; analysisPrompt",
-          "residualRisk": "marketText 只能通过结构化快照包装注入；201ca9a 要求雷达 READY 必须同时具备显式预取与证据状态标记，仍需真实 Provider 验证最终 payload 不重复、不绕过状态合同；95c76f7/2fbccfb/bb0251e/201ca9a close the injection boundary only; real provider/browser/Firestore/Worker deploy/license payload acceptance remains PENDING"
+          "commits": "b5492db, 95c76f7, 2fbccfb, bb0251e, 201ca9a, 053f9e8, 48d8465",
+          "automatedEvidence": "quantitativeSnapshot; analysisPrompt; vixOvernightEvidence",
+          "residualRisk": "marketText 只能通过结构化快照包装注入；201ca9a 要求雷达 READY 必须同时具备显式预取与证据状态标记；053f9e8/48d8465 仅将 Cboe VIX_DAILY_CLOSE 作为带来源的 DEGRADED 日收盘背景，不得冒充实时 VIX 或支持确定性交易许可；仍需真实 Provider 验证最终 payload 不重复、不绕过状态合同；95c76f7/2fbccfb/bb0251e/201ca9a/053f9e8/48d8465 close the injection boundary only; real provider/browser/Firestore/Worker deploy/license payload acceptance remains PENDING"
         },
         {
           "id": 26,
@@ -973,7 +973,7 @@
           "gate": "Vitest 全量分组串行",
           "command": "rtk npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent",
           "result": "PASS",
-          "evidence": "98 files / 601 tests (600 passed / 1 skipped / 0 failed)；Windows 分组串行完成；仅有既知 jsdom window.scrollTo 环境提示"
+          "evidence": "99 files / 614 tests (613 passed / 1 skipped / 0 failed)；Windows 分组串行完成；仅有既知 jsdom window.scrollTo 环境提示"
         },
         {
           "order": 2,
