@@ -191,6 +191,7 @@ const handleGetRealtimeFundData = async (ctx) => {
 
       const output = `【基金名称】${fd.fd_name} (${fd.fd_code})
 ${metaStr ? '【基金概况】' + metaStr + '\n' : ''}【最新确认净值】${nav == null ? 'MISSING' : nav} (确认日: ${navDate || 'MISSING'}；不是盘中实时估值)
+【NAV证据时点】navDate=${navDate || 'MISSING'} | observedAt=${timing.observedAt || 'MISSING'} | effectiveAvailableAt=${timing.effectiveAvailableAt || 'MISSING'} | staleAfter=${timing.staleAfter || 'MISSING'}
 【近1月】${formatConfirmedPercent(der.nav_grl1m)} | 【近3月】${formatConfirmedPercent(der.nav_grl3m)} | 【近6月】${formatConfirmedPercent(der.nav_grl6m)}
 【近1年】${formatConfirmedPercent(der.nav_grl1y)} (同类排名: ${der.srank_l1y || '未知'}) | 【近3年】${formatConfirmedPercent(der.nav_grl3y)} (同类排名: ${der.srank_l3y || '未知'})
 【成立以来】${formatConfirmedPercent(der.nav_grbase)}`;

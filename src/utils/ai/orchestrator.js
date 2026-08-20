@@ -149,12 +149,18 @@ export async function orchestratorChat(input) {
     });
     const datasetMarketStatus = String(quantitativeSnapshot?.datasets?.market?.status || 'MISSING').toUpperCase();
     const hasStructuredEvidence = Array.isArray(quantitativeSnapshot?.evidence);
-    const marketBaseEnvelope = hasStructuredEvidence
-      ? quantitativeSnapshot.evidence.find(item => item?.data?.dataset === 'marketAvailability')
-      : null;
-    const envelopeMarketStatus = String(marketBaseEnvelope?.status || 'MISSING').toUpperCase();
-    const prefetchMarketStatus = datasetMarketStatus === 'READY' && marketBaseEnvelope
-      ? envelopeMarketStatus
+    const marketEvidenceStatuses = hasStructuredEvidence
+      ? quantitativeSnapshot.evidence
+        .filter(item => String(item?.data?.dataset || '').startsWith('market'))
+        .map(item => String(item?.status || 'MISSING').toUpperCase())
+      : [];
+    const evidenceMarketStatus = marketEvidenceStatuses.length === 0
+      ? 'MISSING'
+      : (marketEvidenceStatuses.some(status => status === 'ERROR')
+        ? 'ERROR'
+        : (marketEvidenceStatuses.every(status => status === 'READY') ? 'READY' : 'DEGRADED'));
+    const prefetchMarketStatus = datasetMarketStatus === 'READY'
+      ? evidenceMarketStatus
       : datasetMarketStatus;
     marketStr = quantitativeSnapshot.text || quantitativeSnapshot.marketText || '';
     try {
@@ -169,11 +175,12 @@ export async function orchestratorChat(input) {
         + `\n【STRUCTURED_EVIDENCE_ENVELOPES】${JSON.stringify(overnight.evidence)}\n`
       : `\n【隔夜外盘参考：MISSING】\n【STRUCTURED_EVIDENCE_ENVELOPES】${JSON.stringify(overnight.evidence)}\n`;
     radarOverride = prefetchMarketStatus === 'READY'
-      ? 'RADAR_READY_INJECTION=READY；雷达已开启：本轮已注入按数据域标注 READY/DEGRADED/MISSING 的市场快照；仅可使用结构化证据中 READY 且时效有效的数据进行市场复核。\n\n'
+      ? 'RADAR_PREFETCH_STATUS=READY；RADAR_EVIDENCE_STATUS=READY；RADAR_READY_INJECTION=READY；雷达已开启：本轮已注入按数据域标注 READY/DEGRADED/MISSING 的市场快照；仅可使用结构化证据中 READY 且时效有效的数据进行市场复核。\n\n'
       : `RADAR_PREFETCH_STATUS=${prefetchMarketStatus}；雷达预取已执行，但本轮没有可用于确定性市场结论的 READY 行情证据；仅可在结构化证据明确 READY 且时效有效时引用。\n\n`;
     marketStr = marketStr + overnightStr;
   } else {
     const disabledSnapshot = createDisabledQuantitativeSnapshot();
+    radarOverride = 'RADAR_PREFETCH_STATUS=DISABLED；RADAR_EVIDENCE_STATUS=MISSING；雷达预取已关闭，本轮没有可用于确定性市场结论的 READY 行情证据；若用户询问市场，必须主动调用工具并仅引用 READY 证据。\n\n';
     marketStr = [marketData, disabledSnapshot.text].filter(Boolean).join('\n');
   }
 

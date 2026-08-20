@@ -33,6 +33,10 @@ describe('high-risk evidence migration', () => {
       expect(realtime.evidence[0]).toMatchObject({ contractState: 'STRUCTURED', status: 'READY' });
       expect(realtime.output).toContain('最新确认净值');
       expect(realtime.output).not.toContain('实时净值');
+      expect(realtime.output).toContain('navDate=2026-08-12');
+      expect(realtime.output).toContain('observedAt=2026-08-12T07:00:00.000Z');
+      expect(realtime.output).toContain('effectiveAvailableAt=2026-08-13T08:00:00.000Z');
+      expect(realtime.output).toContain('staleAfter=2026-08-16T07:00:00.000Z');
       expect(realtime.evidence[0]).toMatchObject({
         evidenceType: 'MARKET_OBSERVATION', observedAt: '2026-08-12T07:00:00.000Z',
         effectiveAvailableAt: expect.any(String), staleAfter: expect.any(String),

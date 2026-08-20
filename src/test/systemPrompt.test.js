@@ -49,6 +49,13 @@ describe('market review system prompt', () => {
     expect(prompt).toContain('previousPermission');
   });
 
+  it('requires an explicit radar readiness marker before treating the market block as injected', () => {
+    const prompt = buildFullSystemPrompt();
+
+    expect(prompt).toContain('RADAR_PREFETCH_STATUS=READY');
+    expect(prompt).toContain('RADAR_EVIDENCE_STATUS=MISSING');
+  });
+
   it('requires a future entry playbook and a no-chase rule instead of a bare wait recommendation', () => {
     const prompt = buildFullSystemPrompt();
 

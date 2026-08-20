@@ -785,19 +785,18 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
     northbound: 'northbound_daily_flow', macro: 'monthly_macro_indicator', sectorFlow: 'intraday_sector_flow',
   };
   const missingObservedAt = !observedAt && dataset.status === 'READY';
-  const missingMarketFreshness = name === 'market'
-    && dataset.status === 'READY'
-    && Boolean(observedAt)
-    && !isMarketObservation;
+  const missingFreshness = dataset.status === 'READY'
+    && (!observedAt || !effectiveAvailableAt || !staleAfter);
+  const missingFreshnessReason = missingObservedAt
+    ? 'MISSING_OBSERVED_AT'
+    : (name === 'market' ? 'MISSING_MARKET_FRESHNESS' : 'MISSING_DATASET_FRESHNESS');
   const baseEnvelope = {
-    status: missingObservedAt || missingMarketFreshness ? 'DEGRADED' : (dataset.status || 'MISSING'),
+    status: missingFreshness ? 'DEGRADED' : (dataset.status || 'MISSING'),
     source: dataset.source || `quantitative_snapshot:${name}`,
     ...(sourceUrl ? { sourceKind: 'EXTERNAL', sourceUrl } : {}),
     provenance: dataset.provenance || RESULT_PROVENANCE.PROGRAM_PRECOMPUTED,
     fetchedAt, observedAt, effectiveAvailableAt, staleAfter, expiresAt,
-    rawOrDerived, reason: missingObservedAt
-      ? 'MISSING_OBSERVED_AT'
-      : (missingMarketFreshness ? 'MISSING_MARKET_FRESHNESS' : (dataset.reason || null)),
+    rawOrDerived, reason: missingFreshness ? missingFreshnessReason : (dataset.reason || null),
     data: { dataset: name, values: dataset.values || {} }, evidenceType,
     unit: unitByDataset[name] || 'declared_per_field', grain: grainByDataset[name] || 'dataset_snapshot',
     ...(rawOrDerived === 'DERIVED' ? {
@@ -807,20 +806,23 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
     qualityFlags: [
       ...(dataset.qualityFlags || []),
       ...(missingObservedAt ? ['MISSING_OBSERVED_AT'] : []),
-      ...(missingMarketFreshness ? ['MISSING_MARKET_FRESHNESS'] : []),
+      ...(missingFreshness && !missingObservedAt ? [missingFreshnessReason] : []),
     ],
   };
   if (name !== 'market') return [createStructuredEvidence(baseEnvelope)];
 
   const marketValues = dataset.values || {};
-  const parentTerminalStatus = ['DISABLED', 'STALE'].includes(dataset.status) ? dataset.status : null;
+  const parentTerminalStatus = ['DISABLED', 'STALE'].includes(dataset.status)
+    ? dataset.status
+    : (missingFreshness ? 'DEGRADED' : null);
   const sourceUrls = dataset.sourceUrls?.length > 0
     ? dataset.sourceUrls
     : [sourceUrl || dataset.source || name];
   const sourceUrlFor = pattern => dataset.sourceUrls?.find(url => pattern.test(url)) || sourceUrl;
   const childStatus = (child, options = {}) => {
-    if (parentTerminalStatus) return parentTerminalStatus;
     const declared = STATUS_VALUES.has(child?.status) ? child.status : 'MISSING';
+    if (['DISABLED', 'STALE'].includes(parentTerminalStatus)) return parentTerminalStatus;
+    if (parentTerminalStatus === 'DEGRADED' && declared === 'READY') return 'DEGRADED';
     if (declared !== 'READY') return declared;
     if (options.hasPayload === false) return 'MISSING';
     if (options.requireObservedAt && !options.observedAt) return 'DEGRADED';
@@ -830,12 +832,19 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
     return 'READY';
   };
   const childReason = (child, status, fallback) => {
-    if (parentTerminalStatus) return dataset.reason || child?.reason || fallback || null;
+    if (parentTerminalStatus) {
+      const childFreshnessReason = ['MISSING_OBSERVED_AT', 'MISSING_MARKET_FRESHNESS'].includes(fallback)
+        ? fallback
+        : null;
+      return child?.reason || childFreshnessReason || dataset.reason
+        || (missingFreshness ? missingFreshnessReason : null) || fallback || null;
+    }
     if (child?.reason) return child.reason;
     return status === 'READY' ? null : fallback;
   };
   const childQualityFlags = (child, flags = []) => [
     ...(dataset.qualityFlags || []),
+    ...(missingFreshness ? [missingFreshnessReason] : []),
     ...(child?.qualityFlags || []),
     ...flags,
   ];

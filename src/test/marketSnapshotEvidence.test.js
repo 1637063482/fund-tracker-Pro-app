@@ -202,6 +202,67 @@ describe('market snapshot evidence', () => {
     });
   });
 
+  it('does not leave a READY numeric dataset when freshness boundaries are missing', () => {
+    const snapshot = {
+      schemaVersion: 'quantitative_snapshot.v2',
+      fetchStartedAt: '2026-08-13T07:00:00.000Z',
+      datasets: {
+        turnover: createDatasetStatus('READY', {
+          source: 'Eastmoney',
+          observedAt: '2026-08-13T06:59:00.000Z',
+          fetchedAt: '2026-08-13T07:00:00.000Z',
+          values: { todayTurnoverYi: 1234 },
+        }),
+      },
+    };
+
+    const turnover = buildQuantitativeEvidenceEnvelopes(snapshot)
+      .find(item => item.data?.dataset === 'turnover');
+
+    expect(turnover).toMatchObject({
+      status: 'DEGRADED', evidenceType: 'NUMERIC', reason: 'MISSING_DATASET_FRESHNESS',
+    });
+  });
+
+  it('does not widen a market child to READY when the parent freshness contract is incomplete', () => {
+    const observedAt = '2026-08-13T06:59:00.000Z';
+    const snapshot = {
+      schemaVersion: 'quantitative_snapshot.v2',
+      fetchStartedAt: '2026-08-13T07:00:00.000Z',
+      requestCompletedAt: '2026-08-13T07:01:00.000Z',
+      datasets: {
+        market: createDatasetStatus('READY', {
+          source: 'Tencent',
+          observedAt,
+          fetchedAt: '2026-08-13T07:00:00.000Z',
+          values: {
+            assets: [{
+              code: '000001', marketCode: 'sh000001', cur: 3800, prevClose: 3780,
+              open: 3790, high: 3810, low: 3770, pct: 0.53,
+              observedAt,
+              effectiveAvailableAt: '2026-08-13T07:00:00.000Z',
+              staleAfter: '2026-08-13T07:15:00.000Z',
+              status: 'READY',
+            }, {
+              code: '399001', marketCode: 'sz399001', status: 'MISSING',
+            }],
+          },
+        }),
+      },
+    };
+
+    const marketQuote = buildQuantitativeEvidenceEnvelopes(snapshot)
+      .find(item => item.data?.dataset === 'marketQuote');
+
+    expect(marketQuote).toMatchObject({
+      status: 'DEGRADED', reason: 'MISSING_MARKET_FRESHNESS',
+      qualityFlags: expect.arrayContaining(['MISSING_MARKET_FRESHNESS']),
+    });
+    expect(buildQuantitativeEvidenceEnvelopes(snapshot)
+      .find(item => item.data?.dataset === 'marketQuote' && item.data.values.code === 'sz399001'))
+      .toMatchObject({ status: 'MISSING' });
+  });
+
   it('does not emit a READY market observation after its freshness boundary', () => {
     const observedAt = '2026-08-13T06:59:00.000Z';
     const snapshot = {
