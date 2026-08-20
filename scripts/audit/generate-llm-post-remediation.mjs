@@ -63,7 +63,7 @@ const resolutionById = {
   11: ['CLOSED_CODE', 'dc014c6, c9fbe34, 40ef4dd, 6b0be20, 0657d69, 6ba7ed6, 95c76f7, bb0251e, 201ca9a', 'marketSnapshotStatus; marketDataDetail; marketSnapshotEvidence; marketToolProxyFreshness', '真实源失败组合需运行抽样；污染数字字段按资产/子域降级；代理首源失败会轮换；201ca9a 修复缺失/降级行情子证据导致的 READY 雷达聚合绕过；95c76f7/bb0251e/201ca9a code closure does not replace real source/provider/browser/Firestore/Worker deploy/license acceptance'],
   12: ['CLOSED_CODE', 'dc014c6, c9fbe34, 3445b6e, 6b0be20, 0657d69, 6ba7ed6, 95c76f7, bb0251e, 201ca9a', 'marketData; marketSnapshotStatus; marketSnapshotEvidence; evidenceProvenance; marketToolProxyFreshness', '未知观察时间或污染数字字段不得 READY；核心报价与宽度旁路统一代理轮换；201ca9a 继续强制 freshness 三时间合同并阻止不完整父级放宽 READY 子级；95c76f7/bb0251e/201ca9a code closure does not replace real source/provider/browser/Firestore/Worker deploy/license acceptance'],
   13: ['EXTERNAL_HISTORY_IMPLEMENTED_ARCHIVE_CONTRACT_PENDING', '707d24f, 40ef4dd, dbed20d, bb0251e', 'fundMetricSafety; pendingEvidenceDecisions; turnoverHistory', '实时 VR 使用东方财富两指数同日历史成交额；bb0251e 收紧共享 freshness 边界；旧快照/Archive V2 仍待 DEC-03 决策，真实 Provider、浏览器、Firestore、Worker 部署和 CCDC license 仍为外部 PENDING'],
-  14: ['EXTERNAL_EVIDENCE_PENDING', '40ef4dd (fail-closed)', 'pendingEvidenceDecisions', '缺官方字段字典、单位、时点和对照样本'],
+  14: ['EXTERNAL_EVIDENCE_PENDING', '40ef4dd, b6de288', 'pendingEvidenceDecisions; NORTHBOUND_FIELD_CONTRACT', '40ef4dd 保持 f136-f140 fail-closed；b6de288 记录 HKEX/SSE/SZSE 官方证据：北向实时买卖/总成交额不再公开，DQB 是含买单/卖单/调整项的额度余额而非净流入，SH/SZ 买卖日统计是需授权/付费候选；因此仍缺经批准的字段字典、单位、观察时点、样本和衍生使用许可，不能恢复 READY'],
   15: ['SAFE_DEGRADED_DATA_PRODUCT_PENDING', '40ef4dd, 4574e95, 0657d69, 6ba7ed6, 95c76f7, bb0251e, 201ca9a, 053f9e8, 48d8465', 'evidenceProvenance; marketSnapshotEvidence; marketToolProxyFreshness; vixOvernightEvidence', '真实 observedAt 和 VIX 需独立数据产品；053f9e8 接入 Cboe VIX_DAILY_CLOSE 官方日收盘背景，保持 observedAt=null、DEGRADED、licenseReview=PENDING，不得称实时 VIX 或触发交易许可；48d8465 拒绝负值、非有限值和异常 OHLC 行；跨资产字段污染与代理首源失败均 fail-closed/轮换；201ca9a 将缺任一 freshness 时间的 READY NUMERIC/MARKET 数据降为 DEGRADED；95c76f7/bb0251e/201ca9a/053f9e8/48d8465 code closure does not replace real source/provider/browser/Firestore/Worker deploy/license acceptance'],
   16: ['CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING', '40ef4dd', 'newsEvidence; highRiskEvidenceMigration', '真实搜索来源与逐条发布时间待抽样'],
   17: ['CLOSED_CODE', '40ef4dd, 95c76f7, bb0251e', 'highRiskEvidenceMigration; evidenceProvenance', '上游预计算质量仍受采集约束; 95c76f7/bb0251e code closure does not replace real source/provider/browser/Firestore/Worker deploy/license acceptance'],
@@ -184,7 +184,7 @@ const validations = [
 
 const pendingDecisions = [
   { order: 1, id: 'DEC-01', subject: 'targetAmount 语义', currentRuntime: '不改变现有语义', evidenceNeeded: '产品所有者确认目标总资产或累计盈利，并同步公式/UI/Prompt' },
-  { order: 2, id: 'DEC-02', subject: '北向 f136-f140 字段合同', currentRuntime: 'MISSING_UNVERIFIED_FIELD_SEMANTICS', evidenceNeeded: '官方字典、单位、时点、交易/收盘样本、正负值和缺失规则' },
+  { order: 2, id: 'DEC-02', subject: '北向 f136-f140 字段合同', currentRuntime: 'MISSING_UNVERIFIED_FIELD_SEMANTICS', evidenceNeeded: 'b6de288 已记录 HKEX/SSE/SZSE 官方披露、DQB 非净流入及 HKEX 付费日统计候选；仍需 owner 决定独立 DQB 或授权 SH/SZ 日统计，并取得字段字典、单位、观察时点、样本、负值/缺失规则和衍生使用许可' },
   { order: 3, id: 'DEC-03', subject: 'VR 历史源与 Archive V2 边界', currentRuntime: 'MISSING_HISTORY_CONTRACT', evidenceNeeded: '选择旧集合补生命周期或 Archive V2 只读接入，批准迁移/回退/fixtures' },
 ];
 

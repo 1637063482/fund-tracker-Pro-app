@@ -80,7 +80,7 @@ rtk vitest run src/test/portfolioChatRuntimeAcceptance.test.js --no-file-paralle
 - [ ] CCDC 信用利差必须通过已配置并部署的 `/api/bond-credit-spreads` Worker；核对同日同期限 AAA 曲线、前一有效交易日方向、Bearer 鉴权、`observedAt/effectiveAvailableAt/staleAfter` 和许可审查记录；不得回退旧 `/api/bond-yields`。当前官方源 live 自动化测试为 `5/5`，但不等同于 Worker 部署或许可审查完成。
 - [ ] 隔夜美股来源时间语义未被证实前，只能为 DEGRADED 且保留原始时间字符串；空/不可解析响应为 MISSING。
 - [ ] VR 继续返回 `MISSING_HISTORY_CONTRACT`，直到 DEC-03 已签署并有正式收盘 fixture。
-- [ ] 北向字段继续返回 `MISSING_UNVERIFIED_FIELD_SEMANTICS`，直到 DEC-02 所需字典和对照样本齐全。
+- [ ] 北向字段继续返回 `MISSING_UNVERIFIED_FIELD_SEMANTICS`，直到 DEC-02 所需字典和对照样本齐全。`b6de288` 记录的 [HKEX/SSE/SZSE 官方披露](https://www.hkex.com.hk/News/Market-Communications/2024/2404122news?sc_lang=en)确认北向实时买入/卖出/总成交额不再公开；DQB 是额度余额而非净流入；HKEX SH/SZ 收市日统计是需授权/付费候选。因此不能把 `f136-f140` 恢复为 READY，仍需 owner 决定产品、取得字段/时间样本和衍生使用许可。
 - [ ] Archive V2 不被 LLM 查询，直到架构边界被接受或新的只读接入设计获批。
 
 ## 一键分析原子启用门
