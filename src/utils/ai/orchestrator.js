@@ -88,7 +88,7 @@ export const fetchOvernightMarketEvidence = async (settings, signal, fetchImpl =
 
 export async function orchestratorChat(input) {
   const { settings, portfolioStats, chatHistory, newMessage, marketData, todos, memos, onStatus, firestoreContext, useWebSearch = true } = input;
-  const runtimeDeps = input.runtimeDeps || {};
+  const runtimeDeps = import.meta.env.MODE === 'test' ? input.testRuntimeDeps || {} : {};
 
   // === Analysis Mode (single-shot, no tool loops) ===
   if (input.analysisMode) {

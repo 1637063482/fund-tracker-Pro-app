@@ -24,7 +24,7 @@
 ## 自动化普通聊天运行时合同（无真实凭据）
 
 当前 checkout 新增了一个从 `chatWithPortfolioAI` 公开入口运行的可重复验收单元：
-`src/test/portfolioChatRuntimeAcceptance.test.js`。测试使用脱敏持仓 fixture、provider 响应 fixture 和可选的 `runtimeDeps` 测试 seam；不会调用真实 AI、行情、Worker 或 Firestore 服务。
+`src/test/portfolioChatRuntimeAcceptance.test.js`。测试使用脱敏持仓 fixture、provider 响应 fixture 和仅在 Vitest `MODE=test` 下生效的 `testRuntimeDeps` 内部 seam；公开调用方传入的 `runtimeDeps` 会被忽略，不得替换生产行情快照、持久化或隔夜证据实现。该单元不会调用真实 AI、行情、Worker 或 Firestore 服务。
 
 定向串行命令：
 
@@ -32,7 +32,7 @@
 rtk vitest run src/test/portfolioChatRuntimeAcceptance.test.js --no-file-parallelism --maxWorkers=1
 ```
 
-结果：`13/13` 通过。
+结果：`14/14` 通过，其中原有 13 项 provider/证据验收用例保持通过，新增 1 项验证公开 `runtimeDeps` 覆盖被拒绝。
 
 覆盖范围：
 

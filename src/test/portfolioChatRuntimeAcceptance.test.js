@@ -1,6 +1,7 @@
 // 普通 PortfolioChat 运行时合同：公开入口到 provider、工具证据与终局文本
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+// ---
 import { chatWithPortfolioAI } from '../utils/ai/core';
 
 const MARKET_SNAPSHOT_TEXT = [
@@ -135,13 +136,55 @@ const runProviderChat = async ({ providerCase, marketData = 'FETCH_NOW', runtime
     [],
     status => statuses.push(status),
     null,
-    { runtimeDeps },
+    { testRuntimeDeps: runtimeDeps },
   );
   return { result, providerRequests, runtimeDeps, isGemini, statuses };
 };
 
 describe('PortfolioChat runtime acceptance', () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it('does not let a public caller override runtime dependencies', async () => {
+    const trustedRuntimeDeps = createRuntimeDeps();
+    const publicRuntimeDeps = {
+      fetchQuantitativeSnapshot: vi.fn(async () => ({
+        text: 'UNTRUSTED_RUNTIME_DEPS',
+        marketText: 'UNTRUSTED_RUNTIME_DEPS',
+        datasets: { market: { status: 'READY' } },
+      })),
+      persistQuantitativeSnapshot: vi.fn(async () => undefined),
+      fetchOvernightMarketEvidence: vi.fn(async () => ({ lines: [], evidence: [] })),
+    };
+    const providerRequests = [];
+    const fetchMock = vi.fn(async (url, options) => {
+      if (String(url).includes('/chat/completions')) {
+        providerRequests.push({ url, body: JSON.parse(options.body) });
+        return providerResponse({ choices: [{ message: { role: 'assistant', content: 'fixture final answer' } }] });
+      }
+      throw new Error(`unexpected external request: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await chatWithPortfolioAI(
+      { aiProvider: 'openai', openaiApiKey: 'fixture-key', openaiModel: 'fixture-model', maxToolLoops: 2 },
+      portfolioStats,
+      [],
+      '请读取验收基金交易流水',
+      'FETCH_NOW',
+      false,
+      [],
+      [],
+      null,
+      null,
+      { runtimeDeps: publicRuntimeDeps, testRuntimeDeps: trustedRuntimeDeps },
+    );
+
+    expect(result).toBe('fixture final answer');
+    expect(trustedRuntimeDeps.fetchQuantitativeSnapshot).toHaveBeenCalledOnce();
+    expect(publicRuntimeDeps.fetchQuantitativeSnapshot).not.toHaveBeenCalled();
+    expect(providerRequests[0].body.messages.at(-1).content).toContain('fixture-market');
+    expect(providerRequests[0].body.messages.at(-1).content).not.toContain('UNTRUSTED_RUNTIME_DEPS');
+  });
 
   it('passes a radar snapshot through the public chat entry and completes a real tool loop', async () => {
     const runtimeDeps = createRuntimeDeps();
@@ -181,7 +224,7 @@ describe('PortfolioChat runtime acceptance', () => {
       [],
       null,
       null,
-      { runtimeDeps },
+      { testRuntimeDeps: runtimeDeps },
     );
 
     expect(result).toBe('fixture final answer');
