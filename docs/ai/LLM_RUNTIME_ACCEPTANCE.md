@@ -4,7 +4,7 @@
 
 状态：`PENDING_RUNTIME_ACCEPTANCE`
 
-本文件是部署前手工/真实服务验收合同，不是自动化测试通过证明。当前待验收代码基线（生成报告前的代码 HEAD）为 `ab08bae43c959cf6645b99346356efab23e47173`（完整候选 SHA 以验收记录为准），`VITE_ENABLE_AI_ANALYSIS_REGENERATION` 必须保持关闭，直到本清单中一键分析的四 Provider、Prompt 安全合同和浏览器交互在同一次部署候选版本上全部通过。
+本文件是部署前手工/真实服务验收合同，不是自动化测试通过证明。当前待验收代码基线（生成报告前的代码 HEAD）为 `4f3da9b3b7271db0a80cce0dabd4885ce6c7a025`（完整候选 SHA 以验收记录为准），`VITE_ENABLE_AI_ANALYSIS_REGENERATION` 必须保持关闭，直到本清单中一键分析的四 Provider、Prompt 安全合同和浏览器交互在同一次部署候选版本上全部通过。
 
 ## 固定记录字段
 
@@ -96,4 +96,4 @@ rtk vitest run src/test/portfolioChatRuntimeAcceptance.test.js --no-file-paralle
 
 ## 当前未完成验收记录
 
-截至 `2026-08-14` 代码快照（`ab08bae43c959cf6645b99346356efab23e47173`），自动化侧全量串行 Vitest 为 **96 个测试文件 / 570 个测试通过 / 1 个跳过**，生产构建为 1871 modules，LLM file+rule 回归门禁和 diff-aware 门禁均 PASS；CCDC 官方源 live 测试为 **5/5**。本线程仍没有调用生产/真实 Gemini、DeepSeek、OpenAI、SiliconFlow API，没有写测试 Firestore，没有启动浏览器完成应用交互，也没有完成候选版本或 CCDC Worker 部署、许可审查。因此真实四 Provider、浏览器、Firestore、Worker 部署和许可项目继续保持 `PENDING`，不能用 Vitest、Vite build 或官方源测试代替。
+截至 `2026-08-20` 代码快照（`4f3da9b3b7271db0a80cce0dabd4885ce6c7a025`），自动化侧全量串行 Vitest 为 **96 个测试文件 / 570 个测试通过 / 1 个跳过**，生产构建为 1871 modules，LLM file+rule 回归门禁和 diff-aware 门禁均 PASS；CCDC 官方源 live 测试为 **5/5**。本线程仍没有调用生产/真实 Gemini、DeepSeek、OpenAI、SiliconFlow API，没有写测试 Firestore，没有启动浏览器完成应用交互，也没有完成候选版本或 CCDC Worker 部署、许可审查。因此真实四 Provider、浏览器、Firestore、Worker 部署和许可项目继续保持 `PENDING`，不能用 Vitest、Vite build 或官方源测试代替。
