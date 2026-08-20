@@ -29,6 +29,7 @@ const readJson = (path) => JSON.parse(readFileSync(resolve(repoRoot, path), 'utf
 const sha256 = (path) => createHash('sha256').update(readFileSync(resolve(repoRoot, path))).digest('hex').toUpperCase();
 
 const auditedHead = git('rev-parse', 'HEAD');
+const businessCodeBaseline = '201ca9a85f14ed1e285083b88e4d58bf1e40ab91';
 const originMain = git('rev-parse', 'origin/main');
 const generatedReportPath = `artifacts/llm-data-audit-post-remediation-${reportDate}/report.html`;
 const generatedArtifactPath = `artifacts/llm-data-audit-post-remediation-${reportDate}/artifact.json`;
@@ -57,13 +58,13 @@ const resolutionById = {
   6: ['CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING', 'ef436a3, 3445b6e', 'toolCapabilityPolicy', '联网开关组合待真实 Provider 验收'],
   7: ['CLOSED_CODE', 'd52520e, 3445b6e', 'toolBudget; chatPipelineTermination', '真实流式终止行为待 Provider 抽样'],
   8: ['CLOSED_CODE', 'c9fbe34, 81da58e, 3445b6e', 'contextRoutingSemantics', '大组合缓存性能需持续观察'],
-  9: ['CLOSED_CODE', '81da58e, 341d54e, 3445b6e, 8d0bfa5, e06fd0f, d182009, 8cf3778, 6d3d980, b4d0ca0, 12f0d6a, bb0251e', 'aiContextFreshness; contextRoutingSemantics; fundMetricSafety; navFetcherTransport', '确认净值来源统一保留 sourceDate/observedAt/effectiveAvailableAt/staleAfter，严格拒绝部分数值；陈旧阈值以来源观测时间为锚点而非抓取时间，effectiveAvailableAt 进入 freshness wrapper 与 Prompt；Sina/天天历史/蛋卷代理失败自动轮换并保留日期，默认天天 JSONP 失败会回退已确认历史源；bb0251e 收紧 staleAfter 边界；真实四源日期语义与默认源仍需运行抽样验收，真实 Provider、浏览器、Firestore、Worker 部署和 CCDC license 仍为外部 PENDING'],
+  9: ['CLOSED_CODE', '81da58e, 341d54e, 3445b6e, 8d0bfa5, e06fd0f, d182009, 8cf3778, 6d3d980, b4d0ca0, 12f0d6a, bb0251e, 201ca9a', 'aiContextFreshness; contextRoutingSemantics; fundMetricSafety; navFetcherTransport', '确认净值来源统一保留 sourceDate/observedAt/effectiveAvailableAt/staleAfter，严格拒绝部分数值；陈旧阈值以来源观测时间为锚点而非抓取时间，effectiveAvailableAt 进入 freshness wrapper 与 Prompt；Sina/天天历史/蛋卷代理失败自动轮换并保留日期，默认天天 JSONP 失败会回退已确认历史源；bb0251e 收紧 staleAfter 边界，201ca9a 将 NAV 证据时点显式回灌工具输出；真实四源日期语义与默认源仍需运行抽样验收，真实 Provider、浏览器、Firestore、Worker 部署和 CCDC license 仍为外部 PENDING'],
   10: ['OWNER_DECISION_PENDING', '—', '静态证据', '等待 DEC-01，公式、UI、Prompt 必须同义'],
-  11: ['CLOSED_CODE', 'dc014c6, c9fbe34, 40ef4dd, 6b0be20, 0657d69, 6ba7ed6, 95c76f7, bb0251e', 'marketSnapshotStatus; marketDataDetail; marketSnapshotEvidence; marketToolProxyFreshness', '真实源失败组合需运行抽样；污染数字字段按资产/子域降级；代理首源失败会轮换; 95c76f7/bb0251e code closure does not replace real source/provider/browser/Firestore/Worker deploy/license acceptance'],
-  12: ['CLOSED_CODE', 'dc014c6, c9fbe34, 3445b6e, 6b0be20, 0657d69, 6ba7ed6, 95c76f7, bb0251e', 'marketData; marketSnapshotStatus; marketSnapshotEvidence; evidenceProvenance; marketToolProxyFreshness', '未知观察时间或污染数字字段不得 READY；核心报价与宽度旁路统一代理轮换; 95c76f7/bb0251e code closure does not replace real source/provider/browser/Firestore/Worker deploy/license acceptance'],
+  11: ['CLOSED_CODE', 'dc014c6, c9fbe34, 40ef4dd, 6b0be20, 0657d69, 6ba7ed6, 95c76f7, bb0251e, 201ca9a', 'marketSnapshotStatus; marketDataDetail; marketSnapshotEvidence; marketToolProxyFreshness', '真实源失败组合需运行抽样；污染数字字段按资产/子域降级；代理首源失败会轮换；201ca9a 修复缺失/降级行情子证据导致的 READY 雷达聚合绕过；95c76f7/bb0251e/201ca9a code closure does not replace real source/provider/browser/Firestore/Worker deploy/license acceptance'],
+  12: ['CLOSED_CODE', 'dc014c6, c9fbe34, 3445b6e, 6b0be20, 0657d69, 6ba7ed6, 95c76f7, bb0251e, 201ca9a', 'marketData; marketSnapshotStatus; marketSnapshotEvidence; evidenceProvenance; marketToolProxyFreshness', '未知观察时间或污染数字字段不得 READY；核心报价与宽度旁路统一代理轮换；201ca9a 继续强制 freshness 三时间合同并阻止不完整父级放宽 READY 子级；95c76f7/bb0251e/201ca9a code closure does not replace real source/provider/browser/Firestore/Worker deploy/license acceptance'],
   13: ['EXTERNAL_HISTORY_IMPLEMENTED_ARCHIVE_CONTRACT_PENDING', '707d24f, 40ef4dd, dbed20d, bb0251e', 'fundMetricSafety; pendingEvidenceDecisions; turnoverHistory', '实时 VR 使用东方财富两指数同日历史成交额；bb0251e 收紧共享 freshness 边界；旧快照/Archive V2 仍待 DEC-03 决策，真实 Provider、浏览器、Firestore、Worker 部署和 CCDC license 仍为外部 PENDING'],
   14: ['EXTERNAL_EVIDENCE_PENDING', '40ef4dd (fail-closed)', 'pendingEvidenceDecisions', '缺官方字段字典、单位、时点和对照样本'],
-  15: ['SAFE_DEGRADED_DATA_PRODUCT_PENDING', '40ef4dd, 4574e95, 0657d69, 6ba7ed6, 95c76f7, bb0251e', 'evidenceProvenance; marketSnapshotEvidence; marketToolProxyFreshness', '真实 observedAt 和 VIX 需独立数据产品；跨资产字段污染与代理首源失败均 fail-closed/轮换; 95c76f7/bb0251e code closure does not replace real source/provider/browser/Firestore/Worker deploy/license acceptance'],
+  15: ['SAFE_DEGRADED_DATA_PRODUCT_PENDING', '40ef4dd, 4574e95, 0657d69, 6ba7ed6, 95c76f7, bb0251e, 201ca9a', 'evidenceProvenance; marketSnapshotEvidence; marketToolProxyFreshness', '真实 observedAt 和 VIX 需独立数据产品；跨资产字段污染与代理首源失败均 fail-closed/轮换；201ca9a 将缺任一 freshness 时间的 READY NUMERIC/MARKET 数据降为 DEGRADED；95c76f7/bb0251e/201ca9a code closure does not replace real source/provider/browser/Firestore/Worker deploy/license acceptance'],
   16: ['CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING', '40ef4dd', 'newsEvidence; highRiskEvidenceMigration', '真实搜索来源与逐条发布时间待抽样'],
   17: ['CLOSED_CODE', '40ef4dd, 95c76f7, bb0251e', 'highRiskEvidenceMigration; evidenceProvenance', '上游预计算质量仍受采集约束; 95c76f7/bb0251e code closure does not replace real source/provider/browser/Firestore/Worker deploy/license acceptance'],
   18: ['CLOSED_CODE', 'dc014c6, c9fbe34, 40ef4dd', 'marketSnapshotStatus; marketSnapshotEvidence', '真实发布时间不能由抓取时间代替'],
@@ -72,8 +73,8 @@ const resolutionById = {
   21: ['CODE_FIXED_PROVIDER_ACCEPTANCE_PENDING', 'b9df44f, 3445b6e, 40ef4dd', 'geminiToolResultIdentity; toolResultChannel', '真实 Gemini 同名并行工具调用待验收'],
   22: ['CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING', 'be600e9, f0d92e2, 7f904fc', 'analysisDispatch; analysisCancellation; analysisModalIntegration', '开关继续 OFF，待四 Provider/浏览器原子验收'],
   23: ['ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE', '—', 'pendingEvidenceDecisions; 静态架构复核', '等待所有者接受边界或批准按需只读接入'],
-  24: ['CLOSED_CODE', '23a3928, 95c76f7, 2fbccfb, bb0251e', 'quantitativeSnapshot; marketSnapshotEvidence', '已将隐式 staleAfter 锚定来源 observedAt/asOf；缺少观察时间或已过期的数据不再保持 READY，仍需真实源抽样验收; 95c76f7/2fbccfb/bb0251e close code freshness only; real source/provider/browser/Firestore/Worker deploy/license gates remain PENDING'],
-  25: ['CLOSED_CODE', 'b5492db, 95c76f7, 2fbccfb, bb0251e', 'quantitativeSnapshot; analysisPrompt', 'marketText 只能通过结构化快照包装注入；仍需真实 Provider 验证最终 payload 不重复、不绕过状态合同; 95c76f7/2fbccfb/bb0251e close the injection boundary only; real provider/browser/Firestore/Worker deploy/license payload acceptance remains PENDING'],
+  24: ['CLOSED_CODE', '23a3928, 95c76f7, 2fbccfb, bb0251e, 201ca9a', 'quantitativeSnapshot; marketSnapshotEvidence', '已将隐式 staleAfter 锚定来源 observedAt/asOf；缺少观察时间或已过期的数据不再保持 READY，201ca9a 进一步覆盖所有 READY NUMERIC/MARKET freshness 三时间缺失及父子状态传播，仍需真实源抽样验收；95c76f7/2fbccfb/bb0251e/201ca9a close code freshness only; real source/provider/browser/Firestore/Worker deploy/license gates remain PENDING'],
+  25: ['CLOSED_CODE', 'b5492db, 95c76f7, 2fbccfb, bb0251e, 201ca9a', 'quantitativeSnapshot; analysisPrompt', 'marketText 只能通过结构化快照包装注入；201ca9a 要求雷达 READY 必须同时具备显式预取与证据状态标记，仍需真实 Provider 验证最终 payload 不重复、不绕过状态合同；95c76f7/2fbccfb/bb0251e/201ca9a close the injection boundary only; real provider/browser/Firestore/Worker deploy/license payload acceptance remains PENDING'],
   26: ['CLOSED_CODE', 'b77540f', 'marketSnapshotStatus', '宏观指标逐项携带 observedAt/fetchedAt/effectiveAvailableAt/staleAfter/qualityFlags；来源发布时间未知时保持 DEGRADED'],
   27: ['CLOSED_CODE', 'd822834', 'marketSnapshotStatus; marketToolProxyFreshness', 'get_macro_data 对 CPI/PMI 失败字段逐项保留 MISSING 证据，成功字段也不再只以字符串摘要存在；真实源发布时间仍需外部验收'],
 };
@@ -169,7 +170,7 @@ const batches = [
 ];
 
 const validations = [
-  { order: 1, gate: 'Vitest 全量分组串行', command: 'rtk npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent', result: 'PASS', evidence: '98 files / 598 tests (597 passed / 1 skipped / 0 failed)；Windows 分组串行完成；仅有既知 jsdom window.scrollTo 环境提示' },
+  { order: 1, gate: 'Vitest 全量分组串行', command: 'rtk npx.cmd vitest run <20-file chunks> --no-file-parallelism --maxWorkers=1 --silent', result: 'PASS', evidence: '98 files / 601 tests (600 passed / 1 skipped / 0 failed)；Windows 分组串行完成；仅有既知 jsdom window.scrollTo 环境提示' },
   { order: 2, gate: 'Vite 生产构建', command: 'rtk npm run build', result: 'PASS', evidence: '1872 modules；仅 >500 kB chunk 提示' },
   { order: 3, gate: 'LLM file+rule ESLint', command: 'rtk npm run lint:llm:regression', result: 'PASS', evidence: '6 files / 14 errors / 0 warnings / newFiles=10；均未超过固定基线' },
   { order: 4, gate: 'LLM diff-aware ESLint', command: 'rtk npm run lint:llm:diff -- --base d321069', result: 'PASS', evidence: '38 changed files / 0 added-line errors' },
@@ -187,11 +188,12 @@ const pendingDecisions = [
 ];
 
 const inputs = [
-  { order: 1, item: 'audited HEAD', value: auditedHead, note: '生成 artifact 前的已提交代码与文档基线' },
-  { order: 2, item: 'origin/main', value: originMain, note: '比较用远端主线快照；未执行 fetch/pull/push' },
-  { order: 3, item: 'ESLint baseline', value: baselineSha, note: 'file+rule 与 diff-aware 固定比较基线' },
-      { order: 4, item: 'dirty paths before generation', value: dirtyPathsBeforeGeneration.length ? dirtyPathsBeforeGeneration.join(' | ') : '(clean)', note: `产物生成前工作树状态；预期输出 ${generatedArtifactPath} 与 ${generatedReportPath} 不计入输入脏路径` },
-  ...historicalInputs.map((path, index) => ({ order: index + 5, item: path, value: sha256(path), note: path.includes('2026-08-09') ? '重建/修订历史快照，不称不可变原件' : '本次再审计输入哈希' })),
+  { order: 1, item: 'business code baseline', value: businessCodeBaseline, note: '本轮可靠性修复对应的业务代码收口；文档提交不改变该基线' },
+  { order: 2, item: 'audited HEAD', value: auditedHead, note: '生成 artifact 前的已提交代码与文档基线' },
+  { order: 3, item: 'origin/main', value: originMain, note: '比较用远端主线快照；未执行 fetch/pull/push' },
+  { order: 4, item: 'ESLint baseline', value: baselineSha, note: 'file+rule 与 diff-aware 固定比较基线' },
+      { order: 5, item: 'dirty paths before generation', value: dirtyPathsBeforeGeneration.length ? dirtyPathsBeforeGeneration.join(' | ') : '(clean)', note: `产物生成前工作树状态；预期输出 ${generatedArtifactPath} 与 ${generatedReportPath} 不计入输入脏路径` },
+  ...historicalInputs.map((path, index) => ({ order: index + 6, item: path, value: sha256(path), note: path.includes('2026-08-09') ? '重建/修订历史快照，不称不可变原件' : '本次再审计输入哈希' })),
 ];
 
 const sources = [
@@ -227,7 +229,7 @@ const artifact = {
     generatedAt,
     blocks: [
       { id: 'title', type: 'markdown', body: `# Fund Tracker Pro LLM 数据整改再审计（${reportDate}）` },
-      { id: 'technical_summary', type: 'markdown', body: `## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 \`PortfolioChat\` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n${totalCount} 项发现的分类仍为 **${confirmedCount} 项已确认代码缺陷、${pendingCount} 项待决策/外部证据、${boundaryCount} 项待接受架构边界**。其中包含 2026-08-12 修订基线的 23 项，以及本轮沿实际注入链路发现的 4 项确定性代码发现；${confirmedCount} 项代码缺陷均已在代码边界关闭或安全禁用；全量 **98 files / 598 tests (597 passed / 1 skipped / 0 failed)**、生产构建以及两类 LLM ESLint 差异门禁通过；CCDC 官方源 live 测试 **5/5**。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore、CCDC Worker 部署和许可审查均未完成；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。` },
+      { id: 'technical_summary', type: 'markdown', body: `## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 \`PortfolioChat\` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n${totalCount} 项发现的分类仍为 **${confirmedCount} 项已确认代码缺陷、${pendingCount} 项待决策/外部证据、${boundaryCount} 项待接受架构边界**。其中包含 2026-08-12 修订基线的 23 项，以及本轮沿实际注入链路发现的 4 项确定性代码发现；${confirmedCount} 项代码缺陷均已在代码边界关闭或安全禁用；业务代码基线为 \`${businessCodeBaseline.slice(0, 7)}\`；全量 **98 files / 601 tests (600 passed / 1 skipped / 0 failed)**、生产构建以及两类 LLM ESLint 差异门禁通过；CCDC 官方源 live 测试 **5/5**。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore、CCDC Worker 部署和许可审查均未完成；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。` },
       { id: 'status_heading', type: 'markdown', body: `## ${confirmedCount} 项代码风险已被隔离，${pendingCount + boundaryCount} 项决策边界仍保持显式未完成\n\n“代码关闭”包括修正确定性算法和 fail-closed/禁用不可靠能力。它不代表真实信用利差、VIX、北向字段或 POC/VA 数据产品已经恢复；实时 VR 仅在外部两指数同日成交额与至少 20 个前置交易日完整对齐时可用。` },
       { id: 'classification_chart_block', type: 'chart', chartId: 'classification_chart' },
       { id: 'status_table_block', type: 'table', tableId: 'status_table' },
@@ -237,11 +239,11 @@ const artifact = {
       { id: 'findings_table_block', type: 'table', tableId: 'findings_table' },
       { id: 'batch_heading', type: 'markdown', body: '## Batch 0-3 已完成，Batch 4 是安全子集，Batch 5 等待真实运行证据\n\n并行执行没有改变依赖边界：功能开关始终关闭；决策项没有被实现线程代替；Batch 4 的来源增强和 Archive 历史工程不阻塞 fail-closed 安全收口。' },
       { id: 'batch_table_block', type: 'table', tableId: 'batch_table' },
-      { id: 'validation_heading', type: 'markdown', body: '## 自动化门禁全部通过；全仓 lint 仍是明确记录的旧基线\n\nVitest（98 files / 598 tests / 597 passed / 1 skipped / 0 failed）、Vite、file+rule 和 diff-aware 四个本批门禁已通过；CCDC 官方源 live 测试为 5/5。全仓 ESLint 的 478 errors / 8 warnings 没有被包装成成功；本批用固定基线防止新增错误，也禁止用修复旧错误抵消新错误。' },
+      { id: 'validation_heading', type: 'markdown', body: '## 自动化门禁全部通过；全仓 lint 仍是明确记录的旧基线\n\nVitest（98 files / 601 tests / 600 passed / 1 skipped / 0 failed）、Vite、file+rule 和 diff-aware 四个本批门禁已通过；CCDC 官方源 live 测试为 5/5。全仓 ESLint 的 478 errors / 8 warnings 没有被包装成成功；本批用固定基线防止新增错误，也禁止用修复旧错误抵消新错误。' },
       { id: 'validation_table_block', type: 'table', tableId: 'validation_table' },
       { id: 'decisions_heading', type: 'markdown', body: '## 三项所有者/外部证据决定能力是否可以继续恢复\n\nDEC-01 决定目标金额计算语义；DEC-02 决定北向字段能否使用；DEC-03 同时决定 VR 历史源和 Archive V2 边界。没有证据时，运行时保持 MISSING 或现状，不猜测。' },
       { id: 'decisions_table_block', type: 'table', tableId: 'decisions_table' },
-      { id: 'methodology', type: 'markdown', body: `## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 98 文件串行测试（598 tests / 597 passed / 1 skipped / 0 failed）、生产构建和两种 ESLint 差异门禁；另运行 CCDC 官方源 live 测试 5/5。\n\n本报告仅绘制 ${totalCount} 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。\`CLOSED\`、\`SAFE_DISABLED\`、\`PENDING\` 和残余风险的差异仍以精确表格为准，避免造成“${confirmedCount} 项能力已恢复”的误读。` },
+      { id: 'methodology', type: 'markdown', body: `## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 98 文件串行测试（601 tests / 600 passed / 1 skipped / 0 failed）、生产构建和两种 ESLint 差异门禁；另运行 CCDC 官方源 live 测试 5/5。\n\n本报告仅绘制 ${totalCount} 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。\`CLOSED\`、\`SAFE_DISABLED\`、\`PENDING\` 和残余风险的差异仍以精确表格为准，避免造成“${confirmedCount} 项能力已恢复”的误读。` },
       { id: 'limitations', type: 'markdown', body: '## 限制：报告可用于继续验收，不能作为生产启用证明\n\n- 未调用真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容 API。\n- 未验证浏览器中的附件、取消、缓存、同名工具、暗色/窄屏和一键分析交互。\n- 未写入测试 Firestore，未完成候选部署或推送，也未开启重新生成开关。\n- CCDC 官方源 live 测试虽为 5/5，但 CCDC Worker 部署和公开页面衍生使用许可仍未确认。\n- 旧归档 VR、北向、Archive V2、真实信用利差/VIX/公告/基金持仓仍受决策或新数据产品约束；实时 VR 已接入东方财富两指数历史成交额，但仍需真实运行抽样。\n- 8.9 文件仅称重建/修订历史快照；输入 SHA-256 已记录，不称不可变原件。\n- 当前统计为 23 条修订基线发现加 4 条本轮自审发现，共 27 条 HEAD 工作基线发现，不是审计最终封顶数量。' },
       { id: 'next_steps', type: 'markdown', body: '## 下一步：先完成真实验收，再决定是否原子开启\n\n1. 用专用测试账户执行四 Provider 矩阵，保存模型、配置、SHA、时间和脱敏响应。\n2. 在隔离环境临时开启开关，完成单基/组合、取消、缓存、附件和同名工具浏览器验收。\n3. 由所有者关闭 DEC-01/02/03；未关闭的能力继续 MISSING/禁用。\n4. 只有同一候选部署通过自动化与真实验收，才允许原子启用重新生成；任一失败都保持 OFF。' },
       { id: 'further_questions', type: 'markdown', body: '## 仍需回答的问题\n\n- `targetAmount` 是目标总资产还是目标累计盈利？\n- 北向字段是否有可保存的官方字典和真实对照样本？\n- VR 选择旧快照补生命周期合同，还是批准 Archive V2 按需只读接入？\n- 谁负责真实 Provider、Firestore、浏览器和候选部署的最终签字？' },
