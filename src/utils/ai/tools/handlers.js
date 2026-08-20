@@ -50,7 +50,7 @@ const buildConfirmedNavTiming = (navDate, fetchedAt) => {
     observedAt,
     effectiveAvailableAt: fetchedAt,
     staleAfter,
-    isStale: Boolean(staleAfter && fetchedAt > staleAfter),
+    isStale: Boolean(staleAfter && fetchedAt >= staleAfter),
   };
 };
 const parseFiniteOrNull = value => {
@@ -832,7 +832,7 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
         ? addMilliseconds(observedAt, period === 'day' ? 36 * 60 * 60 * 1000 : (period === 'week' ? 8 * 24 * 60 * 60 * 1000 : 32 * 24 * 60 * 60 * 1000))
         : null;
       const unadjustedEtf = isEtf && adjustment !== 'QFQ';
-      const isStale = Boolean(staleAfter && fetchedAt > staleAfter);
+      const isStale = Boolean(staleAfter && fetchedAt >= staleAfter);
       const marketStatus = sourceQualityFlags.length > 0 || unadjustedEtf
         ? 'DEGRADED'
         : (isStale ? 'STALE' : (observedAt ? 'READY' : 'DEGRADED'));
@@ -1393,7 +1393,7 @@ const handleGetCrossAssetData = async (ctx) => {
     }
     const evidence = observations.map(item => {
       const staleAfter = addMilliseconds(item.observedAt, 15 * 60 * 1000);
-      const stale = Boolean(staleAfter && fetchedAt > staleAfter);
+      const stale = Boolean(staleAfter && fetchedAt >= staleAfter);
       return createStructuredEvidence({
         status: !item.observedAt ? 'DEGRADED' : (stale ? 'STALE' : (item.qualityFlags?.length ? 'DEGRADED' : 'READY')),
         source: item.source, sourceKind: 'EXTERNAL', sourceUrl: item.sourceUrl,
@@ -1524,7 +1524,7 @@ const handleGetBondMarketData = async (ctx) => {
     const sourceUrl = payload.sourceUrl || CHINABOND_PUBLIC_CURVE_URL;
     const observedAt = payload.observedAt || null;
     const staleAfter = payload.staleAfter || addMilliseconds(observedAt, 96 * 60 * 60 * 1000);
-    const stale = Boolean(staleAfter && fetchedAt > staleAfter);
+    const stale = Boolean(staleAfter && fetchedAt >= staleAfter);
     const overallStatus = payload.status === 'MISSING'
       ? 'MISSING'
       : (stale ? 'STALE' : payload.status);

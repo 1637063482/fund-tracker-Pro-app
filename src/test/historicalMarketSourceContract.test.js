@@ -65,6 +65,25 @@ describe('get_market_historical_intraday source contract', () => {
     expect(result.evidence[0]).toMatchObject({ status: 'MISSING', reason: 'INVALID_SOURCE_FIELDS' });
   });
 
+  it('marks a K-line stale at the exact period freshness boundary', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-09-02T07:00:00.000Z'));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: { sh000001: { month: [['2026-08-01', '100', '101', '102', '99', '1000']] } } }),
+    }));
+
+    try {
+      const result = await HANDLER_MAP.get('get_market_historical_intraday')({
+        args: { code: 'sh000001', period: 'month', count: 1 }, settings: {},
+      });
+
+      expect(result.evidence[0]).toMatchObject({ status: 'STALE', reason: 'MARKET_OBSERVATION_STALE' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('degrades an ETF technical series when only unadjusted K-lines are available', async () => {
     const fetchSpy = vi.fn().mockResolvedValue({
       ok: true,

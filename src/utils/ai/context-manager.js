@@ -37,7 +37,7 @@ export const createContextFreshness = ({
   let status = normalizedFetchedAt ? 'READY' : 'MISSING';
   if (status === 'READY' && !normalizedObservedAt) status = 'DEGRADED';
   if (status === 'READY' && coverage < 1) status = 'DEGRADED';
-  if (status === 'READY' && staleAfter && nowIso && nowIso > staleAfter) status = 'STALE';
+  if (status === 'READY' && staleAfter && nowIso && nowIso >= staleAfter) status = 'STALE';
   return {
     domain: String(domain || 'UNKNOWN'),
     status,
@@ -60,7 +60,7 @@ export const assessContextFreshness = (freshness, now = new Date().toISOString()
   const nowIso = asIsoOrNull(now);
   const staleAfter = asIsoOrNull(freshness?.staleAfter);
   if (!freshness?.fetchedAt) return { ...freshness, status: 'MISSING' };
-  if (staleAfter && nowIso && nowIso > staleAfter) return { ...freshness, status: 'STALE' };
+  if (staleAfter && nowIso && nowIso >= staleAfter) return { ...freshness, status: 'STALE' };
   if (freshness?.coverage < 1) return { ...freshness, status: 'DEGRADED' };
   if (!freshness?.observedAt) return { ...freshness, status: 'DEGRADED' };
   return { ...freshness, status: 'READY' };

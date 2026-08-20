@@ -232,6 +232,21 @@ describe('get_bond_market_data', () => {
     expect(result.output).toContain('CHINABOND_CURVE_STALE');
   });
 
+  it('marks an otherwise valid source stale at the exact declared staleAfter time', async () => {
+    vi.setSystemTime(new Date(workerPayload.staleAfter));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => workerPayload,
+    }));
+
+    const result = await HANDLER_MAP.get('get_bond_market_data')({
+      args: {}, settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
+    });
+
+    expect(result.evidence.map(item => item.status)).toEqual(['STALE', 'STALE']);
+    expect(result.output).toContain('CHINABOND_CURVE_STALE');
+  });
+
   it('advertises the official curve definition and not the former index-return proxy', () => {
     const tool = defineTools({}).find(item => item.function.name === 'get_bond_market_data');
     const prompt = buildFullSystemPrompt();

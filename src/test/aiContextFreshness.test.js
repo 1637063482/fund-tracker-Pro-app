@@ -49,6 +49,20 @@ describe('AI context freshness', () => {
     expect(assessContextFreshness({ ...freshness, status: 'READY' }, '2026-08-13T07:03:00.000Z').status).toBe('STALE');
   });
 
+  it('marks context stale at the exact staleAfter boundary', () => {
+    const staleAfter = '2026-08-13T07:01:00.000Z';
+    const freshness = createContextFreshness({
+      domain: 'MARKET',
+      observedAt: '2026-08-13T06:59:00.000Z',
+      fetchedAt: '2026-08-13T07:00:00.000Z',
+      staleAfter,
+      now: staleAfter,
+    });
+
+    expect(freshness.status).toBe('STALE');
+    expect(assessContextFreshness({ ...freshness, status: 'READY' }, staleAfter).status).toBe('STALE');
+  });
+
   it('does not share an untyped global cache timestamp across ledger, NAV, and market domains', () => {
     const nav = createContextFreshness({ domain: 'NAV', fetchedAt: '2026-08-13T07:00:00.000Z', ttlMs: 300000 });
     const market = createContextFreshness({ domain: 'MARKET', fetchedAt: '2026-08-13T07:01:00.000Z', ttlMs: 60000 });

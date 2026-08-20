@@ -23,7 +23,7 @@ export class ToolResultChannel {
       ? metadata.evidence.map(item => (
         item?.status === 'READY'
         && item?.staleAfter
-        && new Date(completedAt).getTime() > new Date(item.staleAfter).getTime()
+        && new Date(completedAt).getTime() >= new Date(item.staleAfter).getTime()
           ? {
             ...item,
             status: 'STALE',

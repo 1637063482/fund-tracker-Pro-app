@@ -137,6 +137,21 @@ describe('quantitative market snapshot', () => {
     expect(finalized.reason).toBe('DATASET_STALE_BY_SOURCE_OBSERVATION_TIME');
   });
 
+  it('marks a ready dataset stale at the exact staleAfter boundary', () => {
+    const finalized = finalizeDatasetFreshness(
+      createDatasetStatus('READY', {
+        observedAt: '2026-08-13T07:00:00.000Z',
+        fetchedAt: '2026-08-13T07:00:01.000Z',
+        staleAfter: '2026-08-13T07:15:00.000Z',
+      }),
+      { ttlMs: 15 * 60 * 1000, now: '2026-08-13T07:15:00.000Z' },
+    );
+
+    expect(finalized).toMatchObject({
+      status: 'STALE', reason: 'DATASET_STALE_BY_SOURCE_OBSERVATION_TIME',
+    });
+  });
+
   it('parses official PBC macro and LPR reports before model injection', () => {
     const macro = parsePbcMacroReport(
       '<p>社会融资规模存量为462.06万亿元，同比增长7.4%。社会融资规模增量累计为20.84万亿元。广义货币(M2)余额356.71万亿元,同比增长8%。</p>',

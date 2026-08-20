@@ -147,7 +147,15 @@ export async function orchestratorChat(input) {
       firestoreContext,
       signal: input.signal,
     });
-    const prefetchMarketStatus = String(quantitativeSnapshot?.datasets?.market?.status || 'MISSING').toUpperCase();
+    const datasetMarketStatus = String(quantitativeSnapshot?.datasets?.market?.status || 'MISSING').toUpperCase();
+    const hasStructuredEvidence = Array.isArray(quantitativeSnapshot?.evidence);
+    const marketBaseEnvelope = hasStructuredEvidence
+      ? quantitativeSnapshot.evidence.find(item => item?.data?.dataset === 'marketAvailability')
+      : null;
+    const envelopeMarketStatus = String(marketBaseEnvelope?.status || 'MISSING').toUpperCase();
+    const prefetchMarketStatus = datasetMarketStatus === 'READY' && marketBaseEnvelope
+      ? envelopeMarketStatus
+      : datasetMarketStatus;
     marketStr = quantitativeSnapshot.text || quantitativeSnapshot.marketText || '';
     try {
       await (runtimeDeps.persistQuantitativeSnapshot || persistQuantitativeSnapshot)(quantitativeSnapshot, firestoreContext, input.signal);

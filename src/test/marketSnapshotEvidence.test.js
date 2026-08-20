@@ -232,6 +232,38 @@ describe('market snapshot evidence', () => {
     });
   });
 
+  it('does not emit a READY market child at the exact freshness boundary', () => {
+    const observedAt = '2026-08-13T06:59:00.000Z';
+    const staleAt = '2026-08-13T07:15:00.000Z';
+    const snapshot = {
+      schemaVersion: 'quantitative_snapshot.v2',
+      fetchStartedAt: '2026-08-13T07:00:00.000Z',
+      requestCompletedAt: staleAt,
+      datasets: {
+        market: createDatasetStatus('READY', {
+          source: 'Tencent', sourceUrl: 'https://qt.gtimg.cn/', observedAt,
+          fetchedAt: '2026-08-13T07:00:00.000Z',
+          effectiveAvailableAt: '2026-08-13T07:00:00.000Z', staleAfter: staleAt,
+          values: {
+            assets: [{
+              code: '000001', marketCode: 'sh000001', cur: 3800, prevClose: 3780,
+              open: 3790, high: 3810, low: 3770, pct: 0.53,
+              observedAt, effectiveAvailableAt: '2026-08-13T07:00:00.000Z', staleAfter: staleAt,
+              status: 'READY',
+            }],
+          },
+        }),
+      },
+    };
+
+    const marketQuote = buildQuantitativeEvidenceEnvelopes(snapshot)
+      .find(item => item.data?.dataset === 'marketQuote');
+
+    expect(marketQuote).toMatchObject({
+      status: 'STALE', evidenceType: 'MARKET_OBSERVATION', reason: 'MARKET_OBSERVATION_STALE',
+    });
+  });
+
   it('uses a period-appropriate freshness window for historical K-lines', () => {
     const observedAt = '2026-08-13T07:00:00.000Z';
     const snapshot = {

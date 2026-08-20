@@ -276,6 +276,46 @@ describe('PortfolioChat runtime acceptance', () => {
     expect(providerRequests[0].body.messages.at(-1).content).not.toContain('RADAR_READY_INJECTION');
   });
 
+  it('does not claim a READY radar injection when the market envelope is degraded', async () => {
+    const runtimeDeps = {
+      fetchQuantitativeSnapshot: vi.fn(async () => ({
+        status: 'READY',
+        text: 'status=READY source=fixture-market',
+        marketText: 'status=READY source=fixture-market',
+        datasets: { market: { status: 'READY' } },
+        evidence: [{ status: 'DEGRADED', data: { dataset: 'marketAvailability' } }],
+      })),
+      persistQuantitativeSnapshot: vi.fn(async () => undefined),
+      fetchOvernightMarketEvidence: vi.fn(async () => ({ lines: [], evidence: [] })),
+    };
+    const providerRequests = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, options) => {
+      if (String(url).includes('/chat/completions')) {
+        providerRequests.push({ url, body: JSON.parse(options.body) });
+        return providerResponse({ choices: [{ message: { content: 'fixture final answer' } }] });
+      }
+      throw new Error(`unexpected external request: ${url}`);
+    }));
+
+    const result = await chatWithPortfolioAI(
+      { aiProvider: 'openai', openaiApiKey: 'fixture-key', openaiModel: 'fixture-model', maxToolLoops: 2 },
+      portfolioStats,
+      [],
+      'market data check',
+      'FETCH_NOW',
+      false,
+      [],
+      [],
+      null,
+      null,
+      { testRuntimeDeps: runtimeDeps },
+    );
+
+    expect(result).toBe('fixture final answer');
+    expect(providerRequests[0].body.messages.at(-1).content).toContain('RADAR_PREFETCH_STATUS=DEGRADED');
+    expect(providerRequests[0].body.messages.at(-1).content).not.toContain('RADAR_READY_INJECTION');
+  });
+
   it('does not claim a radar injection when the radar switch is disabled', async () => {
     const runtimeDeps = {
       fetchQuantitativeSnapshot: vi.fn(async () => { throw new Error('radar must remain disabled'); }),

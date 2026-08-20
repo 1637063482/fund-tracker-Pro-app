@@ -63,6 +63,24 @@ describe('fund metric safety boundaries', () => {
     }
   });
 
+  it('marks a confirmed NAV stale at the exact staleAfter boundary', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-16T07:00:00.000Z'));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ json: async () => fundProfile('000001', '鍩洪噾鐢?') }));
+
+    try {
+      const result = await HANDLER_MAP.get('get_realtime_fund_data')({
+        args: { fundCode: '000001' },
+        settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url={{url}}' },
+      });
+
+      expect(result.evidence[0]).toMatchObject({ status: 'STALE', reason: 'CONFIRMED_NAV_STALE' });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it('fails closed before fetching when the explicit benchmark price type has no implemented source', async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);

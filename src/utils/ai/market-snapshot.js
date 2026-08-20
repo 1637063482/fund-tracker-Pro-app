@@ -448,7 +448,7 @@ export const finalizeDatasetFreshness = (dataset, {
   const isStale = dataset?.status === 'READY'
     && staleAfter
     && nowIso
-    && nowIso > staleAfter;
+    && nowIso >= staleAfter;
   const missingObservation = dataset?.status === 'READY' && !observedAt;
   const status = isStale ? 'STALE' : (missingObservation ? 'DEGRADED' : dataset?.status);
   const reason = isStale
@@ -847,7 +847,7 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
     const assetEffectiveAvailableAt = toIsoOrNull(asset.effectiveAvailableAt || effectiveAvailableAt);
     const assetStaleAfter = deriveChildStaleAfter(asset, assetObservedAt);
     const assetHasFreshness = Boolean(assetObservedAt && assetEffectiveAvailableAt && assetStaleAfter);
-    const assetExpired = Boolean(assetHasFreshness && freshnessNow > assetStaleAfter);
+    const assetExpired = Boolean(assetHasFreshness && freshnessNow >= assetStaleAfter);
     const hasRequiredFields = [asset.cur, asset.prevClose, asset.open, asset.high, asset.low, asset.pct]
       .every(value => finiteNumber(value) != null);
     const status = childStatus(asset, {
@@ -889,7 +889,7 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
     const itemEffectiveAvailableAt = toIsoOrNull(item.effectiveAvailableAt || effectiveAvailableAt);
     const itemStaleAfter = deriveChildStaleAfter(item, itemObservedAt);
     const itemHasFreshness = Boolean(itemObservedAt && itemEffectiveAvailableAt && itemStaleAfter);
-    const itemExpired = Boolean(itemHasFreshness && freshnessNow > itemStaleAfter);
+    const itemExpired = Boolean(itemHasFreshness && freshnessNow >= itemStaleAfter);
     const status = childStatus(item, {
       hasPayload, observedAt: itemObservedAt, requireObservedAt: true,
       hasFreshness: itemHasFreshness, requireFreshness: true,
@@ -926,7 +926,7 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
         : (period === 'week' ? 8 * 24 * 60 * 60 * 1000 : 32 * 24 * 60 * 60 * 1000);
       const itemStaleAfter = deriveChildStaleAfter(item, itemObservedAt, itemTtlMs);
       const itemHasFreshness = Boolean(itemObservedAt && itemEffectiveAvailableAt && itemStaleAfter);
-      const itemExpired = Boolean(itemHasFreshness && freshnessNow > itemStaleAfter);
+      const itemExpired = Boolean(itemHasFreshness && freshnessNow >= itemStaleAfter);
       const status = childStatus(item, {
         hasPayload, observedAt: itemObservedAt, requireObservedAt: true,
         hasFreshness: itemHasFreshness, requireFreshness: true,
