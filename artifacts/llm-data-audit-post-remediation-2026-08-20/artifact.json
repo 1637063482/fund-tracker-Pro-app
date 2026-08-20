@@ -5,7 +5,7 @@
     "surface": "report",
     "title": "Fund Tracker Pro LLM 数据整改再审计（2026-08-20）",
     "description": "以 PortfolioChat 普通投资助手为主验收对象，对 27 项 LLM 数据审计发现的代码闭环、自动化门禁、残余风险和真实运行验收状态进行再审计。",
-    "generatedAt": "2026-08-20T14:55:26.154Z",
+    "generatedAt": "2026-08-20T16:47:07.432Z",
     "blocks": [
       {
         "id": "title",
@@ -15,7 +15,7 @@
       {
         "id": "technical_summary",
         "type": "markdown",
-        "body": "## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n27 项发现的分类仍为 **24 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。其中包含 2026-08-12 修订基线的 23 项，以及本轮沿实际注入链路发现的 4 项确定性代码发现；24 项代码缺陷均已在代码边界关闭或安全禁用；业务代码基线为 `bac6205`；全量 **99 files / 616 tests (615 passed / 1 skipped / 0 failed)**、生产构建以及两类 LLM ESLint 差异门禁通过；CCDC 官方源 live 测试 **5/5**。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore、CCDC Worker 部署和许可审查均未完成；Cboe VIX 仅为 observedAt 缺失的 DEGRADED 日收盘背景，licenseReview 仍为 PENDING，不得称实时或触发交易许可；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。"
+        "body": "## 结论：代码层已安全收口，但普通投资助手仍待真实运行验收\n\n右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。\n\n27 项发现的分类仍为 **24 项已确认代码缺陷、2 项待决策/外部证据、1 项待接受架构边界**。其中包含 2026-08-12 修订基线的 23 项，以及本轮沿实际注入链路发现的 4 项确定性代码发现；24 项代码缺陷均已在代码边界关闭或安全禁用；业务代码基线为 `9c77d6f`，本次审计 HEAD 为 `ba08366`；全量 **100 files / 625 tests (624 passed / 1 skipped / 0 failed)**、生产构建以及两类 LLM ESLint 差异门禁通过；CCDC 官方源 live 测试 **5/5**。\n\n这不等于完整能力或生产可用性已验收：真实 Gemini、DeepSeek、OpenAI、SiliconFlow/自定义 OpenAI 兼容调用、浏览器交互、Firestore、CCDC Worker 部署和许可审查均未完成；Cboe VIX 仅为 observedAt 缺失的 DEGRADED 日收盘背景，licenseReview 仍为 PENDING，不得称实时或触发交易许可；北向 f136-f140 仍为 MISSING_UNVERIFIED_FIELD_SEMANTICS，NORTHBOUND_DAILY_TURNOVER 仅为缺观察时刻的 DEGRADED SH/SZ 收市活动度背景，不得映射净流入、方向或许可；次要旁路的一键分析开关继续关闭。Batch 4 只能称为安全子集完成，不能称完整 exit gate 通过。"
       },
       {
         "id": "status_heading",
@@ -65,7 +65,7 @@
       {
         "id": "validation_heading",
         "type": "markdown",
-        "body": "## 自动化门禁全部通过；全仓 lint 仍是明确记录的旧基线\n\nVitest（99 files / 616 tests / 615 passed / 1 skipped / 0 failed）、Vite、file+rule 和 diff-aware 四个本批门禁已通过；CCDC 官方源 live 测试为 5/5。全仓 ESLint 的 478 errors / 8 warnings 没有被包装成成功；本批用固定基线防止新增错误，也禁止用修复旧错误抵消新错误。"
+        "body": "## 自动化门禁全部通过；全仓 lint 仍是明确记录的旧基线\n\nVitest（100 files / 625 tests / 624 passed / 1 skipped / 0 failed）、Vite、file+rule 和 diff-aware 四个本批门禁已通过；CCDC 官方源 live 测试为 5/5。全仓 ESLint 的 478 errors / 8 warnings 没有被包装成成功；本批用固定基线防止新增错误，也禁止用修复旧错误抵消新错误。"
       },
       {
         "id": "validation_table_block",
@@ -85,7 +85,7 @@
       {
         "id": "methodology",
         "type": "markdown",
-        "body": "## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 99 文件串行测试（616 tests / 615 passed / 1 skipped / 0 failed）、生产构建和两种 ESLint 差异门禁；另运行 CCDC 官方源 live 测试 5/5。\n\n本报告仅绘制 27 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。`CLOSED`、`SAFE_DISABLED`、`PENDING` 和残余风险的差异仍以精确表格为准，避免造成“24 项能力已恢复”的误读。"
+        "body": "## 方法：沿真实注入链路复核，并把证据按可用层级分开\n\n复核覆盖 UI 入口、Context/Wrapper、orchestrator、四类 adapter、chat pipeline、ToolRegistry/channel、handler、市场快照和 EvidenceEnvelope。定向评审发现先通过反例测试关闭，再运行完整 100 文件串行测试（625 tests / 624 passed / 1 skipped / 0 failed）、生产构建和两种 ESLint 差异门禁；另运行 CCDC 官方源 live 测试 5/5。\n\n本报告仅绘制 27 条发现的原始互斥分类数量柱状图，不把处置状态聚合成“完成率”。`CLOSED`、`SAFE_DISABLED`、`PENDING` 和残余风险的差异仍以精确表格为准，避免造成“24 项能力已恢复”的误读。"
       },
       {
         "id": "limitations",
@@ -121,7 +121,7 @@
             "tables_used": [
               "artifact_snapshot.classification_counts"
             ],
-            "executed_at": "2026-08-20T14:55:26.154Z",
+            "executed_at": "2026-08-20T16:47:07.432Z",
             "language": "sql"
           }
         },
@@ -154,7 +154,7 @@
             "tables_used": [
               "artifact_snapshot.status_summary"
             ],
-            "executed_at": "2026-08-20T14:55:26.154Z",
+            "executed_at": "2026-08-20T16:47:07.432Z",
             "language": "sql"
           }
         },
@@ -201,7 +201,7 @@
             "tables_used": [
               "artifact_snapshot.inputs"
             ],
-            "executed_at": "2026-08-20T14:55:26.154Z",
+            "executed_at": "2026-08-20T16:47:07.432Z",
             "language": "sql"
           }
         },
@@ -245,7 +245,7 @@
             "tables_used": [
               "artifact_snapshot.findings"
             ],
-            "executed_at": "2026-08-20T14:55:26.154Z",
+            "executed_at": "2026-08-20T16:47:07.432Z",
             "language": "sql"
           }
         },
@@ -312,7 +312,7 @@
             "tables_used": [
               "artifact_snapshot.batches"
             ],
-            "executed_at": "2026-08-20T14:55:26.154Z",
+            "executed_at": "2026-08-20T16:47:07.432Z",
             "language": "sql"
           }
         },
@@ -359,7 +359,7 @@
             "tables_used": [
               "artifact_snapshot.validations"
             ],
-            "executed_at": "2026-08-20T14:55:26.154Z",
+            "executed_at": "2026-08-20T16:47:07.432Z",
             "language": "sql"
           }
         },
@@ -406,7 +406,7 @@
             "tables_used": [
               "artifact_snapshot.pending_decisions"
             ],
-            "executed_at": "2026-08-20T14:55:26.154Z",
+            "executed_at": "2026-08-20T16:47:07.432Z",
             "language": "sql"
           }
         },
@@ -479,7 +479,7 @@
   },
   "snapshot": {
     "version": 1,
-    "generatedAt": "2026-08-20T14:55:26.154Z",
+    "generatedAt": "2026-08-20T16:47:07.432Z",
     "status": "ready",
     "datasets": {
       "status_summary": [
@@ -533,13 +533,13 @@
         {
           "order": 1,
           "item": "business code baseline",
-          "value": "bac620591a91da3f7c892ebdefcd0a2f50b8e937",
+          "value": "9c77d6f96cfefd38a0a1147e53e5c9d384c42814",
           "note": "本轮可靠性修复对应的业务代码收口；文档提交不改变该基线"
         },
         {
           "order": 2,
           "item": "audited HEAD",
-          "value": "bac620591a91da3f7c892ebdefcd0a2f50b8e937",
+          "value": "ba08366df1943cec8977d3d0a9a85df0d5eaf108",
           "note": "生成 artifact 前的已提交代码与文档基线"
         },
         {
@@ -557,7 +557,7 @@
         {
           "order": 5,
           "item": "dirty paths before generation",
-          "value": "M docs/ai/LLM_DATA_REMEDIATION_MATRIX.md |  M docs/ai/LLM_RUNTIME_ACCEPTANCE.md |  M scripts/audit/generate-llm-post-remediation.mjs | ?? fundtracker-draft-backup-2026-08-18.json",
+          "value": " M docs/ai/LLM_DATA_REMEDIATION_MATRIX.md |  M docs/ai/LLM_RUNTIME_ACCEPTANCE.md |  M scripts/audit/generate-llm-post-remediation.mjs | ?? fundtracker-draft-backup-2026-08-18.json",
           "note": "产物生成前工作树状态；预期输出 artifacts/llm-data-audit-post-remediation-2026-08-20/artifact.json 与 artifacts/llm-data-audit-post-remediation-2026-08-20/report.html 不计入输入脏路径"
         },
         {
@@ -762,9 +762,9 @@
           "finding": "f136-f140 只因可转数字就标 READY，语义未验证",
           "codeEvidence": "market-snapshot.js:9,251-272",
           "remediationStatus": "EXTERNAL_EVIDENCE_PENDING",
-          "commits": "40ef4dd, b6de288",
-          "automatedEvidence": "pendingEvidenceDecisions; NORTHBOUND_FIELD_CONTRACT",
-          "residualRisk": "40ef4dd 保持 f136-f140 fail-closed；b6de288 记录 HKEX/SSE/SZSE 官方证据：北向实时买卖/总成交额不再公开，DQB 是含买单/卖单/调整项的额度余额而非净流入，SH/SZ 买卖日统计是需授权/付费候选；因此仍缺经批准的字段字典、单位、观察时点、样本和衍生使用许可，不能恢复 READY"
+          "commits": "40ef4dd, b6de288, a161f9f, 9c77d6f, ba08366",
+          "automatedEvidence": "pendingEvidenceDecisions; NORTHBOUND_FIELD_CONTRACT; northboundDailyTurnover",
+          "residualRisk": "40ef4dd 保持 f136-f140 fail-closed；b6de288 记录 HKEX/SSE/SZSE 官方字段与许可边界；a161f9f 接入独立 NORTHBOUND_DAILY_TURNOVER 官方 SH/SZ 收市活动度背景，9c77d6f 对齐 SSE 官方 POST/GET endpoint、JSONP 与大写字段，ba08366 记录当前直连 live 验证环境；该证据缺少可证明的来源观察时刻，状态最多 DEGRADED，不能映射净流入、方向或交易许可；f136-f140 仍为 MISSING_UNVERIFIED_FIELD_SEMANTICS，Worker/代理可达性与衍生使用许可仍为外部 PENDING"
         },
         {
           "id": 15,
@@ -973,28 +973,28 @@
           "gate": "Vitest 全量串行",
           "command": "rtk npx.cmd vitest run --no-file-parallelism --maxWorkers=1 --silent",
           "result": "PASS",
-          "evidence": "99 files / 616 tests (615 passed / 1 skipped / 0 failed)；Windows 串行完成；仅有既知 jsdom window.scrollTo 环境提示"
+          "evidence": "100 files / 625 tests (624 passed / 1 skipped / 0 failed)；Windows 串行完成；仅有既知 jsdom window.scrollTo 环境提示"
         },
         {
           "order": 2,
           "gate": "Vite 生产构建",
           "command": "rtk npm run build",
           "result": "PASS",
-          "evidence": "1872 modules；仅 >500 kB chunk 提示"
+          "evidence": "1873 modules；仅 >500 kB chunk 提示"
         },
         {
           "order": 3,
           "gate": "LLM file+rule ESLint",
           "command": "rtk npm run lint:llm:regression",
           "result": "PASS",
-          "evidence": "6 files / 14 errors / 0 warnings / newFiles=10；均未超过固定基线"
+          "evidence": "6 files / 14 errors / 0 warnings / newFiles=11；均未超过固定基线"
         },
         {
           "order": 4,
           "gate": "LLM diff-aware ESLint",
           "command": "rtk npm run lint:llm:diff -- --base d321069",
           "result": "PASS",
-          "evidence": "38 changed files / 0 added-line errors"
+          "evidence": "39 changed files / 0 added-line errors"
         },
         {
           "order": 5,
@@ -1045,7 +1045,7 @@
           "id": "DEC-02",
           "subject": "北向 f136-f140 字段合同",
           "currentRuntime": "MISSING_UNVERIFIED_FIELD_SEMANTICS",
-          "evidenceNeeded": "b6de288 已记录 HKEX/SSE/SZSE 官方披露、DQB 非净流入及 HKEX 付费日统计候选；仍需 owner 决定独立 DQB 或授权 SH/SZ 日统计，并取得字段字典、单位、观察时点、样本、负值/缺失规则和衍生使用许可"
+          "evidenceNeeded": "b6de288 已记录 HKEX/SSE/SZSE 官方披露、DQB 非净流入及 HKEX 付费日统计候选；a161f9f/9c77d6f 接入并校正独立 NORTHBOUND_DAILY_TURNOVER 活动度背景，ba08366 记录当前直连 live 验证环境；仍需 owner 决定独立 DQB 或授权 SH/SZ 日统计，并取得字段字典、单位、来源观察时点、样本、负值/缺失规则和衍生使用许可"
         },
         {
           "order": 3,

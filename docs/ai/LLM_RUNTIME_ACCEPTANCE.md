@@ -4,7 +4,7 @@
 
 状态：`PENDING_RUNTIME_ACCEPTANCE`
 
-本文件是部署前手工/真实服务验收合同，不是自动化测试通过证明。当前待验收业务代码基线（生成报告前的代码 HEAD）为 `bac6205`（完整候选 SHA：`bac620591a91da3f7c892ebdefcd0a2f50b8e937`），`VITE_ENABLE_AI_ANALYSIS_REGENERATION` 必须保持关闭，直到本清单中一键分析的四 Provider、Prompt 安全合同和浏览器交互在同一次部署候选版本上全部通过。
+本文件是部署前手工/真实服务验收合同，不是自动化测试通过证明。当前审计 HEAD（生成报告前的代码 HEAD）为 `ba08366`（完整 SHA：`ba08366df1943cec8977d3d0a9a85df0d5eaf108`），业务代码收口基线为 `9c77d6f`（完整 SHA：`9c77d6f96cfefd38a0a1147e53e5c9d384c42814`；`a161f9f` 接入北向官方活动度，`ba08366` 为后续 live 证据文档提交）。`VITE_ENABLE_AI_ANALYSIS_REGENERATION` 必须保持关闭，直到本清单中一键分析的四 Provider、Prompt 安全合同和浏览器交互在同一次部署候选版本上全部通过。
 
 ## 固定记录字段
 
@@ -80,7 +80,7 @@ rtk vitest run src/test/portfolioChatRuntimeAcceptance.test.js --no-file-paralle
 - [ ] CCDC 信用利差必须通过已配置并部署的 `/api/bond-credit-spreads` Worker；核对同日同期限 AAA 曲线、前一有效交易日方向、Bearer 鉴权、`observedAt/effectiveAvailableAt/staleAfter` 和许可审查记录；不得回退旧 `/api/bond-yields`。当前官方源 live 自动化测试为 `5/5`，但不等同于 Worker 部署或许可审查完成。
 - [ ] 隔夜美股来源时间语义未被证实前，只能为 DEGRADED 且保留原始时间字符串；空/不可解析响应为 MISSING。
 - [ ] VR 继续返回 `MISSING_HISTORY_CONTRACT`，直到 DEC-03 已签署并有正式收盘 fixture。
-- [ ] 北向字段继续返回 `MISSING_UNVERIFIED_FIELD_SEMANTICS`，直到 DEC-02 所需字典和对照样本齐全。`b6de288` 记录的 [HKEX/SSE/SZSE 官方披露](https://www.hkex.com.hk/News/Market-Communications/2024/2404122news?sc_lang=en)确认北向实时买入/卖出/总成交额不再公开；DQB 是额度余额而非净流入；HKEX SH/SZ 收市日统计是需授权/付费候选。因此不能把 `f136-f140` 恢复为 READY，仍需 owner 决定产品、取得字段/时间样本和衍生使用许可。
+- [ ] 北向字段继续返回 `MISSING_UNVERIFIED_FIELD_SEMANTICS`，直到 DEC-02 所需字典和对照样本齐全。`b6de288` 记录的 [HKEX/SSE/SZSE 官方披露](https://www.hkex.com.hk/News/Market-Communications/2024/2404122news?sc_lang=en)确认北向实时买入/卖出/总成交额不再公开；DQB 是额度余额而非净流入；HKEX SH/SZ 收市日统计是需授权/付费候选。`a161f9f`/`9c77d6f` 接入并校正独立 `NORTHBOUND_DAILY_TURNOVER` 官方 SH/SZ 收市活动度背景，但来源观察时刻未证实，状态最多 `DEGRADED`，不得映射净流入、方向或交易许可；`ba08366` 只记录当前直连 live 验证环境。因此不能把 `f136-f140` 恢复为 READY，Worker/代理可达性、字段/时间样本和衍生使用许可仍待 owner/外部验收。
 - [ ] Archive V2 不被 LLM 查询，直到架构边界被接受或新的只读接入设计获批。
 
 ## 一键分析原子启用门
@@ -97,4 +97,4 @@ rtk vitest run src/test/portfolioChatRuntimeAcceptance.test.js --no-file-paralle
 
 ## 当前未完成验收记录
 
-截至 `2026-08-20` 业务代码快照（`bac6205`），自动化侧全量串行 Vitest 为 **99 个测试文件 / 616 个测试（615 个通过 / 1 个跳过 / 0 个失败）**，生产构建为 1872 modules，LLM file+rule 回归门禁和 diff-aware 门禁均 PASS；CCDC 官方源 live 测试为 **5/5**。Cboe VIX 仅作为 `VIX_DAILY_CLOSE` 每日收盘背景，保持 `observedAt=null`、`DEGRADED` 和 `licenseReview=PENDING`，不称实时 VIX 或触发交易许可。本线程仍没有调用生产/真实 Gemini、DeepSeek、OpenAI、SiliconFlow API，没有写测试 Firestore，没有启动浏览器完成应用交互，也没有完成候选版本或 CCDC Worker 部署、许可审查。因此真实四 Provider、浏览器、Firestore、Worker 部署和许可项目继续保持 `PENDING`，不能用 Vitest、Vite build 或官方源测试代替。
+截至 `2026-08-20` 审计 HEAD（`ba08366`；业务代码收口基线 `9c77d6f`），自动化侧全量串行 Vitest 为 **100 个测试文件 / 625 个测试（624 个通过 / 1 个跳过 / 0 个失败）**，生产构建为 1873 modules，LLM file+rule 回归门禁和 diff-aware 门禁均 PASS；CCDC 官方源 live 测试为 **5/5**。Cboe VIX 仅作为 `VIX_DAILY_CLOSE` 每日收盘背景，保持 `observedAt=null`、`DEGRADED` 和 `licenseReview=PENDING`，不称实时 VIX 或触发交易许可；北向 `f136-f140` 继续 `MISSING_UNVERIFIED_FIELD_SEMANTICS`，`NORTHBOUND_DAILY_TURNOVER` 仅为缺来源观察时刻的 `DEGRADED` SH/SZ 收市活动度背景，不映射净流入、方向或许可。本线程仍没有调用生产/真实 Gemini、DeepSeek、OpenAI、SiliconFlow API，没有写测试 Firestore，没有启动浏览器完成应用交互，也没有完成候选版本或 CCDC Worker 部署、许可审查。因此真实四 Provider、浏览器、Firestore、Worker 部署和许可项目继续保持 `PENDING`，不能用 Vitest、Vite build 或官方源测试代替。

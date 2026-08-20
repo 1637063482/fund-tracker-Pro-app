@@ -2,7 +2,7 @@
 
 ## 结论与口径
 
-本矩阵对应 `2026-08-20` 的当前工作基线，业务代码收口 HEAD 为 `bac6205`（完整 SHA：`bac620591a91da3f7c892ebdefcd0a2f50b8e937`），比较基准为 `d321069f120c320bdef7c41acc45d5513b2b74e7`。本次同步仅更新审计证据，不改变已提交业务代码；未提交工作树不得被视为部署证明。
+本矩阵对应 `2026-08-20` 的当前审计 HEAD `ba08366`（完整 SHA：`ba08366df1943cec8977d3d0a9a85df0d5eaf108`）；业务代码收口基线为 `9c77d6f`（完整 SHA：`9c77d6f96cfefd38a0a1147e53e5c9d384c42814`），`a161f9f` 为北向官方活动度接入，`ba08366` 仅为随后 live 证据文档提交；比较基准为 `d321069f120c320bdef7c41acc45d5513b2b74e7`。本次同步仅更新审计证据，不改变已提交业务代码；未提交工作树不得被视为部署证明。
 
 右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。
 
@@ -30,7 +30,7 @@
 | 11 | P1 / CONFIRMED | 顶层 READY 未保守聚合必需行情子域 | `market-data.js:468-552` | `dc014c6`, `c9fbe34`, `40ef4dd`, `6b0be20`, `0657d69`, `6ba7ed6`, `95c76f7`, `bb0251e`, `201ca9a` | `marketSnapshotStatus.test.js`, `marketDataDetail.test.js`, `marketSnapshotEvidence.test.js`, `marketToolProxyFreshness.test.js` | 缺失子域会传播 MISSING/DEGRADED；污染数字字段按资产/子域降级；核心行情与宽度旁路统一代理轮换；201ca9a 修复缺失/降级行情子证据导致的 READY 雷达聚合绕过；95c76f7/bb0251e/201ca9a 仅关闭代码边界，真实 Provider、浏览器、Firestore、Worker 部署和 CCDC 许可仍为外部 PENDING | `CLOSED_CODE` |
 | 12 | P1 / CONFIRMED | 行情 `asOf` 使用抓取时间而非观察时间 | `market-data.js:613-616` | `dc014c6`, `c9fbe34`, `3445b6e`, `6b0be20`, `0657d69`, `6ba7ed6`, `95c76f7`, `bb0251e`, `201ca9a` | `marketData.test.js`, `marketSnapshotStatus.test.js`, `marketSnapshotEvidence.test.js`, `evidenceProvenance.test.js`, `marketToolProxyFreshness.test.js` | `observedAt/fetchedAt/staleAfter` 已分离；未知时间戳或污染数字字段不得 READY；代理首源失败继续轮换；201ca9a 继续强制 freshness 三时间合同并阻止不完整父级放宽 READY 子级；95c76f7/bb0251e/201ca9a 仅关闭代码边界，真实 Provider、浏览器、Firestore、Worker 部署和 CCDC 许可仍为外部 PENDING | `CLOSED_CODE` |
 | 13 | P1 / CONFIRMED | 未验证正式收盘的旧快照可进入 VR 历史窗口 | `market-snapshot.js:423-455` | `707d24f`, `40ef4dd`, `dbed20d`, `bb0251e` | `fundMetricSafety.test.js`, `pendingEvidenceDecisions.test.js`, `turnoverHistory.test.js` | 实时 VR 改用东方财富两指数同日历史成交额；bb0251e 收紧共享 freshness 边界；旧快照/Archive V2 仍不作为历史来源，DEC-03 保留为独立归档决策；真实 Provider、浏览器、Firestore、Worker 部署和 CCDC license 仍为外部 PENDING | `EXTERNAL_HISTORY_IMPLEMENTED_ARCHIVE_CONTRACT_PENDING` |
-| 14 | P1 / PENDING | 北向 `f136-f140` 仅因可转数字即标 READY，字段语义未证实 | `market-snapshot.js:9,251-272` | `40ef4dd`（fail-closed）, `b6de288`（DEC-02 官方证据更新） | `pendingEvidenceDecisions.test.js`；`NORTHBOUND_FIELD_CONTRACT.md` | `b6de288` 核对 [HKEX/SSE/SZSE 官方披露](https://www.hkex.com.hk/News/Market-Communications/2024/2404122news?sc_lang=en)：北向实时买入/卖出/总成交额不再公开；DQB 是含买单、卖单和调整项的额度余额，不是净流入；SH/SZ 买卖日统计属于需授权/付费候选。`f136-f140` 继续 `MISSING_UNVERIFIED_FIELD_SEMANTICS`，缺字段字典、单位、观察时点、样本和衍生使用许可，不恢复 READY | `EXTERNAL_EVIDENCE_PENDING` |
+| 14 | P1 / PENDING | 北向 `f136-f140` 仅因可转数字即标 READY，字段语义未证实 | `market-snapshot.js:9,251-272` | `40ef4dd`（fail-closed）, `b6de288`（DEC-02 官方证据更新）, `a161f9f`, `9c77d6f`, `ba08366` | `pendingEvidenceDecisions.test.js`, `northboundDailyTurnover.test.js`；`NORTHBOUND_FIELD_CONTRACT.md` | `b6de288` 核对 [HKEX/SSE/SZSE 官方披露](https://www.hkex.com.hk/News/Market-Communications/2024/2404122news?sc_lang=en)：北向实时买入/卖出/总成交额不再公开；DQB 是含买单、卖单和调整项的额度余额，不是净流入；SH/SZ 买卖日统计属于需授权/付费候选。`a161f9f` 接入独立 `NORTHBOUND_DAILY_TURNOVER` 官方 SH/SZ 收市活动度背景，`9c77d6f` 对齐官方 SSE POST/GET、JSONP 与大写字段，`ba08366` 记录当前直连 live 验证环境；该证据缺少来源观察时刻，状态最多 `DEGRADED`，不得映射净流入、方向或交易许可。`f136-f140` 继续 `MISSING_UNVERIFIED_FIELD_SEMANTICS`，Worker/代理可达性、字段字典和衍生使用许可仍 PENDING，不恢复 READY | `EXTERNAL_EVIDENCE_PENDING` |
 | 15 | P1 / CONFIRMED | 跨资产缺时点/来源，且 Prompt 虚称 VIX 已注入 | `utils/ai/tools/handlers.js:1395-1422; utils/ai/orchestrator.js:27-184,233-266` | `40ef4dd`, `4574e95`, `0657d69`, `6ba7ed6`, `95c76f7`, `bb0251e`, `201ca9a`, `053f9e8`, `48d8465`, `bac6205` | `evidenceProvenance.test.js`, `marketSnapshotEvidence.test.js`, `marketToolProxyFreshness.test.js`, `fundRiskMetrics.test.js`, `vixOvernightEvidence.test.js` | 逐资产元数据已补，未知观察时点保持 DEGRADED；053f9e8 接入 Cboe VIX_DAILY_CLOSE 官方日收盘背景，保持 observedAt=null、DEGRADED、licenseReview=PENDING，不得称实时 VIX 或触发交易许可；48d8465 拒绝负值、非有限值和异常 OHLC 行；bac6205 补齐 cross-asset effectiveAvailableAt，risk metrics 过期时同步输出和 evidence 状态；污染字段 fail-closed、代理首源失败轮换；201ca9a 将缺任一 freshness 时间的 READY NUMERIC/MARKET 数据降为 DEGRADED；95c76f7/bb0251e/201ca9a/053f9e8/48d8465/bac6205 仅关闭代码边界，真实 Provider、浏览器、Firestore、Worker 部署和 CCDC 许可仍为外部 PENDING | `SAFE_DEGRADED_DATA_PRODUCT_PENDING` |
 | 16 | P1 / CONFIRMED | Exa/Serper 搜索结果丢失 URL，无法核验 | `search-engines.js:149-181` | `40ef4dd` + 当前工作树传输合同 | `newsEvidence.test.js`, `highRiskEvidenceMigration.test.js`, `searchTransportContract.test.js` | 未配置显式搜索代理时 fail-closed；已配置时保留来源，搜索摘要仍只能作 DEGRADED 背景 | `CODE_FIXED_RUNTIME_ACCEPTANCE_PENDING` |
 | 17 | P1 / CONFIRMED | 自动 Worker 微观结构数据错误标成 HUMAN_REVIEW | `utils/ai/tools/handlers.js:2202-2227` | `40ef4dd`, `95c76f7`, `bb0251e`, `bac6205` | `highRiskEvidenceMigration.test.js`, `evidenceProvenance.test.js`, `microstructureContract.test.js` | bac6205 将输出标为程序预计算并明确人工复核必需；来源数据本身仍受采集质量约束；95c76f7/bb0251e/bac6205 仅关闭代码边界，真实 Provider、浏览器、Firestore、Worker 部署和 CCDC 许可仍为外部 PENDING | `CLOSED_CODE` |
@@ -47,12 +47,12 @@
 
 ## 自动化验收快照
 
-- `rtk npx.cmd vitest run --no-file-parallelism --maxWorkers=1 --silent`：Windows 全量串行完成，合计 **99 files / 616 tests (615 passed / 1 skipped / 0 failed)**；仅有既知 jsdom `window.scrollTo` 环境提示。
+- `rtk npx.cmd vitest run --no-file-parallelism --maxWorkers=1 --silent`：Windows 全量串行完成，合计 **100 files / 625 tests (624 passed / 1 skipped / 0 failed)**；仅有既知 jsdom `window.scrollTo` 环境提示。
 - 自审计补充：`fadab02` 让异常基金净值/日期/重复日期 fail-closed；`6b0be20` 让行情、分时和 K 线拒绝数字前缀污染；`0657d69` 让指数估值/跨资产/宏观/隔夜外盘拒绝污染数字；`6ba7ed6` 统一行情代理轮换并限制极端信用利差；`8d0bfa5` 让基金工具展示层也不回灌污染数值；`e06fd0f` 让基金对比证据携带净值观测与陈旧时间；对应回归均已纳入上述分组计数。
-- `rtk npm run build`：通过；1872 modules；Vite 保留大于 500 kB 的 chunk 提示。
+- `rtk npm run build`：通过；1873 modules；Vite 保留大于 500 kB 的 chunk 提示。
 - `$env:RUN_LIVE_CCDC='1'; rtk npx.cmd vitest run src/test/bondCreditSpreadWorker.test.js --no-file-parallelism --maxWorkers=1 --testTimeout=30000`：官方 ChinaBond 源测试 **5/5**；不等同于 Worker 部署或许可审查通过。
-- `rtk npm run lint:llm:regression`：通过；当前 LLM 范围 6 个有存量问题文件、14 errors、0 warnings、newFiles=10，没有 file+rule 回归。
-- `rtk npm run lint:llm:diff -- --base d321069`：通过；38 个变更文件，新增/修改行 0 个 ESLint error。
+- `rtk npm run lint:llm:regression`：通过；当前 LLM 范围 6 个有存量问题文件、14 errors、0 warnings、newFiles=11，没有 file+rule 回归。
+- `rtk npm run lint:llm:diff -- --base d321069`：通过；39 个变更文件，新增/修改行 0 个 ESLint error。
 - `rtk npm run lint`：未通过；全仓当前 478 errors / 8 warnings，包含 Android 构建产物、临时补丁脚本和历史源码。本批不以修复其他存量错误抵消新增错误。
 
 ## 尚不能声明的结论
