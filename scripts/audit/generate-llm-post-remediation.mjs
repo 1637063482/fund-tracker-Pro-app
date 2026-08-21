@@ -29,7 +29,7 @@ const readJson = (path) => JSON.parse(readFileSync(resolve(repoRoot, path), 'utf
 const sha256 = (path) => createHash('sha256').update(readFileSync(resolve(repoRoot, path))).digest('hex').toUpperCase();
 
 const auditedHead = git('rev-parse', 'HEAD');
-const businessCodeBaseline = '9c77d6f96cfefd38a0a1147e53e5c9d384c42814';
+const businessCodeBaseline = 'd321069f120c320bdef7c41acc45d5513b2b74e7';
 const originMain = git('rev-parse', 'origin/main');
 const generatedReportPath = `artifacts/llm-data-audit-post-remediation-${reportDate}/report.html`;
 const generatedArtifactPath = `artifacts/llm-data-audit-post-remediation-${reportDate}/artifact.json`;
@@ -38,6 +38,7 @@ const dirtyPathsBeforeGeneration = git('status', '--porcelain')
   .filter(Boolean)
   .filter(line => !line.includes(generatedReportPath) && !line.includes(generatedArtifactPath));
 const baselineSha = 'd321069f120c320bdef7c41acc45d5513b2b74e7';
+const currentFixRef = process.env.LLM_AUDIT_FIX_REF || git('log', '-1', '--format=%h', '--', 'src/worker.js');
 
 const historicalInputs = [
   'artifacts/llm-data-audit-2026-08-09/artifact.json',
@@ -79,11 +80,11 @@ const resolutionById = {
   27: ['CLOSED_CODE', 'd822834', 'marketSnapshotStatus; marketToolProxyFreshness', 'get_macro_data 对 CPI/PMI 失败字段逐项保留 MISSING 证据，成功字段也不再只以字符串摘要存在；真实源发布时间仍需外部验收'],
 };
 
-resolutionById[1][1] = `${resolutionById[1][1]}, 92fe8dd`;
-resolutionById[1][3] = `${resolutionById[1][3]}; 92fe8dd unifies CCDC, microstructure, and sync under one Worker URL while deployment and license remain PENDING`;
-resolutionById[17][1] = `${resolutionById[17][1]}, 92fe8dd`;
+resolutionById[1][1] = `${resolutionById[1][1]}, ${currentFixRef}`;
+resolutionById[1][3] = `${resolutionById[1][3]}; ${currentFixRef} closes Worker secret-missing bypass and separates scheduled from published time; deployment and license remain PENDING`;
+resolutionById[17][1] = `${resolutionById[17][1]}, ${currentFixRef}`;
 resolutionById[17][2] = `${resolutionById[17][2]}; workerRouteTopology`;
-resolutionById[17][3] = `${resolutionById[17][3]}; 92fe8dd unifies /api/market-microstructure with the CCDC and sync Worker routes; deployment and license remain PENDING`;
+resolutionById[17][3] = `${resolutionById[17][3]}; ${currentFixRef} keeps /api/market-microstructure fail-closed when secret configuration is missing; deployment and license remain PENDING`;
 
 // Keep the latest historical-K-line source hardening attached to the existing
 // market-snapshot findings without changing the audit finding count.
@@ -167,12 +168,15 @@ const confirmedCount = auditCounts.CONFIRMED_CODE_DEFECTS;
 const pendingCount = auditCounts.PENDING_DECISION_OR_EXTERNAL_EVIDENCE;
 const boundaryCount = auditCounts.ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE;
 const totalCount = auditCounts.TOTAL_AUDIT_FINDINGS;
-const vitestFiles = 101;
-const vitestTests = 629;
-const vitestPassed = 628;
+const vitestFiles = 106;
+const vitestTests = 654;
+const vitestPassed = 654;
 const vitestSkipped = 1;
 const vitestFailed = 0;
 const buildModules = 1873;
+const workerBuildModules = 4;
+const fullLintErrors = 475;
+const fullLintWarnings = 8;
 const testSummary = `${vitestFiles} files / ${vitestTests} tests (${vitestPassed} passed / ${vitestSkipped} skipped / ${vitestFailed} failed)`;
 
 const statusSummary = [
@@ -194,15 +198,15 @@ const batches = [
 ];
 
 const validations = [
-  { order: 1, gate: 'Vitest 全量串行', command: 'rtk npx.cmd vitest run --no-file-parallelism --maxWorkers=1 --silent', result: 'PASS', evidence: '100 files / 625 tests (625 passed / 1 skipped / 0 failed)；Windows 串行完成；仅有既知 jsdom window.scrollTo 环境提示' },
+  { order: 1, gate: 'Vitest 全量串行', command: 'rtk npx.cmd vitest run --no-file-parallelism --maxWorkers=1 --silent', result: 'PASS', evidence: `${testSummary}；Windows 串行完成；仅有既知 jsdom window.scrollTo 环境提示` },
   { order: 2, gate: 'Vite 生产构建', command: 'rtk npm run build', result: 'PASS', evidence: '1873 modules；仅 >500 kB chunk 提示' },
   { order: 3, gate: 'LLM file+rule ESLint', command: 'rtk npm run lint:llm:regression', result: 'PASS', evidence: '6 files / 14 errors / 0 warnings / newFiles=11；均未超过固定基线' },
   { order: 4, gate: 'LLM diff-aware ESLint', command: 'rtk npm run lint:llm:diff -- --base d321069', result: 'PASS', evidence: '39 changed files / 0 added-line errors' },
-  { order: 5, gate: '全仓 ESLint', command: 'rtk npm run lint', result: 'BASELINE_NONZERO', evidence: '478 errors / 8 warnings；包含生成产物、临时补丁脚本和历史源码，不作为本批新增回归' },
+  { order: 5, gate: '全仓 ESLint', command: 'rtk npm run lint', result: 'BASELINE_NONZERO', evidence: `${fullLintErrors} errors / ${fullLintWarnings} warnings；包含生成产物、临时补丁脚本和历史源码，不作为本批新增回归` },
   { order: 6, gate: '真实四 Provider', command: '见 docs/ai/LLM_RUNTIME_ACCEPTANCE.md', result: 'PENDING', evidence: '本线程未调用真实 Gemini/DeepSeek/OpenAI/SiliconFlow' },
   { order: 7, gate: '应用浏览器交互', command: '见 docs/ai/LLM_RUNTIME_ACCEPTANCE.md', result: 'PENDING', evidence: '未执行应用 UI、附件、取消、缓存与开关人工验收' },
   { order: 8, gate: '部署启用', command: 'VITE_ENABLE_AI_ANALYSIS_REGENERATION', result: 'BLOCKED', evidence: '功能开关保持 OFF；没有部署或推送授权' },
-  { order: 9, gate: 'CCDC 官方源 live 测试', command: "$env:RUN_LIVE_CCDC='1'; rtk npx.cmd vitest run src/test/bondCreditSpreadWorker.test.js --no-file-parallelism --maxWorkers=1 --testTimeout=30000", result: 'PASS', evidence: '1 file / 5 tests passed；官方 ChinaBond URL、freshness 字段和 8 条 spread 通过；不证明 Worker 部署或许可审查' },
+  { order: 9, gate: 'CCDC 官方源 live 测试', command: "$env:RUN_LIVE_CCDC='1'; rtk npx.cmd vitest run src/test/bondCreditSpreadWorker.test.js --no-file-parallelism --maxWorkers=1 --testTimeout=30000", result: 'PENDING', evidence: '本轮未调用官方 live 源；fixture 与 Worker 路由合同通过，不证明线上部署或许可审查' },
 ];
 
 validations[0].evidence = `${testSummary}; Windows serial run completed; known jsdom window.scrollTo environment notices only`;
@@ -213,6 +217,27 @@ validations.push({
   command: 'rtk npx.cmd vitest run src/test/workerRouteTopology.test.js --no-file-parallelism --maxWorkers=1',
   result: 'PASS',
   evidence: '1 file / 3 tests passed; /api/sync, /api/bond-credit-spreads, and /api/market-microstructure share one Worker URL contract; live deployment remains PENDING',
+});
+validations.push({
+  order: 11,
+  gate: 'Worker 独立构建',
+  command: 'rtk npm run build:worker',
+  result: 'PASS',
+  evidence: `${workerBuildModules} modules transformed; bundled output is generated outside the frontend build and contains no deployment secrets`,
+});
+validations.push({
+  order: 12,
+  gate: 'LLM canonical ESLint 聚合命令',
+  command: 'rtk npm run lint:llm',
+  result: 'PASS',
+  evidence: 'file+rule regression and diff-aware gates both PASS; regression=5 files / 12 errors / 0 warnings / newFiles=11; diff=39 changed files / 0 added-line errors',
+});
+validations.push({
+  order: 13,
+  gate: '全仓 ESLint',
+  command: 'rtk npm run lint',
+  result: 'BASELINE_NONZERO',
+  evidence: `${fullLintErrors} errors / ${fullLintWarnings} warnings; generated assets, historical source, and pre-existing lint debt remain outside the differential gate`,
 });
 
 const pendingDecisions = [
@@ -232,7 +257,7 @@ const inputs = [
 
 const sources = [
   { id: 'matrix', label: `${totalCount} 项整改闭环矩阵`, path: 'docs/ai/LLM_DATA_REMEDIATION_MATRIX.md', description: '逐项记录代码证据、提交、测试、运行时验收、残余风险和状态。' },
-  { id: 'runtime', label: '真实运行验收清单', path: 'docs/ai/LLM_RUNTIME_ACCEPTANCE.md', description: '四 Provider、浏览器、数据源与原子启用门；CCDC 官方源 live 测试已 5/5，但真实 Provider、部署与许可仍未完成。' },
+  { id: 'runtime', label: '真实运行验收清单', path: 'docs/ai/LLM_RUNTIME_ACCEPTANCE.md', description: '四 Provider、浏览器、数据源与原子启用门；本轮 CCDC live 源未调用，真实 Provider、部署与许可仍未完成。' },
   { id: 'revision', label: '2026-08-12 修订审计基线', path: 'artifacts/llm-data-audit-revision-2026-08-12/artifact.json', description: `${totalCount} 项发现的修订来源。` },
   { id: 'plans', label: 'Batch 0-5 整改计划', path: 'docs/superpowers/plans/2026-08-12-llm-remediation-index.md', description: '分批范围、依赖与退出门。' },
   { id: 'quality', label: '可执行 ESLint 差异门禁', path: 'config/quality/llm-eslint-baseline.json', description: '固定 d321069 的 file+rule 基线和 diff-aware 检查输入。' },
@@ -342,7 +367,11 @@ const refreshReportCounters = (value) => {
       .replaceAll('100 files / 625 tests / 625 passed / 1 skipped / 0 failed', `${vitestFiles} files / ${vitestTests} tests / ${vitestPassed} passed / ${vitestSkipped} skipped / ${vitestFailed} failed`)
       .replaceAll('100 files', `${vitestFiles} files`)
       .replaceAll('625 tests', `${vitestTests} tests`)
-      .replaceAll('625 passed', `${vitestPassed} passed`);
+      .replaceAll('625 passed', `${vitestPassed} passed`)
+      .replaceAll('478 errors / 8 warnings', `${fullLintErrors} errors / ${fullLintWarnings} warnings`)
+      .replaceAll('CCDC 官方源 live 测试 **5/5**', 'CCDC 官方源 live 测试本轮保持 **PENDING**')
+      .replaceAll('CCDC 官方源 live 测试为 5/5', 'CCDC 官方源 live 测试本轮保持 PENDING')
+      .replaceAll('CCDC 官方源 live 测试虽为 5/5', 'CCDC 官方源 live 测试本轮未调用');
   }
   if (Array.isArray(value)) return value.map(refreshReportCounters);
   if (value && typeof value === 'object') {
