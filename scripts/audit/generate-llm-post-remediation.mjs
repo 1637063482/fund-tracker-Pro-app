@@ -79,6 +79,12 @@ const resolutionById = {
   27: ['CLOSED_CODE', 'd822834', 'marketSnapshotStatus; marketToolProxyFreshness', 'get_macro_data 对 CPI/PMI 失败字段逐项保留 MISSING 证据，成功字段也不再只以字符串摘要存在；真实源发布时间仍需外部验收'],
 };
 
+resolutionById[1][1] = `${resolutionById[1][1]}, 92fe8dd`;
+resolutionById[1][3] = `${resolutionById[1][3]}; 92fe8dd unifies CCDC, microstructure, and sync under one Worker URL while deployment and license remain PENDING`;
+resolutionById[17][1] = `${resolutionById[17][1]}, 92fe8dd`;
+resolutionById[17][2] = `${resolutionById[17][2]}; workerRouteTopology`;
+resolutionById[17][3] = `${resolutionById[17][3]}; 92fe8dd unifies /api/market-microstructure with the CCDC and sync Worker routes; deployment and license remain PENDING`;
+
 // Keep the latest historical-K-line source hardening attached to the existing
 // market-snapshot findings without changing the audit finding count.
 for (const id of [11, 12]) {
@@ -88,8 +94,9 @@ for (const id of [11, 12]) {
 }
 
 const codeEvidenceById = {
+  1: 'utils/ai/tools/handlers.js:944-948; src/worker.js:129-171',
   15: 'utils/ai/tools/handlers.js:1395-1422; utils/ai/orchestrator.js:27-184,233-266',
-  17: 'utils/ai/tools/handlers.js:2202-2227',
+  17: 'utils/ai/tools/handlers.js:2202-2227; src/worker.js:129-201',
   4: 'tools/handlers.js:360-433,502,701-857',
   24: 'utils/ai/market-snapshot.js:596-640,769-790; utils/ai/tools/handlers.js:1395-1422,2052-2103',
   25: 'utils/ai/market-snapshot.js:601-632; utils/ai/orchestrator.js:176-180; utils/ai/core.js:119-124',
@@ -160,6 +167,13 @@ const confirmedCount = auditCounts.CONFIRMED_CODE_DEFECTS;
 const pendingCount = auditCounts.PENDING_DECISION_OR_EXTERNAL_EVIDENCE;
 const boundaryCount = auditCounts.ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE;
 const totalCount = auditCounts.TOTAL_AUDIT_FINDINGS;
+const vitestFiles = 101;
+const vitestTests = 629;
+const vitestPassed = 628;
+const vitestSkipped = 1;
+const vitestFailed = 0;
+const buildModules = 1873;
+const testSummary = `${vitestFiles} files / ${vitestTests} tests (${vitestPassed} passed / ${vitestSkipped} skipped / ${vitestFailed} failed)`;
 
 const statusSummary = [
   { order: 1, category: 'CONFIRMED_CODE_DEFECTS', count: confirmedCount, currentState: `${confirmedCount}/${confirmedCount} 已在代码边界关闭或安全禁用`, interpretation: '不等于真实 Provider、浏览器或完整数据能力已验收' },
@@ -190,6 +204,16 @@ const validations = [
   { order: 8, gate: '部署启用', command: 'VITE_ENABLE_AI_ANALYSIS_REGENERATION', result: 'BLOCKED', evidence: '功能开关保持 OFF；没有部署或推送授权' },
   { order: 9, gate: 'CCDC 官方源 live 测试', command: "$env:RUN_LIVE_CCDC='1'; rtk npx.cmd vitest run src/test/bondCreditSpreadWorker.test.js --no-file-parallelism --maxWorkers=1 --testTimeout=30000", result: 'PASS', evidence: '1 file / 5 tests passed；官方 ChinaBond URL、freshness 字段和 8 条 spread 通过；不证明 Worker 部署或许可审查' },
 ];
+
+validations[0].evidence = `${testSummary}; Windows serial run completed; known jsdom window.scrollTo environment notices only`;
+validations[1].evidence = `${buildModules} modules; Vite retained the >500 kB chunk warning`;
+validations.push({
+  order: 10,
+  gate: 'Unified Worker route topology',
+  command: 'rtk npx.cmd vitest run src/test/workerRouteTopology.test.js --no-file-parallelism --maxWorkers=1',
+  result: 'PASS',
+  evidence: '1 file / 3 tests passed; /api/sync, /api/bond-credit-spreads, and /api/market-microstructure share one Worker URL contract; live deployment remains PENDING',
+});
 
 const pendingDecisions = [
   { order: 1, id: 'DEC-01', subject: 'targetAmount 语义', currentRuntime: '不改变现有语义', evidenceNeeded: '产品所有者确认目标总资产或累计盈利，并同步公式/UI/Prompt' },
@@ -310,6 +334,28 @@ const artifact = {
   },
   sources,
 };
+
+const refreshReportCounters = (value) => {
+  if (typeof value === 'string') {
+    return value
+      .replaceAll('100 files / 625 tests (625 passed / 1 skipped / 0 failed)', testSummary)
+      .replaceAll('100 files / 625 tests / 625 passed / 1 skipped / 0 failed', `${vitestFiles} files / ${vitestTests} tests / ${vitestPassed} passed / ${vitestSkipped} skipped / ${vitestFailed} failed`)
+      .replaceAll('100 files', `${vitestFiles} files`)
+      .replaceAll('625 tests', `${vitestTests} tests`)
+      .replaceAll('625 passed', `${vitestPassed} passed`);
+  }
+  if (Array.isArray(value)) return value.map(refreshReportCounters);
+  if (value && typeof value === 'object') {
+    for (const [key, child] of Object.entries(value)) value[key] = refreshReportCounters(child);
+  }
+  return value;
+};
+
+refreshReportCounters(artifact);
+const technicalSummary = artifact.manifest.blocks.find(({ id }) => id === 'technical_summary');
+if (technicalSummary) {
+  technicalSummary.body += '\n\n统一 Worker 路由：`/api/sync`、`/api/bond-credit-spreads` 与 `/api/market-microstructure` 共用同一根 URL；本地拓扑测试已通过，线上部署、Firestore、真实 Provider、浏览器与许可仍为 PENDING。';
+}
 
 mkdirSync(outputDir, { recursive: true });
 writeFileSync(resolve(outputDir, 'artifact.json'), `${JSON.stringify(artifact, null, 2)}\n`, 'utf8');

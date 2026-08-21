@@ -1,8 +1,14 @@
 # LLM 数据审计整改闭环矩阵
 
+## 2026-08-21 当前审计增量
+
+当前业务审计对象为 `92fe8ddc1290afec0550cb0d927bd93dd1ba2739`。该提交统一了 `/api/sync`、`/api/bond-credit-spreads`、`/api/market-microstructure` 的 Worker 根 URL 与鉴权边界，并新增 `workerRouteTopology.test.js`。
+
+本次验证记录：全量串行 Vitest **101 files / 629 tests（628 passed / 1 skipped / 0 failed）**；生产构建 **1873 modules**；LLM regression **PASS（6 files / 14 errors / 0 warnings / newFiles=11）**；LLM diff-aware **PASS（39 changed files / 0 added-line errors）**；全仓 ESLint **478 errors / 8 warnings** 为既有基线。线上 Worker、Cloudflare secret/KV/Cron、Firestore rules/测试账户、真实四 Provider、浏览器交互与 CCDC/Cboe 许可仍为 `PENDING`。
+
 ## 结论与口径
 
-本矩阵对应当前审计对象（生成报告前业务提交）`eec6693`（完整 SHA：`eec669395582b803e02b931888d133614349e7ae`）；该提交补齐历史 K 线非数值/负成交量的 fail-closed 校验。业务代码收口基线为 `9c77d6f`（完整 SHA：`9c77d6f96cfefd38a0a1147e53e5c9d384c42814`），`a161f9f` 为北向官方活动度接入，`ba08366` 为随后 live 证据文档提交；后续报告提交仅更新审计产物，不构成业务代码漂移；比较基准为 `d321069f120c320bdef7c41acc45d5513b2b74e7`。本次同步仅更新审计证据，不改变已提交业务代码；未提交工作树不得被视为部署证明。
+本矩阵对应当前审计对象（生成报告前业务提交）`92fe8dd`（完整 SHA：`92fe8ddc1290afec0550cb0d927bd93dd1ba2739`）；该提交统一三条 Worker 路由并增加拓扑/鉴权 fail-closed 校验，前序 `eec6693` 补齐历史 K 线非数值/负成交量校验。业务代码收口基线为 `9c77d6f`（完整 SHA：`9c77d6f96cfefd38a0a1147e53e5c9d384c42814`），`a161f9f` 为北向官方活动度接入，`ba08366` 为随后 live 证据文档提交；后续报告提交仅更新审计产物，不构成业务代码漂移；比较基准为 `d321069f120c320bdef7c41acc45d5513b2b74e7`。本次同步仅更新审计证据，不改变已提交业务代码；未提交工作树不得被视为部署证明。
 
 右下角 `PortfolioChat` 普通投资助手的完整链路（Context/Wrapper → provider → tool registry/handlers → 结果回灌）是主验收范围；单基/组合一键分析是次要旁路，保留其独立 finding 与关闭状态，但不主导总体运行验收结论。
 
@@ -45,9 +51,14 @@
 | 26 | P2 / CONFIRMED | 宏观数据集已注入但逐指标记录缺少 observedAt/fetchedAt/qualityFlags，无法区分字段级缺失与可用状态 | `utils/ai/market-snapshot.js:407-438` | `b77540f` | `marketSnapshotStatus.test.js` | 每个指标显式携带时间与质量标记；来源发布时间未知时保持 DEGRADED | `CLOSED_CODE` |
 | 27 | P1 / CONFIRMED | `get_macro_data` 在 CPI/PMI 源失败时省略字段级记录，成功字段也仅以字符串摘要返回，LLM 无法区分具体缺失指标 | `utils/ai/tools/handlers.js:1591-1680` | `d822834` | `marketSnapshotStatus.test.js`, `marketToolProxyFreshness.test.js` | CPI/PMI 每个字段均返回结构化 `MISSING`/`DEGRADED` 证据、单位、来源、观测期和质量标记；真实来源发布时间仍需外部验收 | `CLOSED_CODE` |
 
+## 2026-08-21 Worker 路由闭环补充
+
+`92fe8dd` 同时覆盖三条统一入口：`/api/bond-credit-spreads` 使用 CCDC 官方源与 Bearer 鉴权，`/api/market-microstructure` 使用同一 `SYNC_SECRET` 与 named bridge，`/api/sync` 使用同一根 URL 的 JSON `syncSecret`。`src/test/workerRouteTopology.test.js` 已验证成功路径、未配置 secret 和错误凭据三组 fail-closed 行为（1 file / 3 tests passed）。该补充更新 ID 01 与 ID 17 的修复提交/证据；Worker 线上部署、KV/Cron、Firestore rules、真实 Provider、浏览器和许可仍为 `PENDING`。
+
 ## 自动化验收快照
 
-- `rtk npx.cmd vitest run --no-file-parallelism --maxWorkers=1 --silent`：Windows 全量串行完成，合计 **100 files / 625 tests (625 passed / 1 skipped / 0 failed)**；仅有既知 jsdom `window.scrollTo` 环境提示。
+- `rtk npx.cmd vitest run --no-file-parallelism --maxWorkers=1 --silent`：Windows 全量串行完成，合计 **101 files / 629 tests (628 passed / 1 skipped / 0 failed)**；仅有既知 jsdom `window.scrollTo` 环境提示。
+- `rtk npx.cmd vitest run src/test/workerRouteTopology.test.js --no-file-parallelism --maxWorkers=1`：统一 Worker 路由拓扑 **1 file / 3 tests passed**；仅证明本地路由/鉴权合同，不证明线上部署。
 - 自审计补充：`fadab02` 让异常基金净值/日期/重复日期 fail-closed；`6b0be20` 让行情、分时和 K 线拒绝数字前缀污染；`0657d69` 让指数估值/跨资产/宏观/隔夜外盘拒绝污染数字；`6ba7ed6` 统一行情代理轮换并限制极端信用利差；`8d0bfa5` 让基金工具展示层也不回灌污染数值；`e06fd0f` 让基金对比证据携带净值观测与陈旧时间；对应回归均已纳入上述分组计数。
 - `rtk npm run build`：通过；1873 modules；Vite 保留大于 500 kB 的 chunk 提示。
 - `$env:RUN_LIVE_CCDC='1'; rtk npx.cmd vitest run src/test/bondCreditSpreadWorker.test.js --no-file-parallelism --maxWorkers=1 --testTimeout=30000`：官方 ChinaBond 源测试 **5/5**；不等同于 Worker 部署或许可审查通过。
