@@ -45,4 +45,35 @@ describe('OCR confirmation cancellation', () => {
       { signal: controller.signal },
     );
   });
+
+  it('does not mark the action completed when the AI request is cancelled', async () => {
+    const controller = new AbortController();
+    aiSpies.chat.mockImplementationOnce(async () => {
+      controller.abort(new DOMException('cancelled', 'AbortError'));
+      throw Object.assign(new Error('cancelled'), { name: 'AbortError' });
+    });
+    let messages = [{
+      isAction: true,
+      actions: [{ cardId: 'card-2', status: 'pending' }],
+    }];
+    const setMessages = updater => { messages = typeof updater === 'function' ? updater(messages) : updater; };
+
+    await expect(handleDataConfirmation({
+      action: { cardId: 'card-2', conversationId: 'conv-1', fileName: 'report.pdf' },
+      formData: { extractedText: 'evidence' },
+      setMessages,
+      settings: {},
+      portfolioStats: {},
+      useWebSearch: false,
+      enableMacroRadar: false,
+      messages,
+      todos: [],
+      memos: [],
+      user: null,
+      activeConvId: 'conv-1',
+      signal: controller.signal,
+    })).rejects.toMatchObject({ name: 'AbortError' });
+
+    expect(messages[0].actions[0].status).toBe('pending');
+  });
 });

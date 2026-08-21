@@ -94,9 +94,47 @@ describe('single Worker URL route topology', () => {
 
     expect(creditResponse.status).toBe(503);
     expect(microstructureResponse.status).toBe(503);
-    expect(syncResponse.status).toBe(401);
+    expect(syncResponse.status).toBe(503);
     expect(microstructureBridge.fetchMicrostructure).not.toHaveBeenCalled();
     expect(upstreamFetch).not.toHaveBeenCalled();
+  });
+
+  it('does not write sync data when both the environment and request secrets are missing', async () => {
+    const put = vi.fn();
+    const response = await worker.fetch(
+      makeRequest('/api/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ funds: [], settings: {}, portfolioStats: {} }),
+      }),
+      { FUND_DB: { put } },
+      {},
+    );
+
+    expect(response.status).toBe(503);
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('does not expose the manual cron runner as a public route', async () => {
+    const runInspection = vi.spyOn(worker, 'runInspection');
+
+    const response = await worker.fetch(makeRequest('/api/test_cron'), makeEnv(), {});
+
+    expect(response.status).toBe(404);
+    expect(runInspection).not.toHaveBeenCalled();
+    runInspection.mockRestore();
+  });
+
+  it('keeps scheduled() on the production inspection path', async () => {
+    const runInspection = vi.spyOn(worker, 'runInspection').mockResolvedValue('ok');
+    const waitUntil = vi.fn();
+    const env = makeEnv();
+
+    await worker.scheduled({}, env, { waitUntil });
+
+    expect(runInspection).toHaveBeenCalledWith(env, false, null);
+    expect(waitUntil).toHaveBeenCalledOnce();
+    runInspection.mockRestore();
   });
 
   it('rejects incorrect Authorization or sync credentials before dispatch', async () => {

@@ -89,6 +89,26 @@ describe('get_bond_market_data', () => {
     expect(result.evidence[0].data).toMatchObject({ previousAsOf: '2026-08-12' });
   });
 
+  it('keeps a scheduled publication time separate from publishedAt in evidence', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ...workerPayload,
+        publishedAt: null,
+        scheduledPublicationAt: '2026-08-13T09:30:00.000Z',
+      }),
+    }));
+
+    const result = await HANDLER_MAP.get('get_bond_market_data')({
+      args: {}, settings: { cfWorkerUrl: 'https://worker.example', cfWorkerSecret: 'secret' },
+    });
+
+    expect(result.evidence[0]).toMatchObject({ publishedAt: null });
+    expect(result.evidence[0].data).toMatchObject({
+      scheduledPublicationAt: '2026-08-13T09:30:00.000Z',
+    });
+  });
+
   it('fails closed without substituting bond-index returns when the official curve source fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: false,

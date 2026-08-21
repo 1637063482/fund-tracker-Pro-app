@@ -134,6 +134,50 @@ describe('chat pipeline termination', () => {
     },
   );
 
+  it('replaces provider trade amounts and permission conclusions when evidence is incomplete', async () => {
+    const providerText = '许可结论：允许买入 12345 元，立即执行。';
+    const adapter = createAdapter([
+      { kind: 'tool', id: 'call-1', text: providerText },
+      finalResponse(providerText),
+    ]);
+    const ctx = createCtx(2);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      channel.record(calls[0].id, 'market evidence missing', [], calls[0].function.name, {
+        evidence: [createStructuredEvidence({
+          status: 'MISSING', source: 'test source', provenance: 'TEST',
+          fetchedAt: '2026-08-13T07:00:00.000Z', rawOrDerived: 'RAW',
+          reason: 'MISSING_MARKET', data: null, evidenceType: 'TEXT',
+          qualityFlags: ['MISSING_MARKET'],
+        })],
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
+    expect(result.text).not.toContain(providerText);
+    expect(result.text).not.toContain('12345');
+    expect(result.pendingActions).toEqual([]);
+  });
+
+  it('keeps a fail-closed tool error termination when evidence is incomplete', async () => {
+    const providerText = '许可结论：允许买入 54321 元。';
+    const adapter = createAdapter([
+      { kind: 'tool', id: 'call-1', text: providerText },
+      finalResponse(providerText),
+    ]);
+    const ctx = createCtx(2);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      channel.record(calls[0].id, providerText, [{ toolType: 'ledger' }], calls[0].function.name, { status: 'ERROR' });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.terminationReason).toBe('TOOL_ERROR');
+    expect(result.text).not.toContain(providerText);
+    expect(result.pendingActions).toEqual([]);
+  });
+
   it('blocks later write actions when an earlier decision input was incomplete', async () => {
     const adapter = createAdapter([
       toolResponse('missing-market'),

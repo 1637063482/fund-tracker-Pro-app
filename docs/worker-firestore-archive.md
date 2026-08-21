@@ -19,8 +19,8 @@
 | --- | --- | --- | --- |
 | `GET /api/bond-credit-spreads` | 从中债公开页面读取同日同期限信用利差 | `Authorization: Bearer <BOND_CREDIT_SPREAD_SECRET>`；未配置时回退到 `SYNC_SECRET` | 不写 Firestore；仅把结果返回给调用方 |
 | `GET /api/market-microstructure` | 通过代码中复用的微观结构 bridge 读取微观结构数据 | `Authorization: Bearer <SYNC_SECRET>` | 不写 Firestore；仅把结果返回给调用方 |
-| `POST /api/sync` | 同步前端账本摘要，供 Worker 巡检读取 | JSON 的 `syncSecret` 必须等于 `SYNC_SECRET` | `FUND_DB` 的 `USER_DATA` |
-| `GET /api/test_cron` | 手动调用巡检代码的调试入口 | 当前源码没有独立鉴权 | 可能读取/写入 KV，并触发通知；不用于生产公开验收 |
+| `POST /api/sync` | 同步前端账本摘要，供 Worker 巡检读取 | 优先使用 `Authorization: Bearer <SYNC_SECRET>`；兼容 JSON 的 `syncSecret` | `FUND_DB` 的 `USER_DATA` |
+| `GET /api/test_cron` | 已禁用的旧调试入口 | 不提供公开调试路由，固定返回 `404` | 不执行巡检、不读写 KV |
 
 当前 `src/worker.js` 实际只读取：
 
@@ -51,7 +51,7 @@ https://<custom-proxy-worker>.<account>.workers.dev/?url={{url}}
 仓库当前没有提交 `wrangler.toml`。如采用 Wrangler，可在 `src/worker.js` 所在部署目录创建如下配置；其中尖括号值必须替换，secret 不得写入该文件：
 
 ```toml
-name = "fund-tracker-pro-worker"
+name = "fund-tracker-worker"
 main = "src/worker.js"
 compatibility_date = "2026-08-21"
 
@@ -118,7 +118,7 @@ npx wrangler deploy --config wrangler-proxy.toml
 以下检查使用 `src/worker.js` 的同一个 `cfWorkerUrl` 根 URL；需要 CORS/数据代理的浏览器请求另行检查 `customProxyUrl`。
 
 1. 用错误 Bearer 请求 CCDC 和统一微观结构路由，必须得到 `401`；未配置相应 secret 时必须得到 `503`。正确 secret 时返回的 JSON 必须包含各自的 schema/状态字段；上游不可用时允许 `502` 或 `ERROR`，不能伪造 READY。
-2. 用与 `SYNC_SECRET` 相同的 `syncSecret` POST `/api/sync`，确认返回成功，并在 KV 中看到 `USER_DATA`；错误密码必须得到 `401`。
+2. 用 `Authorization: Bearer <SYNC_SECRET>`（或兼容的 JSON `syncSecret`）POST `/api/sync`，确认返回成功，并在 KV 中看到 `USER_DATA`；错误密码必须得到 `401`。
 3. 前端设置中将 `cfWorkerUrl` 填为 `src/worker.js` Worker 根 URL，将 `customProxyUrl` 填为独立 CORS Worker 的 `...?url={{url}}` 模板，`cfWorkerSecret` 只填 `SYNC_SECRET` 对应值。
 4. 完成一次“上传至云大脑”，然后打开右下角投资助手，触发债券信用利差和微观结构工具，在浏览器 Network 中分别确认：统一端点走 `cfWorkerUrl`，普通 CORS/数据源请求走 `customProxyUrl`。
 5. 观察 `src/worker.js` Worker Logs，确认 Cron 触发 `scheduled()`；确认结果是巡检/通知和 KV 利润快照，而不是 Firestore 归档文档。
@@ -136,7 +136,7 @@ $body = @{ syncSecret = $secret; funds = @(); settings = @{}; portfolioStats = @
 Invoke-RestMethod "$workerUrl/api/sync" -Method Post -ContentType 'application/json' -Body $body
 ```
 
-`/api/test_cron` 当前是未提供独立鉴权的调试入口；不要把它当作公开生产 API。若需要在线触发测试，应先通过 Cloudflare Access、临时测试 Worker 或后续代码改造加上访问控制。
+`/api/test_cron` 当前固定返回 `404`，不会执行巡检；不要把它当作在线生产 API。Cron 只通过 Cloudflare `scheduled()` 触发，若需要在线触发测试，应使用隔离的测试 Worker 或受控的 Cloudflare Access 入口。
 
 ## 前端 Firestore Rules：独立部署
 

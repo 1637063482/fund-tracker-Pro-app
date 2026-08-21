@@ -15,6 +15,19 @@ const bondCreditJson = (payload, status = 200) => new Response(JSON.stringify(pa
   },
 });
 
+// Worker secret 比较：避免长度和首个差异位置泄漏，统一覆盖 Bearer 与兼容 JSON secret。
+const constantTimeSecretEqual = (provided, expected) => {
+  if (typeof provided !== 'string' || typeof expected !== 'string') return false;
+  const left = new TextEncoder().encode(provided);
+  const right = new TextEncoder().encode(expected);
+  let difference = left.length ^ right.length;
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    difference |= (left[index] || 0) ^ (right[index] || 0);
+  }
+  return difference === 0;
+};
+
 const previousCalendarDate = isoDate => {
   const date = new Date(`${isoDate}T00:00:00.000Z`);
   if (Number.isNaN(date.getTime())) return null;
@@ -89,7 +102,8 @@ const fetchBondCreditSpreadPayload = async () => {
         sourceUrl: CHINABOND_PUBLIC_CURVE_URL,
         asOf: parsed.asOf || null,
         observedAt: parsed.observedAt || null,
-        publishedAt: parsed.observedAt || null,
+        publishedAt: null,
+        scheduledPublicationAt: parsed.observedAt || null,
         effectiveAvailableAt: fetchedAt,
         fetchedAt,
         staleAfter,
@@ -154,7 +168,10 @@ export default {
         }, 503);
       }
       const authorization = request.headers.get('Authorization') || '';
-      if (authorization !== `Bearer ${configuredSecret}`) {
+      const providedSecret = authorization.startsWith('Bearer ')
+        ? authorization.slice('Bearer '.length)
+        : null;
+      if (!constantTimeSecretEqual(providedSecret, configuredSecret)) {
         return bondCreditJson({
           schemaVersion: 'bond-credit-spread.v1',
           status: 'ERROR',
@@ -179,7 +196,10 @@ export default {
         }, 503);
       }
       const authorization = request.headers.get('Authorization') || '';
-      if (authorization !== `Bearer ${configuredSecret}`) {
+      const providedSecret = authorization.startsWith('Bearer ')
+        ? authorization.slice('Bearer '.length)
+        : null;
+      if (!constantTimeSecretEqual(providedSecret, configuredSecret)) {
         return bondCreditJson({
           status: 'ERROR',
           reason: 'UNAUTHORIZED',
@@ -200,9 +220,21 @@ export default {
     }
 
     if (request.method === 'POST' && normalizedPath === '/api/sync') {
+      const configuredSecret = env?.SYNC_SECRET;
+      if (!configuredSecret) {
+        return new Response(JSON.stringify({ success: false, error: 'SYNC_WORKER_NOT_CONFIGURED' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+        });
+      }
       try {
         const data = await request.json();
-        if (data.syncSecret !== env.SYNC_SECRET) {
+        const authorization = request.headers.get('Authorization') || '';
+        const headerSecret = authorization.startsWith('Bearer ')
+          ? authorization.slice('Bearer '.length)
+          : null;
+        const providedSecret = headerSecret || data.syncSecret;
+        if (!constantTimeSecretEqual(providedSecret, configuredSecret)) {
           return new Response('Unauthorized: 同步密码错误', { status: 401, headers: { 'Access-Control-Allow-Origin': '*' } });
         }
         await env.FUND_DB.put('USER_DATA', JSON.stringify({ funds: data.funds, settings: data.settings, portfolioStats: data.portfolioStats }));
@@ -216,18 +248,11 @@ export default {
 
     // 手动测试巡检
     if (request.method === 'GET' && normalizedPath === '/api/test_cron') {
-      try {
-        const result = await this.runInspection(env, true, request);
-        return new Response('测试巡检执行成功！\n\n推送结果：\n' + result, {
-          headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Access-Control-Allow-Origin': '*' }
-        });
-      } catch (e) {
-        return new Response('测试执行失败: ' + e.message, {
-          headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Access-Control-Allow-Origin': '*' }
-        });
-      }
+      return new Response('Not Found', {
+        status: 404,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Access-Control-Allow-Origin': '*' },
+      });
     }
-
     // 默认响应也带上 CORS 头，方便前端调试
     return new Response('Fund Tracker Pro - Cloudflare Worker is active.', {
       headers: { 'Access-Control-Allow-Origin': '*' }

@@ -140,7 +140,7 @@ const fetchPbcLprReport = async () => {
 };
 
 const corsProxy = {
-  async fetch(request) {
+  async fetch(request, env = {}) {
     const corsHeaders = {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -170,10 +170,15 @@ const corsProxy = {
       const urlKey = url.searchParams.get('key') || '';
       const providedKey = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : urlKey;
       // 从环境变量读取 API Key（兼容 CF Worker secrets 和 wrangler.toml vars）
-      const validKey = (typeof API_KEY !== 'undefined' ? API_KEY :
-                        typeof SECRET !== 'undefined' ? SECRET :
-                        typeof SYNC_SECRET !== 'undefined' ? SYNC_SECRET : null);
-      if (validKey && providedKey !== validKey) {
+      const validKey = [env.API_KEY, env.SECRET, env.SYNC_SECRET]
+        .find(value => typeof value === 'string' && value.length > 0) || null;
+      if (!validKey) {
+        return new Response(JSON.stringify({ error: 'QUANT_ROUTE_NOT_CONFIGURED' }), {
+          status: 503,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      if (providedKey !== validKey) {
         return new Response(JSON.stringify({ error: 'Unauthorized. Provide ?key=<API_KEY> or Authorization: Bearer <API_KEY>' }), {
           status: 401,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }
@@ -212,18 +217,11 @@ const corsProxy = {
 
     // ── 中国国债收益率曲线（Worker 服务端拉取 chinabond/East Money，无 CORS 限制）──
     if (request.method === 'GET' && url.pathname === '/api/bond-yields') {
-      try {
-        const result = await this.fetchCNBondYields();
-        return new Response(JSON.stringify(result), {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=1800' }
-        });
-      } catch (e) {
-        return new Response(JSON.stringify({ error: e.message, y1: null, y2: null, y5: null, y10: null }), {
-          status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-        });
-      }
+      return new Response(JSON.stringify({ status: 'DISABLED', reason: 'LEGACY_BOND_YIELDS_DISABLED' }), {
+        status: 410,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
     }
-
     // ── 宏观数据（东方财富 CPI/PMI + 央行官方 M2/社融/LPR，服务端拉取）──
     if (request.method === 'GET' && url.pathname === '/api/macro-data') {
       try {

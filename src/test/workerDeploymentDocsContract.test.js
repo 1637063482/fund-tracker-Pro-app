@@ -25,6 +25,8 @@ describe('Worker deployment documentation contract', () => {
     expect(archiveDoc).toContain('BOND_CREDIT_SPREAD_SECRET');
     expect(archiveDoc).toContain('FUND_DB');
     expect(archiveDoc).toContain('scheduled()');
+    expect(archiveDoc).toContain('固定返回 `404`');
+    expect(archiveDoc).toContain('name = "fund-tracker-worker"');
     expect(archiveDoc).toContain('不写入 Firestore');
     expect(archiveDoc).toContain('customProxyUrl');
     expect(archiveDoc).toContain('...?url={{url}}');

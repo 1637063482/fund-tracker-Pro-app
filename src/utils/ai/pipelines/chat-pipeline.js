@@ -218,6 +218,16 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     accumulatedContent = '【EMPTY_RESPONSE】Provider 未返回正文、推理或工具调用。';
   }
 
+  if (terminationReason === 'TOOL_ERROR') {
+    accumulatedContent = 'TOOL_ERROR: a tool did not complete successfully; no precise trade amount or permission conclusion is available.';
+    accumulatedReasoning = '';
+  }
+
+  if (terminationReason === 'EVIDENCE_INCOMPLETE') {
+    accumulatedContent = 'EVIDENCE_INCOMPLETE: required evidence is not READY; no precise trade amount or permission conclusion is available.';
+    accumulatedReasoning = '';
+  }
+
   onStatus && onStatus({
     type: 'termination',
     reason: terminationReason,

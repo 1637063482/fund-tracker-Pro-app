@@ -8,6 +8,18 @@ import { buildMarketReviewDigest, classifySnapshotForArchive, getDailyMarketRevi
 import { buildConversationPatch } from '../../utils/conversationMeta';
 import { buildOcrEvidenceContext } from '../../utils/ai/context-manager';
 
+const createAbortError = reason => {
+  if (reason?.name === 'AbortError') return reason;
+  const error = new Error('Action cancelled');
+  error.name = 'AbortError';
+  error.code = 'AI_REQUEST_CANCELLED';
+  return error;
+};
+
+const throwIfAborted = signal => {
+  if (signal?.aborted) throw createAbortError(signal.reason);
+};
+
 // ---- 工具函数：更新消息列表中指定 action 的状态 ----
 function markActionStatus(messages, cardId, status) {
   return messages.map(m => {
@@ -31,28 +43,34 @@ function appendAiReply(prevMessages, reply) {
   return finalMessages;
 }
 
-async function syncChatToCloud(user, messages, activeConvId) {
+async function syncChatToCloud(user, messages, activeConvId, signal) {
   if (!user || !db) return;
+  throwIfAborted(signal);
   const convId = activeConvId || 'default';
   // 写入 chat_convs/{convId}（新版多对话路径）
   const ref = doc(db, 'artifacts', appId, 'users', user.uid, 'chat_convs', convId);
   const currentSnapshot = await getDoc(ref).catch(err => {
+    throwIfAborted(signal);
     console.warn('读取对话元数据失败', err);
     return null;
   });
+  throwIfAborted(signal);
   const metadata = currentSnapshot?.exists() ? currentSnapshot.data() : {};
   const payload = buildConversationPatch(messages, metadata);
+  throwIfAborted(signal);
   await setDoc(ref, payload, { merge: true }).catch(err => console.warn('同步对话到云端失败:', err));
 }
 
 // ---- 1. 数据确认处理器 ----
 export async function handleDataConfirmation({ action, formData, setMessages, settings, portfolioStats, useWebSearch, enableMacroRadar, messages, todos, memos, user, activeConvId, signal }) {
+  throwIfAborted(signal);
   // 防御：extractedText 为空时不发 AI 请求
   if (!formData?.extractedText?.trim()) {
-    setMessages(prev => markActionStatus(prev, action.cardId, 'completed'));
+    setMessages(prev => signal?.aborted ? prev : markActionStatus(prev, action.cardId, 'completed'));
     setMessages(prev => {
+      if (signal?.aborted) return prev;
       const finalMessages = [...prev, { role: 'assistant', content: '❌ 数据解析失败或内容为空，请重新上传文件。', timestamp: new Date().toISOString() }];
-      syncChatToCloud(user, finalMessages, activeConvId);
+      syncChatToCloud(user, finalMessages, activeConvId, signal);
       return finalMessages;
     });
     return;
@@ -67,22 +85,26 @@ export async function handleDataConfirmation({ action, formData, setMessages, se
     conversationId: action.conversationId,
     activeConversationId: activeConvId,
   });
-  setMessages(prev => markActionStatus(prev, action.cardId, 'completed'));
+  throwIfAborted(signal);
   const stitchedPrompt = `${ocrEvidence}\n\n【用户的原始指令】：${action.originalMessage || '请分析上述用户证据，并清楚区分可核验事实、推断和缺失数据。'}`;
 
   const chatHistory = messages.filter(m => !m.isAction && m.role !== 'system');
   const reply = await chatWithPortfolioAI(settings, portfolioStats, chatHistory, stitchedPrompt, activeMarketData, useWebSearch, todos, memos, null, null, { signal });
 
+  throwIfAborted(signal);
   setMessages(prev => {
-    const finalMessages = appendAiReply(prev, reply);
-    syncChatToCloud(user, finalMessages, activeConvId);
+    throwIfAborted(signal);
+    const finalMessages = appendAiReply(markActionStatus(prev, action.cardId, 'completed'), reply);
+    syncChatToCloud(user, finalMessages, activeConvId, signal);
     return finalMessages;
   });
 }
 
 // ---- 2. 备忘录写入处理器 ----
-export async function handleMemoWrite({ action, user }) {
+export async function handleMemoWrite({ action, user, signal }) {
+  throwIfAborted(signal);
   const memoRef = doc(db, 'artifacts', appId, 'users', user.uid, 'ai_memos', action.target);
+  throwIfAborted(signal);
   await setDoc(memoRef, {
     target: action.target,
     targetName: action.targetName,
@@ -90,11 +112,44 @@ export async function handleMemoWrite({ action, user }) {
     coreLogic: action.coreLogic,
     updatedAt: new Date().toISOString()
   }, { merge: true });
+  throwIfAborted(signal);
 }
 
 // [FOF字典处理器已删除]
 // ---- 4. 待办事项 CRUD 处理器 ----
-export async function handleTodoCRUD({ action, onAddTodo, onUpdateTodo, onDeleteTodo }) {
+export async function handleFofDictWrite({ action, user, formData, signal }) {
+  throwIfAborted(signal);
+  const dictRef = doc(db, 'artifacts', appId, 'users', user.uid, 'fof_dict', action.fundCode);
+  const payload = {
+    fundCode: action.fundCode,
+    fundName: action.fundName,
+    sectors: action.sectors,
+    updatedAt: new Date().toISOString(),
+  };
+  const allocationFields = ['stockPct', 'bondPct', 'fundPct', 'cashPct', 'otherPct'];
+  let userStockPct = null;
+  let userFundPct = null;
+  for (const field of allocationFields) {
+    const rawValue = formData?.[field] ?? action[field];
+    if (rawValue !== undefined && rawValue !== null && rawValue !== '') {
+      const numericValue = parseFloat(rawValue);
+      if (!Number.isNaN(numericValue) && numericValue >= 0 && numericValue <= 100) {
+        payload[field] = numericValue / 100;
+        if (field === 'stockPct') userStockPct = numericValue / 100;
+        if (field === 'fundPct') userFundPct = numericValue / 100;
+      }
+    }
+  }
+  payload.equityRatio = userStockPct !== null || userFundPct !== null
+    ? (userStockPct || 0) + (userFundPct || 0)
+    : action.equityRatio;
+  throwIfAborted(signal);
+  await setDoc(dictRef, payload, { merge: true });
+  throwIfAborted(signal);
+}
+
+export async function handleTodoCRUD({ action, onAddTodo, onUpdateTodo, onDeleteTodo, signal }) {
+  throwIfAborted(signal);
   let mType = 'add';
   const cleanId = action.id ? String(action.id).replace(/[^a-zA-Z0-9_-]/g, '') : null;
 
@@ -110,6 +165,7 @@ export async function handleTodoCRUD({ action, onAddTodo, onUpdateTodo, onDelete
     if (!action.fundCode || !action.fundName) {
       throw new Error("大模型生成了无效的新增卡片 (丢失核心参数)，已安全拦截，请驳回修改。");
     }
+    throwIfAborted(signal);
     await onAddTodo({
       type: 'ai_plan',
       fundCode: action.fundCode,
@@ -122,6 +178,7 @@ export async function handleTodoCRUD({ action, onAddTodo, onUpdateTodo, onDelete
       isCompleted: false,
       createdAt: new Date().toISOString()
     });
+    throwIfAborted(signal);
   } else if (mType === 'update') {
     if (!cleanId) throw new Error("大模型未返回有效的待办ID，无法顺延/更新。");
     const updatePayload = { updatedAt: new Date().toISOString() };
@@ -132,19 +189,26 @@ export async function handleTodoCRUD({ action, onAddTodo, onUpdateTodo, onDelete
     if (action.fundName) updatePayload.fundName = action.fundName;
     if (action.fundCode) updatePayload.fundCode = action.fundCode;
     if (typeof action.marketOpportunity === 'boolean') updatePayload.marketOpportunity = action.marketOpportunity;
+    throwIfAborted(signal);
     await onUpdateTodo(cleanId, updatePayload);
+    throwIfAborted(signal);
   } else if (mType === 'delete') {
     if (!cleanId) throw new Error("大模型未返回有效的待办ID，无法删除。");
+    throwIfAborted(signal);
     await onDeleteTodo(cleanId);
+    throwIfAborted(signal);
   }
 }
 
 // ---- 5. 记账/调仓处理器 ----
-export async function handleLedgerTransaction({ action, formData, user, settings }) {
+export async function handleLedgerTransaction({ action, formData, user, settings, signal }) {
+  throwIfAborted(signal);
   const parsedAmount = Number(action.amount);
   const fundsRef = collection(db, 'artifacts', appId, 'users', user.uid, 'funds');
   const q = query(fundsRef, where('fundCode', '==', action.fundCode));
+  throwIfAborted(signal);
   const querySnapshot = await getDocs(q);
+  throwIfAborted(signal);
   const todayStr = new Date().toISOString().split('T')[0];
 
   if (action.actionType === 'delete') {
@@ -165,12 +229,14 @@ export async function handleLedgerTransaction({ action, formData, user, settings
     if (targetTx.type === 'buy') newShares = Math.max(0, newShares - sharesToRevert);
     if (targetTx.type === 'sell') newShares += sharesToRevert;
 
+    throwIfAborted(signal);
     await updateDoc(fundDoc.ref, { transactions, shares: Number(newShares.toFixed(2)) });
 
     if (settings.idleFunds !== undefined) {
       let newIdle = Number(settings.idleFunds);
       if (targetTx.type === 'buy') newIdle += parsedAmount;
       if (targetTx.type === 'sell') newIdle = Math.max(0, newIdle - parsedAmount);
+      throwIfAborted(signal);
       await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'settings', 'general'), { idleFunds: newIdle }, { merge: true });
     }
   } else {
@@ -180,13 +246,16 @@ export async function handleLedgerTransaction({ action, formData, user, settings
       const fetchUrl = settings.proxyMode === 'custom' && settings.customProxyUrl
         ? (settings.customProxyUrl.includes('{{url}}') ? settings.customProxyUrl.replace('{{url}}', encodeURIComponent(targetUrl)) : settings.customProxyUrl + targetUrl)
         : `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`;
-      const res = await fetch(fetchUrl);
+      throwIfAborted(signal);
+      const res = await fetch(fetchUrl, { signal });
+      throwIfAborted(signal);
       const data = await res.json();
       const actualData = settings.proxyMode === 'custom' ? data : JSON.parse(data.contents);
       const fetchedNav = parseFloat(actualData?.data?.fund_derived?.unit_nav);
       if (!isNaN(fetchedNav) && fetchedNav > 0) currentNav = fetchedNav;
-    } catch (e) { console.warn("净值抓取失败"); }
+    } catch { console.warn("净值抓取失败"); }
 
+    throwIfAborted(signal);
     const txDate = formData.date || todayStr;
     const feeAmount = Number(formData.fee) || 0;
     let sharesDelta = 0;
@@ -210,9 +279,11 @@ export async function handleLedgerTransaction({ action, formData, user, settings
       if (action.actionType === 'buy') currentShares += sharesDelta;
       else if (action.actionType === 'sell') currentShares = Math.max(0, currentShares - sharesDelta);
 
+      throwIfAborted(signal);
       await updateDoc(fundDoc.ref, { transactions: updatedTransactions, shares: Number(currentShares.toFixed(2)), lastNav: currentNav, lastNavDate: todayStr });
     } else {
       const newFundRef = doc(fundsRef, Date.now().toString());
+      throwIfAborted(signal);
       await setDoc(newFundRef, {
         name: action.fundName || action.fundCode, fundCode: action.fundCode, mode: 'auto',
         shares: action.actionType === 'buy' ? sharesDelta : 0, currentValueRaw: '0', currentValue: 0, isArchived: false,
@@ -224,15 +295,19 @@ export async function handleLedgerTransaction({ action, formData, user, settings
       let newIdle = Number(settings.idleFunds);
       if (action.actionType === 'buy') newIdle = Math.max(0, newIdle - parsedAmount);
       else if (action.actionType === 'sell') newIdle += parsedAmount;
+      throwIfAborted(signal);
       await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'settings', 'general'), { idleFunds: newIdle }, { merge: true });
     }
   }
 }
 
 // ---- 5. 市场复核快照自动存储（无需用户确认） ----
-async function getLatestOfficialPermission(user) {
+async function getLatestOfficialPermission(user, signal) {
+  throwIfAborted(signal);
   const reviewsRef = collection(db, 'artifacts', appId, 'users', user.uid, 'market_assessments');
+  throwIfAborted(signal);
   const reviewSnapshot = await getDocs(query(reviewsRef, orderBy('createdAt', 'desc'), limit(60)));
+  throwIfAborted(signal);
   const latestOfficial = reviewSnapshot.docs.find(item => item.data().reviewType === 'CLOSE_OFFICIAL');
   const data = latestOfficial?.data();
   return data?.decisionSummary?.permission
@@ -241,10 +316,11 @@ async function getLatestOfficialPermission(user) {
     || NO_PREVIOUS_PERMISSION;
 }
 
-export async function handleScoreRecord({ action, user }) {
+export async function handleScoreRecord({ action, user, signal }) {
+  throwIfAborted(signal);
   if (!user || !db) return;
   const safeDate = getDailyMarketReviewId(action.date || new Date().toISOString().split('T')[0]);
-  const previousPermission = await getLatestOfficialPermission(user);
+  const previousPermission = await getLatestOfficialPermission(user, signal);
   const permissionChanged = previousPermission !== NO_PREVIOUS_PERMISSION
     && previousPermission !== action.marketAssessment?.permission;
   const review = normalizeMarketReview({
@@ -273,7 +349,9 @@ export async function handleScoreRecord({ action, user }) {
       overallXirr: action.overallXirr ?? null,
     },
   };
+  throwIfAborted(signal);
   await setDoc(snapRef, record);
+  throwIfAborted(signal);
 }
 
 // ---- 6. 独立市场机会自动存储（每日复核产生，不创建待办或交易） ----
@@ -362,7 +440,8 @@ export async function migrateLegacySnapshots({ user }) {
 
 // ---- 分发器：根据 action.toolType 路由 ----
 export async function dispatchAction(action, formData, ctx) {
-  const { setMessages, user } = ctx;
+  const { setMessages, user, signal } = ctx;
+  throwIfAborted(signal);
 
   if (action.toolType === 'data_confirmation') {
     await handleDataConfirmation({ action, formData, ...ctx });
@@ -371,22 +450,24 @@ export async function dispatchAction(action, formData, ctx) {
 
   // memo / fof_dict / todo / ledger / score_record：写入后统一标记完成
   if (action.toolType === 'memo') {
-    await handleMemoWrite({ action, user });
+    await handleMemoWrite({ action, user, signal });
   } else if (action.toolType === 'score_record') {
-    await handleScoreRecord({ action, user });
+    await handleScoreRecord({ action, user, signal });
   } else if (action.toolType === 'fof_dict') {
-    await handleFofDictWrite({ action, user, formData });
+    await handleFofDictWrite({ action, user, formData, signal });
   } else if (action.toolType === 'todo') {
-    await handleTodoCRUD({ action, onAddTodo: ctx.onAddTodo, onUpdateTodo: ctx.onUpdateTodo, onDeleteTodo: ctx.onDeleteTodo });
+    await handleTodoCRUD({ action, onAddTodo: ctx.onAddTodo, onUpdateTodo: ctx.onUpdateTodo, onDeleteTodo: ctx.onDeleteTodo, signal });
   } else {
-    await handleLedgerTransaction({ action, formData, user, settings: ctx.settings });
+    await handleLedgerTransaction({ action, formData, user, settings: ctx.settings, signal });
   }
 
   // 统一标记 action 为 completed 并同步云端
+  throwIfAborted(signal);
   const activeConvId = ctx.activeConvId || 'default';
   setMessages(prev => {
+    throwIfAborted(signal);
     const newMsgs = markActionStatus(prev, action.cardId, 'completed');
-    syncChatToCloud(user, newMsgs, activeConvId);
+    syncChatToCloud(user, newMsgs, activeConvId, signal);
     return newMsgs;
   });
 }

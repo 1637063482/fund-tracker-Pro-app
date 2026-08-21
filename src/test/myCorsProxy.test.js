@@ -1,6 +1,7 @@
 // CORS 代理目标域名白名单测试
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  default as corsProxy,
   isAllowedProxyTarget,
   parseLprReport,
   parsePbcMacroReport,
@@ -52,5 +53,102 @@ describe('official PBC macro parsers', () => {
     );
 
     expect(report.values).toEqual({ lpr1Y: 3, lpr5Y: 3.5 });
+  });
+});
+
+describe('protected direct proxy routes', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('fails closed when a QUANT route has no configured environment secret', async () => {
+    const compute = vi.spyOn(corsProxy, 'computeCovariance');
+
+    const response = await corsProxy.fetch(
+      new Request('https://proxy.example/api/quant/covariance', {
+        method: 'POST',
+        body: JSON.stringify({ dailyReturns: [] }),
+      }),
+      {},
+    );
+
+    expect(response.status).toBe(503);
+    expect(compute).not.toHaveBeenCalled();
+    compute.mockRestore();
+  });
+
+  it('rejects an incorrect bearer or query key before a QUANT handler runs', async () => {
+    const compute = vi.spyOn(corsProxy, 'computeCovariance');
+
+    const bearerResponse = await corsProxy.fetch(
+      new Request('https://proxy.example/api/quant/covariance', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer wrong' },
+        body: JSON.stringify({ dailyReturns: [] }),
+      }),
+      { API_KEY: 'right' },
+    );
+    const queryResponse = await corsProxy.fetch(
+      new Request('https://proxy.example/api/quant/covariance?key=wrong', {
+        method: 'POST',
+        body: JSON.stringify({ dailyReturns: [] }),
+      }),
+      { API_KEY: 'right' },
+    );
+
+    expect(bearerResponse.status).toBe(401);
+    expect(queryResponse.status).toBe(401);
+    expect(compute).not.toHaveBeenCalled();
+    compute.mockRestore();
+  });
+
+  it('executes a QUANT handler only with the configured bearer secret', async () => {
+    const compute = vi.spyOn(corsProxy, 'computeCovariance');
+
+    const response = await corsProxy.fetch(
+      new Request('https://proxy.example/api/quant/covariance', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer right' },
+        body: JSON.stringify({ dailyReturns: [] }),
+      }),
+      { API_KEY: 'right' },
+    );
+
+    expect(response.status).toBe(200);
+    expect(compute).toHaveBeenCalledOnce();
+    compute.mockRestore();
+  });
+
+  it('disables the legacy bond-yields route instead of returning pseudo credit-spread data', async () => {
+    const upstream = vi.fn();
+    vi.stubGlobal('fetch', upstream);
+
+    const response = await corsProxy.fetch(
+      new Request('https://proxy.example/api/bond-yields', {
+        headers: { Authorization: 'Bearer right' },
+      }),
+      { API_KEY: 'right' },
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(410);
+    expect(payload).toMatchObject({ status: 'DISABLED', reason: 'LEGACY_BOND_YIELDS_DISABLED' });
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it('keeps the generic url proxy contract independent from QUANT route secrets', async () => {
+    const upstream = vi.fn().mockResolvedValue(new Response('upstream', { status: 200 }));
+    vi.stubGlobal('fetch', upstream);
+    const target = 'https://qt.gtimg.cn/q=sh000001';
+
+    const response = await corsProxy.fetch(
+      new Request(`https://proxy.example/?url=${encodeURIComponent(target)}`),
+      {},
+    );
+
+    expect(response.status).toBe(200);
+    expect(upstream).toHaveBeenCalledWith(expect.any(Request));
+    expect(upstream.mock.calls[0][0].url).toBe(target);
   });
 });
