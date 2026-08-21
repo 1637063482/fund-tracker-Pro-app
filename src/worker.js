@@ -4,6 +4,7 @@ import {
   compareCurveSpreadObservations,
   parseChinaBondPublicCurvePage,
 } from './utils/ai/bond-credit-spread';
+import { fetchMicrostructure } from './my-cors-proxy';
 
 const bondCreditJson = (payload, status = 200) => new Response(JSON.stringify(payload), {
   status,
@@ -167,6 +168,37 @@ export default {
     }
 
     // 受保护的 POST：完整账本同步
+    // Unified entry for microstructure: use the same Worker URL and SYNC_SECRET as the frontend.
+    if (request.method === 'GET' && normalizedPath === '/api/market-microstructure') {
+      const configuredSecret = env?.SYNC_SECRET;
+      if (!configuredSecret) {
+        return bondCreditJson({
+          status: 'ERROR',
+          reason: 'MICROSTRUCTURE_WORKER_NOT_CONFIGURED',
+          overall_signal: 'DATA_GAP',
+        }, 503);
+      }
+      const authorization = request.headers.get('Authorization') || '';
+      if (authorization !== `Bearer ${configuredSecret}`) {
+        return bondCreditJson({
+          status: 'ERROR',
+          reason: 'UNAUTHORIZED',
+          overall_signal: 'DATA_GAP',
+        }, 401);
+      }
+      try {
+        const result = await fetchMicrostructure();
+        return bondCreditJson(result);
+      } catch (error) {
+        return bondCreditJson({
+          status: 'ERROR',
+          reason: 'MICROSTRUCTURE_UPSTREAM_UNAVAILABLE',
+          overall_signal: 'DATA_GAP',
+          error: error?.message || 'Unknown error',
+        }, 502);
+      }
+    }
+
     if (request.method === 'POST' && normalizedPath === '/api/sync') {
       try {
         const data = await request.json();

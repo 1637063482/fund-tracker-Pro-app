@@ -31,6 +31,27 @@ ARCHIVE_APP_ID=my-fund-tracker
 ARCHIVE_CRON_UTC_HOUR=7
 ```
 
+## 统一入口部署与前端配置
+
+统一部署入口是 `src/worker.js`。前端 `settings.cfWorkerUrl` 只能填写这个 Worker 的根 URL；`/api/sync`、`/api/bond-credit-spreads` 和 `/api/market-microstructure` 都由同一入口处理。不要把 `src/my-cors-proxy.js` 作为第二个前端 Worker URL，也不要把查询参数 API key 写入 `cfWorkerSecret`。
+
+除上面的归档配置外，必须在同一个 Worker 中配置：
+
+```text
+SYNC_SECRET=<与前端 settings.cfWorkerSecret 完全相同的随机长 secret>
+BOND_CREDIT_SPREAD_SECRET=<建议设置为同一值；缺省时 Worker 回退到 SYNC_SECRET>
+FUND_DB=<KV namespace binding>
+```
+
+Wrangler 部署时，在 Worker 项目目录执行 `npx wrangler deploy --config wrangler.toml`；Dashboard 部署时，进入 Workers & Pages → 目标 Worker → Settings → Variables and Secrets，添加 secret 与 `FUND_DB` KV binding，再在 Triggers → Cron Triggers 添加 UTC 07:00（北京时间 15:00）任务。部署候选版本应逐项检查：
+
+1. `GET <cfWorkerUrl>/api/bond-credit-spreads`，`Authorization: Bearer <SYNC_SECRET>`，返回 CCDC schema，而不是默认 Worker 文本。
+2. `GET <cfWorkerUrl>/api/market-microstructure`，同一 Bearer，返回微观结构 JSON；无 secret 或错误 Bearer 必须 fail-closed。
+3. `POST <cfWorkerUrl>/api/sync`，JSON 中的 `syncSecret` 使用同一值，确认 KV `USER_DATA` 写入成功。
+4. Dashboard Logs 确认 Cron 触发，且 `FUND_DB` 与 Firestore/归档所需的其它 secret 均已绑定。
+
+部署完成后，在应用设置中填写 Worker 根 URL、同一 `cfWorkerSecret`，点击一次“上传至云大脑”验证 `/api/sync`；再从右下角投资助手触发债券/微观结构工具，确认请求都指向同一根 URL。
+
 `/api/sync` 会同步 `userId` 和 `appId` 到 KV 的 `USER_DATA`；因此首次部署后，需要在前端点击一次顶部“上传至云大脑”，让 Worker 获得当前用户和账本配置。`ARCHIVE_USER_ID` / `ARCHIVE_APP_ID` 仍作为兜底配置。
 
 ## Firestore 路径

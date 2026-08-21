@@ -139,7 +139,7 @@ const fetchPbcLprReport = async () => {
   };
 };
 
-export default {
+const corsProxy = {
   async fetch(request) {
     const corsHeaders = {
       "Access-Control-Allow-Origin": "*",
@@ -1825,6 +1825,11 @@ export default {
   },
 
 };
+
+// Expose the microstructure handler for the unified Worker entry without duplicating its implementation.
+export const fetchMicrostructure = (...args) => corsProxy.fetchMicrostructure(...args);
+
+export default corsProxy;
 
 // ── 新闻代理函数（LLM 自主决定查询内容，Worker 清洗+缓存）──
 
