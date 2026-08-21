@@ -33,10 +33,13 @@ const businessCodeBaseline = 'd321069f120c320bdef7c41acc45d5513b2b74e7';
 const originMain = git('rev-parse', 'origin/main');
 const generatedReportPath = `artifacts/llm-data-audit-post-remediation-${reportDate}/report.html`;
 const generatedArtifactPath = `artifacts/llm-data-audit-post-remediation-${reportDate}/artifact.json`;
+const generatedOutputPrefix = `artifacts/llm-data-audit-post-remediation-${reportDate}/`;
 const dirtyPathsBeforeGeneration = git('status', '--porcelain')
   .split(/\r?\n/)
   .filter(Boolean)
-  .filter(line => !line.includes(generatedReportPath) && !line.includes(generatedArtifactPath));
+  .filter(line => !line.includes(generatedOutputPrefix)
+    && !line.includes(generatedReportPath)
+    && !line.includes(generatedArtifactPath));
 const baselineSha = 'd321069f120c320bdef7c41acc45d5513b2b74e7';
 const currentFixRef = process.env.LLM_AUDIT_FIX_REF || git('log', '-1', '--format=%h', '--', 'src/worker.js');
 
