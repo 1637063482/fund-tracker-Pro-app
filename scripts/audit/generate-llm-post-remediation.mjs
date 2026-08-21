@@ -200,7 +200,7 @@ const batches = [
 const validations = [
   { order: 1, gate: 'Vitest 全量串行', command: 'rtk npx.cmd vitest run --no-file-parallelism --maxWorkers=1 --silent', result: 'PASS', evidence: `${testSummary}；Windows 串行完成；仅有既知 jsdom window.scrollTo 环境提示` },
   { order: 2, gate: 'Vite 生产构建', command: 'rtk npm run build', result: 'PASS', evidence: '1873 modules；仅 >500 kB chunk 提示' },
-  { order: 3, gate: 'LLM file+rule ESLint', command: 'rtk npm run lint:llm:regression', result: 'PASS', evidence: '6 files / 14 errors / 0 warnings / newFiles=11；均未超过固定基线' },
+  { order: 3, gate: 'LLM file+rule ESLint', command: 'rtk npm run lint:llm:regression', result: 'PASS', evidence: '5 files / 12 errors / 0 warnings / newFiles=11；均未超过固定基线' },
   { order: 4, gate: 'LLM diff-aware ESLint', command: 'rtk npm run lint:llm:diff -- --base d321069', result: 'PASS', evidence: '39 changed files / 0 added-line errors' },
   { order: 5, gate: '全仓 ESLint', command: 'rtk npm run lint', result: 'BASELINE_NONZERO', evidence: `${fullLintErrors} errors / ${fullLintWarnings} warnings；包含生成产物、临时补丁脚本和历史源码，不作为本批新增回归` },
   { order: 6, gate: '真实四 Provider', command: '见 docs/ai/LLM_RUNTIME_ACCEPTANCE.md', result: 'PENDING', evidence: '本线程未调用真实 Gemini/DeepSeek/OpenAI/SiliconFlow' },
@@ -366,12 +366,14 @@ const refreshReportCounters = (value) => {
       .replaceAll('100 files / 625 tests (625 passed / 1 skipped / 0 failed)', testSummary)
       .replaceAll('100 files / 625 tests / 625 passed / 1 skipped / 0 failed', `${vitestFiles} files / ${vitestTests} tests / ${vitestPassed} passed / ${vitestSkipped} skipped / ${vitestFailed} failed`)
       .replaceAll('100 files', `${vitestFiles} files`)
+      .replaceAll('100 文件', `${vitestFiles} 文件`)
       .replaceAll('625 tests', `${vitestTests} tests`)
       .replaceAll('625 passed', `${vitestPassed} passed`)
       .replaceAll('478 errors / 8 warnings', `${fullLintErrors} errors / ${fullLintWarnings} warnings`)
       .replaceAll('CCDC 官方源 live 测试 **5/5**', 'CCDC 官方源 live 测试本轮保持 **PENDING**')
       .replaceAll('CCDC 官方源 live 测试为 5/5', 'CCDC 官方源 live 测试本轮保持 PENDING')
-      .replaceAll('CCDC 官方源 live 测试虽为 5/5', 'CCDC 官方源 live 测试本轮未调用');
+      .replaceAll('CCDC 官方源 live 测试虽为 5/5', 'CCDC 官方源 live 测试本轮未调用')
+      .replaceAll('CCDC 官方源 live 测试 5/5', 'CCDC 官方源 live 测试本轮未调用');
   }
   if (Array.isArray(value)) return value.map(refreshReportCounters);
   if (value && typeof value === 'object') {
