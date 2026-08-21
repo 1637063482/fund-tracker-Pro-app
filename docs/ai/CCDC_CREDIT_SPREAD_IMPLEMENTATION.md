@@ -11,7 +11,7 @@ PortfolioChat tool call
   -> get_bond_market_data
   -> configured cfWorkerUrl + Bearer cfWorkerSecret
   -> GET /api/bond-credit-spreads
-  -> Cloudflare Worker fetches the official CCDC page
+  -> src/worker.js Worker fetches the official CCDC page
   -> strict parser validates date/header/curve/term/value
   -> schemaVersion=bond-credit-spread.v1
   -> per-family EvidenceEnvelope -> LLM
@@ -32,20 +32,35 @@ PortfolioChat tool call
 
 负利差保留原符号，并加入 `NEGATIVE_SPREAD_REVIEW`，不在解析层擅自翻转或删除。
 
+## Worker 与 Firestore 边界
+
+当前 Worker 不写入 Firestore。它只提供受保护的 CCDC HTTP 路由，将结构化结果返回给 PortfolioChat；前端归档使用 Firebase Web SDK，Rules 由 `src/firestore.rules` 单独部署。不要配置 Firebase service-account、private key 或任何未来归档 secret 来部署当前 CCDC Worker；当前 Worker 不读取这些变量。
+
+`src/worker.js` 是前端 `cfWorkerUrl` Worker，统一提供 `/api/bond-credit-spreads`、`/api/market-microstructure` 和 `/api/sync`。`src/my-cors-proxy.js` 是另一个独立 Worker，作为 `customProxyUrl` 的 CORS/数据代理，URL 模板为 `...?url={{url}}`；它不是 CCDC 路由的替代部署入口。CCDC 路由优先使用 `BOND_CREDIT_SPREAD_SECRET`，未配置时回退到 `SYNC_SECRET`。当前前端只有一个 `cfWorkerSecret`，因此显式设置前者时必须与前端 secret 相同；不得把查询参数 API key 当作前端 CCDC secret。
+
 ## 许可与部署状态
 
-代码和 fixture 已完成，但 CCDC 页面关于定价数据用于衍生产品/基准的许可边界仍需产品所有者确认；当前不能宣称已取得许可。统一 Worker 入口同时提供 `/api/bond-credit-spreads`、`/api/market-microstructure` 和 `/api/sync`，前端三者共用 `cfWorkerUrl` 与 `cfWorkerSecret`；CCDC 路由优先使用 `BOND_CREDIT_SPREAD_SECRET`，未配置时回退到同值的 `SYNC_SECRET`，不得把查询参数 API key 当作前端 CCDC secret。真实 Worker 部署、真实 Provider 调用和浏览器网络验收仍是运行时门禁，不由本地测试替代。
+代码和 fixture 已完成，但 CCDC 页面关于定价数据用于衍生产品/基准的许可边界仍需产品所有者确认；当前不能宣称已取得许可。真实 Worker 部署、真实 Provider 调用和浏览器网络验收仍是运行时门禁，不由本地测试替代。
 
-### 统一 Worker 部署操作
+### 当前 CCDC Worker 部署操作
 
-部署入口固定为仓库根目录的 `src/worker.js`，不要把 `src/my-cors-proxy.js` 单独部署为前端 `cfWorkerUrl`。该文件中的微观结构实现通过 named bridge 被统一入口复用。
-
-Wrangler 项目或 Cloudflare Dashboard 均可部署，但必须保证同一 Worker 服务同时满足以下配置：
+部署入口固定为 `src/worker.js`，不要把 `src/my-cors-proxy.js` 合并成同一个部署要求。当前 CCDC Worker 的实际配置只有：
 
 ```text
 SYNC_SECRET=<与前端 settings.cfWorkerSecret 相同的随机长 secret>
-BOND_CREDIT_SPREAD_SECRET=<可与 SYNC_SECRET 设置为同一值>
+BOND_CREDIT_SPREAD_SECRET=<可省略；若设置必须与 SYNC_SECRET 相同>
 FUND_DB=<KV namespace binding，用于 /api/sync 与 Cron>
 ```
 
-使用 Wrangler 时，在 Worker 项目目录执行 `npx wrangler deploy --config wrangler.toml`；使用 Dashboard 时，选择 Workers & Pages → Worker → Edit code，上传/部署 `src/worker.js` 构建产物，并在 Settings → Variables and Secrets 中添加上述 secret、KV binding 和 Cron（默认 UTC 07:00）。部署后依次用同一 URL 检查三路由：带 `Authorization: Bearer <SYNC_SECRET>` 的 CCDC 与微观结构 GET，以及带 JSON `syncSecret` 的 `/api/sync` POST。没有 secret、错误 Bearer 或错误 syncSecret 必须分别得到 503/401/401，不能返回默认 Worker 200。
+不要把 Firebase service-account private key 写入 `wrangler.toml` 或 Cloudflare Secret；当前 CCDC 路由没有 Firestore REST 写入代码。完整的 `wrangler.toml`、KV 创建、secret 写入、Cron UTC 时刻和前端 Rules 部署步骤见 [`worker-firestore-archive.md`](../worker-firestore-archive.md)。
+
+部署后依次检查：
+
+1. 带 `Authorization: Bearer <SYNC_SECRET>` 的 CCDC GET；无 secret/错误 Bearer 必须分别得到 `503/401`，正确凭据时返回 `bond-credit-spread.v1` 结构。
+2. 同一 `cfWorkerUrl` 根 URL 的微观结构 GET 和 `/api/sync` POST；错误凭据必须 fail-closed。
+3. 上游不可用时允许 `502`/`ERROR`/`MISSING`/`DEGRADED`，但不得把不完整数据标成 READY，也不得回退到旧的指数涨跌幅差。
+4. 在投资助手中确认工具结果包含来源、观测日期、时效和质量状态，且方向字段缺少前一有效曲线时保持不可用。
+
+## 当前能力边界
+
+CCDC 信用利差现在是可审计的官方曲线证据，但仍不是单独的买卖信号。LLM 只能把它与基金/指数行情、流动性、宏观和组合风险等其他证据一起分析；当来源缺失、过期、许可未确认或方向证据不足时，必须降级为条件式说明，不能给出无证据的“收窄/走阔”结论或精确交易指令。
