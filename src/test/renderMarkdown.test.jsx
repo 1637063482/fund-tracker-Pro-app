@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { renderMarkdown, renderMarkdownForPrint } from '../utils/renderMarkdown';
@@ -25,5 +25,25 @@ describe('Markdown chart images', () => {
     const chartUrl = `https://quickchart.io/chart?c=${encodeURIComponent(JSON.stringify(config))}`;
 
     expect(renderMarkdownForPrint(`![趋势图](${chartUrl})`)).toContain(`src="${chartUrl}"`);
+  });
+});
+
+describe('Markdown evidence diagnostics', () => {
+  it('keeps evidence issue details collapsed until the user expands them', () => {
+    render(<>{renderMarkdown([
+      '条件式分析仍然可见。',
+      '',
+      '### ⚠️ 证据缺口（1）',
+      '以下工具未达到 READY：',
+      '- `get_macro_data` · MISSING · MISSING_CPI · fixture source',
+    ].join('\n'))}</>);
+
+    expect(screen.getByText('条件式分析仍然可见。')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /证据缺口（1）/ })).toBeInTheDocument();
+    expect(screen.queryByText(/MISSING_CPI/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /证据缺口（1）/ }));
+
+    expect(screen.getByText(/MISSING_CPI/)).toBeInTheDocument();
   });
 });

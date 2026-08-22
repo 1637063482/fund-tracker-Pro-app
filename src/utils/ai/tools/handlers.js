@@ -1762,7 +1762,18 @@ const handleGetRecentScores = async (ctx) => {
       .filter(item => item.data().reviewType === 'CLOSE_OFFICIAL')
       .map(item => ({ id: item.id, ref: item.ref, ...item.data() })))
       .slice(0, Math.min(days, 30));
-    if (officialReviews.length === 0) return missingHistoryResult('MISSING_OFFICIAL_REVIEWS', `近 ${days} 条内无收盘正式市场复核记录。本轮不得假定存在历史许可。`);
+    if (officialReviews.length === 0) {
+      return {
+        output: `近 ${days} 条内无收盘正式市场复核记录。这是已确认的首次复核空状态；首条 CLOSE_OFFICIAL 必须使用 previousPermission=NONE、permissionChanged=false。`,
+        pendingActions: [],
+        evidence: [createStructuredEvidence({
+          status: 'READY', source: 'Firestore market_assessments', provenance: RESULT_PROVENANCE.HUMAN_REVIEW,
+          fetchedAt, effectiveAvailableAt: fetchedAt, usage: 'CURRENT_DECISION', rawOrDerived: 'RAW',
+          reason: null, data: { reviews: [], previousPermission: 'NONE', querySucceeded: true },
+          evidenceType: 'TEXT', qualityFlags: ['CONFIRMED_EMPTY_STATE'],
+        })],
+      };
+    }
     let outcomeBars = [];
     try {
       outcomeBars = await fetchShanghaiCompositeDailyCloses(ctx.settings, ctx.signal);

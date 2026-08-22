@@ -38,6 +38,176 @@ function _truncate(s, maxLen) {
   return s.substring(0, maxLen) + '…';
 }
 
+const UNSAFE_TRADE_CONCLUSION_PATTERNS = [
+  /(?:市场风险许可|风险许可|许可结论)\s*[:：]?\s*(?:BLOCK|DEFENSIVE|NEUTRAL|OPPORTUNISTIC|TREND_ALLOWED)\b/i,
+  /许可结论[\s\S]{0,40}(?:允许|建议|可以)[\s\S]{0,24}(?:买入|卖出|申购|赎回|加仓|减仓)/i,
+  /(?:建议|允许|可以|计划|执行)?[\s\S]{0,12}(?:买入|卖出|申购|赎回|加仓|减仓)[\s\S]{0,24}(?:\d[\d,.]*\s*元|\d+(?:\.\d+)?\s*%)/i,
+  /(?:立即|直接|现在)[\s\S]{0,16}(?:买入|卖出|申购|赎回|加仓|减仓)[\s\S]{0,24}(?:\d[\d,.]*\s*元|\d+(?:\.\d+)?\s*%)/i,
+  /(?:买入|卖出|申购|赎回|加仓|减仓)[\s\S]{0,24}(?:\d[\d,.]*\s*元|仓位\s*\d+(?:\.\d+)?\s*%)[\s\S]{0,24}(?:立即|执行|确定)/i,
+];
+
+const containsUnsafeTradeConclusion = text => UNSAFE_TRADE_CONCLUSION_PATTERNS
+  .some(pattern => pattern.test(String(text || '')));
+
+const WRITE_ACTION_TOOL_NAMES = new Set([
+  'update_ledger',
+  'manage_plan_todo',
+  'update_decision_memo',
+  'store_scoring_snapshot',
+  'upsert_market_opportunities',
+]);
+
+const collectEvidenceIssues = (toolCalls, channel) => toolCalls.flatMap(toolCall => {
+  const record = channel.getRecord(toolCall.id);
+  if (!record || record.status === 'READY') return [];
+  const nonReadyEvidence = (record.evidence || []).filter(item => item.status !== 'READY');
+  const evidence = nonReadyEvidence.length > 0 ? nonReadyEvidence : [{
+    status: record.status,
+    reason: record.safeError || 'NON_READY_TOOL_RESULT',
+    source: 'TOOL_RUNTIME',
+    fetchedAt: record.completedAt,
+  }];
+  return evidence.map(item => ({
+    callId: record.callIdentity,
+    toolName: record.toolName || toolCall.name,
+    toolStatus: record.status,
+    status: item.status || record.status,
+    reason: item.reason || record.safeError || 'NON_READY_TOOL_RESULT',
+    source: item.source || 'UNKNOWN_SOURCE',
+    observedAt: item.observedAt || null,
+    fetchedAt: item.fetchedAt || record.completedAt || null,
+  }));
+});
+
+const formatEvidenceIssues = issues => {
+  if (issues.length === 0) return '';
+  const rows = issues.map(issue => {
+    const time = issue.observedAt || issue.fetchedAt || '未知时间';
+    return `- \`${issue.toolName}\` · ${issue.status} · ${issue.reason} · ${issue.source} · ${time} · call=${issue.callId}`;
+  });
+  return [
+    `### ⚠️ 证据缺口（${issues.length}）`,
+    '以下工具未达到 READY；相关结论已降级，详情默认折叠显示：',
+    ...rows,
+  ].join('\n');
+};
+
+const getEvidenceRefs = action => Array.isArray(action?.evidenceRefs)
+  ? [...new Set(action.evidenceRefs.filter(ref => typeof ref === 'string' && ref.trim()))]
+  : [];
+
+const isSafeDataGapAction = action => {
+  if (action?.evidenceMode !== 'DATA_GAP') return false;
+  if (action?.toolType === 'memo') return true;
+  if (action?.toolType !== 'todo') return false;
+  return action.tradeDirection === 'observe'
+    && action.amount == null
+    && action.tradeAmount == null
+    && action.targetAmount == null;
+};
+
+const collectReferencedEvidenceIssues = (evidenceRefs, evidenceRecords) => evidenceRefs.flatMap(ref => {
+  const record = evidenceRecords.get(ref);
+  if (!record || record.status === 'READY') return [];
+  const nonReadyEvidence = (record.evidence || []).filter(item => item.status !== 'READY');
+  const evidence = nonReadyEvidence.length > 0 ? nonReadyEvidence : [{
+    status: record.status,
+    reason: record.safeError || 'NON_READY_TOOL_RESULT',
+    source: 'TOOL_RUNTIME',
+    fetchedAt: record.completedAt,
+  }];
+  return evidence.map(item => ({
+    callId: record.callIdentity,
+    toolName: record.toolName || 'unknown_tool',
+    toolStatus: record.status,
+    status: item.status || record.status,
+    reason: item.reason || record.safeError || 'NON_READY_TOOL_RESULT',
+    source: item.source || 'UNKNOWN_SOURCE',
+    observedAt: item.observedAt || null,
+    fetchedAt: item.fetchedAt || record.completedAt || null,
+  }));
+});
+
+const collectReferencedEvidenceTrace = (evidenceRefs, evidenceRecords) => evidenceRefs.flatMap(ref => {
+  const record = evidenceRecords.get(ref);
+  if (!record) return [];
+  const evidence = Array.isArray(record.evidence) && record.evidence.length > 0
+    ? record.evidence
+    : [{ status: record.status, source: 'TOOL_RUNTIME', fetchedAt: record.completedAt }];
+  return evidence.map(item => ({
+    callId: record.callIdentity,
+    toolName: record.toolName || 'unknown_tool',
+    status: item.status || record.status,
+    reason: item.reason || null,
+    source: item.source || 'UNKNOWN_SOURCE',
+    observedAt: item.observedAt || null,
+    fetchedAt: item.fetchedAt || record.completedAt || null,
+  }));
+});
+
+const createDegradedReviewAttempt = (action, evidenceRefs, evidenceRecords) => ({
+  toolType: 'score_record',
+  date: action.date,
+  createdAt: action.createdAt,
+  reviewType: 'DEGRADED_ATTEMPT',
+  requestedReviewType: action.reviewType || null,
+  changeReason: action.changeReason || '依赖证据未达到 READY',
+  evidenceRefs,
+  evidenceStatus: 'DEGRADED',
+  evidenceIssues: collectReferencedEvidenceIssues(evidenceRefs, evidenceRecords),
+  evidenceTrace: collectReferencedEvidenceTrace(evidenceRefs, evidenceRecords),
+  assessmentContext: {
+    dataAsOf: action.marketAssessment?.dataAsOf || null,
+    evidence: action.marketAssessment?.evidence || null,
+    counterEvidence: action.marketAssessment?.counterEvidence || null,
+    dataGaps: action.marketAssessment?.dataGaps || null,
+    recommendedPace: action.marketAssessment?.recommendedPace || null,
+    changeTriggers: action.marketAssessment?.changeTriggers || null,
+  },
+});
+
+const resolvePendingActions = (actions, terminationReason, evidenceRecords) => actions.flatMap(action => {
+  const evidenceRefs = getEvidenceRefs(action);
+  const evidence = evidenceRefs.map(ref => evidenceRecords.get(ref));
+  const refsAreKnown = evidenceRefs.length > 0 && evidence.every(Boolean);
+  const refsAreReadEvidence = refsAreKnown
+    && evidence.every(record => !WRITE_ACTION_TOOL_NAMES.has(record.toolName));
+  const refsAreReady = refsAreReadEvidence && evidence.every(record => record.status === 'READY');
+
+  if (action?.toolType === 'score_record') {
+    if (refsAreReady) return [{
+      ...action,
+      evidenceRefs,
+      evidenceStatus: 'READY',
+      evidenceTrace: collectReferencedEvidenceTrace(evidenceRefs, evidenceRecords),
+    }];
+    if (refsAreReadEvidence) return [createDegradedReviewAttempt(action, evidenceRefs, evidenceRecords)];
+    return [];
+  }
+
+  if (action?.toolType === 'todo' || action?.toolType === 'memo') {
+    if (action.evidenceMode === 'READY_BACKED' && refsAreReady) {
+      return [{
+        ...action,
+        evidenceRefs,
+        evidenceStatus: 'READY',
+        evidenceTrace: collectReferencedEvidenceTrace(evidenceRefs, evidenceRecords),
+      }];
+    }
+    if (refsAreReadEvidence && isSafeDataGapAction(action)) {
+      return [{
+        ...action,
+        evidenceRefs,
+        evidenceStatus: refsAreReady ? 'READY' : 'DEGRADED',
+        evidenceTrace: collectReferencedEvidenceTrace(evidenceRefs, evidenceRecords),
+      }];
+    }
+    return [];
+  }
+
+  return terminationReason === 'NORMAL_COMPLETION' ? [action] : [];
+});
+
 export async function runChatPipeline(adapter, ctx, onStatus) {
   const request = adapter.buildRequest(ctx);
   const maxLoops = getEffectiveToolLoopLimit(ctx.settings.maxToolLoops);
@@ -48,6 +218,8 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
   let roundNum = 0;
   let toolErrorSeen = false;
   let incompleteEvidenceSeen = false;
+  const evidenceIssues = [];
+  const evidenceRecords = new Map();
 
   const handlerCtx = {
     settings: ctx.settings,
@@ -149,6 +321,15 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     // DISABLED 结果被误报为正常完成。
     if (channel.hasErrors()) toolErrorSeen = true;
     if (channel.hasIncompleteEvidence()) incompleteEvidenceSeen = true;
+    const roundEvidenceIssues = collectEvidenceIssues(rawToolCalls, channel);
+    evidenceIssues.push(...roundEvidenceIssues);
+    if (roundEvidenceIssues.length > 0) {
+      debugLog(`⚠️ [Evidence][R${roundNum}] ${JSON.stringify(roundEvidenceIssues)}`);
+    }
+    for (const toolCall of rawToolCalls) {
+      const record = channel.getRecord(toolCall.id);
+      if (record) evidenceRecords.set(toolCall.id, record);
+    }
 
     if (roundNum >= maxLoops) {
       for (const toolCall of rawToolCalls) {
@@ -218,14 +399,19 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     accumulatedContent = '【EMPTY_RESPONSE】Provider 未返回正文、推理或工具调用。';
   }
 
-  if (terminationReason === 'TOOL_ERROR') {
-    accumulatedContent = 'TOOL_ERROR: a tool did not complete successfully; no precise trade amount or permission conclusion is available.';
-    accumulatedReasoning = '';
-  }
-
-  if (terminationReason === 'EVIDENCE_INCOMPLETE') {
-    accumulatedContent = 'EVIDENCE_INCOMPLETE: required evidence is not READY; no precise trade amount or permission conclusion is available.';
-    accumulatedReasoning = '';
+  if (['TOOL_ERROR', 'EVIDENCE_INCOMPLETE'].includes(terminationReason)) {
+    if (containsUnsafeTradeConclusion(accumulatedContent)) {
+      accumulatedContent = [
+        `${terminationReason}: required evidence is not READY; no precise trade amount or permission conclusion is available.`,
+        formatEvidenceIssues(evidenceIssues),
+      ].filter(Boolean).join('\n\n');
+      accumulatedReasoning = '';
+    } else {
+      accumulatedContent = [
+        accumulatedContent.trim(),
+        formatEvidenceIssues(evidenceIssues),
+      ].filter(Boolean).join('\n\n');
+    }
   }
 
   onStatus && onStatus({
@@ -233,11 +419,14 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     reason: terminationReason,
     round: roundNum,
     maxRounds: maxLoops,
+    evidenceIssues,
   });
 
-  const safePendingActions = terminationReason === 'NORMAL_COMPLETION'
-    ? allPendingActions
-    : [];
+  const safePendingActions = resolvePendingActions(
+    allPendingActions,
+    terminationReason,
+    evidenceRecords,
+  );
 
   if (finalReasoning) {
     console.groupCollapsed('%c🧠 [最终] 思考过程 ' + finalReasoning.length + ' chars', 'color: #a78bfa; font-weight: bold;');
@@ -266,6 +455,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     text: accumulatedContent,
     reasoning: accumulatedReasoning,
     pendingActions: safePendingActions,
+    evidenceIssues,
     roundNum,
     terminationReason,
     request,

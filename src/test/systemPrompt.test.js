@@ -64,6 +64,15 @@ describe('market review system prompt', () => {
     expect(prompt).toContain('入场窗口');
   });
 
+  it('requires write tools to reference actual read-tool call ids', () => {
+    const prompt = buildFullSystemPrompt();
+
+    expect(prompt).toContain('evidenceRefs');
+    expect(prompt).toContain('call.id');
+    expect(prompt).toContain('READY_BACKED');
+    expect(prompt).toContain('DATA_GAP');
+  });
+
   it('requires proactive opportunities to use one bounded and verified fund research chain', () => {
     const prompt = buildFullSystemPrompt();
 

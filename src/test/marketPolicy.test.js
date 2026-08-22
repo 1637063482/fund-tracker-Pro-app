@@ -135,6 +135,22 @@ describe('equity market risk policy', () => {
     expect(TOOL_LABELS.search_fund_products).toContain('候选基金');
   });
 
+  it('requires action cards to declare pipeline evidence dependencies', () => {
+    const tools = defineTools({});
+    const todoSchema = tools.find(tool => tool.function.name === 'manage_plan_todo')
+      .function.parameters.properties.plans.items;
+    const memoSchema = tools.find(tool => tool.function.name === 'update_decision_memo')
+      .function.parameters;
+    const snapshotSchema = tools.find(tool => tool.function.name === 'store_scoring_snapshot')
+      .function.parameters;
+
+    expect(todoSchema.required).toEqual(expect.arrayContaining(['evidenceMode', 'evidenceRefs']));
+    expect(todoSchema.properties.evidenceMode.enum).toEqual(['READY_BACKED', 'DATA_GAP']);
+    expect(todoSchema.properties.evidenceRefs.items).toEqual({ type: 'string' });
+    expect(memoSchema.required).toEqual(expect.arrayContaining(['evidenceMode', 'evidenceRefs']));
+    expect(snapshotSchema.required).toContain('evidenceRefs');
+  });
+
   it('separates market opportunity records from user todo plans', () => {
     const tools = defineTools({ serperApiKey: 'test-key' });
     const readOpportunities = tools.find(tool => tool.function.name === 'get_market_opportunities');

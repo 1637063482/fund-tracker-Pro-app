@@ -78,6 +78,88 @@ describe('action cancellation', () => {
     expect(callbacks.onDeleteTodo).not.toHaveBeenCalled();
   });
 
+  it('stores a degraded market-review attempt without reading or changing official permission history', async () => {
+    await handleScoreRecord({
+      action: {
+        toolType: 'score_record',
+        date: '2026-08-22',
+        createdAt: '2026-08-22T07:05:00.000Z',
+        reviewType: 'DEGRADED_ATTEMPT',
+        requestedReviewType: 'CLOSE_OFFICIAL',
+        changeReason: '行情来源不可用',
+        evidenceStatus: 'DEGRADED',
+        evidenceRefs: ['market-call-1'],
+        evidenceIssues: [{
+          callId: 'market-call-1', toolName: 'get_market_historical_intraday',
+          status: 'MISSING', reason: 'MARKET_UNAVAILABLE', source: 'fixture market',
+        }],
+        assessmentContext: { dataAsOf: null, dataGaps: '行情缺失' },
+      },
+      user,
+    });
+
+    expect(firestoreSpies.getDocs).not.toHaveBeenCalled();
+    expect(firestoreSpies.setDoc).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        reviewType: 'DEGRADED_ATTEMPT',
+        requestedReviewType: 'CLOSE_OFFICIAL',
+        previousPermission: null,
+        permissionChanged: false,
+        evidenceStatus: 'DEGRADED',
+      }),
+    );
+    const storedRecord = firestoreSpies.setDoc.mock.calls[0][1];
+    expect(storedRecord).not.toHaveProperty('marketAssessment.permission');
+    expect(storedRecord).not.toHaveProperty('decisionSummary.permission');
+  });
+
+  it('persists validated evidence references on memo and todo records', async () => {
+    const evidence = {
+      evidenceMode: 'READY_BACKED',
+      evidenceStatus: 'READY',
+      evidenceRefs: ['market-call-1'],
+      evidenceTrace: [{
+        callId: 'market-call-1', toolName: 'get_market_historical_intraday',
+        status: 'READY', source: 'Tencent', fetchedAt: '2026-08-22T07:00:00.000Z',
+      }],
+    };
+    await handleMemoWrite({
+      action: {
+        target: 'GLOBAL_MARKET', targetName: '市场', decisionType: 'GLOBAL_MACRO', coreLogic: '条件式观察',
+        ...evidence,
+      },
+      user,
+    });
+    expect(firestoreSpies.setDoc).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        evidenceMode: 'READY_BACKED',
+        evidenceStatus: 'READY',
+        evidenceRefs: ['market-call-1'],
+        evidenceTrace: [expect.objectContaining({ callId: 'market-call-1', status: 'READY' })],
+      }),
+      { merge: true },
+    );
+
+    const onAddTodo = vi.fn();
+    await handleTodoCRUD({
+      action: {
+        manageType: 'add', fundCode: '000001', fundName: '测试基金', tradeDirection: 'observe',
+        condition: '等待确认', ...evidence,
+      },
+      onAddTodo,
+      onUpdateTodo: vi.fn(),
+      onDeleteTodo: vi.fn(),
+    });
+    expect(onAddTodo).toHaveBeenCalledWith(expect.objectContaining({
+      evidenceMode: 'READY_BACKED',
+      evidenceStatus: 'READY',
+      evidenceRefs: ['market-call-1'],
+      evidenceTrace: [expect.objectContaining({ callId: 'market-call-1', status: 'READY' })],
+    }));
+  });
+
   it('does not mark an action completed when cancellation happens after its write', async () => {
     const controller = new AbortController();
     firestoreSpies.setDoc.mockImplementationOnce(async () => {

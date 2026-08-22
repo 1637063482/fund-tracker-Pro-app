@@ -20,6 +20,23 @@ const throwIfAborted = signal => {
   if (signal?.aborted) throw createAbortError(signal.reason);
 };
 
+const sanitizeEvidenceTrace = trace => Array.isArray(trace) ? trace.map(item => ({
+  callId: item.callId || null,
+  toolName: item.toolName || null,
+  status: item.status || 'MISSING',
+  reason: item.reason || null,
+  source: item.source || 'UNKNOWN_SOURCE',
+  observedAt: item.observedAt || null,
+  fetchedAt: item.fetchedAt || null,
+})) : [];
+
+const buildActionEvidenceAudit = action => ({
+  evidenceMode: action.evidenceMode || null,
+  evidenceStatus: action.evidenceStatus || null,
+  evidenceRefs: Array.isArray(action.evidenceRefs) ? action.evidenceRefs : [],
+  evidenceTrace: sanitizeEvidenceTrace(action.evidenceTrace),
+});
+
 // ---- 工具函数：更新消息列表中指定 action 的状态 ----
 function markActionStatus(messages, cardId, status) {
   return messages.map(m => {
@@ -110,6 +127,7 @@ export async function handleMemoWrite({ action, user, signal }) {
     targetName: action.targetName,
     decisionType: action.decisionType,
     coreLogic: action.coreLogic,
+    ...buildActionEvidenceAudit(action),
     updatedAt: new Date().toISOString()
   }, { merge: true });
   throwIfAborted(signal);
@@ -175,6 +193,7 @@ export async function handleTodoCRUD({ action, onAddTodo, onUpdateTodo, onDelete
       condition: action.condition || '',
       priority: action.priority || 'medium',
       marketOpportunity: action.marketOpportunity === true,
+      ...buildActionEvidenceAudit(action),
       isCompleted: false,
       createdAt: new Date().toISOString()
     });
@@ -189,6 +208,7 @@ export async function handleTodoCRUD({ action, onAddTodo, onUpdateTodo, onDelete
     if (action.fundName) updatePayload.fundName = action.fundName;
     if (action.fundCode) updatePayload.fundCode = action.fundCode;
     if (typeof action.marketOpportunity === 'boolean') updatePayload.marketOpportunity = action.marketOpportunity;
+    Object.assign(updatePayload, buildActionEvidenceAudit(action));
     throwIfAborted(signal);
     await onUpdateTodo(cleanId, updatePayload);
     throwIfAborted(signal);
@@ -320,6 +340,44 @@ export async function handleScoreRecord({ action, user, signal }) {
   throwIfAborted(signal);
   if (!user || !db) return;
   const safeDate = getDailyMarketReviewId(action.date || new Date().toISOString().split('T')[0]);
+  if (action.reviewType === 'DEGRADED_ATTEMPT') {
+    const createdAt = action.createdAt || new Date().toISOString();
+    const attemptId = `${safeDate}__degraded__${createdAt.replace(/[^0-9A-Za-z]/g, '')}`;
+    const evidenceIssues = Array.isArray(action.evidenceIssues) ? action.evidenceIssues.map(issue => ({
+      callId: issue.callId || null,
+      toolName: issue.toolName || null,
+      status: issue.status || issue.toolStatus || 'DEGRADED',
+      reason: issue.reason || 'NON_READY_EVIDENCE',
+      source: issue.source || 'UNKNOWN_SOURCE',
+      observedAt: issue.observedAt || null,
+      fetchedAt: issue.fetchedAt || null,
+    })) : [];
+    const record = {
+      date: safeDate,
+      createdAt,
+      reviewType: 'DEGRADED_ATTEMPT',
+      requestedReviewType: action.requestedReviewType || null,
+      previousPermission: null,
+      permissionChanged: false,
+      changeReason: action.changeReason || '依赖证据未达到 READY',
+      evidenceStatus: 'DEGRADED',
+      evidenceRefs: Array.isArray(action.evidenceRefs) ? action.evidenceRefs : [],
+      evidenceIssues,
+      evidenceTrace: sanitizeEvidenceTrace(action.evidenceTrace),
+      assessmentContext: {
+        dataAsOf: action.assessmentContext?.dataAsOf || null,
+        evidence: action.assessmentContext?.evidence || null,
+        counterEvidence: action.assessmentContext?.counterEvidence || null,
+        dataGaps: action.assessmentContext?.dataGaps || null,
+        recommendedPace: action.assessmentContext?.recommendedPace || null,
+        changeTriggers: action.assessmentContext?.changeTriggers || null,
+      },
+    };
+    throwIfAborted(signal);
+    await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'market_assessments', attemptId), record);
+    throwIfAborted(signal);
+    return;
+  }
   const previousPermission = await getLatestOfficialPermission(user, signal);
   const permissionChanged = previousPermission !== NO_PREVIOUS_PERMISSION
     && previousPermission !== action.marketAssessment?.permission;
@@ -338,9 +396,11 @@ export async function handleScoreRecord({ action, user, signal }) {
     previousPermission: review.previousPermission,
     permissionChanged: review.permissionChanged,
     changeReason: review.changeReason,
+    ...buildActionEvidenceAudit(action),
     decisionSummary: buildMarketReviewDigest({ ...review, date: safeDate, createdAt }),
     audit: {
       ...review,
+      ...buildActionEvidenceAudit(action),
       date: safeDate,
       createdAt,
       verdict: action.verdict || null,

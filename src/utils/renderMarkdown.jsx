@@ -436,6 +436,29 @@ const CollapsibleThink = ({ html }) => {
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
+const CollapsibleEvidence = ({ title, children }) => {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="my-3 border border-amber-200/60 dark:border-amber-700/40 rounded-[0.875rem] overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setExpanded(!expanded)}
+        className="w-full flex items-center gap-2 px-4 py-2.5 bg-amber-50/80 dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/30 transition-colors text-left"
+      >
+        {expanded ? <ChevronDown size={16} className="text-amber-500 shrink-0" /> : <ChevronRight size={16} className="text-amber-500 shrink-0" />}
+        <span className="text-sm font-medium text-amber-800 dark:text-amber-300">{title}</span>
+        <span className="text-[11px] text-amber-500 dark:text-amber-400 ml-auto">{expanded ? '点击收起' : '点击展开'}</span>
+      </button>
+      {expanded && (
+        <div className="p-4 text-sm text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-800/50 space-y-1">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export function renderMarkdown(text) {
   if (!text || typeof text !== 'string') return null;
 
@@ -519,6 +542,14 @@ export function renderMarkdown(text) {
   // 渲染每个卡片组
   cards.forEach((card, ci) => {
     if (card.heading) {
+      if (card.heading.startsWith('⚠️ 证据缺口')) {
+        elements.push(
+          <CollapsibleEvidence key={'evidence' + ci} title={card.heading}>
+            {card.blocks.map((b, bi) => renderBlock(b, 'eb' + ci + '-' + bi))}
+          </CollapsibleEvidence>
+        );
+        return;
+      }
       // 带 ### 标题的卡片
       elements.push(
         <div key={'card' + ci} className="bg-white dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700 p-4 sm:px-5 sm:pt-4 mb-4 shadow-sm hover:shadow-md transition-shadow duration-300">

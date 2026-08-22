@@ -18,7 +18,7 @@ const createAdapter = responses => ({
     ? [{ id: data.id, name: 'get_macro_data', args: {} }]
     : [],
   parseText: data => data?.text || '',
-  parseReasoning: () => '',
+  parseReasoning: data => data?.reasoning || '',
   applyToolResults: (body, channel, data) => {
     body.messages.push({ role: 'tool', content: channel.get(data.id) });
   },
@@ -43,6 +43,37 @@ const createCtx = maxToolLoops => ({
     },
   },
 });
+
+const runTodoDependencyScenario = async action => {
+  const adapter = createAdapter([
+    toolResponse('missing-evidence'),
+    toolResponse('write-todo'),
+    finalResponse('已保留安全的条件式分析。'),
+  ]);
+  adapter.extractToolCalls = data => data?.kind === 'tool'
+    ? [{
+      id: data.id,
+      name: data.id === 'write-todo' ? 'manage_plan_todo' : 'get_financial_news',
+      args: {},
+    }]
+    : [];
+  const ctx = createCtx(3);
+  ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+    const call = calls[0];
+    const isWrite = call.id === 'write-todo';
+    channel.record(call.id, isWrite ? 'todo accepted' : 'evidence unavailable', isWrite ? [action] : [], call.function.name, {
+      evidence: [createStructuredEvidence({
+        status: isWrite ? 'READY' : 'MISSING',
+        source: isWrite ? 'action acknowledgement' : 'fixture source',
+        provenance: 'TEST', fetchedAt: '2026-08-22T07:00:00.000Z', rawOrDerived: 'RAW',
+        reason: isWrite ? null : 'SOURCE_UNAVAILABLE',
+        data: isWrite ? { accepted: true } : null, evidenceType: 'TEXT',
+        qualityFlags: isWrite ? ['PENDING_USER_CONFIRMATION'] : ['SOURCE_UNAVAILABLE'],
+      })],
+    });
+  };
+  return runChatPipeline(adapter, ctx);
+};
 
 describe('chat pipeline termination', () => {
   it.each([[2, 2], [4, 4], [6, 6], [12, 6]])(
@@ -134,6 +165,49 @@ describe('chat pipeline termination', () => {
     },
   );
 
+  it('preserves safe conditional analysis and reports the exact incomplete evidence', async () => {
+    const adapter = createAdapter([
+      toolResponse('call-1'),
+      {
+        kind: 'final',
+        text: '近期行情仍可作条件式观察，但缺少宏观数据，暂不形成交易结论。',
+        reasoning: '先区分已确认行情与尚未取得的宏观证据。',
+      },
+    ]);
+    const ctx = createCtx(2);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      channel.record(calls[0].id, 'CPI unavailable', [], calls[0].function.name, {
+        evidence: [createStructuredEvidence({
+          status: 'MISSING', source: 'fixture macro source', provenance: 'TEST',
+          fetchedAt: '2026-08-22T07:00:00.000Z', rawOrDerived: 'RAW',
+          reason: 'MISSING_CPI', data: null, evidenceType: 'TEXT',
+          qualityFlags: ['MISSING_CPI'],
+        })],
+      });
+    };
+    const statuses = [];
+
+    const result = await runChatPipeline(adapter, ctx, status => statuses.push(status));
+
+    expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
+    expect(result.text).toContain('近期行情仍可作条件式观察');
+    expect(result.text).toContain('证据缺口');
+    expect(result.text).toContain('get_macro_data');
+    expect(result.text).toContain('MISSING_CPI');
+    expect(result.text).toContain('fixture macro source');
+    expect(result.reasoning).toContain('先区分已确认行情');
+    expect(statuses.at(-1)).toMatchObject({
+      type: 'termination',
+      reason: 'EVIDENCE_INCOMPLETE',
+      evidenceIssues: [expect.objectContaining({
+        toolName: 'get_macro_data',
+        status: 'MISSING',
+        reason: 'MISSING_CPI',
+        source: 'fixture macro source',
+      })],
+    });
+  });
+
   it('replaces provider trade amounts and permission conclusions when evidence is incomplete', async () => {
     const providerText = '许可结论：允许买入 12345 元，立即执行。';
     const adapter = createAdapter([
@@ -158,6 +232,30 @@ describe('chat pipeline termination', () => {
     expect(result.text).not.toContain(providerText);
     expect(result.text).not.toContain('12345');
     expect(result.pendingActions).toEqual([]);
+  });
+
+  it('replaces an exact named market permission even when no amount is present', async () => {
+    const providerText = '市场风险许可：OPPORTUNISTIC；权益上限10%，允许新增风险。';
+    const adapter = createAdapter([toolResponse('call-1'), finalResponse(providerText)]);
+    const ctx = createCtx(2);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      channel.record(calls[0].id, 'valuation unavailable', [], calls[0].function.name, {
+        evidence: [createStructuredEvidence({
+          status: 'MISSING', source: 'fixture valuation', provenance: 'TEST',
+          fetchedAt: '2026-08-22T07:00:00.000Z', rawOrDerived: 'RAW',
+          reason: 'VALUATION_UNAVAILABLE', data: null, evidenceType: 'TEXT',
+          qualityFlags: ['VALUATION_UNAVAILABLE'],
+        })],
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
+    expect(result.text).not.toContain('OPPORTUNISTIC');
+    expect(result.text).not.toContain('10%');
+    expect(result.text).toContain('证据缺口');
+    expect(result.text).toContain('VALUATION_UNAVAILABLE');
   });
 
   it('keeps a fail-closed tool error termination when evidence is incomplete', async () => {
@@ -210,6 +308,167 @@ describe('chat pipeline termination', () => {
 
     expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
     expect(result.pendingActions).toEqual([]);
+  });
+
+  it('keeps a todo backed by READY evidence when an unrelated tool is incomplete', async () => {
+    const adapter = createAdapter([
+      toolResponse('optional-news'),
+      toolResponse('ready-market'),
+      toolResponse('write-todo'),
+      finalResponse('已生成基于已确认行情的观察待办。'),
+    ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{
+        id: data.id,
+        name: data.id === 'write-todo'
+          ? 'manage_plan_todo'
+          : (data.id === 'ready-market' ? 'get_market_historical_intraday' : 'get_financial_news'),
+        args: {},
+      }]
+      : [];
+    const ctx = createCtx(4);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      const call = calls[0];
+      const isOptionalFailure = call.id === 'optional-news';
+      const isWrite = call.id === 'write-todo';
+      channel.record(
+        call.id,
+        isOptionalFailure ? 'news unavailable' : 'ready result',
+        isWrite ? [{
+          toolType: 'todo',
+          manageType: 'add',
+          tradeDirection: 'observe',
+          condition: '等待已确认行情触发条件',
+          evidenceMode: 'READY_BACKED',
+          evidenceRefs: ['ready-market'],
+        }] : [],
+        call.function.name,
+        {
+          evidence: [createStructuredEvidence({
+            status: isOptionalFailure ? 'MISSING' : 'READY',
+            source: isOptionalFailure ? 'fixture news' : 'fixture market',
+            provenance: 'TEST', fetchedAt: '2026-08-22T07:00:00.000Z', rawOrDerived: 'RAW',
+            reason: isOptionalFailure ? 'NEWS_UNAVAILABLE' : null,
+            data: isOptionalFailure ? null : { value: 1 }, evidenceType: 'TEXT',
+            qualityFlags: isOptionalFailure ? ['NEWS_UNAVAILABLE'] : [],
+          })],
+        },
+      );
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
+    expect(result.pendingActions).toEqual([
+      expect.objectContaining({
+        toolType: 'todo',
+        evidenceMode: 'READY_BACKED',
+        evidenceRefs: ['ready-market'],
+        evidenceStatus: 'READY',
+        evidenceTrace: [expect.objectContaining({
+          callId: 'ready-market',
+          toolName: 'get_market_historical_intraday',
+          status: 'READY',
+          source: 'fixture market',
+          fetchedAt: '2026-08-22T07:00:00.000Z',
+        })],
+      }),
+    ]);
+  });
+
+  it('keeps an observe-only DATA_GAP todo visibly degraded', async () => {
+    const result = await runTodoDependencyScenario({
+      toolType: 'todo',
+      manageType: 'add',
+      tradeDirection: 'observe',
+      condition: '等待数据源恢复后再复核',
+      evidenceMode: 'DATA_GAP',
+      evidenceRefs: ['missing-evidence'],
+    });
+
+    expect(result.pendingActions).toEqual([
+      expect.objectContaining({
+        toolType: 'todo',
+        tradeDirection: 'observe',
+        evidenceStatus: 'DEGRADED',
+      }),
+    ]);
+  });
+
+  it.each([
+    [{
+      toolType: 'todo', manageType: 'add', tradeDirection: 'buy', amount: 1000,
+      evidenceMode: 'DATA_GAP', evidenceRefs: ['missing-evidence'],
+    }],
+    [{
+      toolType: 'todo', manageType: 'add', tradeDirection: 'observe',
+      evidenceMode: 'READY_BACKED', evidenceRefs: ['unknown-call'],
+    }],
+    [{
+      toolType: 'todo', manageType: 'add', tradeDirection: 'observe',
+      evidenceMode: 'READY_BACKED', evidenceRefs: ['write-todo'],
+    }],
+  ])('blocks a todo whose declared evidence cannot authorize it', async (action) => {
+    const result = await runTodoDependencyScenario(action);
+
+    expect(result.pendingActions).toEqual([]);
+  });
+
+  it('converts an evidence-incomplete official snapshot into a non-official degraded attempt', async () => {
+    const adapter = createAdapter([
+      toolResponse('missing-market'),
+      toolResponse('write-review'),
+      finalResponse('行情数据缺失，保留条件式复核。'),
+    ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{
+        id: data.id,
+        name: data.id === 'write-review' ? 'store_scoring_snapshot' : 'get_market_historical_intraday',
+        args: {},
+      }]
+      : [];
+    const ctx = createCtx(3);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      const call = calls[0];
+      const isWrite = call.id === 'write-review';
+      channel.record(call.id, isWrite ? 'review accepted' : 'market unavailable', isWrite ? [{
+        toolType: 'score_record',
+        date: '2026-08-22',
+        reviewType: 'CLOSE_OFFICIAL',
+        changeReason: '行情来源不可用',
+        evidenceRefs: ['missing-market'],
+        marketAssessment: {
+          permission: 'OPPORTUNISTIC',
+          dataAsOf: '2026-08-22T15:00:00+08:00',
+          dataGaps: '市场行情缺失',
+          counterEvidence: '无法复核',
+        },
+      }] : [], call.function.name, {
+        evidence: [createStructuredEvidence({
+          status: isWrite ? 'READY' : 'MISSING',
+          source: isWrite ? 'action acknowledgement' : 'fixture market',
+          provenance: 'TEST', fetchedAt: '2026-08-22T07:00:00.000Z', rawOrDerived: 'RAW',
+          reason: isWrite ? null : 'MARKET_UNAVAILABLE',
+          data: isWrite ? { accepted: true } : null, evidenceType: 'TEXT',
+          qualityFlags: isWrite ? ['PENDING_USER_CONFIRMATION'] : ['MARKET_UNAVAILABLE'],
+        })],
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.pendingActions).toEqual([
+      expect.objectContaining({
+        toolType: 'score_record',
+        reviewType: 'DEGRADED_ATTEMPT',
+        requestedReviewType: 'CLOSE_OFFICIAL',
+        evidenceStatus: 'DEGRADED',
+        evidenceRefs: ['missing-market'],
+        evidenceIssues: [expect.objectContaining({ reason: 'MARKET_UNAVAILABLE' })],
+      }),
+    ]);
+    expect(result.pendingActions[0]).not.toHaveProperty('marketAssessment.permission');
+    expect(result.pendingActions[0]).not.toHaveProperty('previousPermission');
   });
 
   it('treats a tool-budget block as incomplete evidence instead of normal completion', async () => {

@@ -245,9 +245,11 @@ export const defineTools = (settings) => {
                 amount: { type: "number" },
                 condition: { type: "string", description: "触发条件。绝对日期(5/28)或价格锚点(跌破1.5)。禁相对词。" },
                 priority: { type: "string", enum: ["high", "medium", "low"] },
-                marketOpportunity: { type: "boolean" }
+                marketOpportunity: { type: "boolean" },
+                evidenceMode: { type: "string", enum: ["READY_BACKED", "DATA_GAP"], description: "READY_BACKED=由完整证据支持；DATA_GAP=仅允许生成观察型待办，不得包含买卖金额" },
+                evidenceRefs: { type: "array", minItems: 1, items: { type: "string" }, description: "本轮实际依赖的读取类工具 call.id 列表；不得填写写入工具自身ID或臆造ID" }
               },
-              required: ["manageType"]
+              required: ["manageType", "evidenceMode", "evidenceRefs"]
             }
           }
         },
@@ -267,9 +269,11 @@ export const defineTools = (settings) => {
           target: { type: "string", description: "GLOBAL_CONSTITUTION/GLOBAL_MARKET/基金代码" },
           targetName: { type: "string" },
           decisionType: { type: "string", enum: ["BUY_STRATEGY", "HOLD_STRATEGY", "BLACK_LIST", "WATCH_GRID", "GLOBAL_MACRO"] },
-          coreLogic: { type: "string", description: "核心逻辑。日期用绝对格式(5/28),价格锚点用数字。支持Markdown。" }
+          coreLogic: { type: "string", description: "核心逻辑。日期用绝对格式(5/28),价格锚点用数字。支持Markdown。" },
+          evidenceMode: { type: "string", enum: ["READY_BACKED", "DATA_GAP"], description: "DATA_GAP 只能记录缺口、条件和复核路径，不能写精确交易许可" },
+          evidenceRefs: { type: "array", minItems: 1, items: { type: "string" }, description: "本轮实际依赖的读取类工具 call.id 列表" }
         },
-        required: ["target", "targetName", "decisionType", "coreLogic"]
+        required: ["target", "targetName", "decisionType", "coreLogic", "evidenceMode", "evidenceRefs"]
       }
     }
   });
@@ -442,6 +446,7 @@ export const defineTools = (settings) => {
           previousPermission: { type: "string", enum: ["NONE", "BLOCK", "DEFENSIVE", "NEUTRAL", "OPPORTUNISTIC", "TREND_ALLOWED"], description: "最近一次收盘正式许可；首条记录传 NONE" },
           permissionChanged: { type: "boolean", description: "本次许可是否不同于最近一次收盘正式许可" },
           changeReason: { type: "string", description: "许可变化或维持的关键事实；不得填写空泛情绪" },
+          evidenceRefs: { type: "array", minItems: 1, items: { type: "string" }, description: "支撑本次正式市场复核的 READY 读取类工具 call.id 列表" },
           marketAssessment: {
             type: "object",
             description: "市场风险许可快照。保存可追溯证据与操作边界，不使用F1-F4总分。",
@@ -529,7 +534,7 @@ export const defineTools = (settings) => {
           overallXirr: { type: "number", description: "当日年化XIRR(小数,如0.08=8%)" },
           verdict: { type: "string", description: "可选的当轮人工复盘备注；不用于滞回或自动交易。" }
         },
-        required: ["date", "reviewType", "previousPermission", "permissionChanged", "changeReason", "marketAssessment"]
+        required: ["date", "reviewType", "previousPermission", "permissionChanged", "changeReason", "evidenceRefs", "marketAssessment"]
       }
     }
   });
