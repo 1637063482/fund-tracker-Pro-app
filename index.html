@@ -12,6 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 
   <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" href="/icon-192.png">
   <link rel="apple-touch-icon" href="/icon-192.png">
   
   <script>window.__splashStartTime = Date.now();</script>
@@ -54,11 +55,38 @@
 
   <script>
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js')
-          .then(reg => console.log('PWA 已激活:', reg.scope))
-          .catch(err => console.error('PWA 注册失败:', err));
-      });
+      const isLocalDevelopment = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
+      if (isLocalDevelopment) {
+        window.addEventListener('load', async () => {
+          try {
+            const registrations = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(registrations.map(registration => registration.unregister()));
+            if (typeof caches !== 'undefined') {
+              const cacheNames = await caches.keys();
+              await Promise.all(
+                cacheNames
+                  .filter(cacheName => cacheName.startsWith('fund-tracker-'))
+                  .map(cacheName => caches.delete(cacheName)),
+              );
+            }
+            const reloadKey = 'fund-tracker-pwa-dev-cleanup';
+            if (navigator.serviceWorker.controller && sessionStorage.getItem(reloadKey) !== 'done') {
+              sessionStorage.setItem(reloadKey, 'done');
+              window.location.reload();
+              return;
+            }
+            sessionStorage.removeItem(reloadKey);
+          } catch (error) {
+            console.error('PWA 本地清理失败:', error);
+          }
+        });
+      } else {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js')
+            .then(reg => console.log('PWA 已激活:', reg.scope))
+            .catch(err => console.error('PWA 注册失败:', err));
+        });
+      }
     }
   </script>
 </body>

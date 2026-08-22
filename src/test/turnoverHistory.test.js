@@ -79,6 +79,12 @@ describe('Eastmoney daily turnover history contract', () => {
 
     expect(result).toMatchObject({ status: 'READY', observedAt: '2026-08-13T07:00:00.000Z' });
     expect(result.values.rows).toHaveLength(21);
+    const customTargets = fetchSpy.mock.calls
+      .map(([url]) => String(url))
+      .filter(url => url.startsWith('https://proxy.example/?url='))
+      .map(url => decodeURIComponent(url.split('?url=')[1]));
+    expect(customTargets).toHaveLength(2);
+    expect(customTargets.every(url => url.startsWith('https://push2delay.eastmoney.com/'))).toBe(true);
     expect(fetchSpy.mock.calls.filter(([url]) => url.includes('allorigins.win/get'))).toHaveLength(2);
   });
 });

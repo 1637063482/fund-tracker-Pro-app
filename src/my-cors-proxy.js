@@ -5,7 +5,8 @@ const ALLOWED_PROXY_DOMAINS = [
   'gtimg.cn', 'sina.com.cn', 'sinajs.cn', 'xueqiu.com',
   '163.com', '1234567.com.cn', 'eastmoney.com', 'danjuanfunds.com',
   'api.exa.ai', 'api.tavily.com', 'google.serper.dev', 'baidu.com', '10jqka.com.cn',
-  'baidubce.com', 'quickchart.io', 'cls.cn', 'jin10.com', 'r.jina.ai', 'pbc.gov.cn'
+  'baidubce.com', 'quickchart.io', 'cls.cn', 'jin10.com', 'r.jina.ai', 'pbc.gov.cn',
+  'sse.com.cn', 'szse.cn', 'chinabond.com.cn', 'cboe.com'
 ];
 
 export function isAllowedProxyTarget(targetUrl) {
@@ -379,9 +380,9 @@ const corsProxy = {
             const results = await Promise.all((lids[topic]||[2509]).map(l => proxySina(l, Math.ceil(limit / sources.length / 2))));
             return results.flat();
           }
-          if (src === 'tavily' && query) return await proxyTavily(query, 1, Math.ceil(limit / sources.length));
-          if (src === 'serper' && query) return await proxySerper(query, 'qdr:d', Math.ceil(limit / sources.length));
-          if (src === 'exa' && query) return await proxyExa(query, Math.ceil(limit / sources.length));
+          if (src === 'tavily' && query) return await proxyTavily(query, 1, Math.ceil(limit / sources.length), env.TAVILY_API_KEY);
+          if (src === 'serper' && query) return await proxySerper(query, 'qdr:d', Math.ceil(limit / sources.length), env.SERPER_API_KEY);
+          if (src === 'exa' && query) return await proxyExa(query, Math.ceil(limit / sources.length), env.EXA_API_KEY);
           return [];
         });
         const results = await Promise.all(tasks);
@@ -425,7 +426,7 @@ const corsProxy = {
       try {
         const { query, days = 1, maxResults = 6 } = await request.json();
         if (!query) throw new Error('Missing query');
-        const items = await proxyTavily(query, days, maxResults);
+        const items = await proxyTavily(query, days, maxResults, env.TAVILY_API_KEY);
         return new Response(JSON.stringify({ items }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' }
         });
@@ -441,7 +442,7 @@ const corsProxy = {
       try {
         const { query, maxResults = 3 } = await request.json();
         if (!query) throw new Error('Missing query');
-        const items = await proxyExa(query, maxResults);
+        const items = await proxyExa(query, maxResults, env.EXA_API_KEY);
         return new Response(JSON.stringify({ items }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=600' }
         });
@@ -458,7 +459,7 @@ const corsProxy = {
       try {
         const { query, numResults = 3, serperApiKey = '' } = await request.json();
         if (!query) throw new Error('Missing query');
-        const results = await this.workerSearch(query, numResults, serperApiKey);
+        const results = await this.workerSearch(query, numResults, serperApiKey || env.SERPER_API_KEY);
         return new Response(JSON.stringify({ query, results }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=600' }
         });
@@ -474,7 +475,7 @@ const corsProxy = {
       try {
         const { query, timeRange = 'qdr:d', num = 6 } = await request.json();
         if (!query) throw new Error('Missing query');
-        const items = await proxySerper(query, timeRange, num);
+        const items = await proxySerper(query, timeRange, num, env.SERPER_API_KEY);
         return new Response(JSON.stringify({ items }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' }
         });
@@ -559,8 +560,27 @@ const corsProxy = {
         charset = 'UTF-8';
       } else if (targetUrl.hostname.includes('10jqka.com.cn')) {
         referer = 'http://q.10jqka.com.cn/';
-        charset = 'GBK'; // 🌟 核心修复：同花顺是老牌网站，必须指定 GBK 防乱码
+        charset = 'GBK'; // 同花顺网站必须指定 GBK 编码
+      } else if (targetUrl.hostname.includes('sse.com.cn')) {
+        referer = 'https://www.sse.com.cn/';
+        charset = 'UTF-8';
+        userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+      } else if (targetUrl.hostname.includes('szse.cn')) {
+        referer = 'https://www.szse.cn/';
+        charset = 'UTF-8';
+        userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+      } else if (targetUrl.hostname.includes('chinabond.com.cn')) {
+        referer = 'https://yield.chinabond.com.cn/';
+        charset = 'UTF-8';
+        userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+      } else if (targetUrl.hostname.includes('cboe.com')) {
+        referer = 'https://www.cboe.com/';
+        charset = 'UTF-8';
       }
+
+      const forwardedBody = request.method !== 'GET' && request.method !== 'HEAD' && request.body
+        ? await request.arrayBuffer()
+        : null;
 
       const executeRequest = async (useCache = true) => {
         let currentCookie = request.headers.get('Cookie') || '';
@@ -608,11 +628,11 @@ const corsProxy = {
           headers: safeHeaders
         };
 
-        if (request.method !== 'GET' && request.method !== 'HEAD' && request.body) {
-            fetchOptions.body = request.body;
+        if (forwardedBody?.byteLength > 0) {
+          fetchOptions.body = forwardedBody;
         }
 
-        return await fetch(new Request(targetUrl, fetchOptions));
+        return await fetch(new Request(targetUrl.href, fetchOptions));
       };
 
       let response = await executeRequest(true);
@@ -622,16 +642,20 @@ const corsProxy = {
         response = await executeRequest(false); 
       }
 
-      const newResponse = new Response(response.body, response);
-      Object.keys(corsHeaders).forEach(key => newResponse.headers.set(key, corsHeaders[key]));
+      const responseHeaders = new Headers(response.headers);
+      Object.keys(corsHeaders).forEach(key => responseHeaders.set(key, corsHeaders[key]));
 
       if (charset === 'GBK') {
-         newResponse.headers.set('Content-Type', 'text/plain;charset=GBK');
+        responseHeaders.set('Content-Type', 'text/plain;charset=GBK');
       } else {
-         newResponse.headers.set('Content-Type', 'application/json;charset=UTF-8');
+        responseHeaders.set('Content-Type', 'application/json;charset=UTF-8');
       }
 
-      return newResponse;
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: responseHeaders,
+      });
 
     } catch (e) {
       return new Response(JSON.stringify({ error: 'Proxy fetch failed', details: e.message }), {
@@ -1550,7 +1574,7 @@ const corsProxy = {
 
     // 步骤1: 搜索 (Serper → Google 结果)
     let searchResults = [];
-    const serperKey = serperApiKey || (typeof SERPER_API_KEY !== 'undefined' ? SERPER_API_KEY : null);
+    const serperKey = serperApiKey || null;
     if (serperKey) {
       try {
         const sRes = await fetch('https://google.serper.dev/search', {
@@ -1847,9 +1871,9 @@ async function proxyRSSHub(route, limit = 8) {
   } catch { return []; }
 }
 
-async function proxyTavily(query, days = 1, maxResults = 6) {
+async function proxyTavily(query, days = 1, maxResults = 6, apiKey = '') {
   try {
-    const key = (typeof TAVILY_API_KEY !== 'undefined' ? TAVILY_API_KEY : null);
+    const key = apiKey || null;
     if (!key) return [];
     const body = {
       api_key: key, query,
@@ -1871,9 +1895,9 @@ async function proxyTavily(query, days = 1, maxResults = 6) {
   } catch { return []; }
 }
 
-async function proxyExa(query, maxResults = 3) {
+async function proxyExa(query, maxResults = 3, apiKey = '') {
   try {
-    const key = (typeof EXA_API_KEY !== 'undefined' ? EXA_API_KEY : null);
+    const key = apiKey || null;
     if (!key) return [];
     const sixMonthsAgo = new Date();
     sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
@@ -1912,9 +1936,9 @@ async function proxySina(lid, limit = 6) {
   } catch { return []; }
 }
 
-async function proxySerper(query, timeRange = 'qdr:d', num = 6) {
+async function proxySerper(query, timeRange = 'qdr:d', num = 6, apiKey = '') {
   try {
-    const key = (typeof SERPER_API_KEY !== 'undefined' ? SERPER_API_KEY : null);
+    const key = apiKey || null;
     if (!key) return [];
     const body = { q: query, num };
     if (timeRange && timeRange !== 'all') body.tbs = timeRange;

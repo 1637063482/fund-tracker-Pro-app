@@ -384,11 +384,12 @@ export function useModalAnimation(
     sequenceRef.current += 1;
     cancelMotion();
     onCloseStartRef.current?.();
+    restoreFocus();
     setRenderFrame(capturedFrame);
     phaseRef.current = 'closing';
     setPhase('closing');
     setMotionRequest(request => request + 1);
-  }, [captureFrame, cancelMotion, commitFrame]);
+  }, [captureFrame, cancelMotion, commitFrame, restoreFocus]);
 
   useEffect(() => {
     if (!mounted || (phase !== 'opening' && phase !== 'closing')) return undefined;

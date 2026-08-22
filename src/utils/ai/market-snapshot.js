@@ -7,7 +7,7 @@ import { createStructuredEvidence } from './evidence/tool-result';
 
 const EASTMONEY_CPI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_CPI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
 const EASTMONEY_PMI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
-const EASTMONEY_TURNOVER_KLINE_URL = 'https://push2his.eastmoney.com/api/qt/stock/kline/get?fields1=f1&fields2=f51,f52,f53,f54,f55,f56,f57,f58&klt=101&fqt=0&beg=BEG_DATE&end=20500000';
+const EASTMONEY_TURNOVER_KLINE_URL = 'https://push2delay.eastmoney.com/api/qt/stock/kline/get?fields1=f1&fields2=f51,f52,f53,f54,f55,f56,f57,f58&klt=101&fqt=0&beg=BEG_DATE&end=20500000';
 const TURNOVER_INSTRUMENTS = Object.freeze([
   { key: 'sh', secid: '1.000001', code: '000001' },
   { key: 'sz', secid: '0.399001', code: '399001' },
