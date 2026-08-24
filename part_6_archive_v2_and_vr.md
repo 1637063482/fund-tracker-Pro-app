@@ -1,0 +1,210 @@
+# Part 6 — Archive V2 只读历史工具与严格 VR
+
+状态：`PLANNED`  
+依赖：Part 5 出口门完成；Part 2 Archive 新旧数据域边界完成；Part 3 claim evidenceRefs 可用  
+阻塞后继：Part 7 历史分析验收  
+对应决策：DEC-03、Q31、Q37–Q40
+
+## 1. 阶段目标
+
+让投资助手能够按需查询 Archive V2 的正式历史证据，并用严格时间旅行和生命周期过滤恢复 VR；不把整个归档动态注入每轮上下文，不允许 LLM 工具写入、发布、作废或迁移归档。
+
+## 2. Archive 可用性合同
+
+只有同时满足以下条件的记录可进入数值计算：
+
+```text
+record belongs to current user
+record version is active at query asOf
+publicationStatus = OFFICIAL_READY
+capturePhase = POST_CLOSE
+completeness = COMPLETE
+publishedAt <= asOf
+effectiveAvailableAt <= asOf
+not SUPERSEDED
+not VOIDED
+not LEGACY_UNKNOWN
+not LEGACY_SEMANTICALLY_INVALID
+```
+
+`OFFICIAL_DEGRADED` 可返回排除原因供审计 UI 展示，但不能进入均值。抓取时间 `fetchedAt` 不能代替 `publishedAt/effectiveAvailableAt`。
+
+## 3. 只读工具合同
+
+新增工具名：`get_archive_market_history`。
+
+输入：
+
+```text
+domain: TURNOVER | INDEX_DAILY | MARKET_BREADTH | MAIN_FUND_FLOW
+startDay: YYYY-MM-DD
+endDay: YYYY-MM-DD
+asOf: ISO timestamp
+limit: integer, 1..60
+```
+
+输出：
+
+```text
+eligibleRecords[]
+excludedSummary[]: { reasonCode, count }
+asOf
+methodVersion
+inputRefs[]
+status: READY | DEGRADED | MISSING
+```
+
+限制：
+
+- `MAIN_FUND_FLOW` 第一阶段只能用于历史方向上下文，不能参与 VR 或评分。
+- 工具不得接受任意 Firestore path、uid、collection 或写操作参数。
+- handler 从已认证上下文取得 uid，不能信任模型传入用户标识。
+- Gemini schema 不使用 `additionalProperties`，所有 enum 是字符串。
+
+## 4. VR 合同
+
+保持现有定义：
+
+```text
+VR = 今日沪深两市完整成交额 / 前 5 个完整交易日成交额均值
+```
+
+规则：
+
+1. 今日值必须是目标 as-of 下可用的完整交易日成交额。
+2. 前 5 条必须是连续的有效交易日 `OFFICIAL_READY` 记录。
+3. 少于 5 条、均值为 0、任一条状态不合格或时间旅行不可用时，VR 为 null。
+4. 近 20 日均值可作为附加统计；缺少 20 条不能在已有 5 条合格时否定 VR，但必须标记 20 日统计不可用。
+5. 输出保存 `methodVersion`、今日 inputRef 和前 5 日 inputRefs。
+6. 不从日 OHLCV 重建成交量分布、POC 或 VA。
+
+## 5. 允许修改路径
+
+```text
+src/utils/ai/tools-definitions.js
+src/utils/ai/tools/handlers.js
+src/utils/ai/pipelines/chat-pipeline.js
+src/utils/ai/prompts/system.js
+src/services/dataArchive.js
+src/services/dataArchiveV2/domain.js
+src/services/dataArchiveV2/quality.js
+src/utils/ai/market-snapshot.js
+src/test/archiveHistoryTool.test.js                    新增
+src/test/toolCapabilityPolicy.test.js
+src/test/toolEvidenceChannel.test.js
+src/test/marketSnapshotStatus.test.js
+src/test/pendingEvidenceDecisions.test.js
+src/test/dataArchiveV2Domain.test.js
+src/test/dataArchiveV2Quality.test.js
+src/test/dataArchiveV2Certification.test.js
+src/test/firestoreRules.test.js
+docs/ai/VR_HISTORY_SOURCE_DECISION.md
+docs/data-archive/DATA_ARCHIVE_V2_SPEC.md
+```
+
+## 6. TDD 实施步骤
+
+### Task 6.1：锁定严格时间旅行 reader
+
+1. 在 `dataArchiveV2Certification.test.js` 增加 `returns only active official-ready records available at asOf`。
+2. fixture 包含未来发布、未来 effective、SUPERSEDED、VOIDED、DEGRADED、LEGACY 和另一用户记录。
+3. 断言 eligible 只有当前用户、目标 as-of 可见的 active OFFICIAL_READY。
+4. RED：现有 reader 缺少完整 as-of/状态合同。
+5. 在 `dataArchive.js` 或现有 V2 reader 中实现单一只读查询函数；禁止在工具 handler 复制过滤逻辑。
+6. GREEN：运行 V2 domain/quality/certification 测试。
+
+### Task 6.2：注册只读历史工具
+
+1. 新增 `src/test/archiveHistoryTool.test.js`，先写 `declares provider-compatible get_archive_market_history schema`。
+2. 断言 OpenAI tools 与 Gemini functionDeclarations 均有同一字段和 enum。
+3. RED：工具不存在。
+4. 修改 `tools-definitions.js` 注册 schema。
+5. 修改 `chat-pipeline.js` 的 `TOOL_LABELS`，增加明确只读状态文案。
+6. 修改 `system.js` 的 Skill Library，说明能力和禁止写入边界。
+7. GREEN：运行 `archiveHistoryTool.test.js`、`toolCapabilityPolicy.test.js` 和 `systemPrompt.test.js`。
+
+### Task 6.3：实现 owner-scoped handler
+
+1. 在 `archiveHistoryTool.test.js` 新增 handler 场景：合法查询、越界日期、limit>60、缺 auth、另一用户隔离、底层读取异常。
+2. RED：handler 不存在。
+3. 在 `tools/handlers.js` 调用统一 reader；uid 只从运行上下文取得。
+4. 返回 eligibleRecords 和 excludedSummary，不返回被排除记录的敏感 raw payload。
+5. GREEN：运行 handler、Rules 和 V2 reader 测试。
+
+### Task 6.4：证明它不进入动态 Wrapper
+
+1. 在 `contextRoutingSemantics.test.js` 或 runtime acceptance 测试新增 `does not inject archive history unless tool is explicitly called`。
+2. 普通问候、普通市场问题和个性化持仓问题均不应自动读取整个 Archive V2。
+3. RED：若实现误接 ContextManager 动态注入，测试失败。
+4. 保持工具按需调用，不修改 State Wrapper 增加全量历史。
+5. GREEN：运行 routing/runtime acceptance 测试。
+
+### Task 6.5：恢复严格 VR
+
+1. 在 `marketSnapshotStatus.test.js` 新增：
+   - `computes VR from today and five prior official-ready turnovers`
+   - `keeps VR missing when one prior day is degraded`
+   - `keeps VR missing when a record was unavailable at asOf`
+   - `keeps VR available while twenty-day statistic is warming up`
+2. 在 `pendingEvidenceDecisions.test.js` 把旧固定 `MISSING_HISTORY_CONTRACT` 预期改为合同驱动。
+3. RED：当前实现固定返回 `MISSING_HISTORY_CONTRACT`。
+4. 修改 `market-snapshot.js`，从统一 reader 接收历史输入并返回 VR、状态、methodVersion、inputRefs。
+5. 不更改 F3 评分阈值；本 Task 只恢复可信 VR 输入。
+6. GREEN：
+
+```powershell
+rtk npx vitest run src/test/marketSnapshotStatus.test.js src/test/pendingEvidenceDecisions.test.js src/test/dataArchiveV2Certification.test.js --no-file-parallelism --maxWorkers=1
+```
+
+### Task 6.6：同步决策与规格文档
+
+1. 更新 `VR_HISTORY_SOURCE_DECISION.md`：记录 Archive V2 reader、状态门、as-of 和 VR methodVersion。
+2. 更新 `DATA_ARCHIVE_V2_SPEC.md`：增加只读 LLM consumer，明确不改变归档写入/发布生命周期。
+3. 文档中区分：今日值、历史均值、fetchedAt、publishedAt、effectiveAvailableAt。
+4. 运行：
+
+```powershell
+rtk rg -n "MISSING_HISTORY_CONTRACT|OFFICIAL_READY|effectiveAvailableAt|get_archive_market_history|VR" docs src
+```
+
+逐项确认固定阻塞仅在历史说明中存在，不再是正常运行返回值。
+
+## 7. 阶段验收场景
+
+1. 查询一个完整正式区间，返回 eligible records 和 methodVersion。
+2. 同一天在发布前 as-of 查询为空，发布生效后可见。
+3. VOIDED/SUPERSEDED/DEGRADED/LEGACY 只计入 excludedSummary。
+4. 五个历史交易日完整时 VR 可计算。
+5. 任一关键记录不合格时 VR 为 MISSING/DEGRADED，不猜测。
+6. 普通聊天未调用工具时不读取 Archive 历史。
+7. 工具无法写入、发布、作废或跨用户读取。
+
+## 8. 验证命令
+
+```powershell
+rtk npx vitest run src/test/archiveHistoryTool.test.js src/test/toolCapabilityPolicy.test.js src/test/toolEvidenceChannel.test.js src/test/systemPrompt.test.js src/test/marketSnapshotStatus.test.js src/test/pendingEvidenceDecisions.test.js src/test/dataArchiveV2Domain.test.js src/test/dataArchiveV2Quality.test.js src/test/dataArchiveV2Certification.test.js src/test/firestoreRules.test.js src/test/contextRoutingSemantics.test.js src/test/portfolioChatRuntimeAcceptance.test.js --no-file-parallelism --maxWorkers=1
+rtk npm run build
+rtk npm run lint:llm:regression
+rtk git diff --check
+```
+
+## 9. 出口门
+
+- 历史工具 provider schema、handler、TOOL_LABELS 和 Prompt 能力描述一致。
+- 所有历史数值都受 active-version、状态、用户和 as-of 约束。
+- VR 的 5 日输入和不可用条件有确定性测试。
+- Archive 仍是按需只读工具，不是每轮动态注入。
+- 达到 `GREEN_FOCUSED`；真实 Firestore 数据和 Rules 留到 Part 7。
+
+## 10. 回退
+
+历史 reader 或工具异常时返回 `MISSING_HISTORY_CONTRACT`/MISSING 并禁用 VR；不得回读旧无生命周期集合，不得用 fetchedAt 代替来源可用时间，也不得开放写工具。
+
+## 11. 建议提交边界
+
+仅在用户授权后：
+
+```text
+feat(ai): add read-only archive history tool
+feat(ai): derive strict VR from official archive history
+```

@@ -1,0 +1,227 @@
+# Part 7 — 全链路验收、证据封装与发布门
+
+状态：`PLANNED`  
+依赖：Part 1–Part 6 分别达到 `GREEN_FOCUSED`  
+后继：仅在额外授权后提交、推送或部署  
+对应目标：把右下角投资对话组件交付为可信的投资决策分析助手
+
+## 1. 阶段目标
+
+对同一候选代码执行定向自动化、全量自动化、登录态本地浏览器、真实 Provider、测试 Firestore、Worker/代理和发布前审计；每层分别记录证据，任何一层不能代替另一层。
+
+## 2. 候选证据目录
+
+本阶段允许新增：
+
+```text
+artifacts/investment-assistant-remediation-2026-08-24/manifest.json
+artifacts/investment-assistant-remediation-2026-08-24/automated.md
+artifacts/investment-assistant-remediation-2026-08-24/browser.md
+artifacts/investment-assistant-remediation-2026-08-24/providers.md
+artifacts/investment-assistant-remediation-2026-08-24/firestore.md
+artifacts/investment-assistant-remediation-2026-08-24/worker-proxy.md
+```
+
+所有日志必须脱敏。禁止保存 API key、登录密码、真实持仓金额、问题全文、reasoning、raw tool payload 或用户备份内容。
+
+`manifest.json` 必须记录：branch、candidate HEAD、merge-base、dirty path 摘要、测试命令、各证据文件 hash、部署状态。旧 SHA 的 artifact 只能作为历史参考。
+
+## 3. 文档同步路径
+
+```text
+docs/ai/NORTHBOUND_FIELD_CONTRACT.md
+docs/ai/VR_HISTORY_SOURCE_DECISION.md
+docs/ai/LLM_RUNTIME_ACCEPTANCE.md
+docs/ai/LLM_DATA_REMEDIATION_MATRIX.md
+docs/data-archive/DATA_ARCHIVE_V2_SPEC.md
+INVESTMENT_ASSISTANT_IMPLEMENTATION_PLAN.md
+part_0_execution_baseline.md ... part_7_acceptance_and_release.md
+```
+
+## 4. 实施步骤
+
+### Task 7.1：冻结候选 SHA 和 diff
+
+1. 执行：
+
+```powershell
+rtk git branch --show-current
+rtk git rev-parse HEAD
+rtk git merge-base main HEAD
+rtk git status --short
+rtk git diff --stat
+rtk git diff --check
+```
+
+2. 把完整 SHA 写入 manifest；不得使用实施开始前的 `e8780e354a0b` 代替最终候选。
+3. 确认 `.local-backups/fundtracker-draft-backup-2026-08-18.json` 未被修改、引用、暂存或复制进 artifact，并核对冻结的 SHA-256。
+4. 如 diff 中存在本计划以外的用户修改，在 manifest 标为 pre-existing，不声称由本任务验证其业务含义。
+
+### Task 7.2：执行定向自动化门
+
+运行：
+
+```powershell
+rtk npx vitest run src/test/wealthGoal.test.js src/test/targetAmountSemantics.test.js src/test/mainFundFlowEvidence.test.js src/test/answerContract.test.js src/test/chatPipelineTermination.test.js src/test/actionCancellationIntegration.test.js src/test/renderMarkdown.test.jsx src/test/conversationMeta.test.js src/test/evidenceRecovery.test.js src/test/evidenceTelemetry.test.js src/test/archiveHistoryTool.test.js src/test/marketSnapshotStatus.test.js src/test/dataArchiveV2Certification.test.js src/test/portfolioChatRuntimeAcceptance.test.js --no-file-parallelism --maxWorkers=1
+```
+
+要求：
+
+- 先保存每个 Part 的 RED 证据，再保存最终 GREEN 输出。
+- 记录文件数、测试数、通过、失败、跳过和退出码。
+- 如果测试错误而不是目标断言失败，修复测试环境后重新确认 RED。
+- 重跑不能覆盖第一次失败；在 automated.md 中记录原因和修复。
+
+### Task 7.3：执行全量自动化门
+
+```powershell
+rtk npx vitest run src/test --no-file-parallelism --maxWorkers=1
+rtk npm run build
+rtk npm run build:worker
+rtk npm run lint:llm:regression
+rtk npm run lint:llm:diff
+rtk git diff --check
+```
+
+Windows 若出现 Vitest `EBADF`，只允许用上述串行参数重跑，并在证据中保留第一次错误。全仓 `npm run lint` 记录既有基线和新增错误差异；不能把既有大量 lint 错误误报成本功能失败，也不能忽略本任务新增错误。
+
+### Task 7.4：执行全仓语义扫描
+
+```powershell
+rtk rg -n "f136|f137|f138|f139|f140|northbound|北向|MAIN_FUND_FLOW|sanitizeDependentUnsafeConclusions|reasoning|MISSING_HISTORY_CONTRACT" src docs scripts
+```
+
+逐项分类：
+
+- MAIN_FUND_FLOW 合法引用。
+- 互联互通成交活跃度合法引用。
+- 旧历史隔离/研究说明合法引用。
+- 生产错误语义、内容删除或 reasoning 回灌不得存在。
+
+### Task 7.5：登录态本地浏览器验收
+
+使用测试账户和脱敏 fixture，重新打开页面以避免 hot reload/stale Service Worker 误导。至少验证：
+
+1. 普通市场问题不注入持仓；明确“我的组合”才个性化。
+2. 主力资金显示“上证指数/东方财富口径/上下文参考”，无北向或全市场误称。
+3. 局部缺证时正文完整，claim audit 默认折叠且可展开。
+4. 缺证精确金额仍可见，但没有 ledger/买入动作。
+5. DATA_GAP memo/todo 可确认和取消。
+6. 用户既成交易事实可产生待确认 ledger；模型建议不能。
+7. reasoning 默认折叠、刷新后保留、切会话不串线、下一轮 payload 不含 reasoning。
+8. 格式修复失败显示 `UNVERIFIED_OUTPUT_FORMAT`，正文保留且动作为空。
+9. 取消证据恢复后无后续请求或误导错误。
+10. Archive 历史按需调用；VR 在历史不足时明确 MISSING。
+11. 移动窄屏、桌面宽屏、亮色、暗色、隐私模式无截断或金额泄露。
+
+在 browser.md 记录浏览器版本、页面地址、candidate SHA、登录方式类别、每个场景结果和脱敏截图文件名。登录态本地通过不代表真实 Provider 或部署通过。
+
+### Task 7.6：真实 Provider 矩阵
+
+对以下配置分别执行同一组脱敏场景：
+
+```text
+Gemini
+DeepSeek
+SiliconFlow
+Custom OpenAI-compatible
+```
+
+每项记录实际 provider、精确模型名、请求时间、是否返回独立 reasoning、tool call id 行为、schema 修复次数、最终状态和取消行为。不能从 adapter 单元测试推断真实服务兼容。
+
+场景：通用市场问题、个性化组合问题、MAIN_FUND_FLOW 降级、一个工具失败后恢复、schema 格式错误、安全动作门、Archive 历史查询。
+
+缺少测试 key 或真实调用授权时，在 providers.md 写 `BLOCKED_EXTERNAL_ACCEPTANCE`，不得写 PASS。
+
+### Task 7.7：测试 Firestore 与 Rules
+
+使用专用测试用户和脱敏数据验证：
+
+1. conversation 的 content/reasoning/claims 刷新后保持。
+2. 其他用户无法读取对话、Archive 或遥测。
+3. memo/todo/ledger 均需要用户确认；取消不写入。
+4. telemetry 只含白名单字段，30/180 天清理只影响目标集合。
+5. Archive reader 只能读 active/eligible 记录，不能写、发布或作废。
+6. 旧 `archive-northbound` 只读隔离，不被迁移或删除。
+
+没有 Rules 部署权限时，只能报告 emulator/自动化结果和 `BLOCKED_EXTERNAL_ACCEPTANCE`。
+
+### Task 7.8：Worker 与代理验收
+
+分别记录：
+
+```text
+src/worker.js          cfWorkerUrl 路由
+src/my-cors-proxy.js   customProxyUrl/CORS 代理
+public/sw.js           静态资源缓存
+```
+
+验收必须比较源 candidate SHA、实际部署 SHA、路由、鉴权、请求编码和脱敏响应。`npm run build:worker` 只证明可构建，不证明 Cloudflare 已部署。若 Eastmoney 仍返回 520，比较精确代理 URL/revision、headers 和 Service Worker cache，不能直接归因上游。
+
+未获部署授权时不执行部署，只记录 `BLOCKED_EXTERNAL_ACCEPTANCE`。
+
+### Task 7.9：最终产品验收矩阵
+
+| 能力 | 自动化 | 浏览器 | 外部 |
+|---|---|---|---|
+| 累计收益目标 | 纯函数/Hook/Wrapper | 四态、日期、隐私 | 不需要 |
+| MAIN_FUND_FLOW | 字段/符号/归档 | 上证限定、无伪金额 | 实际源和代理 |
+| 完整正文 | pipeline/否定句 | 回答不被删除 | 四 Provider |
+| 动作门 | action integration | 确认/取消/切会话 | 测试 Firestore |
+| reasoning | persistence/history/export | 折叠/刷新/串线 | Provider 字段差异 |
+| 证据恢复 | retry/equivalence/abort | 状态与取消 | 实际备用源 |
+| 遥测 | schema/retention/rules | 无敏感内容 | 测试 Firestore/Rules |
+| Archive/VR | lifecycle/as-of/VR | 历史查询和降级 | 测试 Firestore |
+
+任何单元格缺失都必须明确标记，不允许用同列其他能力的结果代替。
+
+### Task 7.10：发布前审计
+
+1. 检查所有 Part 出口门和 artifact hash。
+2. 检查 staged diff 仅含明确路径：
+
+```powershell
+rtk git diff --cached --name-only
+rtk git diff --cached --check
+```
+
+3. 未获暂存授权时保持 staging area 不变。
+4. 未获提交、推送或部署授权时停止在 `EXTERNAL_ACCEPTED` 或相应阻塞状态。
+5. 获得授权后仍需保证 commit SHA、部署 SHA 和 manifest 一致；不部署未验收的新 commit。
+
+## 5. 发布状态定义
+
+```text
+SOURCE_COMPLETE          Part 1–6 定向测试通过
+AUTOMATED_ACCEPTED       全量测试/构建/LLM lint/diff check 通过
+LOCAL_BROWSER_ACCEPTED   同一候选 SHA 的登录态本地场景通过
+EXTERNAL_ACCEPTED        Provider/Firestore/Worker/代理所需项通过
+READY_FOR_DEPLOY         已满足发布门，但尚未部署
+DEPLOYED                 实际部署 SHA 和路由已确认
+```
+
+`READY_FOR_DEPLOY` 和 `DEPLOYED` 必须分开。
+
+## 6. 最终出口门
+
+- 所有 Part 的自动化证据来自同一候选代码。
+- 浏览器和外部验收明确记录执行/阻塞状态。
+- 正文保留与动作安全同时成立，不能二选一。
+- 主力资金、互联互通活跃度、Archive 和 VR 语义无混用。
+- 没有 reasoning 回灌或敏感遥测。
+- 工作树中的用户备份和既有修改得到保护。
+- 用户另行授权前，无提交、推送或部署。
+
+## 7. 回退
+
+按 Part 功能开关和提交边界回退；数据安全优先：
+
+- answer contract 故障：完整正文 + 无动作 + 未验证状态。
+- MAIN_FUND_FLOW 故障：MISSING，不恢复错误 Northbound。
+- reasoning UI 故障：隐藏 reasoning，不拼回正文。
+- recovery/telemetry 故障：关闭对应功能，不阻塞回答。
+- Archive reader 故障：MISSING，不读取旧无生命周期数据。
+
+## 8. 建议提交与部署边界
+
+本 Part 不自动提交或部署。只有用户逐项授权后，才能提交验收文档/证据，并按已验收 SHA 发布。

@@ -1,0 +1,198 @@
+# Part 5 — 有界证据恢复、SLO 与隐私安全遥测
+
+状态：`PLANNED`  
+依赖：Part 4 出口门完成；Part 3 状态轴和 claim audit 已稳定  
+阻塞后继：Part 7 外部验收与运行观测  
+对应决策：Q15、Q23、Q24、Q33、Q34、Q42、Q43
+
+## 1. 阶段目标
+
+降低本可避免的 `MISSING/ERROR`：先重试原来源，再尝试一个经过合同声明的等价备用源；全链路支持取消。同时仅记录不含问题、回答、持仓金额和原始负载的最小遥测，以区分“合理降级”和“系统获取失败”。
+
+## 2. 恢复策略
+
+固定顺序：
+
+```text
+primary attempt
+  -> primary retry once
+  -> one contract-equivalent fallback
+  -> normalize final evidence status
+```
+
+规则：
+
+1. 每个请求有独立 timeout；不设置会掩盖慢源位置的统一硬总时限。
+2. 同一个 `AbortSignal` 贯穿 primary、retry、fallback 和解析。
+3. 用户取消后不能发起新请求，不能保存动作，不能显示误导性 provider error。
+4. 备用源必须在 registry 中声明同实体、同字段语义、同单位、同时点兼容和同用途许可。
+5. 近似指标、不同发布频率、不同资产范围不能作为等价源。
+6. fallback 成功也保留原来源失败记录和 provenance，不能伪装成 primary READY。
+
+## 3. 遥测合同
+
+事件集合：`users/{uid}/ai_evidence_events/{eventId}`  
+日聚合集合：`users/{uid}/ai_evidence_daily/{dayKey}`
+
+允许字段：
+
+```text
+route
+toolName
+domain
+finalStatus
+reasonCode
+durationMs
+attemptCount
+retried
+fallbackUsed
+recovered
+cancelled
+createdAt
+expiresAt
+```
+
+禁止字段：prompt、question、answer、reasoning、claim text、持仓、金额、基金代码、raw payload、完整 URL、API key、用户 memo/todo。
+
+保留期：原始事件 30 天，日聚合 180 天。清理器每用户每天最多执行一次，每批最多删除 50 条，只能清理这两个集合。
+
+## 4. 初始 SLO
+
+使用滚动 20 个有效交易日，只作为运行质量门，不作为行情真实性证明：
+
+```text
+核心证据 unexpected READY/MIXED 比例 >= 95%
+核心证据 unexpected MISSING/ERROR 比例 <= 2%
+恢复成功率、P50/P95 时延、取消率 = 持续报告，不设虚假通过值
+```
+
+以下不计入 unexpected failure：用户取消、显式禁用、非交易时段按合同跳过、可选域缺失且未被 claim 引用。Provider 格式错误和代理异常单独计数。
+
+## 5. 允许修改路径
+
+```text
+src/utils/ai/evidence/recovery.js                新增
+src/utils/ai/evidence/telemetry.js               新增
+src/test/evidenceRecovery.test.js                新增
+src/test/evidenceTelemetry.test.js               新增
+src/utils/ai/tools/registry.js
+src/utils/ai/tools/channel.js
+src/utils/ai/tools/handlers.js
+src/utils/ai/pipelines/chat-pipeline.js
+src/services/firestoreDao.js
+src/firestore.rules
+src/test/firestoreDao.test.js
+src/test/firestoreRules.test.js
+src/test/actionCancellationIntegration.test.js
+src/test/marketToolProxyFreshness.test.js
+```
+
+## 6. TDD 实施步骤
+
+### Task 5.1：定义等价源合同
+
+1. 在 `evidenceRecovery.test.js` 新增 `rejects fallback with different entity unit or observed-time contract`。
+2. 新增 `accepts exactly one declared equivalent fallback`。
+3. RED：recovery 模块不存在。
+4. 新增 `src/utils/ai/evidence/recovery.js`，实现纯函数合同校验和执行器。
+5. GREEN：
+
+```powershell
+rtk npx vitest run src/test/evidenceRecovery.test.js --no-file-parallelism --maxWorkers=1
+```
+
+### Task 5.2：锁定重试次数和 provenance
+
+1. 新增测试：primary 成功不重试；primary 失败只重试一次；随后最多一个 fallback。
+2. 断言最终结果含每次 attempt 的 source/status/duration，但 provider-facing evidence 只暴露规范化结果和必要 provenance。
+3. RED：现有 handler/proxy 自行重试，缺统一上限或记录。
+4. 在 `tools/registry.js` 声明 recovery policy，在 handler 边界调用 recovery；不得让 LLM 自由选择“看起来类似”的工具。
+5. GREEN：运行 recovery 和 `marketToolProxyFreshness.test.js`。
+
+### Task 5.3：实现全链路取消
+
+1. 在 `actionCancellationIntegration.test.js` 新增 `aborts primary retry fallback and persistence`。
+2. 在 primary 完成前、retry 前和 fallback 中分别触发 Abort。
+3. 断言后续 fetch 未调用、ToolResultChannel 无重复结果、pending action 为空。
+4. RED：任一边界未传 signal 时失败。
+5. 修改 registry/channel/handlers/pipeline 的信号传递。
+6. GREEN：运行 cancellation、recovery 和 pipeline termination 测试。
+
+### Task 5.4：建立最小事件 schema
+
+1. 新增 `evidenceTelemetry.test.js`：允许字段完整写入。
+2. 增加敏感字段 fixture，断言在持久化前被拒绝而非静默保留。
+3. 增加 URL fixture，断言只保存规范化 source id，不保存 query/key。
+4. RED：telemetry 模块不存在。
+5. 新增 `src/utils/ai/evidence/telemetry.js`，实现 event builder、redaction guard 和日聚合 reducer。
+6. GREEN：运行 telemetry 测试。
+
+### Task 5.5：接入 Firestore DAO 和 Rules
+
+1. 在 `firestoreDao.test.js` 新增 owner-only 写入、日聚合 merge 和有界删除测试。
+2. 在 `firestoreRules.test.js` 新增：其他用户拒绝、非法字段拒绝、过期时间边界、其他集合不受清理影响。
+3. RED：DAO 方法和 Rules 路径不存在。
+4. 修改 `firestoreDao.js`；组件不得直接写 Firestore。
+5. 修改 `src/firestore.rules`，只开放用户自己的两个遥测子集合。
+6. GREEN：
+
+```powershell
+rtk npx vitest run src/test/evidenceTelemetry.test.js src/test/firestoreDao.test.js src/test/firestoreRules.test.js --no-file-parallelism --maxWorkers=1
+```
+
+### Task 5.6：实现 30/180 天有界清理
+
+1. 冻结测试时钟，生成 29/30/31 天事件和 179/180/181 天聚合。
+2. 断言边界内保留、边界外删除；单批最多 50。
+3. 断言每用户每天第二次调用不再查询/删除。
+4. RED：清理器不存在。
+5. 在 DAO 中实现按集合和 expiresAt 的有界清理；不依赖尚未部署的 Firestore TTL。
+6. GREEN：运行 DAO/Rules/telemetry 测试。
+
+### Task 5.7：接入状态与 SLO 聚合
+
+1. 新增 reducer 测试，区分 unexpected failure、optional missing、disabled、non-trading skip、cancelled。
+2. 断言缺证事件记录失败不阻塞用户回答。
+3. RED：pipeline 尚未发出规范事件。
+4. 在 pipeline/tool result 边界发送 metadata-only event；写入失败只记录受控日志。
+5. 生成滚动 20 交易日 SLO 汇总，不以自然日补零。
+6. GREEN：运行 telemetry、pipeline 和 routing 测试。
+
+## 7. 阶段验收场景
+
+1. primary 首次成功：一次请求、无 fallback。
+2. primary 首次失败后成功：两次同源请求、provenance 完整。
+3. primary 两次失败、fallback 成功：最终可用但明确 recovered/source。
+4. 无等价源：保持 MISSING，不做语义替换。
+5. 用户取消：无后续请求、动作或错误保存。
+6. Firestore 中看不到任何问题、回答、金额或 raw payload。
+7. 遥测写入失败不阻塞回答。
+
+## 8. 验证命令
+
+```powershell
+rtk npx vitest run src/test/evidenceRecovery.test.js src/test/evidenceTelemetry.test.js src/test/actionCancellationIntegration.test.js src/test/marketToolProxyFreshness.test.js src/test/firestoreDao.test.js src/test/firestoreRules.test.js --no-file-parallelism --maxWorkers=1
+rtk npm run build
+rtk git diff --check
+```
+
+## 9. 出口门
+
+- 重试、fallback、timeout 和 abort 行为有确定性测试。
+- 等价源由代码合同声明，不由模型猜测。
+- 遥测字段白名单和 Rules 均通过。
+- 保留/清理边界通过冻结时钟测试。
+- 达到 `GREEN_FOCUSED`；真实 Firestore Rules 部署验证留到 Part 7。
+
+## 10. 回退
+
+recovery 故障时关闭 fallback，仅保留原来源一次请求并返回真实状态。遥测故障时关闭写入，不影响回答。不得通过关闭 claim audit 或恢复内容屏蔽来回退。
+
+## 11. 建议提交边界
+
+仅在用户授权后：
+
+```text
+feat(ai): add bounded evidence recovery
+feat(ai): record privacy-safe evidence metrics
+```
