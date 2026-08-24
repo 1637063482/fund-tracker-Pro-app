@@ -250,7 +250,7 @@ rtk rg -n "f136|f137|f138|f139|f140|northbound|北向|MAIN_FUND_FLOW" src docs s
 
 - RED：采集快照仍暴露 `datasets.northbound`，快照映射仍生成 `archive-northbound`，质量 fixture 的旧北向记录会形成 critical 阻塞，且 UI 测试仍期待“北向资金”按钮。
 - GREEN：采集快照和映射移除 active Northbound；`ARCHIVE_DOMAINS` 不再注册 `northbound`；`MAIN_FUND_FLOW` 缺失或降级保持非关键；旧 Northbound 记录只在历史排序、审计标签和 legacy 适配路径保留，并排除聚焦展示与质量门。
-- 领域词汇：当前域为“主力资金流（上下文）”，官方独立数据为“互联互通成交活跃度”，旧数据为“历史误标北向记录”。
+- 领域词汇复核：总数据域与 glossary 均以“主力资金流（上下文）”作为当前域；“互联互通成交活跃度”是独立的市场活动证据，不表示资金方向；旧数据为“历史误标北向记录”。
 - 定向验证：7 个文件、58 个测试通过（串行）；Part 2 既有 15 文件加 `DataArchiveExperienceV2` 共 16 个文件、163 个测试通过（串行）。
 
 定向 Vitest：15 files / 151 tests passed（串行）；Python `smoke_test.py`：5/5 passed；历史基础审计：`DAILY_FOUNDATION_READY_INTRADAY_INCOMPLETE`。相关生产文件 ESLint passed；`npm run lint:llm` passed；`npm run build` passed；`git diff --check` passed。
