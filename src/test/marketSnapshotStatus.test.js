@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createDatasetStatus,
   createMacroIndicatorRecord,
+  buildTurnoverFeaturesFromArchiveHistory,
   createTurnoverFeaturesWithHistoryContract,
   deriveQuantitativeSnapshotStatus,
   fetchMacroSnapshot,
@@ -13,6 +14,175 @@ import {
 import { HANDLER_MAP } from '../utils/ai/tools/handlers';
 
 describe('market snapshot status and time contracts', () => {
+  const createArchiveTurnoverRecord = (dayKey, value, overrides = {}) => ({
+    recordId: `turnover-${dayKey}`,
+    dayKey,
+    schemaVersion: 'data_archive.v2',
+    ownerId: 'owner-user',
+    lifecycleStatus: 'OFFICIAL_READY',
+    publicationStatus: 'OFFICIAL_READY',
+    capturePhase: 'POST_CLOSE',
+    completeness: 'COMPLETE',
+    publishedAt: `${dayKey}T09:00:00.000Z`,
+    effectiveAvailableAt: `${dayKey}T09:01:00.000Z`,
+    fetchedAt: `${dayKey}T09:02:00.000Z`,
+    sourceUrls: [`https://archive.example/${dayKey}`],
+    data: { todayTurnoverYi: value },
+    ...overrides,
+  });
+
+  const createArchiveHistoryResult = records => ({
+    status: 'READY',
+    methodVersion: 'archive-v2-history-reader.v2',
+    asOf: '2026-08-14T12:00:00.000Z',
+    eligibleRecords: records,
+    excludedSummary: [],
+  });
+
+  it('computes strict VR from today and five prior official-ready archive turnovers', () => {
+    const records = [
+      createArchiveTurnoverRecord('2026-08-07', 1000),
+      createArchiveTurnoverRecord('2026-08-10', 1000),
+      createArchiveTurnoverRecord('2026-08-11', 1000),
+      createArchiveTurnoverRecord('2026-08-12', 1000),
+      createArchiveTurnoverRecord('2026-08-13', 1000),
+      createArchiveTurnoverRecord('2026-08-14', 1200),
+    ];
+
+    const result = buildTurnoverFeaturesFromArchiveHistory({
+      todayDayKey: '2026-08-14',
+      historyResult: createArchiveHistoryResult(records),
+    });
+    expect(result).toMatchObject({
+      status: 'READY',
+      todayTurnoverYi: 1200,
+      average5TurnoverYi: 1000,
+      vr: 1.2,
+      methodVersion: 'archive-v2-strict-vr.v1',
+      todayInputRef: 'archive:2026-08-14:turnover-2026-08-14',
+      prior5InputRefs: [
+        'archive:2026-08-13:turnover-2026-08-13',
+        'archive:2026-08-12:turnover-2026-08-12',
+        'archive:2026-08-11:turnover-2026-08-11',
+        'archive:2026-08-10:turnover-2026-08-10',
+        'archive:2026-08-07:turnover-2026-08-07',
+      ],
+    });
+  });
+
+  it('keeps VR missing when one prior trading day is degraded or unavailable', () => {
+    const records = [
+      createArchiveTurnoverRecord('2026-08-10', 1000),
+      createArchiveTurnoverRecord('2026-08-11', 1000),
+      createArchiveTurnoverRecord('2026-08-12', 1000),
+      createArchiveTurnoverRecord('2026-08-13', 1000),
+      createArchiveTurnoverRecord('2026-08-14', 1200),
+    ];
+
+    const result = buildTurnoverFeaturesFromArchiveHistory({
+      todayDayKey: '2026-08-14',
+      historyResult: {
+        ...createArchiveHistoryResult(records),
+        status: 'DEGRADED',
+        excludedSummary: [{ reasonCode: 'OFFICIAL_DEGRADED', count: 1 }],
+      },
+    });
+
+    expect(result).toMatchObject({ status: 'MISSING', vr: null, reasonCode: 'PRIOR_TRADING_DAY_UNAVAILABLE' });
+    expect(result.prior5InputRefs).toEqual([]);
+  });
+
+  it('keeps VR missing when a key record was not available at the query asOf', () => {
+    const records = [
+      createArchiveTurnoverRecord('2026-08-07', 1000),
+      createArchiveTurnoverRecord('2026-08-10', 1000),
+      createArchiveTurnoverRecord('2026-08-11', 1000),
+      createArchiveTurnoverRecord('2026-08-12', 1000),
+      createArchiveTurnoverRecord('2026-08-13', 1000, { effectiveAvailableAt: '2026-08-15T09:01:00.000Z' }),
+      createArchiveTurnoverRecord('2026-08-14', 1200),
+    ];
+
+    const result = buildTurnoverFeaturesFromArchiveHistory({
+      todayDayKey: '2026-08-14',
+      historyResult: createArchiveHistoryResult(records),
+      asOf: '2026-08-14T12:00:00.000Z',
+    });
+
+    expect(result).toMatchObject({ status: 'MISSING', vr: null, reasonCode: 'RECORD_NOT_AVAILABLE_AT_ASOF' });
+  });
+
+  it('keeps VR available while the twenty-day statistic is warming up', () => {
+    const records = [
+      createArchiveTurnoverRecord('2026-08-07', 1000),
+      createArchiveTurnoverRecord('2026-08-10', 1000),
+      createArchiveTurnoverRecord('2026-08-11', 1000),
+      createArchiveTurnoverRecord('2026-08-12', 1000),
+      createArchiveTurnoverRecord('2026-08-13', 1000),
+      createArchiveTurnoverRecord('2026-08-14', 1200),
+    ];
+
+    const result = buildTurnoverFeaturesFromArchiveHistory({
+      todayDayKey: '2026-08-14',
+      historyResult: createArchiveHistoryResult(records),
+    });
+
+    expect(result).toMatchObject({
+      status: 'READY',
+      vr: 1.2,
+      average20TurnoverYi: null,
+      average20Status: 'WARMING',
+      average20AvailableCount: 5,
+    });
+  });
+
+  it('skips weekends and a project-calendar holiday when finding prior trading days', () => {
+    const records = [
+      createArchiveTurnoverRecord('2026-08-07', 1000),
+      createArchiveTurnoverRecord('2026-08-10', 1000),
+      createArchiveTurnoverRecord('2026-08-11', 1000),
+      createArchiveTurnoverRecord('2026-08-12', 1000),
+      createArchiveTurnoverRecord('2026-08-14', 1000),
+      createArchiveTurnoverRecord('2026-08-17', 1200),
+    ];
+    const resolver = dayKey => !['2026-08-08', '2026-08-09', '2026-08-13', '2026-08-15', '2026-08-16'].includes(dayKey);
+
+    const result = buildTurnoverFeaturesFromArchiveHistory({
+      todayDayKey: '2026-08-17',
+      historyResult: {
+        ...createArchiveHistoryResult(records),
+        asOf: '2026-08-17T12:00:00.000Z',
+      },
+      tradingDayResolver: resolver,
+    });
+
+    expect(result).toMatchObject({ status: 'READY', vr: 1.2 });
+    expect(result.prior5InputRefs).toEqual([
+      'archive:2026-08-14:turnover-2026-08-14',
+      'archive:2026-08-12:turnover-2026-08-12',
+      'archive:2026-08-11:turnover-2026-08-11',
+      'archive:2026-08-10:turnover-2026-08-10',
+      'archive:2026-08-07:turnover-2026-08-07',
+    ]);
+  });
+
+  it('rejects zero five-day average and does not manufacture VR', () => {
+    const records = [
+      createArchiveTurnoverRecord('2026-08-07', 0),
+      createArchiveTurnoverRecord('2026-08-10', 0),
+      createArchiveTurnoverRecord('2026-08-11', 0),
+      createArchiveTurnoverRecord('2026-08-12', 0),
+      createArchiveTurnoverRecord('2026-08-13', 0),
+      createArchiveTurnoverRecord('2026-08-14', 1200),
+    ];
+
+    const result = buildTurnoverFeaturesFromArchiveHistory({
+      todayDayKey: '2026-08-14',
+      historyResult: createArchiveHistoryResult(records),
+    });
+
+    expect(result).toMatchObject({ status: 'MISSING', vr: null, reasonCode: 'ZERO_PRIOR5_AVERAGE' });
+  });
+
   it('does not downgrade unrelated snapshot domains for context-only main flow', () => {
     const market = createDatasetStatus('READY');
     const turnover = createDatasetStatus('READY');

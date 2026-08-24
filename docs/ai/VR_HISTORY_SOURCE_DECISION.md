@@ -1,42 +1,41 @@
 # DEC-03 VR History Source Decision
 
-Decision status: PENDING_OWNER_DECISION
+Decision status: DECIDED
 
-Runtime state: MISSING_HISTORY_CONTRACT
+Runtime state: ARCHIVE_V2_OFFICIAL_READY
 
-DEC-03: ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE
+DEC-03: ARCHIVE_V2_READ_ONLY_ACCEPTED
 
-当前 VR 保持禁用，因为旧的四个行情快照集合没有 `capturePhase/completeness/status/observedAt`
-生命周期合同，而 Archive V2 仍是独立证据库，未被批准为 LLM 历史来源。
+Decision date: 2026-08-25
 
-待产品所有者二选一：
+Selected option: B — Archive V2 按需只读接入
 
-1. 方案 A：为旧快照集合补齐生命周期字段，VR 继续读取旧集合。
-2. 方案 B：批准 Archive V2 按需只读接入，VR 仅读取正式发布且完整的历史版本。
+Accepted architecture boundary: VR 只能消费统一 `readArchiveMarketHistory` reader 返回的 `TURNOVER.eligibleRecords`。reader 负责 owner、active version、生命周期和 `asOf` 过滤；`market-snapshot` 在 VR 边界再次拒绝不合格记录。归档仍然是独立证据库，LLM 不获得写入、发布、作废或迁移权限。
 
-方案确定前不修改历史读取路径，也不实施严格时间旅行查询。
+## Strict VR contract
 
-## 方案比较
+- Reader method: `archive-v2-history-reader.v2`。
+- VR method: `archive-v2-strict-vr.v1`。
+- 可计算记录必须是当前用户、查询 `asOf` 下活动的 `OFFICIAL_READY` 版本，`capturePhase=POST_CLOSE`、`completeness=COMPLETE`，且 `publishedAt` 与 `effectiveAvailableAt` 都不晚于 `asOf`。
+- VR 边界继续拒绝 `OFFICIAL_DEGRADED`、`VOIDED`、`SUPERSEDED`、`LEGACY_*`、未来发布或未来生效记录；不从 `fetchedAt` 推断发布或有效可用时间。
+- 目标交易日和前 5 个有效交易日必须都有完整正式成交额。少于 5 条、断档、今日缺失/不完整、任一关键记录不合格或前 5 日均值为零时，`vr=null`，返回明确 `reasonCode/status`。
+- 交易日序列使用项目 `holidayCalendar` 合同；周末和法定休市日不算断档，不按自然日连续猜测。
+- 近 20 个有效交易日均值是附加统计。历史不足 20 日时 VR 仍可 `READY`，`average20Status=WARMING`；20 日均值无效时标记 `UNAVAILABLE`，不否定已有 5 日 VR。
 
-| 维度 | 方案 A：补旧集合合同 | 方案 B：只读 Archive V2 |
-|---|---|---|
-| 迁移成本 | 中等；需要四个集合逐项补字段、回填策略和读取过滤 | 较高；需要批准 LLM 只读边界、查询适配和历史版本迁移 |
-| 数据重复 | 继续维护两套历史数据 | 可收敛到 Archive V2，但会改变现有读取边界 |
-| 回退 | 保留旧 reader，在新生命周期字段异常时继续返回 `MISSING_HISTORY_CONTRACT` | 功能开关切回禁用状态，不允许回退到无生命周期旧数据 |
-| 主要风险 | 旧记录无法证明 capture phase，回填不得伪造 | Archive V2 的 `publishedAt/effectiveAvailableAt` 仍需严格修正 |
+## Time and lineage fields
 
-## 验收样本（选择任一方案后必须补齐）
+今日输入和历史输入保持分开：
 
-- `OFFICIAL_READY`：收盘正式、字段完整、观测时点已知，可进入 VR 历史窗口。
-- `OFFICIAL_DEGRADED`：正式版本但必需子域缺失，只能产生降级状态。
-- `INTRADAY_OR_PARTIAL`：盘中或不完整版本，必须排除。
-- `VOIDED`：已作废版本，必须排除。
-- `LEGACY_UNKNOWN`：旧记录缺生命周期字段，必须返回 `MISSING_HISTORY_CONTRACT`，不得猜测。
+- `todayDayKey/todayTurnoverYi/todayInputRef` 指向目标 as-of 可用的今日正式记录。
+- `prior5TurnoverYi/prior5InputRefs` 指向按最新到最旧排列的前 5 个有效交易日记录；`inputRefs` 只能由实际 reader 返回并参与计算的记录构造。
+- 每个输入保留 `fetchedAt`、`publishedAt`、`effectiveAvailableAt` 和 `observedAt`；`fetchedAt` 只表示采集，不替代来源发布时间或生效时间。
 
-## Owner 决策模板
+`MAIN_FUND_FLOW` 只允许作为历史方向上下文，不参与 VR 或评分；VR 不从日 OHLCV 重建 POC/VA，也不改变 F3 阈值。
 
-- Selected option: `PENDING`
-- Accepted architecture boundary: `PENDING`
-- Decision date: `PENDING`
-- Rollback owner: `PENDING`
-- Approved fixtures / evidence links: `PENDING`
+## Fallback boundary
+
+`MISSING_HISTORY_CONTRACT` 仅表示没有统一 Archive V2 reader 合同、旧快照/旧历史说明或真实 reader 不可用的 fallback；它不是有合格 Archive V2 输入时的正常运行状态。旧集合不得被回读来猜测 VR。
+
+## Verification boundary
+
+本决策已由本地 reader/纯合同测试锁定；真实 Firestore、Provider、Worker 和部署验收仍属于后续环境验收，不在本地 GREEN_FOCUSED 结论内。

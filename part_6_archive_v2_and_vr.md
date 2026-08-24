@@ -1,6 +1,6 @@
 # Part 6 — Archive V2 只读历史工具与严格 VR
 
-状态：`PLANNED`  
+状态：`GREEN_FOCUSED（仅本地）`
 依赖：Part 5 出口门完成；Part 2 Archive 新旧数据域边界完成；Part 3 claim evidenceRefs 可用  
 阻塞后继：Part 7 历史分析验收  
 对应决策：DEC-03、Q31、Q37–Q40
@@ -165,6 +165,8 @@ Archive V2 reader 必须列出每个交易日的 `versions` 子集合，并按�
 rtk npx vitest run src/test/marketSnapshotStatus.test.js src/test/pendingEvidenceDecisions.test.js src/test/dataArchiveV2Certification.test.js --no-file-parallelism --maxWorkers=1
 ```
 
+实现记录：`market-snapshot.js` 只消费 `readArchiveMarketHistory` 的 `TURNOVER.eligibleRecords`，并在纯合同边界复核 owner、asOf、active version、publication、capture、completeness 与生命周期状态。`holidayCalendar.js` 增加项目交易日序列 helper，跳过周末和法定休市日；外部 Eastmoney 日 K 线保留为独立历史 POC，不再作为 VR 输入。今日/前 5 日 inputRef、`fetchedAt`、`publishedAt`、`effectiveAvailableAt` 和 20 日 warming 状态均显式输出。
+
 ### Task 6.6：同步决策与规格文档
 
 1. 更新 `VR_HISTORY_SOURCE_DECISION.md`：记录 Archive V2 reader、状态门、as-of 和 VR methodVersion。
@@ -177,6 +179,8 @@ rtk rg -n "MISSING_HISTORY_CONTRACT|OFFICIAL_READY|effectiveAvailableAt|get_arch
 ```
 
 逐项确认固定阻塞仅在历史说明中存在，不再是正常运行返回值。
+
+实现记录：`MISSING_HISTORY_CONTRACT` 仅保留为无 reader 合同或真实 reader 不可用的 fallback；`VR_HISTORY_SOURCE_DECISION.md` 已将 DEC-03 记录为 Archive V2 只读接入，`DATA_ARCHIVE_V2_SPEC.md` 已同步今日/历史和四类时间字段语义。
 
 ## 7. 阶段验收场景
 
@@ -217,5 +221,5 @@ rtk git diff --check
 feat(ai): add read-only archive history tool
 feat(ai): derive strict VR from official archive history
 ```
-# Part 6A 状态：COMPLETED（Tasks 6.1–6.4）；Part 6 状态：IN_PROGRESS（Tasks 6.5–6.6 留待后续）。
+# Part 6A 状态：COMPLETED（Tasks 6.1–6.4）；Part 6B 状态：GREEN_FOCUSED（Tasks 6.5–6.6，本地验证完成）。
 Part 6A 生产链备注：现有 V2 writer 尚未在每条版本/记录上统一写入 capturePhase、completeness、publishedAt、effectiveAvailableAt 等全部严格门槛字段；本次 reader 对缺失字段 fail-closed，producer metadata wiring 留待后续明确授权的 Part 6 工作，不在本次扩展。未进行真实 Firestore、Provider、Worker 或部署验证。

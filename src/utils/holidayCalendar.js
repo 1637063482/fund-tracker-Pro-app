@@ -6,18 +6,44 @@ export function isHolidayToday(date = new Date()) {
   try {
     const targetYear = date.getFullYear();
     const cacheKey = `HOLIDAY_CN_${targetYear}`;
-    const cached = localStorage.getItem(cacheKey);
-    if (cached) {
-      const holidayData = JSON.parse(cached);
-      const mm = String(date.getMonth() + 1).padStart(2, '0');
-      const dd = String(date.getDate()).padStart(2, '0');
-      const checkDateStr = `${targetYear}-${mm}-${dd}`;
-      const holiday = holidayData.find(h => h.date === checkDateStr);
-      if (holiday && holiday.isOffDay) return true;
+    if (typeof localStorage !== 'undefined') {
+      const cached = localStorage.getItem(cacheKey);
+      if (cached) {
+        const holidayData = JSON.parse(cached);
+        const mm = String(date.getMonth() + 1).padStart(2, '0');
+        const dd = String(date.getDate()).padStart(2, '0');
+        const checkDateStr = `${targetYear}-${mm}-${dd}`;
+        const holiday = holidayData.find(h => h.date === checkDateStr);
+        if (holiday && holiday.isOffDay) return true;
+      }
     }
   } catch (e) {
     console.warn("节假日校验失败", e);
   }
 
   return false;
+}
+
+const isDayKey = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
+
+// 交易日合同：以项目节假日日历判定，而不是把自然日当作连续交易日。
+export function isTradingDayKey(dayKey) {
+  if (!isDayKey(dayKey)) return false;
+  const date = new Date(`${dayKey}T12:00:00+08:00`);
+  return !Number.isNaN(date.getTime()) && !isHolidayToday(date);
+}
+
+export function getPreviousTradingDayKeys(dayKey, count = 20, resolver = isTradingDayKey) {
+  if (!isDayKey(dayKey) || !Number.isInteger(count) || count < 0) return [];
+  const cursor = new Date(`${dayKey}T12:00:00+08:00`);
+  if (Number.isNaN(cursor.getTime())) return [];
+  const result = [];
+  while (result.length < count) {
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+    const candidate = cursor.toISOString().slice(0, 10);
+    if (resolver(candidate)) result.push(candidate);
+    // The guard prevents a malformed resolver from turning a contract helper into an infinite loop.
+    if (result.length === 0 && cursor.getUTCFullYear() < 1900) break;
+  }
+  return result;
 }

@@ -4,7 +4,7 @@
 
 数据归档中心 V2 同时承担三个职责：保存跨日后无法重取的易失数据、形成可审计的收盘正式版本、用真实采集证据验证数据获取方式。它不直接向 LLM 注入数据，也不承诺提高模型准确率。
 
-本阶段仅支持桌面端人工流程：用户在收盘后打开应用，点击采集，检查预览，再确认保存。不实现 Cloudflare Worker 自动采集、提醒、自动补档、R2 冷存储、移动端适配或 LLM 历史查询工具。
+本阶段仍以桌面端人工流程为归档写入边界：用户在收盘后打开应用，点击采集，检查预览，再确认保存。Part 6B 增加 LLM 的 Archive V2 历史只读消费者，但不改变采集、发布、作废或迁移生命周期；不实现 Cloudflare Worker 自动采集、提醒、自动补档、R2 冷存储或移动端适配。
 
 ## 2. 数据范围
 
@@ -12,7 +12,7 @@ V2 固定六个数据域：
 
 1. 市场行情：13 个指数或 ETF 的收盘事实、1 分钟分时，以及最多 120 根日、周、月 K 线事实。
 2. 市场宽度：上涨、下跌、平盘、涨停、跌停及分布口径。
-3. 成交额：当日成交额，以及达到条件后的 5 日、20 日均值和 VR。
+3. 成交额：当日成交额，以及由正式 Archive V2 历史记录计算的 5 日、20 日均值和严格 VR。
 4. 北向资金：保留现有字段和现有接口口径，证据等级为人工跨应用核验。
 5. 行业资金流：保存完整分页快照，Top 10 仅为派生结果。
 6. 宏观数据：逐指标保存统计期、发布时间、有效可用时间和采集时间。
@@ -136,6 +136,16 @@ V1 数据保持不可变，通过兼容读取器标记为 `LEGACY_PARTIALLY_VERI
 
 导出包括 JSON 证据包、XLSX 分析工作簿和 Markdown 摘要；大型原始负载作为独立文件。XLSX 中的长记录数据按不超过 30,000 字符的单元格片段无损拆分，避免 Excel 32,767 字符上限。每次保存记录字节数、分块数、写入数和各数据域占比。先采集 10 个真实交易日容量数据，再决定 R2 迁移阈值；当前不得因 Firebase 免费额度静默丢弃、覆盖或删除数据。
 
-## 8. 文案与非目标
+## 8. LLM 历史只读消费者与严格 VR
 
-统一使用“复盘、审计与研究数据积累”，不使用“供后训练使用”。本阶段不处理移动端、不自动采集、不自动补缺失日、不部署 Worker、不增加 R2、不改变现有 LLM 动态数据注入。
+LLM 只能通过统一 `readArchiveMarketHistory` reader 按需读取 `TURNOVER` 的 `eligibleRecords`；不得直接读取旧快照集合、任意 Firestore path 或调用归档写入接口。reader 在查询 `asOf` 下证明当前用户、active version、`OFFICIAL_READY`、`capturePhase=POST_CLOSE`、`completeness=COMPLETE`、`publishedAt` 和 `effectiveAvailableAt`，并排除 `OFFICIAL_DEGRADED`、`VOIDED`、`SUPERSEDED`、`LEGACY_*` 及未来可用记录。VR 边界会再次检查这些门槛。
+
+VR methodVersion 为 `archive-v2-strict-vr.v1`，定义为：目标 as-of 可用的今日沪深两市完整成交额，除以前 5 个连续有效交易日的正式成交额均值。目标日、前 5 日少于完整记录、存在交易日断档、今日不完整、任一关键记录不合格或前 5 日均值为零时返回 `vr=null` 和明确的缺口状态；周末与法定休市日按项目交易日合同跳过。近 20 日均值是附加统计，不足 20 日只标记 `WARMING/UNAVAILABLE`，不否定已有 5 日 VR。
+
+今日与历史输入必须分开记录：`todayInputRef` 指向今日记录，`prior5InputRefs` 指向前 5 日记录，`inputRefs` 只能来自实际参与计算的 reader 记录。每条输入分别保留 `fetchedAt`（本系统采集时间）、`publishedAt`（来源发布时间）、`effectiveAvailableAt`（对查询可用时间）和 `observedAt`（事实观测时间）；任何时间都不能互相替代。`MAIN_FUND_FLOW` 只作历史方向上下文，不参与 VR 或评分；VR 不从 OHLCV 重建 POC/VA，也不改变 F3 阈值。
+
+`MISSING_HISTORY_CONTRACT` 仅用于没有 reader 合同、旧历史说明或真实 reader 不可用的 fallback，不是有合格 Archive V2 输入时的正常返回值。
+
+## 9. 文案与非目标
+
+统一使用“复盘、审计与研究数据积累”，不使用“供后训练使用”。本阶段不处理移动端、不自动采集、不自动补缺失日、不部署 Worker、不增加 R2、不把 Archive 全量动态注入每轮上下文；历史只读工具必须按需调用。

@@ -18,6 +18,8 @@ export { ContextManager } from './context-manager';
 export { getDataCache, clearDataCache } from './precompute';
 export {
   calculateTurnoverFeatures,
+  buildTurnoverFeaturesFromArchiveHistory,
+  ARCHIVE_VR_METHOD_VERSION,
   createDisabledQuantitativeSnapshot,
   createDatasetStatus,
   fetchQuantitativeSnapshot,

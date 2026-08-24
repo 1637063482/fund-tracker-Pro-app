@@ -5,6 +5,8 @@ import { buildMarketQuoteQuery, fetchAdvancedMarketSnapshot, parseTencentQuoteTi
 import { RESULT_PROVENANCE, formatResultProvenance } from './result-provenance';
 import { createStructuredEvidence } from './evidence/tool-result';
 import { MAIN_FUND_FLOW_URL, createMainFundFlowDataset } from './main-fund-flow';
+import { readArchiveMarketHistory, ARCHIVE_HISTORY_METHOD_VERSION } from '../../services/dataArchive';
+import { getPreviousTradingDayKeys, isTradingDayKey } from '../holidayCalendar';
 
 const EASTMONEY_CPI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_CPI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
 const EASTMONEY_PMI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
@@ -86,6 +88,232 @@ const round = (value, digits = 4) => {
   const factor = 10 ** digits;
   return Math.round(value * factor) / factor;
 };
+
+export const ARCHIVE_VR_METHOD_VERSION = 'archive-v2-strict-vr.v1';
+
+const ISO_DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T/;
+
+const firstDefined = (...values) => values.find(value => value !== undefined && value !== null && value !== '');
+
+const archiveRecordInputRef = record => `archive:${record.dayKey}:${record.recordId || record.id}`;
+
+const archiveRecordValue = record => {
+  const data = record?.data ?? record?.values ?? record;
+  return finiteNumber(firstDefined(
+    data?.todayTurnoverYi,
+    data?.turnoverYi,
+    data?.amountYi,
+    data?.value,
+  ));
+};
+
+const archiveRecordSource = record => ({
+  dayKey: record?.dayKey || null,
+  inputRef: archiveRecordInputRef(record),
+  observedAt: record?.observedAt || record?.asOf || null,
+  fetchedAt: record?.fetchedAt || record?.provenance?.fetchedAt || null,
+  publishedAt: record?.publishedAt || record?.provenance?.publishedAt || null,
+  effectiveAvailableAt: record?.effectiveAvailableAt || record?.provenance?.effectiveAvailableAt || null,
+});
+
+const validateArchiveTurnoverRecord = (record, { asOf, userId } = {}) => {
+  const reasons = [];
+  const lifecycleStatus = String(firstDefined(record?.lifecycleStatus, record?.publicationStatus, '')).toUpperCase();
+  const publicationStatus = String(firstDefined(record?.publicationStatus, record?.lifecycleStatus, '')).toUpperCase();
+  const legacyStatus = String(firstDefined(
+    record?.certificationStatus,
+    record?.evidenceStatus,
+    record?.legacyStatus,
+    record?.provenance?.certificationStatus,
+  ) || '').toUpperCase();
+  const schemaVersion = String(firstDefined(record?.schemaVersion, record?.provenance?.schemaVersion, '') || '').toLowerCase();
+  const capturePhase = String(record?.capturePhase || '').toUpperCase();
+  const completeness = String(record?.completeness || '').toUpperCase();
+  const asOfMs = asOf ? new Date(asOf).getTime() : null;
+  const publishedAtMs = record?.publishedAt ? new Date(record.publishedAt).getTime() : Number.NaN;
+  const effectiveAvailableAtMs = record?.effectiveAvailableAt ? new Date(record.effectiveAvailableAt).getTime() : Number.NaN;
+
+  if (!record || !ISO_DAY_KEY_PATTERN.test(String(record.dayKey || '')) || !record.recordId) reasons.push('INVALID_RECORD_IDENTITY');
+  if (userId && record?.ownerId && String(record.ownerId) !== String(userId)) reasons.push('OWNER_MISMATCH');
+  if (legacyStatus.startsWith('LEGACY')) reasons.push(legacyStatus);
+  if (schemaVersion !== 'data_archive.v2') reasons.push('LEGACY_UNKNOWN');
+  if (['DEGRADED', 'OFFICIAL_DEGRADED'].includes(lifecycleStatus) || ['DEGRADED', 'OFFICIAL_DEGRADED'].includes(publicationStatus)) reasons.push('OFFICIAL_DEGRADED');
+  if (['VOIDED', 'SUPERSEDED'].includes(lifecycleStatus) || ['VOIDED', 'SUPERSEDED'].includes(publicationStatus)) reasons.push(lifecycleStatus || publicationStatus);
+  if (publicationStatus !== 'OFFICIAL_READY') reasons.push('RECORD_NOT_OFFICIAL_READY');
+  if (capturePhase !== 'POST_CLOSE') reasons.push('CAPTURE_PHASE_NOT_POST_CLOSE');
+  if (completeness !== 'COMPLETE') reasons.push('COMPLETENESS_NOT_COMPLETE');
+  if (!ISO_TIMESTAMP_PATTERN.test(String(record?.publishedAt || '')) || !Number.isFinite(publishedAtMs)) reasons.push('MISSING_PUBLISHED_AT');
+  if (!ISO_TIMESTAMP_PATTERN.test(String(record?.effectiveAvailableAt || '')) || !Number.isFinite(effectiveAvailableAtMs)) reasons.push('MISSING_EFFECTIVE_AVAILABLE_AT');
+  if (Number.isFinite(asOfMs) && Number.isFinite(publishedAtMs) && publishedAtMs > asOfMs) reasons.push('PUBLISHED_AFTER_AS_OF');
+  if (Number.isFinite(asOfMs) && Number.isFinite(effectiveAvailableAtMs) && effectiveAvailableAtMs > asOfMs) reasons.push('EFFECTIVE_AFTER_AS_OF');
+  const value = archiveRecordValue(record);
+  if (value === null || value < 0) reasons.push('INVALID_TURNOVER_VALUE');
+  return { value, reasons: Array.from(new Set(reasons)) };
+};
+
+const createArchiveTurnoverMissingResult = ({
+  reasonCode,
+  reason,
+  todayDayKey = null,
+  asOf = null,
+  historyResult = null,
+} = {}) => ({
+  status: 'MISSING',
+  todayTurnoverYi: null,
+  prior5TurnoverYi: [],
+  prior20TurnoverYi: [],
+  average5TurnoverYi: null,
+  fiveDayAverageTurnoverYi: null,
+  average20TurnoverYi: null,
+  average20Status: 'UNAVAILABLE',
+  average20AvailableCount: 0,
+  turnoverSeries: [],
+  vr: null,
+  volumeRatio: null,
+  todayDayKey,
+  asOf,
+  methodVersion: ARCHIVE_VR_METHOD_VERSION,
+  readerMethodVersion: historyResult?.methodVersion || ARCHIVE_HISTORY_METHOD_VERSION,
+  todayInputRef: null,
+  prior5InputRefs: [],
+  inputRefs: [],
+  historyContractStatus: 'ARCHIVE_V2_HISTORY_INCOMPLETE',
+  reasonCode,
+  reason: reason || reasonCode,
+});
+
+/**
+ * Strict VR seam: only the already owner-scoped/as-of-filtered Archive V2
+ * reader result is accepted. This pure boundary rechecks the lifecycle fields
+ * so a caller cannot accidentally feed degraded, legacy, or future records.
+ */
+export const buildTurnoverFeaturesFromArchiveHistory = ({
+  todayDayKey,
+  historyResult,
+  asOf = historyResult?.asOf || null,
+  userId = null,
+  tradingDayResolver = isTradingDayKey,
+} = {}) => {
+  if (!historyResult || !Array.isArray(historyResult.eligibleRecords)) {
+    return createTurnoverFeaturesWithHistoryContract(null);
+  }
+  if (!ISO_DAY_KEY_PATTERN.test(String(todayDayKey || ''))) {
+    return createArchiveTurnoverMissingResult({ reasonCode: 'TODAY_TRADING_DAY_UNAVAILABLE', reason: '目标交易日不可用，无法读取 Archive V2 成交额。', asOf, historyResult });
+  }
+  if (!ISO_TIMESTAMP_PATTERN.test(String(asOf || '')) || Number.isNaN(new Date(asOf).getTime())) {
+    return createArchiveTurnoverMissingResult({ reasonCode: 'INVALID_ARCHIVE_AS_OF', reason: 'Archive V2 查询时点无效，拒绝计算 VR。', todayDayKey, historyResult });
+  }
+  if (tradingDayResolver(todayDayKey) !== true) {
+    return createArchiveTurnoverMissingResult({ reasonCode: 'TODAY_NOT_TRADING_DAY', reason: '目标日期不是项目交易日，拒绝把自然日当作成交日。', todayDayKey, asOf, historyResult });
+  }
+  if (!String(historyResult.methodVersion || '').startsWith('archive-v2-history-reader.')) {
+    return createArchiveTurnoverMissingResult({ reasonCode: 'HISTORY_READER_CONTRACT_UNVERIFIED', reason: '历史输入不是统一 Archive V2 reader 合同，拒绝计算 VR。', todayDayKey, asOf, historyResult });
+  }
+
+  const normalizedByDay = new Map();
+  const records = historyResult.eligibleRecords;
+  records.forEach((record) => {
+    const normalized = {
+      record,
+      ...validateArchiveTurnoverRecord(record, { asOf, userId }),
+      source: archiveRecordSource(record),
+    };
+    if (!normalizedByDay.has(record?.dayKey)) normalizedByDay.set(record?.dayKey, []);
+    normalizedByDay.get(record?.dayKey).push(normalized);
+  });
+
+  const targetRecords = normalizedByDay.get(todayDayKey) || [];
+  if (targetRecords.length === 0) {
+    return createArchiveTurnoverMissingResult({ reasonCode: 'TODAY_RECORD_UNAVAILABLE_AT_ASOF', reason: '目标交易日没有在查询时点可用的完整正式成交额记录。', todayDayKey, asOf, historyResult });
+  }
+  if (targetRecords.length !== 1 || targetRecords[0].reasons.length > 0) {
+    const reasonCode = targetRecords.length !== 1 ? 'TODAY_RECORD_DUPLICATE' : (targetRecords[0].reasons.includes('PUBLISHED_AFTER_AS_OF') || targetRecords[0].reasons.includes('EFFECTIVE_AFTER_AS_OF') ? 'RECORD_NOT_AVAILABLE_AT_ASOF' : 'TODAY_RECORD_INVALID');
+    return createArchiveTurnoverMissingResult({ reasonCode, reason: `目标交易日正式成交额记录不满足严格合同：${targetRecords[0].reasons.join(',') || reasonCode}。`, todayDayKey, asOf, historyResult });
+  }
+
+  const priorDayKeys = getPreviousTradingDayKeys(todayDayKey, 20, tradingDayResolver);
+  const expectedPrior = priorDayKeys.map(dayKey => ({ dayKey, records: normalizedByDay.get(dayKey) || [] }));
+  const prior5Expected = expectedPrior.slice(0, 5);
+  const firstInvalidPrior = prior5Expected.find(({ records: candidates }) => candidates.length !== 1 || candidates[0].reasons.length > 0);
+  if (firstInvalidPrior) {
+    const candidates = firstInvalidPrior.records;
+    const invalidReasons = candidates[0]?.reasons || [];
+    const reasonCode = candidates.length === 0
+      ? 'PRIOR_TRADING_DAY_UNAVAILABLE'
+      : (invalidReasons.includes('PUBLISHED_AFTER_AS_OF') || invalidReasons.includes('EFFECTIVE_AFTER_AS_OF')
+        ? 'RECORD_NOT_AVAILABLE_AT_ASOF'
+        : 'PRIOR_TRADING_DAY_INVALID');
+    return createArchiveTurnoverMissingResult({
+      reasonCode,
+      reason: `前序交易日 ${firstInvalidPrior.dayKey} 的成交额记录不满足严格合同：${invalidReasons.join(',') || reasonCode}。`,
+      todayDayKey,
+      asOf,
+      historyResult,
+    });
+  }
+
+  const readerStatus = String(historyResult.status || '').toUpperCase();
+  if (['MISSING', 'ERROR'].includes(readerStatus)) {
+    return createArchiveTurnoverMissingResult({ reasonCode: 'ARCHIVE_READER_DEGRADED', reason: 'Archive V2 reader 没有返回可证明的正式历史输入。', todayDayKey, asOf, historyResult });
+  }
+
+  const today = targetRecords[0];
+  const prior20 = [];
+  for (const item of expectedPrior) {
+    if (item.records.length !== 1 || item.records[0].reasons.length > 0) break;
+    prior20.push(item.records[0]);
+  }
+  const prior5 = prior20.slice(0, 5);
+  const average5 = prior5.reduce((sum, item) => sum + item.value, 0) / prior5.length;
+  if (!(average5 > 0)) {
+    return createArchiveTurnoverMissingResult({ reasonCode: 'ZERO_PRIOR5_AVERAGE', reason: '前 5 个完整交易日成交额均值为零，禁止计算 VR。', todayDayKey, asOf, historyResult });
+  }
+
+  const average20 = prior20.length === 20 ? prior20.reduce((sum, item) => sum + item.value, 0) / 20 : null;
+  const todayInputRef = today.source.inputRef;
+  const prior5InputRefs = prior5.map(item => item.source.inputRef);
+  const inputRefs = [...new Set([
+    todayInputRef,
+    ...prior5InputRefs,
+    ...prior20.map(item => item.source.inputRef),
+    ...(Array.isArray(historyResult.inputRefs) ? historyResult.inputRefs : []),
+  ].filter(Boolean))];
+  return {
+    status: 'READY',
+    todayTurnoverYi: round(today.value, 2),
+    prior5TurnoverYi: prior5.map(item => round(item.value, 2)),
+    prior20TurnoverYi: prior20.map(item => round(item.value, 2)),
+    average5TurnoverYi: round(average5, 2),
+    fiveDayAverageTurnoverYi: round(average5, 2),
+    average20TurnoverYi: average20 === null ? null : round(average20, 2),
+    average20Status: readerStatus === 'DEGRADED' ? 'UNAVAILABLE' : (average20 === null ? 'WARMING' : 'READY'),
+    average20AvailableCount: prior20.length,
+    turnoverSeries: [
+      ...prior20.slice().reverse().map(item => ({ date: item.source.dayKey, value: round(item.value, 2) })),
+      { date: today.source.dayKey, value: round(today.value, 2) },
+    ],
+    vr: round(today.value / average5, 4),
+    volumeRatio: round(today.value / average5, 4),
+    todayDayKey,
+    asOf,
+    methodVersion: ARCHIVE_VR_METHOD_VERSION,
+    readerMethodVersion: historyResult.methodVersion,
+    readerStatus,
+    todayInputRef,
+    prior5InputRefs,
+    inputRefs,
+    todaySource: today.source,
+    prior5Sources: prior5.map(item => item.source),
+    history20Sources: prior20.map(item => item.source),
+    historyContractStatus: 'ARCHIVE_V2_OFFICIAL_READY',
+    reason: readerStatus === 'DEGRADED'
+      ? 'Archive V2 reader 存在被排除的历史证据，VR 仍仅基于完整前 5 日；20 日统计不可用。'
+      : (average20 === null ? `近 20 个有效交易日仅有 ${prior20.length}/20 条，20 日均值 warming。` : null),
+  };
+};
+
+export const calculateTurnoverFeaturesFromArchiveHistory = buildTurnoverFeaturesFromArchiveHistory;
 
 export const calculateBreadthFeatures = (
   upCount,
@@ -416,6 +644,45 @@ export const fetchEastmoneyTurnoverHistory = async (settings = {}, { signal, fet
       effectiveAvailableAt: fetchedAt,
       reason: `TURNOVER_HISTORY_SOURCE_ERROR:${error.message}`,
       values: { rows: [], historyContractStatus: 'EXTERNAL_EASTMONEY_DAILY_KLINE' },
+    });
+  }
+};
+
+const readArchiveTurnoverFeatures = async ({ firestoreContext, todayDayKey, asOf, todayTurnoverYi, signal } = {}) => {
+  if (!todayDayKey) return createTurnoverFeaturesWithHistoryContract(todayTurnoverYi);
+  if (!firestoreContext?.userId || !firestoreContext?.appId || (!firestoreContext.db && !firestoreContext.archiveStore)) {
+    return createTurnoverFeaturesWithHistoryContract(todayTurnoverYi);
+  }
+  const priorDayKeys = getPreviousTradingDayKeys(todayDayKey, 20, isTradingDayKey);
+  const startDay = priorDayKeys.at(-1) || todayDayKey;
+  try {
+    throwIfAborted(signal);
+    const historyResult = await readArchiveMarketHistory({
+      db: firestoreContext.db,
+      store: firestoreContext.archiveStore,
+      appId: firestoreContext.appId,
+      userId: firestoreContext.userId,
+      domain: 'TURNOVER',
+      startDay,
+      endDay: todayDayKey,
+      asOf,
+      limit: 60,
+    });
+    throwIfAborted(signal);
+    return buildTurnoverFeaturesFromArchiveHistory({
+      todayDayKey,
+      historyResult,
+      asOf,
+      userId: firestoreContext.userId,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw createAbortError(signal.reason);
+    return createArchiveTurnoverMissingResult({
+      reasonCode: 'ARCHIVE_READER_ERROR',
+      reason: `Archive V2 成交额 reader 失败：${error.message}`,
+      todayDayKey,
+      asOf,
+      historyResult: { methodVersion: ARCHIVE_HISTORY_METHOD_VERSION },
     });
   }
 };
@@ -793,6 +1060,14 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
   const staleAfter = toIsoOrNull(dataset.staleAfter);
   const expiresAt = toIsoOrNull(dataset.expiresAt);
   const rawOrDerived = name === 'turnover' ? 'DERIVED' : 'RAW';
+  const immutableArchiveTurnover = name === 'turnover'
+    && dataset.values?.historyContractStatus === 'ARCHIVE_V2_OFFICIAL_READY';
+  const derivedMethodVersion = name === 'turnover'
+    ? (dataset.values?.methodVersion || 'quantitative-snapshot.v2')
+    : 'quantitative-snapshot.v2';
+  const derivedInputRefs = name === 'turnover'
+    ? (dataset.values?.inputRefs?.length > 0 ? dataset.values.inputRefs : dataset.sourceUrls?.length > 0 ? dataset.sourceUrls : [dataset.source || name])
+    : (dataset.sourceUrls?.length > 0 ? dataset.sourceUrls : [dataset.source || name]);
   const isMarketObservation = name === 'market' && Boolean(observedAt && effectiveAvailableAt && staleAfter);
   const freshnessNow = toIsoOrNull(snapshot.requestCompletedAt || snapshot.fetchedAt || snapshot.fetchStartedAt)
     || new Date().toISOString();
@@ -821,7 +1096,7 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
   };
   const missingObservedAt = !observedAt && dataset.status === 'READY';
   const missingFreshness = dataset.status === 'READY'
-    && (!observedAt || !effectiveAvailableAt || !staleAfter);
+    && (!observedAt || !effectiveAvailableAt || (!staleAfter && !immutableArchiveTurnover));
   const missingFreshnessReason = missingObservedAt
     ? 'MISSING_OBSERVED_AT'
     : (name === 'market' ? 'MISSING_MARKET_FRESHNESS' : 'MISSING_DATASET_FRESHNESS');
@@ -837,8 +1112,8 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
     data: { dataset: name, values: dataset.values || {} }, evidenceType,
     unit: unitByDataset[name] || 'declared_per_field', grain: grainByDataset[name] || 'dataset_snapshot',
     ...(rawOrDerived === 'DERIVED' ? {
-      methodVersion: 'quantitative-snapshot.v2',
-      inputRefs: dataset.sourceUrls?.length > 0 ? dataset.sourceUrls : [dataset.source || name],
+      methodVersion: derivedMethodVersion,
+      inputRefs: derivedInputRefs,
     } : {}),
     qualityFlags: [
       ...(dataset.qualityFlags || []),
@@ -1169,43 +1444,32 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
   );
   const todayTurnover = market?.todayTurnoverYi ?? null;
   throwIfAborted(signal);
-  const turnoverHistory = marketEnabled
-    ? await fetchEastmoneyTurnoverHistory(settings, {
-      signal,
-      fetchedAt,
-      tradingDate: market?.tradingDate || null,
-    })
-    : createDatasetStatus('DISABLED', {
-      source: 'user-controlled radar switch',
-      fetchedAt,
-      reason: '用户关闭大盘雷达，本轮不抓取成交额历史',
-      values: { rows: [], historyContractStatus: 'USER_RADAR_DISABLED' },
-    });
+  const archiveAsOf = options.archiveAsOf || market?.requestCompletedAt || market?.observedAt || fetchedAt;
   const turnoverFeatures = !marketEnabled
     ? { ...createTurnoverFeaturesWithHistoryContract(null), status: 'DISABLED', historyContractStatus: 'USER_RADAR_DISABLED', reason: '用户关闭大盘雷达，本轮不抓取成交额历史' }
-    : (turnoverHistory.status === 'MISSING'
-      ? createTurnoverFeaturesWithHistoryContract(todayTurnover)
-      : buildTurnoverFeaturesFromExternalHistory(turnoverHistory.values.rows, market?.tradingDate || null));
-  const turnoverStatus = !marketEnabled
-    ? 'DISABLED'
-    : (turnoverFeatures.status === 'READY' && turnoverHistory.status === 'READY'
-      ? 'READY'
-      : (turnoverFeatures.status === 'MISSING' ? 'MISSING' : 'DEGRADED'));
-  const turnoverObservedAt = turnoverFeatures.observedAt || null;
+    : await readArchiveTurnoverFeatures({
+      firestoreContext: options.firestoreContext,
+      todayDayKey: market?.tradingDate || null,
+      asOf: archiveAsOf,
+      todayTurnoverYi: todayTurnover,
+      signal,
+    });
+  const turnoverStatus = !marketEnabled ? 'DISABLED' : (turnoverFeatures.status === 'READY' ? 'READY' : 'MISSING');
+  const turnoverObservedAt = turnoverFeatures.todaySource?.observedAt
+    || turnoverFeatures.todaySource?.publishedAt
+    || turnoverFeatures.todaySource?.effectiveAvailableAt
+    || null;
   const turnover = createDatasetStatus(turnoverStatus, {
-    source: turnoverHistory.source || 'Eastmoney historical daily turnover + Tencent index quote',
-    sourceUrls: [
-      marketQuoteUrl,
-      ...(turnoverHistory.sourceUrls || []),
-    ],
-    asOf: turnoverFeatures.currentDate || turnoverHistory.asOf || market?.asOf || null,
+    source: marketEnabled ? 'Archive V2 official turnover reader' : 'user-controlled radar switch',
+    sourceUrls: turnoverFeatures.inputRefs || [],
+    asOf: turnoverFeatures.asOf || market?.asOf || null,
     tradingDate: turnoverFeatures.currentDate || market?.tradingDate || null,
     observedAt: turnoverObservedAt,
     fetchedAt,
-    effectiveAvailableAt: turnoverHistory.effectiveAvailableAt || fetchedAt,
-    staleAfter: turnoverHistory.staleAfter || null,
-    reason: turnoverFeatures.reason || turnoverHistory.reason,
-    values: { ...turnoverFeatures, sourceStatus: turnoverHistory.status },
+    publishedAt: turnoverFeatures.todaySource?.publishedAt || null,
+    effectiveAvailableAt: turnoverFeatures.todaySource?.effectiveAvailableAt || null,
+    reason: turnoverFeatures.reason,
+    values: { ...turnoverFeatures, sourceStatus: turnoverFeatures.status },
   });
 
   let mainFundFlow;
