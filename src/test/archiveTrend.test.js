@@ -30,7 +30,8 @@ describe('archive trend data', () => {
           records: [
             marketRecord({ dayKey: '2026-08-04', capturedAt: '2026-08-04T07:00:00.000Z', close: 11, intradayPrice: 11 }),
             { kind: 'archive-turnover', capturedAt: '2026-08-04T07:00:00.000Z', status: 'READY', data: { todayTurnoverYi: 200, average5TurnoverYi: 180, average20TurnoverYi: 160, vr: 1.11 } },
-            { kind: 'archive-northbound', capturedAt: '2026-08-04T07:00:00.000Z', status: 'READY', data: { totalCumulativeYi: 100, shNetFlowYi: 3, szNetFlowYi: -1 } },
+            { kind: 'archive-northbound', capturedAt: '2026-08-04T07:00:00.000Z', status: 'READY', data: { raw: { f136: 100, f137: 3, f138: 60, f139: 40, f140: -1 } } },
+            { kind: 'archive-main-fund-flow', capturedAt: '2026-08-04T07:00:00.000Z', status: 'READY', data: { mainNetDirection: 'INFLOW', superLargeNetDirection: 'OUTFLOW' } },
             { kind: 'archive-breadth', capturedAt: '2026-08-04T07:00:00.000Z', status: 'READY', data: { upCount: 3000, downCount: 1800, flatCount: 100, limitUpCount: 80, limitDownCount: 2, totalCount: 4900, breadthRatio: 0.245 } },
           ],
         },
@@ -48,7 +49,8 @@ describe('archive trend data', () => {
               ],
             }),
             { kind: 'archive-turnover', capturedAt: '2026-08-03T07:00:00.000Z', status: 'READY', data: { todayTurnoverYi: 150, vr: 0.9 } },
-            { kind: 'archive-northbound', capturedAt: '2026-08-03T07:00:00.000Z', status: 'READY', data: { totalCumulativeYi: 98, shNetFlowYi: -2, szNetFlowYi: 1 } },
+            { kind: 'archive-northbound', capturedAt: '2026-08-03T07:00:00.000Z', status: 'READY', data: { raw: { f136: 98, f137: -2, f138: 50, f139: 48, f140: 1 } } },
+            { kind: 'archive-main-fund-flow', capturedAt: '2026-08-03T07:00:00.000Z', status: 'READY', data: { mainNetDirection: 'OUTFLOW', superLargeNetDirection: 'INFLOW' } },
             { kind: 'archive-breadth', capturedAt: '2026-08-03T07:00:00.000Z', status: 'READY', data: { upCount: 2500, downCount: 2200, flatCount: 120, limitUpCount: 60, limitDownCount: 4, totalCount: 4820, breadthRatio: 0.062 } },
           ],
         },
@@ -59,7 +61,8 @@ describe('archive trend data', () => {
     expect(result.kline.day).toHaveLength(2);
     expect(result.kline.day.find(row => row.date === '2026-08-04').close).toBe(11);
     expect(result.turnover.map(row => row.todayTurnoverYi)).toEqual([150, 200]);
-    expect(result.northbound.map(row => row.totalCumulativeYi)).toEqual([98, 100]);
+    expect(result.northbound).toEqual([]);
+    expect(result.mainFundFlow.map(row => row.mainNetDirection)).toEqual(['OUTFLOW', 'INFLOW']);
     expect(result.breadth.map(row => row.limitUpCount)).toEqual([60, 80]);
   });
 

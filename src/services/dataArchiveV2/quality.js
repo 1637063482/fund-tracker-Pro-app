@@ -14,6 +14,7 @@ const domainFromKind = kind => ({
   'archive-breadth': 'breadth',
   'archive-turnover': 'turnover',
   'archive-northbound': 'northbound',
+  'archive-main-fund-flow': 'mainFundFlow',
   'archive-sectorflow': 'sectorFlow',
   'archive-macro': 'macro',
 }[kind]);
@@ -77,6 +78,9 @@ const validateTurnover = record => {
 const validateNorthbound = record => ['totalCumulativeYi', 'shNetFlowYi', 'shCumulativeYi', 'szNetFlowYi', 'szCumulativeYi']
   .map(fieldId => field('northbound', fieldId, true, finite(record?.data?.[fieldId]) ? 'AVAILABLE' : 'MISSING', { reason: record?.missingReason || null }));
 
+const validateMainFundFlow = record => ['mainNetDirection', 'superLargeNetDirection']
+  .map(fieldId => field('mainFundFlow', fieldId, false, ['INFLOW', 'OUTFLOW', 'FLAT'].includes(record?.data?.[fieldId]) ? 'AVAILABLE' : 'MISSING', { reason: record?.missingReason || null }));
+
 const validateSector = record => {
   const data = record?.data || {};
   const result = validateSectorFlowSnapshot({ expectedCount: data.totalSectors, sectors: data.sectors || [], failedPages: data.sectorSnapshotComplete === false ? ['unknown'] : [] });
@@ -99,6 +103,7 @@ export const evaluateArchiveRecords = ({ dayKey, records = [] } = {}) => {
     ...validateBreadth(byDomain.get('breadth')),
     ...validateTurnover(byDomain.get('turnover')),
     ...validateNorthbound(byDomain.get('northbound')),
+    ...validateMainFundFlow(byDomain.get('mainFundFlow')),
     ...validateSector(byDomain.get('sectorFlow')),
     ...validateMacro(byDomain.get('macro')),
   ];

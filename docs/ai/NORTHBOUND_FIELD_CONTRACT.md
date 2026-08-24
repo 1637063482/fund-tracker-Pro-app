@@ -1,28 +1,28 @@
 # DEC-02 Northbound Field Contract
 
-Decision status: DECIDED — retire Northbound data from the product and adopt the Shanghai Composite `f136`–`f140` feed only as `MAIN_FUND_FLOW`; implementation remains pending Part 2
+Decision status: DECIDED — retire Northbound data from the product and adopt the Shanghai Composite `f136`–`f140` feed only as `MAIN_FUND_FLOW`; Part 2 implementation is complete, with external acceptance still pending
 
 External evidence status: `MAIN_FUND_FLOW` labels VERIFIED; Northbound mapping CONTRADICTED
 
-Runtime state (current code): `MISSING_UNVERIFIED_FIELD_SEMANTICS` — legacy fail-closed reason retained until business code changes
+Runtime state (current code): `MAIN_FUND_FLOW=DEGRADED_CONTEXT_ONLY`; the retired Northbound slot is `MISSING` with `NORTHBOUND_SEMANTIC_MISMATCH`, and `NORTHBOUND_DAILY_TURNOVER` remains a separate activity-only dataset
 
-Desired contract state: `NORTHBOUND_SEMANTIC_MISMATCH` / `MAIN_FUND_FLOW_CONTRACT_PENDING`
+Desired contract state: `NORTHBOUND_SEMANTIC_MISMATCH` / separate `MAIN_FUND_FLOW` contract, with direction-only use pending its own evidence gates
 
 Research date: 2026-08-20
 
 ## 2026-08-24 current-code and first-party verification
 
-Verification windows: 2026-08-24 13:29–13:30 and 14:11 +08:00. Direct upstream requests were made from this workspace. This is a source/code audit only; no browser, project proxy/Worker, Firebase, or production acceptance is claimed. No business code was changed.
+Verification windows: 2026-08-24 13:29–13:30 and 14:11 +08:00. Direct upstream requests were made from this workspace. This is a source/code audit only; no browser, project proxy/Worker, Firebase, or production acceptance is claimed. The verification window predates the Part 2 implementation recorded below.
 
 ### 1. What the project actually requests and does with `f136`–`f140`
 
 | Runtime path | Actual request and parser | Current behavior | Boundary |
 |---|---|---|---|
-| LLM quantitative radar | `src/utils/ai/market-snapshot.js:15,1207-1218`: `https://push2delay.eastmoney.com/api/qt/stock/get?secid=1.000001&fields=f136,f137,f138,f139,f140`; fetched through `fetchJsonWithProxyFallback` (`src/utils/ai/proxy.js:17-26,77-103`) | It checks that all five values are finite, then returns `status=MISSING`, `values={}`, `reason=MISSING_UNVERIFIED_FIELD_SEMANTICS`, `fieldContractStatus=FIELD_SEMANTICS_UNVERIFIED` (`market-snapshot.js:282-300`). These are the current legacy runtime labels, retained because no business code changed; they do not mean the official WAP asset lacks a main-flow field mapping. The raw numbers are not injected into the LLM. | `src/utils/ai/orchestrator.js:347-384` calls this fetch only when `marketData === 'FETCH_NOW'` and the request is not light-market. Otherwise it injects a disabled radar snapshot. |
+| LLM quantitative radar | `src/utils/ai/market-snapshot.js`: the same `push2delay` endpoint is fetched through `fetchJsonWithProxyFallback` (`src/utils/ai/proxy.js:17-26,77-103`) and parsed by `src/utils/ai/main-fund-flow.js` | The runtime now exposes `mainFundFlow` as `MAIN_FUND_FLOW` with `DEGRADED_CONTEXT_ONLY`, signed direction from `f137`/`f140` only, and `amountsUsable/scoreUsable/actionUsable=false`. The retired `northbound` slot is `MISSING` with `NORTHBOUND_SEMANTIC_MISMATCH`; raw amounts are not injected into the LLM. | `src/utils/ai/orchestrator.js` filters radar readiness to `market*` evidence, so main-flow context cannot upgrade the market gate. |
 | Manual archive capture | `src/services/archiveDataFetcher.js:10,551-571` requests the same URL. Its local candidate order is custom proxy, direct upstream, then AllOrigins (`archiveDataFetcher.js:92-177`). | It checks only finiteness and marks the dataset `READY`; it divides by `1e8` and application-labels `f136` as `totalCumulativeYi`, `f137`/`f140` as `shNetFlowYi`/`szNetFlowYi`, and `f138`/`f139` as cumulative values. | `src/App.jsx:743-752` invokes this only for manual archive capture. `src/services/archiveDataFetcher.js:1` states the archive fetcher does not participate in LLM injection, but the archive UI and quality layer still expose the labels: `src/services/dataArchiveV2/quality.js:77-78`, `src/components/DataArchive/ArchiveTrendModal.jsx:384`. |
 | Official activity-only evidence | `src/utils/ai/northbound-evidence.js:6-7,73-105,184-243` requests the official SSE/SZSE daily reports and parses exchange trading date, total turnover, and trade count. | It deliberately produces `NORTHBOUND_DAILY_TURNOVER`; it does not map those fields to `f136`–`f140` or produce net flow. | This is a separate activity dataset, with `observedAt=null` and bounded availability semantics until the source publication clock is proven. |
 
-The archive mapping is an application assertion, not an Eastmoney field contract. The live payload below also does not contain a trading date, market identifier, unit, sign definition, publication time, or license metadata. `fetchedAt` therefore cannot be used as `observedAt` or `effectiveAvailableAt` for a Northbound flow observation.
+The former archive mapping was an application assertion, not an Eastmoney field contract. The live payload below also does not contain a trading date, market identifier, unit, sign definition, publication time, or license metadata. `fetchedAt` therefore cannot be used as `observedAt` or `effectiveAvailableAt` for a Northbound flow observation.
 
 Existing tests and decision documents align with the LLM fail-closed path but do not prove live source semantics: `src/test/pendingEvidenceDecisions.test.js:13-24` requires `MISSING`, empty values, and `FIELD_SEMANTICS_UNVERIFIED`; `src/test/marketSnapshotEvidence.test.js:18-41,71-95` keeps the flow envelope `MISSING`; `src/test/northboundDailyTurnover.test.js` covers fixture parsing and proxy rotation for the separate official activity dataset; and `docs/ai/LLM_DATA_REMEDIATION_MATRIX.md:16,39` plus `docs/ai/LLM_RUNTIME_ACCEPTANCE.md:91` retain DEC-02 as externally pending. None of these automated tests is a live proof of the official WAP asset, the Northbound semantic mismatch, or the manual archive adapter's `READY` mapping; the first-party WAP mapping is documented separately below.
 
@@ -97,7 +97,7 @@ This WAP asset is a UI field binding and formatter, not a methodology specificat
 | The values are an observed, current-day **Northbound** net inflow/outflow signal. | `CONTRADICTED` as the official public real-time contract | The field mapping is to main/order-size flow, not Stock Connect. Separately, the official 2024 Stock Connect disclosure rule below says real-time Northbound buy, sell, and total turnover are not available; the remaining public daily disclosure is activity totals, not a documented real-time net-flow contract. |
 | A negative number means net outflow for the signed fields. | `VERIFIED` only for `f137` and `f140` in the WAP UI; `NOT_VERIFIED` as a generic rule for all five fields | The source uses `f137` as signed main net flow and chooses `净超大流入` versus `净超大流出` from the sign of `f140`. `f136` and `f139` are positive outflow amount fields, not signed outflow values. |
 | `fetchedAt` can stand in for `observedAt` or `effectiveAvailableAt`. | `CONTRADICTED` | It is the application request time. The source response has no observation/publication clock, and the archive adapter does not record a field-specific trading date. |
-| The data can support LLM market-direction judgment or trading advice. | `CONTRADICTED / NOT_ALLOWED` | The current LLM radar path emits the legacy `MISSING_UNVERIFIED_FIELD_SEMANTICS` reason and empty values. The desired Northbound state is a semantic mismatch, while any `MAIN_FUND_FLOW` use needs a separate contract; downstream use of the archive labels would bypass the gate and lacks the required source contract, time semantics, and license review. |
+| The data can support LLM market-direction judgment or trading advice. | `CONTRADICTED / NOT_ALLOWED` | The current LLM radar path exposes only direction-only `MAIN_FUND_FLOW=DEGRADED_CONTEXT_ONLY`; it cannot supply amounts, scores, action language or trading permission. The retired Northbound slot is a semantic mismatch, and the archive/UI path keeps raw provenance without making the data a Northbound contract. |
 
 ### 3A. Why main-fund flow cannot substitute for Northbound flow
 
@@ -109,9 +109,9 @@ Northbound flow is a different dimension: an investor/access route through Shang
 
 ### 3B. Contracts that would need changing if the product adopts main-fund semantics
 
-No business code was changed in this research pass. If an owner later chooses to add `MAIN_FUND_FLOW`, the LLM path would need a new source/domain label and evidence schema in `src/utils/ai/market-snapshot.js` and its callers, including the canonical `主力净流向`/signed `净超大流入` naming, raw-versus-display scale, index scope, source update time, stale/revision rules, method status, and licence status. The prompts, tool labels, evidence envelope, fixtures, and decision gates must say `MAIN_FUND_FLOW`; the existing `NORTHBOUND_DAILY_TURNOVER` official SH/SZ activity envelope must remain independent. The current `MISSING_UNVERIFIED_FIELD_SEMANTICS` gate remains correct for Northbound even though the five quote field names are now verified as main-flow labels.
+Part 2 now implements the separate `MAIN_FUND_FLOW` source/domain label and evidence schema in `src/utils/ai/market-snapshot.js` and its callers. It carries the canonical `主力净流向`/signed `净超大流入` direction semantics, raw-versus-display scale limitations, index scope, missing source observation time, stale/revision limitations, method status, and licence status. The prompts, tool labels, evidence envelope, fixtures, and decision gates say `MAIN_FUND_FLOW`; the existing `NORTHBOUND_DAILY_TURNOVER` official SH/SZ activity envelope remains independent. Adoption as an independent scoring factor or permission input is still a separate owner decision and is not enabled by Part 2.
 
-The manual archive path requires a larger correction: `src/services/archiveDataFetcher.js:562-566` currently stores `f136`–`f140` as `totalCumulativeYi`, `shNetFlowYi`, `shCumulativeYi`, `szCumulativeYi`, and `szNetFlowYi`, and `src/components/DataArchive/ArchiveTrendModal.jsx:384` renders those as Northbound totals. Those fields must not be relabeled in place. A safe change would create a separately named main-flow dataset/UI/quality contract, preserve the raw field IDs and source URL, record the missing source timestamp/method/licence states, and stop treating finite numbers alone as Northbound `READY`. The related Northbound docs and tests must retain the fail-closed distinction.
+The manual archive path now uses a separately named `mainFundFlow` / `archive-main-fund-flow` non-critical dataset: `src/services/archiveDataFetcher.js` preserves the raw `f136`–`f140` provenance and exposes only `f137`/`f140` direction fields to the UI, while `src/components/DataArchive/ArchiveTrendModal.jsx` renders direction context only. The retired `northbound` record is emitted as `MISSING/NORTHBOUND_SEMANTIC_MISMATCH`; legacy records are read-only and marked `LEGACY_SEMANTICALLY_INVALID`. The raw payload still lacks source timestamp/method/licence verification, so this separation does not make it a Northbound contract or a scoring/permission input.
 
 ### 4. First-party Stock Connect disclosure rules checked
 
@@ -128,7 +128,7 @@ The manual archive path requires a larger correction: `src/services/archiveDataF
 4. A license/terms review authorizing this product's storage, display, LLM injection, and any derived net-flow calculation. A public page or successful HTTP response is not a derivative-use license.
 5. A live acceptance check of the exact configured project proxy/Worker and the browser bundle/cache path. Local direct upstream success does not prove the deployed proxy or app can retrieve the same payload.
 
-Until business code adopts the corrected contract, the current LLM path may retain `MISSING_UNVERIFIED_FIELD_SEMANTICS` as its legacy fail-closed reason. The desired Northbound state is `NORTHBOUND_SEMANTIC_MISMATCH`, and any `MAIN_FUND_FLOW` adoption is a new pending contract. Treat the manual archive's `READY` mapping as an unresolved evidence-integrity defect, limit Northbound context to the separate official activity-only dataset, and do not use `f136`–`f140` for LLM direction judgments, precise trade language, or trading recommendations.
+The current LLM path has adopted the corrected separation: `MAIN_FUND_FLOW` is direction-only `DEGRADED_CONTEXT_ONLY`, while the retired Northbound path is `MISSING` with `NORTHBOUND_SEMANTIC_MISMATCH`. Treat the manual archive's main-flow record as raw-provenance context rather than a Northbound record, limit Northbound context to the separate official activity-only dataset, and do not use `f136`–`f140` for precise trade language, scoring or trading recommendations.
 
 ## 2026-08-20 verified public daily-turnover candidate
 
@@ -166,7 +166,7 @@ The original **Northbound** decision for `f136`-`f140` remains unchanged: no pub
 | `status` | At most `DEGRADED` while `observedAt` is unproven; `MISSING` for empty, malformed, future, mismatched, or proxy-failed data |
 | `licenseReview` / usage | `PENDING` / activity background only; never a trading permission |
 
-The parser rejects invalid JSON/JSONP, invalid or future dates, non-finite/negative numbers, duplicate required labels, and partial required-field payloads. Missing SH or SZ data remains degraded/missing; no numeric placeholder is emitted. This candidate does not relax the current runtime's legacy `f136`-`f140` `MISSING_UNVERIFIED_FIELD_SEMANTICS` gate; the desired Northbound state is the semantic mismatch documented above, and production provider/browser/Worker acceptance and license review remain pending.
+The parser rejects invalid JSON/JSONP, invalid or future dates, non-finite/negative numbers, duplicate required labels, and partial required-field payloads. Missing SH or SZ data remains degraded/missing; no numeric placeholder is emitted. This activity-only path remains independent from the current runtime `MAIN_FUND_FLOW=DEGRADED_CONTEXT_ONLY` context and the retired Northbound semantic-mismatch slot; production provider/browser/Worker acceptance and license review remain pending.
 
 结论：本次核查没有找到同时满足“公开稳定机器端点、可通过项目代理/Worker 访问、字段与时间语义完整、允许本产品衍生使用”的免费北向净流入替代；一手 WAP 证据反而将该字段族归入独立的主力/订单规模资金流。因此不解除 `f136`–`f140` 作为北向字段的禁用；仅接入独立的 `NORTHBOUND_DAILY_TURNOVER` 活动度背景，运行时不将其映射为北向净流入、不用于方向判断或交易许可。若采用主力资金语义，必须另立 `MAIN_FUND_FLOW` 决策和合同。
 
@@ -196,9 +196,9 @@ The parser rejects invalid JSON/JSONP, invalid or future dates, non-finite/negat
 |---|---|---|---|
 | `NORTHBOUND_QUOTA_BALANCE` | SH/SZ、NB、余额 RMB；DQB timestamp 为 UTC Unix 时间；≥30% 时可能仅 NULL/Available | 不可；额度余额不是净流入 | `EXTERNAL_EVIDENCE_PENDING` |
 | `NORTHBOUND_BUY_SELL_TURNOVER` | HKEX 订阅日文件声称有收市后买/卖统计，但具体字段、样本和授权仍待取得 | 不采用；产品已放弃 Northbound 数据 | `RETIRED_BY_OWNER_DECISION` |
-| Eastmoney `f136`–`f140` | 官方 WAP `zs.js` 已验证为主力/订单规模资金流标签；原始单位、源观察时点、算法方法和许可仍待确认 | 不能作为 Northbound；按 owner 决策作为 `MAIN_FUND_FLOW` 上下文项实施 | `MAIN_FUND_FLOW_ADOPTED_DEGRADED_CONTEXT_ONLY`; current runtime still uses legacy `MISSING_UNVERIFIED_FIELD_SEMANTICS` pending Part 2 |
+| Eastmoney `f136`–`f140` | 官方 WAP `zs.js` 已验证为主力/订单规模资金流标签；原始单位、源观察时点、算法方法和许可仍待确认 | 不能作为 Northbound；按 owner 决策作为独立 `MAIN_FUND_FLOW` 上下文项实施 | `MAIN_FUND_FLOW_ADOPTED_DEGRADED_CONTEXT_ONLY`; runtime Northbound slot is `MISSING/NORTHBOUND_SEMANTIC_MISMATCH` |
 
-Owner decision is closed: Eastmoney `f136`–`f140` is **rejected for Northbound**, Northbound is retired from the product, and the same feed is adopted only as `MAIN_FUND_FLOW` with `DEGRADED_CONTEXT_ONLY` status until its separate contract closes entity, signed/absolute semantics, raw/display units, observation time, method, revision/staleness, licence, scoring, and action-permission gates. Part 2 owns the runtime rename and Archive V2 migration; this research document does not itself prove those code changes are complete.
+Owner decision is closed: Eastmoney `f136`–`f140` is **rejected for Northbound**, Northbound is retired from the product, and the same feed is adopted only as a separate `MAIN_FUND_FLOW` context with `DEGRADED_CONTEXT_ONLY` status. Part 2 closes the Northbound rejection and implements the separate runtime/archive/UI namespace; any future adoption of `MAIN_FUND_FLOW` for scoring or permission is a new owner decision, not a continuation of Northbound. Entity, signed/absolute semantics, raw/display units, observation time, method, revision/staleness, licence, scoring, and action-permission gates remain explicit contract gaps.
 
 若未来取得 Northbound 授权并确认独立字段，最小 EvidenceEnvelope 必须至少包含：`sourceUrl`、明确 `market=SH|SZ`、`tradingDate/observationDate`、`observedAt`、`effectiveAvailableAt`、`staleAfter`、单位、字段字典版本、`licenseReview` 和原始/派生关系。`fetchedAt` 只能表示抓取时间，不能冒充观察时间；DQB 缺具体数值、只返回 Available/null，或许可/字段合同缺失时最多 `DEGRADED`/`MISSING`。这些 Northbound 证据要求不重新打开已被否定的 Eastmoney `f136`–`f140` 映射；若采用主力资金语义，须按新的 `MAIN_FUND_FLOW` 合同另行定义同等字段。
 

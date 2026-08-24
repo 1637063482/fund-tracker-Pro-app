@@ -13,9 +13,21 @@ import {
   parseLprReport,
   parsePbcMacroReport,
 } from '../utils/ai/market-snapshot';
+import { createMainFundFlowDataset } from '../utils/ai/main-fund-flow';
 import { HANDLER_MAP } from '../utils/ai/tools/handlers';
 
 describe('quantitative market snapshot', () => {
+  it('excludes main fund flow from scores and trade permission', () => {
+    const dataset = createMainFundFlowDataset({ data: { f137: 2, f140: -1 } }, 'proxy-a', '2026-08-20T08:00:00.000Z');
+    expect(dataset).toMatchObject({
+      domain: 'MAIN_FUND_FLOW', amountsUsable: false, scoreUsable: false, actionUsable: false,
+    });
+    const output = formatQuantitativeSnapshot({ datasets: { mainFundFlow: dataset } });
+    expect(output).toContain('mainFundFlow: DEGRADED_CONTEXT_ONLY');
+    expect(output).toContain('MAIN_FUND_FLOW_LIMITED_CONTEXT_ONLY');
+    expect(output).not.toMatch(/mainNetAmount|superLargeNetAmount/);
+  });
+
   it('LLM采集链路不依赖数据归档中心代码或归档集合', () => {
     for (const path of ['src/utils/ai/market-data.js', 'src/utils/ai/market-snapshot.js']) {
       const source = readFileSync(resolve('.', path), 'utf8');

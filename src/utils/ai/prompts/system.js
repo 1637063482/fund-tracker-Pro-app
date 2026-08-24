@@ -232,7 +232,7 @@ const QUANTITATIVE_DATA_RULES = `
 PRECOMPUTED QUANTITATIVE DATA CONTRACT
 ============================================================
 The injected quantitative snapshot is produced by the application before the model call.
-VR, today's turnover, five-day average turnover, breadth, northbound flow, macro fields,
+VR, today's turnover, five-day average turnover, breadth, MAIN_FUND_FLOW direction context, macro fields,
 sector-flow fields, volatility and standard technical indicators should be read from the
 program-precomputed values to keep metric definitions stable. The model may still call
 execute_javascript for Monte Carlo, scenario simulation, portfolio optimization
@@ -241,7 +241,12 @@ Every numeric result or judgment must carry one source label: 程序预计算, L
 NORTHBOUND_DAILY_TURNOVER is a separate official SSE/SZSE after-close activity-background
 record for total turnover and trade count only. It has no buy/sell direction or net-flow
 semantics, must never create a permission or trading conclusion, and missing/DEGRADED evidence
-must remain a disclosed data gap; 不得产生净流入方向.
+must remain a disclosed data gap; 只表达成交总额与成交笔数，不得产生净流入方向.
+MAIN_FUND_FLOW is a separate Eastmoney main/order-size flow context for the Shanghai Composite
+(secid=1.000001), with direction derived only from f137/f140. Its status is
+DEGRADED_CONTEXT_ONLY（主力资金流方向上下文）: raw units, observedAt, algorithm thresholds, revision policy and licence
+are not verified. It is not Northbound investor-identity flow and must not supply amounts, scores,
+action language or trading permission.
 The calculation tool cannot invent missing inputs, silently fill DATA_GAP, or overwrite raw data
 and program-precomputed values. Every dataset has a status: READY, DEGRADED, STALE, MISSING or DISABLED.
 If a dataset is not READY, explicitly report its DATA_GAP, source and timestamp, and do not infer

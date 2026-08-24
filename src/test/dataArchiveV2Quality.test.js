@@ -41,4 +41,17 @@ describe('数据归档 V2 质量编排', () => {
     expect(result.canSaveDegraded).toBe(true);
     expect(result.blockingIssues).toEqual(expect.arrayContaining([expect.objectContaining({ fieldId: `intraday:${CRITICAL_MARKET_ASSET_CODES[0]}` })]));
   });
+
+  it('keeps official archive eligible when optional main fund flow is degraded', () => {
+    const result = evaluateArchiveRecords({
+      dayKey: '2026-08-07',
+      records: [
+        ...completeRecords(),
+        { kind: 'archive-main-fund-flow', status: 'DEGRADED', data: { mainNetDirection: 'MISSING', superLargeNetDirection: 'MISSING' } },
+      ],
+    });
+
+    expect(result.canSaveOfficial).toBe(true);
+    expect(result.profileStatuses.mainFundFlow).toBe('DEGRADED');
+  });
 });

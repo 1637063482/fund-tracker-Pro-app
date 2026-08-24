@@ -222,6 +222,12 @@ export const buildOvernightMarketEvidence = (text, fetchedAt, sourceUrl) => {
   return { lines, evidence };
 };
 
+// Only market-prefixed evidence can establish radar readiness; activity and main-flow
+// context remain separate qualitative inputs and must not upgrade the market gate.
+export const isMarketReadinessEvidence = (item) => (
+  String(item?.data?.dataset || '').startsWith('market')
+);
+
 export const buildMissingOvernightEvidence = (fetchedAt, sourceUrl, reason = 'SOURCE_FETCH_ERROR') => (
   createStructuredEvidence({
     status: 'MISSING', source: 'Tencent US index quote', sourceKind: 'EXTERNAL', sourceUrl,
@@ -360,7 +366,7 @@ export async function orchestratorChat(input) {
     const hasStructuredEvidence = Array.isArray(quantitativeSnapshot?.evidence);
     const marketEvidenceStatuses = hasStructuredEvidence
       ? quantitativeSnapshot.evidence
-        .filter(item => String(item?.data?.dataset || '').startsWith('market'))
+        .filter(isMarketReadinessEvidence)
         .map(item => String(item?.status || 'MISSING').toUpperCase())
       : [];
     const evidenceMarketStatus = marketEvidenceStatuses.length === 0

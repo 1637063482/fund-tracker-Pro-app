@@ -4,6 +4,7 @@ import { fetchJsonWithProxyFallback, fetchTextWithProxyFallback } from './proxy'
 import { buildMarketQuoteQuery, fetchAdvancedMarketSnapshot, parseTencentQuoteTimestamp } from './market-data';
 import { RESULT_PROVENANCE, formatResultProvenance } from './result-provenance';
 import { createStructuredEvidence } from './evidence/tool-result';
+import { MAIN_FUND_FLOW_URL, createMainFundFlowDataset } from './main-fund-flow';
 
 const EASTMONEY_CPI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_CPI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
 const EASTMONEY_PMI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
@@ -12,12 +13,12 @@ const TURNOVER_INSTRUMENTS = Object.freeze([
   { key: 'sh', secid: '1.000001', code: '000001' },
   { key: 'sz', secid: '0.399001', code: '399001' },
 ]);
-const NORTHBOUND_URL = 'https://push2delay.eastmoney.com/api/qt/stock/get?secid=1.000001&fields=f136,f137,f138,f139,f140';
+const MAIN_FUND_FLOW_ENDPOINT = MAIN_FUND_FLOW_URL;
 const SECTOR_FLOW_URL = 'https://push2delay.eastmoney.com/api/qt/clist/get?pn=1&pz=100&po=1&np=1&ut=b2884a393a59ad64002292a3e90d46a5&fltt=2&invt=2&fid0=f62&fs=m%3A90%2Bt%3A2&stat=1&fields=f12%2Cf14%2Cf2%2Cf3%2Cf62%2Cf184%2Cf204%2Cf205%2Cf206';
 const PBC_DATA_INDEX_URL = 'https://www.pbc.gov.cn/diaochatongjisi/116219/116225/index.html';
 const PBC_LPR_INDEX_URL = 'https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125440/3876551/index.html';
 
-const STATUS_VALUES = new Set(['READY', 'MISSING', 'STALE', 'DEGRADED', 'DISABLED']);
+const STATUS_VALUES = new Set(['READY', 'MISSING', 'STALE', 'DEGRADED', 'DEGRADED_CONTEXT_ONLY', 'DISABLED']);
 
 const createAbortError = reason => {
   if (reason?.name === 'AbortError') return reason;
@@ -208,7 +209,7 @@ export const deriveQuantitativeSnapshotStatus = datasets => {
   const statuses = Object.values(datasets || {}).map(dataset => dataset?.status || 'MISSING');
   if (statuses.length === 0 || statuses.every(status => status === 'MISSING')) return 'MISSING';
   if (statuses.every(status => status === 'DISABLED')) return 'DISABLED';
-  if (statuses.some(status => ['MISSING', 'STALE', 'DEGRADED', 'DISABLED'].includes(status))) return 'DEGRADED';
+  if (statuses.some(status => ['MISSING', 'STALE', 'DEGRADED', 'DEGRADED_CONTEXT_ONLY', 'DISABLED'].includes(status))) return 'DEGRADED';
   return 'READY';
 };
 
@@ -289,13 +290,13 @@ export const createUnverifiedNorthboundDataset = (payload, source, fetchedAt) =>
   return {
     ...createDatasetStatus('MISSING', {
     source: `Eastmoney push2delay (${source})`,
-    sourceUrl: NORTHBOUND_URL,
-    fetchedAt,
-    values: {},
-    reason: 'MISSING_UNVERIFIED_FIELD_SEMANTICS',
+    sourceUrl: MAIN_FUND_FLOW_ENDPOINT,
+      fetchedAt,
+      values: {},
+      reason: 'NORTHBOUND_SEMANTIC_MISMATCH',
     }),
-    fieldContractStatus: 'FIELD_SEMANTICS_UNVERIFIED',
-    qualityFlags: ['FIELD_SEMANTICS_UNVERIFIED'],
+    fieldContractStatus: 'NORTHBOUND_SEMANTIC_MISMATCH',
+    qualityFlags: ['NORTHBOUND_SEMANTIC_MISMATCH'],
   };
 };
 
@@ -772,7 +773,7 @@ export const formatQuantitativeSnapshot = (snapshot) => {
       }
     }
     if (dataset?.reason) lines.push(`  ${provenanceLabel}DATA_GAP=${dataset.reason}`);
-    if (['MISSING', 'STALE', 'DEGRADED', 'DISABLED'].includes(status)) {
+    if (['MISSING', 'STALE', 'DEGRADED', 'DEGRADED_CONTEXT_ONLY', 'DISABLED'].includes(status)) {
       lines.push(`  LLM_ACTION=${status === 'DISABLED' ? '不要读取该数据域' : '明确声明缺失或降级，不得猜测或补齐'}`);
     }
   }
@@ -809,12 +810,13 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
   const evidenceType = isMarketObservation ? 'MARKET_OBSERVATION' : 'NUMERIC';
   const unitByDataset = {
     market: 'declared_per_field', turnover: 'declared_per_field', northbound: 'CNY_YI',
+    mainFundFlow: 'DIRECTION_ONLY',
     northboundDailyTurnover: 'CNY_YI_AND_WAN_TRADES',
     macro: 'declared_per_indicator', sectorFlow: 'CNY_YI_AND_PERCENT',
   };
   const grainByDataset = {
     market: 'multi_asset_quote_snapshot', turnover: 'market_daily_turnover',
-    northbound: 'northbound_daily_flow', northboundDailyTurnover: 'northbound_daily_turnover',
+    northbound: 'northbound_daily_flow', mainFundFlow: 'main_fund_flow_direction', northboundDailyTurnover: 'northbound_daily_turnover',
     macro: 'monthly_macro_indicator', sectorFlow: 'intraday_sector_flow',
   };
   const missingObservedAt = !observedAt && dataset.status === 'READY';
@@ -824,7 +826,9 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
     ? 'MISSING_OBSERVED_AT'
     : (name === 'market' ? 'MISSING_MARKET_FRESHNESS' : 'MISSING_DATASET_FRESHNESS');
   const baseEnvelope = {
-    status: missingFreshness ? 'DEGRADED' : (dataset.status || 'MISSING'),
+    status: missingFreshness
+      ? 'DEGRADED'
+      : (dataset.status === 'DEGRADED_CONTEXT_ONLY' ? 'DEGRADED' : (dataset.status || 'MISSING')),
     source: dataset.source || `quantitative_snapshot:${name}`,
     ...(sourceUrl ? { sourceKind: 'EXTERNAL', sourceUrl } : {}),
     provenance: dataset.provenance || RESULT_PROVENANCE.PROGRAM_PRECOMPUTED,
@@ -1066,7 +1070,7 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
 export const createDisabledQuantitativeSnapshot = (reason = '本轮未开启大盘雷达') => {
   const now = new Date().toISOString();
   const datasets = Object.fromEntries(
-    ['market', 'turnover', 'northbound', 'macro', 'sectorFlow'].map(name => [name, createDatasetStatus('DISABLED', {
+    ['market', 'turnover', 'northbound', 'mainFundFlow', 'macro', 'sectorFlow'].map(name => [name, createDatasetStatus('DISABLED', {
       source: 'user-controlled radar switch',
       fetchedAt: now,
       reason,
@@ -1204,20 +1208,39 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
     values: { ...turnoverFeatures, sourceStatus: turnoverHistory.status },
   });
 
-  let northbound;
+  let mainFundFlow;
   try {
     throwIfAborted(signal);
-    const result = await fetchJsonWithProxyFallback(settings, NORTHBOUND_URL, { signal });
-    northbound = createUnverifiedNorthboundDataset(result.data, result.source, fetchedAt);
+    const result = await fetchJsonWithProxyFallback(settings, MAIN_FUND_FLOW_ENDPOINT, { signal });
+    mainFundFlow = createMainFundFlowDataset(result.data, result.source, fetchedAt);
   } catch {
     if (signal?.aborted) throw createAbortError(signal.reason);
-    northbound = createDatasetStatus('MISSING', {
+    mainFundFlow = createDatasetStatus('DEGRADED_CONTEXT_ONLY', {
+      domain: 'MAIN_FUND_FLOW',
       source: 'Eastmoney push2delay + custom proxy + AllOrigins',
-      sourceUrl: NORTHBOUND_URL,
+      sourceUrl: MAIN_FUND_FLOW_ENDPOINT,
       fetchedAt,
-      reason: '浏览器跨域、东财反爬或代理失败：SOURCE_FETCH_ERROR',
+      effectiveAvailableAt: fetchedAt,
+      reason: 'MAIN_FUND_FLOW_SOURCE_FETCH_ERROR',
+      values: {
+        domain: 'MAIN_FUND_FLOW',
+        entityId: '1.000001',
+        entityName: '上证指数',
+        mainNetDirection: 'MISSING',
+        superLargeNetDirection: 'MISSING',
+        amountsUsable: false,
+        scoreUsable: false,
+        actionUsable: false,
+      },
     });
   }
+
+  const northbound = createDatasetStatus('MISSING', {
+    source: 'Retired Northbound mapping',
+    sourceUrl: MAIN_FUND_FLOW_ENDPOINT,
+    fetchedAt,
+    reason: 'NORTHBOUND_SEMANTIC_MISMATCH',
+  });
 
   const macro = await fetchMacroSnapshot(settings, fetchedAt, signal);
   const sectorFlow = await fetchSectorFlowSnapshot(settings, fetchedAt, signal);
@@ -1253,11 +1276,12 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
   const requestCompletedAt = new Date().toISOString();
   const tradingDate = market?.tradingDate || null;
   const observedAt = market?.observedAt || market?.asOf || null;
-  const rawDatasets = { market: marketDataset, turnover, northbound, macro, sectorFlow };
+  const rawDatasets = { market: marketDataset, turnover, northbound, mainFundFlow, macro, sectorFlow };
   const freshnessTtlByDataset = {
     market: 15 * 60 * 1000,
     turnover: 15 * 60 * 1000,
     northbound: 15 * 60 * 1000,
+    mainFundFlow: 15 * 60 * 1000,
     macro: 36 * 60 * 60 * 1000,
     sectorFlow: 15 * 60 * 1000,
   };

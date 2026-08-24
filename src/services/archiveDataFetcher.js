@@ -7,7 +7,7 @@ const EASTMONEY_BREADTH_URL = 'https://push2delay.eastmoney.com/api/qt/ulist.np/
 const EASTMONEY_STOCK_COUNT_CHANGES_URL = 'https://push2ex.eastmoney.com/getStockCountChanges?type=4,8,16,32,64,128,8193,8194,8201,8202,8203,8204,8207,8208,8209,8210,8211,8212,8213,8214,8215,8216&ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wzchanges';
 const EASTMONEY_CPI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_CPI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
 const EASTMONEY_PMI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
-const NORTHBOUND_URL = 'https://push2delay.eastmoney.com/api/qt/stock/get?secid=1.000001&fields=f136,f137,f138,f139,f140';
+const MAIN_FUND_FLOW_URL = 'https://push2delay.eastmoney.com/api/qt/stock/get?secid=1.000001&fields=f136,f137,f138,f139,f140';
 const SECTOR_FLOW_URL = 'https://push2delay.eastmoney.com/api/qt/clist/get?pn={page}&pz={pageSize}&po=1&np=1&ut=b2884a393a59ad64002292a3e90d46a5&fltt=2&invt=2&fid0=f62&fs=m%3A90%2Bt%3A2&stat=1&fields=f12%2Cf14%2Cf2%2Cf3%2Cf62%2Cf184%2Cf204%2Cf205%2Cf206';
 const PBC_DATA_INDEX_URL = 'https://www.pbc.gov.cn/diaochatongjisi/116219/116225/index.html';
 const PBC_LPR_INDEX_URL = 'https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125440/3876551/index.html';
@@ -84,7 +84,10 @@ const createDataset = (status, fields = {}) => ({
   sourceUrl: fields.sourceUrl || null,
   sourceUrls: fields.sourceUrls || [],
   asOf: fields.asOf || null,
+  observedAt: fields.observedAt || null,
+  effectiveAvailableAt: fields.effectiveAvailableAt || null,
   fetchedAt: fields.fetchedAt || null,
+  capturePhase: fields.capturePhase || null,
   reason: fields.reason || null,
   values: fields.values || {},
 });
@@ -547,28 +550,46 @@ const fetchBreadth = async (settings, fetchedAt, fetchImpl) => {
 };
 
 const asYi = value => finiteNumber(value) === null ? null : round(Number(value) / 1e8, 4);
+const directionFromSignedValue = value => {
+  const number = finiteNumber(value);
+  if (number === null) return 'MISSING';
+  if (number > 0) return 'INFLOW';
+  if (number < 0) return 'OUTFLOW';
+  return 'FLAT';
+};
 
-const fetchNorthbound = async (settings, fetchedAt, fetchImpl) => {
+const fetchMainFundFlow = async (settings, fetchedAt, fetchImpl, capturePhase = 'INTRADAY') => {
+  if (capturePhase !== 'POST_CLOSE_OFFICIAL') {
+    return createDataset('MISSING', {
+      source: '东方财富主力资金流（仅收盘后正式快照）',
+      sourceUrl: MAIN_FUND_FLOW_URL,
+      fetchedAt,
+      capturePhase,
+      reason: 'MAIN_FUND_FLOW_POST_CLOSE_REQUIRED',
+      values: { mainNetDirection: 'MISSING', superLargeNetDirection: 'MISSING', rawFieldRefs: ['f137', 'f140'] },
+    });
+  }
   try {
-    const result = await fetchJson(settings, NORTHBOUND_URL, fetchImpl);
+    const result = await fetchJson(settings, MAIN_FUND_FLOW_URL, fetchImpl);
     const data = result.data?.data || result.data;
     const fields = ['f136', 'f137', 'f138', 'f139', 'f140'];
-    if (!data || fields.some(field => finiteNumber(data[field]) === null)) throw new Error('北向资金接口缺少 f136-f140 完整字段');
+    if (!data || fields.some(field => finiteNumber(data[field]) === null)) throw new Error('主力资金流接口缺少 f136-f140 完整字段');
     return createDataset('READY', {
-      source: `东方财富北向资金 (${result.source})`,
-      sourceUrl: NORTHBOUND_URL,
+      source: `东方财富主力资金流 (${result.source})`,
+      sourceUrl: MAIN_FUND_FLOW_URL,
       fetchedAt,
+      effectiveAvailableAt: fetchedAt,
+      capturePhase,
       values: {
-        totalCumulativeYi: asYi(data.f136),
-        shNetFlowYi: asYi(data.f137),
-        shCumulativeYi: asYi(data.f138),
-        szCumulativeYi: asYi(data.f139),
-        szNetFlowYi: asYi(data.f140),
+        provider: 'EASTMONEY', methodLabel: '东方财富口径', entityId: '1.000001', entityName: '上证指数',
+        rawFieldRefs: ['f137', 'f140'],
+        mainNetDirection: directionFromSignedValue(data.f137),
+        superLargeNetDirection: directionFromSignedValue(data.f140),
         raw: { f136: data.f136, f137: data.f137, f138: data.f138, f139: data.f139, f140: data.f140 },
       },
     });
   } catch (error) {
-    return createDataset('MISSING', { source: '东方财富北向资金', sourceUrl: NORTHBOUND_URL, fetchedAt, reason: `北向资金获取失败：${error.message}` });
+    return createDataset('MISSING', { source: '东方财富主力资金流', sourceUrl: MAIN_FUND_FLOW_URL, fetchedAt, capturePhase, reason: `主力资金流获取失败：${error.message}` });
   }
 };
 
@@ -800,10 +821,10 @@ export const fetchArchiveSnapshot = async (settings = {}, options = {}) => {
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   if (typeof fetchImpl !== 'function') throw new Error('当前环境没有可用的网络请求能力');
 
-  const [market, breadth, northbound, sectorFlow, macro] = await Promise.all([
+  const [market, breadth, mainFundFlow, sectorFlow, macro] = await Promise.all([
     fetchMarket(settings, assets, fetchedAt, fetchImpl),
     fetchBreadth(settings, fetchedAt, fetchImpl),
-    fetchNorthbound(settings, fetchedAt, fetchImpl),
+    fetchMainFundFlow(settings, fetchedAt, fetchImpl, options.capturePhase),
     fetchSectorFlow(settings, fetchedAt, fetchImpl),
     fetchMacro(settings, fetchedAt, fetchImpl),
   ]);
@@ -824,6 +845,17 @@ export const fetchArchiveSnapshot = async (settings = {}, options = {}) => {
     schemaVersion: 'archive_snapshot.v1',
     asOf: market.asOf || fetchedAt,
     fetchedAt,
-    datasets: { market, breadth, turnover, northbound, sectorFlow, macro },
+    datasets: {
+      market,
+      breadth,
+      turnover,
+      northbound: createDataset('MISSING', {
+        source: 'Retired Northbound mapping', sourceUrl: MAIN_FUND_FLOW_URL, fetchedAt,
+        reason: 'NORTHBOUND_SEMANTIC_MISMATCH',
+      }),
+      mainFundFlow,
+      sectorFlow,
+      macro,
+    },
   };
 };

@@ -66,6 +66,16 @@ describe('market review system prompt', () => {
     expect(prompt).toContain('RADAR_EVIDENCE_STATUS=MISSING');
   });
 
+  it('separates main fund flow direction context from official Northbound activity', () => {
+    const prompt = buildFullSystemPrompt();
+    expect(prompt).toContain('MAIN_FUND_FLOW');
+    expect(prompt).toContain('主力资金流方向');
+    expect(prompt).toContain('DEGRADED_CONTEXT_ONLY');
+    expect(prompt).toContain('NORTHBOUND_DAILY_TURNOVER');
+    expect(prompt).toContain('只表达成交总额与成交笔数');
+    expect(prompt).not.toMatch(/f136[-–]f140.*北向|北向.*f136[-–]f140/i);
+  });
+
   it('requires a future entry playbook and a no-chase rule instead of a bare wait recommendation', () => {
     const prompt = buildFullSystemPrompt();
 

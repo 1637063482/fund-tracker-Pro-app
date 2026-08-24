@@ -7,10 +7,35 @@ import {
   createDatasetStatus,
   formatQuantitativeSnapshot,
 } from '../utils/ai/market-snapshot';
+import { createMainFundFlowDataset } from '../utils/ai/main-fund-flow';
 import { validateEvidenceEnvelope } from '../utils/ai/evidence/normalize';
 import { SSE_NORTHBOUND_DAILY_URL } from '../utils/ai/northbound-evidence';
 
 describe('market snapshot evidence', () => {
+  it('exposes mainFundFlow without populating the northbound dataset', () => {
+    const mainFundFlow = createMainFundFlowDataset({ data: { f137: 1, f140: -1 } }, 'proxy-a', '2026-08-20T08:00:00.000Z');
+    const snapshot = {
+      fetchStartedAt: '2026-08-20T08:00:00.000Z',
+      datasets: {
+        mainFundFlow,
+        northbound: createDatasetStatus('MISSING', {
+          source: 'retired Eastmoney field mapping', reason: 'NORTHBOUND_SEMANTIC_MISMATCH',
+        }),
+      },
+    };
+
+    const evidence = buildQuantitativeEvidenceEnvelopes(snapshot);
+    const flow = evidence.find(item => item.data?.dataset === 'mainFundFlow');
+    const northbound = evidence.find(item => item.data?.dataset === 'northbound');
+
+    expect(flow).toMatchObject({
+      status: 'DEGRADED', unit: 'DIRECTION_ONLY', grain: 'main_fund_flow_direction',
+      data: { values: expect.objectContaining({ mainNetDirection: 'INFLOW', superLargeNetDirection: 'OUTFLOW' }) },
+    });
+    expect(flow.data.values).not.toHaveProperty('mainNetAmount');
+    expect(northbound).toMatchObject({ status: 'MISSING', grain: 'northbound_daily_flow' });
+  });
+
   it('keeps official Northbound turnover as an activity dataset separate from net-flow evidence', () => {
     const snapshot = {
       fetchStartedAt: '2026-08-20T08:00:00.000Z',

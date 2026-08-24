@@ -13,6 +13,21 @@ import {
 import { HANDLER_MAP } from '../utils/ai/tools/handlers';
 
 describe('market snapshot status and time contracts', () => {
+  it('does not downgrade unrelated snapshot domains for context-only main flow', () => {
+    const market = createDatasetStatus('READY');
+    const turnover = createDatasetStatus('READY');
+    const mainFundFlow = {
+      status: 'DEGRADED_CONTEXT_ONLY',
+      observedAt: null,
+      fetchedAt: '2026-08-20T08:00:00.000Z',
+    };
+
+    expect(deriveQuantitativeSnapshotStatus({ market, turnover, mainFundFlow })).toBe('DEGRADED');
+    expect(market.status).toBe('READY');
+    expect(turnover.status).toBe('READY');
+    expect(mainFundFlow.status).toBe('DEGRADED_CONTEXT_ONLY');
+  });
+
   it('keeps trading date, observation, fetch start, and completion timestamps distinct', () => {
     const dataset = createDatasetStatus('READY', {
       tradingDate: '2026-08-13',

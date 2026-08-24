@@ -9,6 +9,7 @@ export const ARCHIVE_DOMAINS = Object.freeze([
   { id: 'breadth', label: '市场宽度', critical: true },
   { id: 'turnover', label: '成交额与 VR', critical: true },
   { id: 'northbound', label: '北向资金', critical: true },
+  { id: 'mainFundFlow', label: '主力资金流（上下文）', critical: false },
   { id: 'sectorFlow', label: '行业资金流', critical: true },
   { id: 'macro', label: '宏观数据', critical: true },
 ]);

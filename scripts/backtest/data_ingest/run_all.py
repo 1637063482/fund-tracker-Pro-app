@@ -31,7 +31,7 @@ SCRIPTS = [
     ('fetch_breadth.py',       '市场宽度数据'),
     ('fetch_macro.py',         '跨资产数据'),
     ('fetch_bond.py',          '债券市场数据'),
-    ('fetch_northbound.py',    '北向资金数据'),
+    # 北向历史脚本仅保留为只读兼容工具；主力资金流方向须单独采集，不能进入默认北向管道。
     ('fetch_microstructure.py','微观结构数据'),
 ]
 

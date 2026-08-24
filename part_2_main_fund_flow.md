@@ -1,6 +1,6 @@
 # Part 2 — MAIN_FUND_FLOW 语义纠偏与归档迁移
 
-状态：`PLANNED`  
+状态：`COMPLETED_AUTOMATION_BLOCKED_EXTERNAL_ACCEPTANCE`  
 依赖：Part 1 出口门完成  
 阻塞后继：Part 3 市场回答验收、Part 6 Archive/VR、Part 7 发布  
 对应决策：DEC-02、DEC-04、Q18、Q27、Q35–Q48
@@ -224,6 +224,27 @@ rtk rg -n "f136|f137|f138|f139|f140|northbound|北向|MAIN_FUND_FLOW" src docs s
 ```
 
 不能仅凭“无命中”结束；官方活动路径和历史隔离说明应有预期命中。
+
+## Part 2 实际执行记录（2026-08-24）
+
+状态：`COMPLETED_AUTOMATION_BLOCKED_EXTERNAL_ACCEPTANCE`
+
+### 自动化证据
+
+- Task 2.1：RED 为旧 `FIELD_SEMANTICS_UNVERIFIED`/错误 Northbound 语义断言；GREEN 为 `NORTHBOUND_SEMANTIC_MISMATCH`，保留 fail-closed。
+- Task 2.2：RED 为缺少 `main-fund-flow.js`；GREEN 覆盖正/负/零/null/非数值/缺失，且仅输出方向，`amountsUsable/scoreUsable/actionUsable=false`。
+- Task 2.3：RED 为快照未暴露 `mainFundFlow`；GREEN 为独立 `MAIN_FUND_FLOW=DEGRADED_CONTEXT_ONLY`，不填充 Northbound、不进入雷达就绪门或评分/交易许可。
+- Task 2.4：RED 为 Archive V2 缺少新域；GREEN 为 `archive-main-fund-flow` 非关键域、收盘后方向/原始 provenance，盘中不写正式序列，Northbound 槽位保持语义不匹配。
+- Task 2.5：RED 为 legacy 误标记录仍可变为 AVAILABLE；GREEN 为 `LEGACY_SEMANTICALLY_INVALID`、只读、趋势排除。
+- Task 2.6：RED 为旧 UI 文案/字段；GREEN 为“上证指数主力资金流（东方财富口径）”方向上下文，并明确“仅供上下文参考 / 金额口径未验证 / 非关键域”。
+- Task 2.7：RED 为回测抓取脚本把 f 字段写入 Northbound 命名空间；GREEN 为 `main_fund_flow_*` 独立输出、smoke 命名空间检查和审计 `LEGACY_SEMANTICALLY_INVALID` 隔离。
+- Task 2.8：RED 为 Prompt 缺少能力分离；GREEN 为 `MAIN_FUND_FLOW` 与 `NORTHBOUND_DAILY_TURNOVER` 分离描述，官方路径只允许成交总额/笔数背景。
+
+定向 Vitest：15 files / 151 tests passed（串行）；Python `smoke_test.py`：5/5 passed；历史基础审计：`DAILY_FOUNDATION_READY_INTRADAY_INCOMPLETE`。相关生产文件 ESLint passed；`npm run lint:llm` passed；`npm run build` passed；`git diff --check` passed。
+
+### 尚未验证的外部验收
+
+直连 Eastmoney/官方交换所响应和本地 fixture 不能替代项目实际 proxy/Worker、浏览器缓存路径、Firestore/LLM provider、许可证/衍生使用条款的验收。`MAIN_FUND_FLOW` 仍不得用于 LLM 方向评分、精确交易语言或交易许可；这些外部项保持 `PENDING`。
 
 ## 6. 阶段验收
 

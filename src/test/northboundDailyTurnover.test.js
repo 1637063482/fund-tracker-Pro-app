@@ -178,6 +178,8 @@ describe('NORTHBOUND_DAILY_TURNOVER official evidence', () => {
     const source = HANDLER_MAP.get('get_cross_asset_data').toString();
     expect(source).toContain('NORTHBOUND_DAILY_TURNOVER');
     expect(source).toContain('活动度背景');
+    expect(buildFullSystemPrompt()).toContain('只表达成交总额与成交笔数');
+    expect(buildFullSystemPrompt()).not.toContain('MAIN_FUND_FLOW 可以替代');
   });
 
   it('injects official Northbound activity evidence into the ordinary overnight radar', async () => {

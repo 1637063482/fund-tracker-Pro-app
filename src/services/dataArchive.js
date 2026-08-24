@@ -28,6 +28,7 @@ export const ARCHIVE_KIND_LABELS = Object.freeze({
   'quant-turnover': { zh: '成交额与VR' },
   'worker-turnover': { zh: '成交额与VR' },
   'quant-northbound': { zh: '北向资金' },
+  'quant-main-fund-flow': { zh: '主力资金流（上下文）' },
   'quant-macro': { zh: '宏观数据' },
   'quant-sector-flow': { zh: '行业资金流' },
   'quant-sectorflow': { zh: '行业资金流' },
@@ -38,6 +39,7 @@ export const ARCHIVE_KIND_LABELS = Object.freeze({
   'quantitative-summary': { zh: '量化快照汇总' },
   'worker-market-quote': { zh: '行情报价' },
   'worker-northbound': { zh: '北向资金' },
+  'worker-main-fund-flow': { zh: '主力资金流（上下文）' },
   'worker-sector-flow': { zh: '行业资金流' },
   'worker-macro': { zh: '宏观数据' },
   'worker-intraday': { zh: '分时数据' },
@@ -54,6 +56,7 @@ export const getArchiveKindLabel = (kind) => {
     'archive-market': '大盘指数',
     'archive-turnover': '成交额与VR',
     'archive-northbound': '北向资金',
+    'archive-main-fund-flow': '主力资金流（上下文）',
     'archive-sectorflow': '行业资金流',
     'archive-breadth': '涨跌家数与市场宽度',
     'archive-macro': '宏观数据',
@@ -103,6 +106,7 @@ export const getArchiveRecordSubject = (record = {}) => {
   if (record.kind === 'quant-turnover' || record.kind === 'worker-turnover') return '沪深两市成交额、近5日、近20日与VR';
   if (record.kind === 'quant-breadth') return '涨跌家数与市场宽度';
   if (record.kind === 'quant-northbound' || record.kind === 'worker-northbound') return '北向资金总额、沪股通与深股通';
+  if (record.kind === 'quant-main-fund-flow' || record.kind === 'worker-main-fund-flow') return '上证指数主力资金流方向';
   if (record.kind === 'quant-macro' || record.kind === 'worker-macro') return 'CPI、PMI、M2、社融与LPR';
   if (record.kind === 'quant-sectorflow' || record.kind === 'quant-sector-flow' || record.kind === 'worker-sector-flow') return '行业主力净流入与净流出';
   return '';
@@ -148,6 +152,7 @@ const getArchiveRecordSortKey = (record = {}) => {
   if (kind === 'archive-market') return [1, 0];
   if (kind === 'archive-turnover') return [2, 0];
   if (kind === 'archive-northbound') return [3, 0];
+  if (kind === 'archive-main-fund-flow') return [3, 1];
   if (kind === 'archive-sectorflow') return [4, 0];
   if (kind === 'archive-breadth') return [5, 0];
   if (kind === 'archive-macro') return [6, 0];
@@ -158,6 +163,7 @@ const getArchiveRecordSortKey = (record = {}) => {
   }
   if (['quant-turnover', 'worker-turnover'].includes(kind)) return [2, 0];
   if (['quant-northbound', 'worker-northbound'].includes(kind)) return [3, 0];
+  if (['quant-main-fund-flow', 'worker-main-fund-flow'].includes(kind)) return [3, 1];
   if (['quant-sectorflow', 'quant-sector-flow', 'worker-sector-flow'].includes(kind)) return [4, 0];
   if (kind === 'quant-breadth') return [5, 0];
   if (['quant-macro', 'worker-macro'].includes(kind)) return [6, 0];
@@ -184,7 +190,7 @@ export const getFocusedArchiveRecords = (records = []) => {
     'worker-kline-day', 'worker-kline-week', 'worker-kline-month',
     'quant-turnover', 'worker-turnover', 'quant-northbound', 'worker-northbound',
     'quant-macro', 'worker-macro', 'quant-sectorflow', 'quant-sector-flow', 'worker-sector-flow', 'quant-breadth',
-    'archive-market', 'archive-turnover', 'archive-northbound', 'archive-sectorflow', 'archive-breadth', 'archive-macro',
+    'archive-market', 'archive-turnover', 'archive-northbound', 'archive-main-fund-flow', 'archive-sectorflow', 'archive-breadth', 'archive-macro',
   ]);
   const getRepeatableKey = (record) => {
     if (record.kind.startsWith('archive-')) return record.kind;
@@ -195,6 +201,7 @@ export const getFocusedArchiveRecords = (records = []) => {
     if (record.kind === 'worker-kline-month') return `月K线:${getArchiveRecordSubject(record)}`;
     if (record.kind === 'quant-turnover' || record.kind === 'worker-turnover') return '成交额与VR';
     if (record.kind === 'quant-northbound' || record.kind === 'worker-northbound') return '北向资金';
+    if (record.kind === 'quant-main-fund-flow' || record.kind === 'worker-main-fund-flow') return '主力资金流（上下文）';
     if (record.kind === 'quant-macro' || record.kind === 'worker-macro') return '宏观数据';
     if (record.kind === 'quant-sectorflow' || record.kind === 'quant-sector-flow' || record.kind === 'worker-sector-flow') return '行业资金流';
     if (record.kind === 'quant-breadth') return '涨跌家数与市场宽度';
@@ -381,6 +388,7 @@ export const normalizeArchiveRecord = (input = {}) => {
     'archive-breadth': 'breadth',
     'archive-turnover': 'turnover',
     'archive-northbound': 'northbound',
+    'archive-main-fund-flow': 'mainFundFlow',
     'archive-sectorflow': 'sectorFlow',
     'archive-macro': 'macro',
   }[kind] || null);
@@ -412,6 +420,7 @@ const ARCHIVE_DATASET_DEFINITIONS = Object.freeze([
   { key: 'breadth', kind: 'archive-breadth', label: '涨跌家数与市场宽度' },
   { key: 'turnover', kind: 'archive-turnover', label: '成交额与VR' },
   { key: 'northbound', kind: 'archive-northbound', label: '北向资金' },
+  { key: 'mainFundFlow', kind: 'archive-main-fund-flow', label: '主力资金流（上下文）' },
   { key: 'sectorFlow', kind: 'archive-sectorflow', label: '行业资金流' },
   { key: 'macro', kind: 'archive-macro', label: '宏观数据' },
 ]);

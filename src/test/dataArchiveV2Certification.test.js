@@ -1,8 +1,26 @@
 // 数据归档 V2 数据源认证测试：锁定 5/10 日门槛和暂停规则
 import { describe, expect, it } from 'vitest';
 import { advanceCertification, createCertificationProfile } from '../services/dataArchiveV2/certification';
+import { adaptLegacyArchiveDay } from '../services/dataArchiveV2/legacyAdapter';
 
 describe('data source certification', () => {
+  it('marks legacy f136-f140 northbound records semantically invalid without rewriting history', () => {
+    const adapted = adaptLegacyArchiveDay({
+      schemaVersion: 'data_archive.v1',
+      records: [{
+        kind: 'archive-northbound', domainId: 'northbound', status: 'READY',
+        data: { raw: { f136: 1, f137: 2, f138: 3, f139: 4, f140: 5 } },
+      }],
+    });
+
+    expect(adapted.records[0]).toMatchObject({
+      evidenceStatus: 'LEGACY_SEMANTICALLY_INVALID',
+      certificationStatus: 'LEGACY_SEMANTICALLY_INVALID',
+      readOnly: true,
+      quality: { status: 'INVALID', reason: 'NORTHBOUND_SEMANTIC_MISMATCH' },
+    });
+  });
+
   it('certifies a normal profile after five non-consecutive valid days and one failure exercise', () => {
     let profile = createCertificationProfile({ profileId: 'macro', critical: false, versionKey: 'a1:p1:s1:web' });
     profile = advanceCertification(profile, { type: 'FAILURE_EXERCISE', dayKey: '2026-08-01' });

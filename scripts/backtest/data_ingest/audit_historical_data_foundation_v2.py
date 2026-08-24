@@ -23,6 +23,8 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
 
 
 def jsonl_coverage(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {"file": str(path), "rowCount": 0, "firstDate": None, "lastDate": None, "status": "MISSING"}
     rows = read_jsonl(path)
     dates = sorted(row["date"] for row in rows if row.get("date"))
     return {
@@ -102,7 +104,8 @@ def build_audit(repo_root: Path) -> dict[str, Any]:
             "crossAsset": cross_asset,
             "creditSpread": credit,
             "governmentYieldCurve": jsonl_coverage(output / "bond_yields.jsonl"),
-            "northbound": jsonl_coverage(output / "northbound_daily.jsonl"),
+            "northboundLegacyReadOnly": jsonl_coverage(output / "northbound_daily.jsonl"),
+            "mainFundFlow": jsonl_coverage(output / "main_fund_flow_daily.jsonl"),
         },
         "gates": {
             "dailyCanonicalPanelCanBeRebuilt": True,
@@ -134,9 +137,9 @@ def build_audit(repo_root: Path) -> dict[str, Any]:
             },
             {
                 "priority": "P2",
-                "dataset": "northbound_after_2024-08-16",
-                "impact": "Old aggregate northbound field cannot be continued under the same definition.",
-                "nextAction": "Mark structural break; do not impute zero or splice a different definition without a regime flag.",
+                "dataset": "legacy_northbound_f136_f140",
+                "impact": "旧聚合字段已标记 LEGACY_SEMANTICALLY_INVALID，不能进入趋势、认证、VR 或回测。",
+                "nextAction": "保持旧文件只读；仅在独立 MAIN_FUND_FLOW 合同完成后研究方向特征，不得静默重标历史。",
             },
         ],
     }

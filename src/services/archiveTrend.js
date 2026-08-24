@@ -6,7 +6,7 @@ export const TREND_DATASET_OPTIONS = Object.freeze([
   { key: 'kline', label: '指数K线' },
   { key: 'intraday', label: '历史分时' },
   { key: 'turnover', label: '成交额与VR' },
-  { key: 'northbound', label: '北向资金' },
+  { key: 'mainFundFlow', label: '上证指数主力资金流' },
   { key: 'breadth', label: '涨跌家数与市场宽度' },
   { key: 'sectorFlow', label: '行业资金流' },
   { key: 'macro', label: '宏观数据' },
@@ -14,7 +14,8 @@ export const TREND_DATASET_OPTIONS = Object.freeze([
 
 const MARKET_RECORD_KINDS = new Set(['market', 'market-index', 'quant-market', 'archive-market', 'worker-market-quote']);
 const TURNOVER_RECORD_KINDS = new Set(['quant-turnover', 'archive-turnover', 'worker-turnover']);
-const NORTHBOUND_RECORD_KINDS = new Set(['quant-northbound', 'archive-northbound', 'worker-northbound']);
+const NORTHBOUND_RECORD_KINDS = new Set();
+const MAIN_FUND_FLOW_RECORD_KINDS = new Set(['quant-main-fund-flow', 'archive-main-fund-flow', 'worker-main-fund-flow']);
 const BREADTH_RECORD_KINDS = new Set(['quant-breadth', 'archive-breadth']);
 const SECTOR_RECORD_KINDS = new Set(['quant-sectorflow', 'archive-sectorflow', 'quant-sector-flow', 'worker-sector-flow']);
 const MACRO_RECORD_KINDS = new Set(['quant-macro', 'archive-macro', 'worker-macro']);
@@ -299,7 +300,8 @@ export const buildArchiveTrendData = ({ entries = [], selectedCode = '' } = {}) 
     kline: market.kline,
     intraday: market.intraday,
     turnover: collectDailyDataset(safeEntries, TURNOVER_RECORD_KINDS).map(row => ({ dayKey: row.dayKey, capturedAt: row.capturedAt, status: row.status, ...row.data })),
-    northbound: collectDailyDataset(safeEntries, NORTHBOUND_RECORD_KINDS).map(row => ({ dayKey: row.dayKey, capturedAt: row.capturedAt, status: row.status, ...row.data })),
+    northbound: [],
+    mainFundFlow: collectDailyDataset(safeEntries, MAIN_FUND_FLOW_RECORD_KINDS).map(row => ({ dayKey: row.dayKey, capturedAt: row.capturedAt, status: row.status, ...row.data })),
     breadth: collectBreadthDataset(safeEntries),
     sectorFlow,
     sectorSeries: collectSectorSeries(sectorFlow),

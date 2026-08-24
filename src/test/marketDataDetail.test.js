@@ -125,18 +125,18 @@ describe('market data detail model', () => {
         data: { code: 'sh000001', period: 'day', rows: [['2026-08-01', '3800', '3810', '3820', '3790', '123456']] },
       },
       {
-        kind: 'quant-northbound',
+        kind: 'quant-main-fund-flow',
         capturedAt: '2026-08-03T07:00:00.000Z',
-        data: { totalCumulativeYi: 100, shNetFlowYi: 20, szNetFlowYi: 30 },
+        data: { mainNetDirection: 'INFLOW', superLargeNetDirection: 'OUTFLOW' },
       },
     ]);
 
     expect(result.indices[0]).toMatchObject({ name: '上证指数', price: 3809.66 });
     expect(result.intraday[0].points).toEqual([{ time: '09:30', price: 3809.66 }]);
     expect(result.kline.day[0].close).toBe(3810);
-    expect(result.northbound.fields).toMatchObject({ totalCumulativeYi: 100 });
+    expect(result.mainFundFlow.fields).toMatchObject({ mainNetDirection: 'INFLOW' });
     expect(result.breadth).toMatchObject({ upCount: 3912, downCount: 1299 });
-    expect(result.sectionTitles).toEqual(['大盘指数', '分时走势', '日K线', '周K线', '月K线', '成交额与VR', '北向资金', '行业资金流', '宏观数据', '涨跌家数与市场宽度']);
+    expect(result.sectionTitles).toEqual(['大盘指数', '分时走势', '日K线', '周K线', '月K线', '成交额与VR', '上证指数主力资金流（东方财富口径）', '行业资金流', '宏观数据', '涨跌家数与市场宽度']);
     expect(result.sectionTitles).not.toContain('Market Data');
   });
 
@@ -312,20 +312,18 @@ describe('market data detail model', () => {
     expect(screen.queryByText('日期：2026-08-03')).not.toBeInTheDocument();
   });
 
-  it('按红涨绿跌规则突出显示北向资金净流入流出', () => {
+  it('主力资金流仅显示方向上下文，不把方向渲染为金额颜色', () => {
     render(React.createElement(MarketDataDetail, { records: [{
-      kind: 'quant-northbound',
+      kind: 'quant-main-fund-flow',
       capturedAt: '2026-08-03T07:00:00.000Z',
       data: {
-        totalCumulativeYi: 3682.4013,
-        shNetFlowYi: -197.4864,
-        szNetFlowYi: 169.2637,
-        shCumulativeYi: 1153.9101,
+        mainNetDirection: 'OUTFLOW',
+        superLargeNetDirection: 'INFLOW',
       },
     }] }));
 
-    expect(screen.getByText('-197.4864')).toHaveClass('text-green-500', 'font-semibold');
-    expect(screen.getByText('+169.2637')).toHaveClass('text-red-500', 'font-semibold');
-    expect(screen.getByText('3,682.4013')).not.toHaveClass('text-red-500', 'text-green-500');
+    expect(screen.getByText('主力净流向方向').parentElement).toHaveTextContent('OUTFLOW');
+    expect(screen.getByText('超大单净流向方向').parentElement).toHaveTextContent('INFLOW');
+    expect(screen.getByText(/金额口径未验证/)).toBeInTheDocument();
   });
 });

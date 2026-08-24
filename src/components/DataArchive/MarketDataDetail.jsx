@@ -333,17 +333,14 @@ const EvidenceOverview = ({ records = [], selectedCode = '' }) => {
   const selectedIntraday = data.intraday.filter(matchesSelectedAsset);
   const turnoverPoints = toTurnoverPoints(data.turnover);
   const turnoverRows = turnoverPoints.map(point => ({ period: point.label, value: point.value }));
-  const northboundRows = Object.entries({
-    totalCumulativeYi: '北向资金累计额（亿元）',
-    shNetFlowYi: '沪股通净流入（亿元）',
-    shCumulativeYi: '沪股通累计额（亿元）',
-    szNetFlowYi: '深股通净流入（亿元）',
-    szCumulativeYi: '深股通累计额（亿元）',
-  }).filter(([key]) => data.northbound.fields[key] !== undefined).map(([key, label]) => ({
+  const mainFundFlowRows = Object.entries({
+    mainNetDirection: '主力净流向方向',
+    superLargeNetDirection: '超大单净流向方向',
+  }).filter(([key]) => data.mainFundFlow.fields[key] !== undefined).map(([key, label]) => ({
     key,
     label,
-    value: data.northbound.fields[key],
-    isFlow: key === 'shNetFlowYi' || key === 'szNetFlowYi',
+    value: data.mainFundFlow.fields[key],
+    isFlow: false,
   }));
   const macroFields = {
     cpiYoY: 'CPI同比（%）',
@@ -371,7 +368,7 @@ const EvidenceOverview = ({ records = [], selectedCode = '' }) => {
   const klineGroups = ['day', 'week', 'month'].flatMap(period => groupKlineRows(data.kline[period] || []).filter(matchesSelectedAsset));
   const hasBreadth = ['upCount', 'downCount', 'flatCount', 'limitUpCount', 'limitDownCount'].some(key => data.breadth[key] !== undefined);
   const hasActualData = selectedIndices.length > 0 || selectedIntraday.length > 0 || klineGroups.length > 0
-    || turnoverRows.length > 0 || northboundRows.length > 0 || sectorRows.length > 0 || macroRows.length > 0 || hasBreadth;
+    || turnoverRows.length > 0 || mainFundFlowRows.length > 0 || sectorRows.length > 0 || macroRows.length > 0 || hasBreadth;
 
   return (
     <div className="space-y-4">
@@ -419,7 +416,7 @@ const EvidenceOverview = ({ records = [], selectedCode = '' }) => {
         </div>
       </Section>}
 
-      {northboundRows.length > 0 && <Section title="北向资金" icon={TrendingUp}><DataTable columns={[{ key: 'label', label: '指标' }, { key: 'value', label: '数值', render: row => row.isFlow ? <TrendValue value={row.value} digits={4} /> : formatNumber(row.value, 4) }]} rows={northboundRows} rowKey={row => row.key} /></Section>}
+      {mainFundFlowRows.length > 0 && <Section title="上证指数主力资金流（东方财富口径）" icon={TrendingUp}><p className="mb-3 text-xs text-slate-500">仅供上下文参考；金额口径未验证；非关键域。</p><DataTable columns={[{ key: 'label', label: '指标' }, { key: 'value', label: '方向', render: row => row.value || '—' }]} rows={mainFundFlowRows} rowKey={row => row.key} /></Section>}
 
       {sectorRows.length > 0 && <Section title="行业资金流" icon={TrendingDown}><DataTable columns={[{ key: 'direction', label: '方向' }, { key: 'name', label: '行业' }, { key: 'mainNetInflowYi', label: '主力净流入（亿元）', render: row => <TrendValue value={row.mainNetInflowYi} digits={4} /> }, { key: 'mainNetInflowPct', label: '净流入占比', render: row => <TrendValue value={row.mainNetInflowPct} percent rawPercent /> }, { key: 'changePct', label: '行业涨跌幅', render: row => <TrendValue value={row.changePct} percent rawPercent /> }, { key: 'leaderName', label: '领涨股' }, { key: 'leaderCode', label: '领涨股代码' }]} rows={sectorRows} rowKey={(row, index) => `${row.direction}-${row.code || index}`} /></Section>}
 

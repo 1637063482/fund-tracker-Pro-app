@@ -11,11 +11,21 @@ import {
 } from '../services/dataArchiveV2/domain';
 
 describe('data archive v2 domain', () => {
-  it('freezes six domains and separates seven critical from six supplemental assets', () => {
-    expect(ARCHIVE_DOMAINS).toHaveLength(6);
+  it('freezes seven domains and separates optional main fund flow from critical domains', () => {
+    expect(ARCHIVE_DOMAINS).toHaveLength(7);
+    expect(ARCHIVE_DOMAINS.find(domain => domain.id === 'mainFundFlow')).toMatchObject({ critical: false });
     expect(CRITICAL_MARKET_ASSET_CODES).toHaveLength(7);
     expect(SUPPLEMENTAL_MARKET_ASSET_CODES).toHaveLength(6);
     expect(new Set([...CRITICAL_MARKET_ASSET_CODES, ...SUPPLEMENTAL_MARKET_ASSET_CODES]).size).toBe(13);
+  });
+
+  it('does not block official archive when optional main fund flow is missing', () => {
+    const summary = summarizeArchiveQuality([
+      { domainId: 'mainFundFlow', fieldId: 'mainNetDirection', critical: false, status: 'MISSING' },
+    ]);
+
+    expect(summary.domainStatuses.mainFundFlow).toBe('DEGRADED');
+    expect(summary.canSaveOfficial).toBe(true);
   });
 
   it('uses distinct field-quality and official lifecycle vocabularies', () => {

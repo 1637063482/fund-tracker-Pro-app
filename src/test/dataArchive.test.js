@@ -266,10 +266,30 @@ describe('data archive contract', () => {
       'archive-breadth',
       'archive-turnover',
       'archive-northbound',
+      'archive-main-fund-flow',
       'archive-sectorflow',
       'archive-macro',
     ]);
     expect(records.find(record => record.kind === 'archive-macro')).toMatchObject({ status: 'MISSING', data: null });
+  });
+
+  it('maps main fund flow to its independent archive contract with raw provenance', () => {
+    const records = mapArchiveSnapshotToRecords({
+      dayKey: '2026-08-03', capturedAt: '2026-08-03T07:00:00.000Z',
+      snapshot: {
+        schemaVersion: 'archive_snapshot.v1', fetchedAt: '2026-08-03T07:00:00.000Z',
+        datasets: {
+          mainFundFlow: {
+            status: 'READY', source: '东方财富主力资金流', fetchedAt: '2026-08-03T07:00:00.000Z',
+            observedAt: null, effectiveAvailableAt: '2026-08-03T07:00:00.000Z',
+            values: { mainNetDirection: 'INFLOW', superLargeNetDirection: 'OUTFLOW', raw: { f137: 1, f140: -1 } },
+          },
+        },
+      },
+    });
+    const record = records.find(item => item.kind === 'archive-main-fund-flow');
+    expect(record).toMatchObject({ domainId: 'mainFundFlow', status: 'READY', data: { mainNetDirection: 'INFLOW' } });
+    expect(record.rawPayload.values.raw).toEqual({ f137: 1, f140: -1 });
   });
 
   it('exports a readable sectioned Markdown archive for VSCode', () => {

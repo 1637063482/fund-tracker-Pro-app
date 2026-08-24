@@ -24,6 +24,38 @@ const quoteLine = ({ name = '上证指数', code = '000001', price = '3809.66' }
 };
 
 describe('archive data pipeline boundary', () => {
+  it('captures post-close main fund flow with raw provenance under its own dataset', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      const target = String(url);
+      if (target.includes('qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => quoteLine(), arrayBuffer: async () => new TextEncoder().encode(quoteLine()).buffer };
+      }
+      if (target.includes('stock/get?secid=1.000001')) {
+        return { ok: true, text: async () => JSON.stringify({ data: { f136: 100, f137: 3, f138: 60, f139: 40, f140: -2 } }) };
+      }
+      throw new Error('test source unavailable');
+    });
+
+    const snapshot = await fetchArchiveSnapshot({}, {
+      fetchImpl,
+      capturePhase: 'POST_CLOSE_OFFICIAL',
+      loadPriorTurnover: async () => [],
+    });
+
+    expect(snapshot.datasets.mainFundFlow).toMatchObject({
+      status: 'READY',
+      observedAt: null,
+      capturePhase: 'POST_CLOSE_OFFICIAL',
+      values: {
+        raw: { f136: 100, f137: 3, f138: 60, f139: 40, f140: -2 },
+        mainNetDirection: 'INFLOW',
+        superLargeNetDirection: 'OUTFLOW',
+      },
+    });
+    expect(snapshot.datasets.mainFundFlow.effectiveAvailableAt).toBeTruthy();
+    expect(snapshot.datasets.northbound.status).toBe('MISSING');
+  });
+
   it('uses the archive index list and does not depend on LLM modules', () => {
     expect(buildArchiveMarketQuoteQuery()).toBe(ARCHIVE_MARKET_ASSETS.map(asset => asset.code).join(','));
 
@@ -57,6 +89,7 @@ describe('archive data pipeline boundary', () => {
       'breadth',
       'turnover',
       'northbound',
+      'mainFundFlow',
       'sectorFlow',
       'macro',
     ]);
