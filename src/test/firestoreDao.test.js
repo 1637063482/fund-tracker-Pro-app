@@ -26,6 +26,16 @@ vi.mock('firebase/firestore', () => ({
     exists: () => false,
     data: () => null
   })),
+  runTransaction: vi.fn(async (_db, callback) => callback({
+    get: vi.fn(async () => ({ exists: () => false, data: () => null })),
+    set: vi.fn(),
+  })),
+  Timestamp: {
+    fromDate: vi.fn(date => ({
+      __type: 'firestore-timestamp',
+      toDate: () => new Date(date.getTime()),
+    })),
+  },
   updateDoc: vi.fn(() => Promise.resolve()),
   orderBy: vi.fn(() => 'order-by'),
   limit: vi.fn(() => 'limit'),
@@ -150,9 +160,87 @@ describe('firestoreDao', () => {
   });
 
   describe('evidenceTelemetryDao', () => {
+    it('persists retention timestamps and clears summary-only percentiles while merging transactionally', async () => {
+      const { evidenceTelemetryDao } = await import('../services/firestoreDao');
+      const { addDoc, runTransaction, Timestamp } = await import('firebase/firestore');
+      const transactionSet = vi.fn();
+      runTransaction.mockImplementationOnce(async (_db, callback) => callback({
+        get: vi.fn(async () => ({ exists: () => false, data: () => null })),
+        set: transactionSet,
+      }));
+      vi.clearAllMocks();
+
+      const event = {
+        route: 'chat', toolName: 'get_market_snapshot', domain: 'core',
+        finalStatus: 'READY', reasonCode: null, source: 'test_source', durationMs: 12,
+        attemptCount: 1, retried: false, fallbackUsed: false, recovered: false,
+        cancelled: false, createdAt: '2026-08-25T01:00:00.000Z',
+        expiresAt: '2026-09-24T01:00:00.000Z',
+      };
+
+      await evidenceTelemetryDao.recordEvent('owner-1', event);
+      await evidenceTelemetryDao.mergeDailyAggregate('owner-1', '2026-08-25', {
+        dayKey: '2026-08-25', eventCount: 1, updatedAt: '2026-08-25T01:00:00.000Z',
+        expiresAt: '2027-02-21T01:00:00.000Z', durationMsP50: 12, durationMsP95: 12,
+      });
+
+      expect(Timestamp.fromDate).toHaveBeenCalled();
+      expect(addDoc).toHaveBeenCalledWith('collection-ref', expect.objectContaining({
+        createdAt: expect.objectContaining({ __type: 'firestore-timestamp' }),
+        expiresAt: expect.objectContaining({ __type: 'firestore-timestamp' }),
+      }));
+      expect(runTransaction).toHaveBeenCalledWith({}, expect.any(Function));
+      expect(transactionSet).toHaveBeenCalledWith('doc-ref', expect.objectContaining({
+        updatedAt: expect.objectContaining({ __type: 'firestore-timestamp' }),
+        expiresAt: expect.objectContaining({ __type: 'firestore-timestamp' }),
+        durationMsP50: null,
+        durationMsP95: null,
+      }), { merge: true });
+    });
+
+    it('preserves concurrent daily counter deltas through Firestore transaction retries', async () => {
+      const { evidenceTelemetryDao } = await import('../services/firestoreDao');
+      const { runTransaction } = await import('firebase/firestore');
+      vi.clearAllMocks();
+      let stored = null;
+      let version = 0;
+      runTransaction.mockImplementation(async (_db, callback) => {
+        while (true) {
+          const readVersion = version;
+          const snapshot = stored ? { ...stored } : null;
+          const transactionSet = vi.fn();
+          await callback({
+            get: vi.fn(async () => ({
+              exists: () => Boolean(snapshot),
+              data: () => snapshot,
+            })),
+            set: transactionSet,
+          });
+          await Promise.resolve();
+          if (readVersion !== version) continue;
+          stored = { ...(stored || {}), ...transactionSet.mock.calls[0][1] };
+          version += 1;
+          return stored;
+        }
+      });
+
+      const delta = {
+        dayKey: '2026-08-25', eventCount: 1, readyCount: 1,
+        updatedAt: '2026-08-25T01:00:00.000Z', expiresAt: '2027-02-21T01:00:00.000Z',
+      };
+      await Promise.all([
+        evidenceTelemetryDao.mergeDailyAggregate('owner-concurrent', '2026-08-25', delta),
+        evidenceTelemetryDao.mergeDailyAggregate('owner-concurrent', '2026-08-25', delta),
+      ]);
+
+      expect(runTransaction).toHaveBeenCalledTimes(2);
+      expect(stored.eventCount).toBe(2);
+      expect(stored.readyCount).toBe(2);
+    });
+
     it('writes owner-scoped events and merges owner-scoped daily aggregates', async () => {
       const { evidenceTelemetryDao } = await import('../services/firestoreDao');
-      const { addDoc, setDoc, collection, doc } = await import('firebase/firestore');
+      const { addDoc, runTransaction, collection, doc } = await import('firebase/firestore');
       vi.clearAllMocks();
       const event = {
         route: 'chat', toolName: 'get_market_snapshot', domain: 'core',
@@ -164,15 +252,18 @@ describe('firestoreDao', () => {
 
       await evidenceTelemetryDao.recordEvent('owner-1', event);
       await evidenceTelemetryDao.mergeDailyAggregate('owner-1', '2026-08-25', {
-        dayKey: '2026-08-25', eventCount: 1, expiresAt: '2027-02-21T00:00:00.000Z',
+        dayKey: '2026-08-25', eventCount: 1,
+        updatedAt: '2026-08-25T01:00:00.000Z', expiresAt: '2027-02-21T00:00:00.000Z',
       });
 
       expect(collection).toHaveBeenCalledWith({}, 'artifacts', 'test-app-id', 'users', 'owner-1', 'ai_evidence_events');
-      expect(addDoc).toHaveBeenCalledWith('collection-ref', event);
+      expect(addDoc).toHaveBeenCalledWith('collection-ref', expect.objectContaining({
+        ...event,
+        createdAt: expect.objectContaining({ __type: 'firestore-timestamp' }),
+        expiresAt: expect.objectContaining({ __type: 'firestore-timestamp' }),
+      }));
       expect(doc).toHaveBeenCalledWith({}, 'artifacts', 'test-app-id', 'users', 'owner-1', 'ai_evidence_daily', '2026-08-25');
-      expect(setDoc).toHaveBeenCalledWith('doc-ref', expect.objectContaining({
-        dayKey: '2026-08-25', eventCount: 1,
-      }), { merge: true });
+      expect(runTransaction).toHaveBeenCalledWith({}, expect.any(Function));
     });
 
     it('rejects non-primitive or URL-bearing event fields at the DAO boundary', async () => {
@@ -214,12 +305,35 @@ describe('firestoreDao', () => {
         expect(getDocs).toHaveBeenCalledTimes(2);
         expect(deleteDoc).toHaveBeenCalledTimes(3);
         expect(limit).toHaveBeenCalledWith(50);
-        expect(where).toHaveBeenCalledWith('expiresAt', '<=', '2026-07-26T12:00:00.000Z');
-        expect(where).toHaveBeenCalledWith('expiresAt', '<=', '2026-02-26T12:00:00.000Z');
+        expect(where).toHaveBeenCalledWith('expiresAt', '<=', expect.objectContaining({ __type: 'firestore-timestamp' }));
         expect(deleteDoc.mock.calls.flat().some(args => String(args[0]).includes('funds'))).toBe(false);
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it.each([
+      [29, '2026-08-25T12:00:00.000Z'],
+      [30, '2026-08-26T12:00:00.000Z'],
+      [31, '2026-08-27T12:00:00.000Z'],
+      [179, '2026-08-28T12:00:00.000Z'],
+      [180, '2026-08-29T12:00:00.000Z'],
+      [181, '2026-08-30T12:00:00.000Z'],
+    ])('uses expiresAt <= now at the %s-day retention boundary', async (ageDays, nowIso) => {
+      const { evidenceTelemetryDao } = await import('../services/firestoreDao');
+      const { getDocs, where, Timestamp } = await import('firebase/firestore');
+      vi.clearAllMocks();
+      getDocs.mockResolvedValue({ docs: [] });
+
+      await evidenceTelemetryDao.cleanupExpired(`owner-boundary-${ageDays}`, new Date(nowIso));
+
+      const cutoffValues = where.mock.calls.slice(-2).map(([, , cutoff]) => cutoff);
+      expect(cutoffValues).toHaveLength(2);
+      cutoffValues.forEach(cutoff => {
+        expect(cutoff).toEqual(expect.objectContaining({ __type: 'firestore-timestamp' }));
+        expect(cutoff.toDate().toISOString()).toBe(nowIso);
+      });
+      expect(Timestamp.fromDate).toHaveBeenCalled();
     });
   });
 });

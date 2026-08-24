@@ -110,8 +110,10 @@ service cloud.firestore {
           && request.resource.data.fallbackUsed is bool
           && request.resource.data.recovered is bool
           && request.resource.data.cancelled is bool
-          && request.resource.data.createdAt is string
-          && request.resource.data.expiresAt is string;
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.createdAt <= request.resource.data.expiresAt
+          && request.resource.data.expiresAt <= request.resource.data.createdAt + duration.value(30, 'd');
         allow update: if false;
         allow delete: if isOwner(userId);
       }
@@ -124,8 +126,12 @@ service cloud.firestore {
           && request.resource.data.dayKey is string
           && request.resource.data.eventCount is number
           && request.resource.data.eventCount >= 0
-          && request.resource.data.updatedAt is string
-          && request.resource.data.expiresAt is string;
+          && request.resource.data.dayKey == dayKey
+          && request.resource.data.dayKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt >= request.resource.data.updatedAt
+          && request.resource.data.expiresAt <= request.resource.data.updatedAt + duration.value(180, 'd');
         allow delete: if isOwner(userId);
       }
 

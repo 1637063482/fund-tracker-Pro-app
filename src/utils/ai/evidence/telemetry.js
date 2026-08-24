@@ -146,24 +146,29 @@ const reasonMatches = (reasonCode, pattern) => pattern.test(String(reasonCode ||
 export const classifyTelemetryEvent = event => {
   const status = String(event?.finalStatus || '').toUpperCase();
   const reasonCode = String(event?.reasonCode || '').toUpperCase();
-  const optionalUnreferenced = reasonMatches(reasonCode, /OPTIONAL(?:_[A-Z]+)?_UNREFERENCED|UNREFERENCED_OPTIONAL/);
+  const optionalUnreferenced = reasonCode === 'OPTIONAL_UNREFERENCED';
   const nonTradingSkip = status === 'SKIPPED'
     || reasonMatches(reasonCode, /NON[_-]?TRADING|OUTSIDE[_-]?TRADING|TRADING[_-]?WINDOW[_-]?CLOSED/);
   const providerFormatError = reasonMatches(reasonCode, /PROVIDER[_-]?FORMAT|FORMAT[_-]?ERROR/);
   const proxyError = reasonMatches(reasonCode, /PROXY[_-]?ERROR|PROXY[_-]?EXCEPTION/);
   const cancelled = Boolean(event?.cancelled) || status === 'CANCELLED' || reasonMatches(reasonCode, /CANCELLED|ABORT/);
   const disabled = status === 'DISABLED' || reasonMatches(reasonCode, /DISABLED|BLOCKED/);
-  const optional = String(event?.domain || '').toLowerCase() === 'optional' || optionalUnreferenced;
+  const optional = String(event?.domain || '').toLowerCase() === 'optional';
+  const optionalFailure = optional
+    && !optionalUnreferenced
+    && ['MISSING', 'ERROR'].includes(status);
   const core = !optional;
-  const excluded = cancelled || disabled || nonTradingSkip || optionalUnreferenced || providerFormatError || proxyError;
-  const coreEligible = core && !excluded;
+  const excluded = cancelled || disabled || nonTradingSkip || optionalUnreferenced;
+  // Untagged optional failures stay in the conservative SLO failure denominator;
+  // optional READY/MIXED results never create core success samples.
+  const coreEligible = !excluded && (core || optionalFailure);
   const readyMixed = coreEligible && ['READY', 'MIXED'].includes(status);
   const missingError = coreEligible && ['MISSING', 'ERROR'].includes(status);
   return {
     status, reasonCode, optional, optionalUnreferenced, nonTradingSkip,
-    providerFormatError, proxyError, cancelled, disabled, core, excluded,
+    providerFormatError, proxyError, optionalFailure, cancelled, disabled, core, excluded,
     coreEligible, readyMixed, missingError,
-    unexpectedFailure: missingError,
+    unexpectedFailure: missingError || optionalFailure,
   };
 };
 
@@ -276,7 +281,7 @@ export const buildEvidenceEvent = buildEvidenceTelemetryEvent;
 export const reduceEvidenceDaily = (events = [], { dayKey: requestedDayKey = null, expiresAt = null, now = new Date() } = {}) => {
   const list = Array.isArray(events) ? events : [];
   const inferredDayKey = requestedDayKey || list.map(item => String(item?.createdAt || '').slice(0, 10)).find(Boolean) || null;
-  const daily = emptyDaily(inferredDayKey, expiresAt || new Date(new Date(now).getTime() + DAILY_RETENTION_MS).toISOString());
+  const daily = emptyDaily(inferredDayKey, expiresAt);
   const durations = [];
   list.forEach(item => {
     const event = item && typeof item === 'object' ? item : {};
@@ -307,6 +312,9 @@ export const reduceEvidenceDaily = (events = [], { dayKey: requestedDayKey = nul
     if (event.createdAt && (!daily.updatedAt || String(event.createdAt) > daily.updatedAt)) daily.updatedAt = event.createdAt;
   });
   if (!daily.updatedAt) daily.updatedAt = toIso(now, 'updatedAt');
+  if (!daily.expiresAt) {
+    daily.expiresAt = new Date(new Date(daily.updatedAt).getTime() + DAILY_RETENTION_MS).toISOString();
+  }
   return finalizeDaily(daily, durations);
 };
 
@@ -333,12 +341,13 @@ export const reduceRollingSlo = (days = [], { windowSize = 20, now = new Date() 
     .sort((left, right) => left.dayKey.localeCompare(right.dayKey));
   const selected = validDays.slice(-Math.max(1, Number(windowSize) || 20));
   const aggregate = emptyDaily(null, null);
-  const durations = selected.flatMap(day => Array.isArray(day.events)
-    ? day.events
+  const eventLevelWindow = selected.every(day => Array.isArray(day.events));
+  const durations = eventLevelWindow
+    ? selected.flatMap(day => day.events
       .filter(event => !classifyTelemetryEvent(event).excluded)
       .map(event => Number(event?.durationMs))
-      .filter(value => Number.isFinite(value) && value >= 0)
-    : [day.aggregate?.durationMsP50, day.aggregate?.durationMsP95].filter(value => Number.isFinite(value)));
+      .filter(value => Number.isFinite(value) && value >= 0))
+    : [];
   selected.forEach(day => combineDaily(aggregate, day.aggregate || {}));
   finalizeDaily(aggregate, durations);
   const effectiveWindowSize = Math.max(1, Number(windowSize) || 20);

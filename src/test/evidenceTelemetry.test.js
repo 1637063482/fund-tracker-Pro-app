@@ -103,6 +103,80 @@ describe('privacy-safe evidence telemetry', () => {
     expect(daily.cancellationRate).toBe(0.125);
   });
 
+  it('counts provider and proxy errors as unexpected core failures while keeping optional-ready out of the core denominator', () => {
+    const daily = reduceEvidenceDaily([
+      event({ finalStatus: 'ERROR', reasonCode: 'PROVIDER_FORMAT_ERROR' }),
+      event({ finalStatus: 'ERROR', reasonCode: 'PROXY_ERROR' }),
+      event({ domain: 'optional', finalStatus: 'ERROR', reasonCode: 'OPTIONAL_SOURCE_ERROR' }),
+      event({ domain: 'optional', finalStatus: 'READY' }),
+      event({ domain: 'optional', finalStatus: 'MISSING', reasonCode: 'OPTIONAL_SOURCE_MISSING' }),
+      event({ domain: 'optional', finalStatus: 'MISSING', reasonCode: 'OPTIONAL_UNREFERENCED' }),
+    ], { dayKey: '2026-08-25' });
+
+    expect(daily).toMatchObject({
+      providerFormatErrorCount: 1,
+      proxyErrorCount: 1,
+      coreEligibleCount: 4,
+      coreMissingErrorCount: 4,
+      unexpectedFailureCount: 4,
+      optionalUnreferencedCount: 1,
+    });
+    expect(daily.coreReadyMixedCount).toBe(0);
+  });
+
+  it('does not claim exact daily percentiles from a summary-only rolling window', () => {
+    const result = reduceRollingSlo([{
+      dayKey: '2026-08-25',
+      isTradingDay: true,
+      aggregate: {
+        dayKey: '2026-08-25',
+        eventCount: 2,
+        coreEligibleCount: 2,
+        coreReadyMixedCount: 2,
+        coreMissingErrorCount: 0,
+        durationMsP50: 100,
+        durationMsP95: 200,
+      },
+    }], { windowSize: 1 });
+
+    expect(result.durationMsP50).toBeNull();
+    expect(result.durationMsP95).toBeNull();
+  });
+
+  it('does not combine event-level percentiles with summary-only days', () => {
+    const result = reduceRollingSlo([
+      {
+        dayKey: '2026-08-24',
+        isTradingDay: true,
+        events: [event({ createdAt: '2026-08-24T01:00:00.000Z', durationMs: 100 })],
+      },
+      {
+        dayKey: '2026-08-25',
+        isTradingDay: true,
+        aggregate: {
+          dayKey: '2026-08-25', eventCount: 1,
+          coreEligibleCount: 1, coreReadyMixedCount: 1,
+          durationMsP50: 200, durationMsP95: 200,
+        },
+      },
+    ], { windowSize: 2 });
+
+    expect(result.durationMsP50).toBeNull();
+    expect(result.durationMsP95).toBeNull();
+  });
+
+  it('derives the default daily expiry from the latest event timestamp', () => {
+    const daily = reduceEvidenceDaily([
+      event({ createdAt: '2026-08-25T01:00:00.000Z' }),
+    ], {
+      dayKey: '2026-08-25',
+      now: new Date('2026-08-25T04:00:00.000Z'),
+    });
+
+    expect(daily.updatedAt).toBe('2026-08-25T01:00:00.000Z');
+    expect(daily.expiresAt).toBe('2027-02-21T01:00:00.000Z');
+  });
+
   it('uses only supplied valid trading days and reports, without fabricating, the 20-day SLO window', () => {
     const days = Array.from({ length: 20 }, (_, index) => ({
       dayKey: `2026-08-${String(index + 1).padStart(2, '0')}`,

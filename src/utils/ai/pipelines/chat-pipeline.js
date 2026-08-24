@@ -96,6 +96,24 @@ const buildToolTelemetryEvent = (toolCall, record, ctx) => {
   };
 };
 
+const buildCancelledToolRecord = (toolCall, completedAt) => ({
+  toolName: toolCall?.name || 'unknown_tool',
+  status: 'CANCELLED',
+  safeError: 'USER_CANCELLED',
+  completedAt,
+  recovery: {
+    status: 'CANCELLED',
+    reasonCode: 'USER_CANCELLED',
+    source: 'tool_runtime',
+    recovered: false,
+    retried: false,
+    fallbackUsed: false,
+    cancelled: true,
+    attemptCount: 1,
+    attempts: [],
+  },
+});
+
 const queueToolTelemetry = (toolCall, record, ctx) => {
   if (!record) return;
   const writer = ctx.telemetryWriter || emitEvidenceTelemetry;
@@ -109,6 +127,18 @@ const queueToolTelemetry = (toolCall, record, ctx) => {
     });
   } catch (error) {
     debugLog(`[Evidence telemetry] skipped: ${String(error?.code || error?.name || 'WRITE_FAILED')}`);
+  }
+};
+
+const queueCancelledToolTelemetry = (toolCalls, channel, ctx) => {
+  const completedAt = new Date().toISOString();
+  // Cancellation telemetry is metadata-only and may still be persisted after
+  // the request signal is aborted; no tool result or pending action is created.
+  const cancellationCtx = { ...ctx, signal: null };
+  for (const toolCall of toolCalls) {
+    const record = channel.getRecord(toolCall.id)
+      || buildCancelledToolRecord(toolCall, completedAt);
+    queueToolTelemetry(toolCall, record, cancellationCtx);
   }
 };
 
@@ -420,9 +450,11 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     const channel = new ToolResultChannel({ signal: ctx.signal });
     try {
       if (toolCalls.length > 0) await ctx.toolRegistry.executeAll(toolCalls, handlerCtx, channel);
+      throwIfCancelled();
     } catch (error) {
       if (error?.name === 'AbortError' || ctx.signal?.aborted) {
         onStatus && onStatus({ type: 'termination', reason: 'CANCELLED', errorCode: 'AI_REQUEST_CANCELLED' });
+        queueCancelledToolTelemetry(rawToolCalls, channel, ctx);
       }
       throw error;
     }

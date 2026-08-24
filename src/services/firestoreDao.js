@@ -2,7 +2,7 @@
 // Centralizes all Firestore path building and CRUD operations
 import {
   collection, doc, setDoc, deleteDoc, onSnapshot, query, addDoc, getDocs, getDoc,
-  where, orderBy, limit,
+  where, orderBy, limit, runTransaction, Timestamp,
 } from 'firebase/firestore';
 import { db, appId } from '../config/firebase';
 import { buildConversationPatch } from '../utils/conversationMeta';
@@ -41,7 +41,6 @@ const TELEMETRY_DAILY_FIELDS = [
 ];
 const TELEMETRY_CLEANUP_BATCH_SIZE = 50;
 const cleanupClaims = new Map();
-const dailyMergeLocks = new Map();
 const TELEMETRY_DAILY_COUNTER_FIELDS = [
   'eventCount', 'readyCount', 'mixedCount', 'degradedCount', 'missingCount',
   'errorCount', 'disabledCount', 'cancelledCount', 'nonTradingSkipCount',
@@ -103,6 +102,23 @@ const toIso = value => {
   return date.toISOString();
 };
 
+const toFirestoreTimestamp = (value, code = 'TELEMETRY_TIMESTAMP_INVALID') => {
+  const date = value && typeof value.toDate === 'function'
+    ? value.toDate()
+    : value instanceof Date ? new Date(value.getTime()) : new Date(value);
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) throw new Error(code);
+  return Timestamp.fromDate(date);
+};
+
+const timestampMillis = value => {
+  if (value && typeof value.toDate === 'function') {
+    const date = value.toDate();
+    return date instanceof Date && !Number.isNaN(date.getTime()) ? date.getTime() : NaN;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? NaN : date.getTime();
+};
+
 const collectSnapshotDocs = snapshot => {
   if (Array.isArray(snapshot?.docs)) return snapshot.docs;
   const docs = [];
@@ -129,11 +145,16 @@ export const evidenceTelemetryDao = {
   async recordEvent(userId, event, eventId = null) {
     const owner = requireUserId(userId);
     const payload = validateTelemetryEventPayload(event);
+    const firestorePayload = {
+      ...payload,
+      createdAt: toFirestoreTimestamp(payload.createdAt),
+      expiresAt: toFirestoreTimestamp(payload.expiresAt),
+    };
     if (eventId) {
       if (!/^[A-Za-z0-9_-]{1,120}$/.test(eventId)) throw new Error('TELEMETRY_EVENT_ID_INVALID');
-      return setDoc(docRef(owner, TELEMETRY_EVENT_COLLECTION, eventId), payload);
+      return setDoc(docRef(owner, TELEMETRY_EVENT_COLLECTION, eventId), firestorePayload);
     }
-    return addDoc(colRef(owner, TELEMETRY_EVENT_COLLECTION), payload);
+    return addDoc(colRef(owner, TELEMETRY_EVENT_COLLECTION), firestorePayload);
   },
 
   async mergeDailyAggregate(userId, dayKey, aggregate) {
@@ -144,32 +165,52 @@ export const evidenceTelemetryDao = {
       throw new Error('TELEMETRY_DAY_KEY_INVALID');
     }
     const payload = legalTelemetryPayload(aggregate, TELEMETRY_DAILY_FIELDS, 'TELEMETRY_DAILY_INVALID');
-    const key = `${owner}:${dayKey}`;
-    const previous = dailyMergeLocks.get(key) || Promise.resolve();
-    const current = previous.catch(() => {}).then(async () => {
+    if (typeof payload.updatedAt !== 'string' || typeof payload.expiresAt !== 'string') {
+      throw new Error('TELEMETRY_DAILY_INVALID:timestamps');
+    }
+    const firestorePayload = {
+      ...payload,
+      updatedAt: toFirestoreTimestamp(payload.updatedAt),
+      expiresAt: toFirestoreTimestamp(payload.expiresAt),
+      // A daily delta has no event-level sample set; summary percentiles cannot
+      // be merged exactly without fabricating the last event as the whole day.
+      durationMsP50: null,
+      durationMsP95: null,
+    };
+    return runTransaction(db, async transaction => {
       const reference = docRef(owner, TELEMETRY_DAILY_COLLECTION, dayKey);
-      const currentSnap = await getDoc(reference);
+      const currentSnap = await transaction.get(reference);
       const existing = currentSnap?.exists?.() ? (currentSnap.data() || {}) : {};
-      const merged = { ...payload };
+      const merged = { ...firestorePayload };
       TELEMETRY_DAILY_COUNTER_FIELDS.forEach(field => {
-        if (Object.prototype.hasOwnProperty.call(payload, field) && Number.isFinite(Number(payload[field]))) {
+        if (Object.prototype.hasOwnProperty.call(firestorePayload, field) && Number.isFinite(Number(firestorePayload[field]))) {
           merged[field] = Number(existing[field] || 0) + Number(payload[field]);
         }
       });
+      const existingUpdatedAt = timestampMillis(existing.updatedAt);
+      const incomingUpdatedAt = timestampMillis(firestorePayload.updatedAt);
+      if (Number.isFinite(existingUpdatedAt) && existingUpdatedAt > incomingUpdatedAt) {
+        merged.updatedAt = existing.updatedAt;
+      }
+      const existingExpiresAt = timestampMillis(existing.expiresAt);
+      const incomingExpiresAt = timestampMillis(firestorePayload.expiresAt);
+      if (Number.isFinite(existingExpiresAt) && existingExpiresAt > incomingExpiresAt) {
+        merged.expiresAt = existing.expiresAt;
+      }
       if (merged.coreEligibleCount > 0) {
         merged.coreReadyMixedRate = merged.coreReadyMixedCount / merged.coreEligibleCount;
         merged.coreMissingErrorRate = merged.coreMissingErrorCount / merged.coreEligibleCount;
+      } else {
+        merged.coreReadyMixedRate = null;
+        merged.coreMissingErrorRate = null;
       }
-      if (merged.recoveryEligibleCount > 0) merged.recoverySuccessRate = merged.recoveredCount / merged.recoveryEligibleCount;
-      if (merged.eventCount > 0) merged.cancellationRate = merged.cancelledCount / merged.eventCount;
-      return setDoc(reference, merged, { merge: true });
+      merged.recoverySuccessRate = merged.recoveryEligibleCount > 0
+        ? merged.recoveredCount / merged.recoveryEligibleCount : null;
+      merged.cancellationRate = merged.eventCount > 0
+        ? merged.cancelledCount / merged.eventCount : null;
+      transaction.set(reference, merged, { merge: true });
+      return merged;
     });
-    dailyMergeLocks.set(key, current);
-    try {
-      return await current;
-    } finally {
-      if (dailyMergeLocks.get(key) === current) dailyMergeLocks.delete(key);
-    }
   },
 
   async cleanupExpired(userId, now = new Date()) {
@@ -180,11 +221,9 @@ export const evidenceTelemetryDao = {
     if (existing) return existing.then(result => ({ ...result, skipped: true }));
 
     const current = (async () => {
-      const nowMs = new Date(nowIso).getTime();
-      const eventCutoff = new Date(nowMs - (30 * 24 * 60 * 60 * 1000)).toISOString();
-      const dailyCutoff = new Date(nowMs - (180 * 24 * 60 * 60 * 1000)).toISOString();
-      const eventDeleted = await cleanupCollection(owner, TELEMETRY_EVENT_COLLECTION, eventCutoff);
-      const dailyDeleted = await cleanupCollection(owner, TELEMETRY_DAILY_COLLECTION, dailyCutoff);
+      const expirationCutoff = toFirestoreTimestamp(nowIso);
+      const eventDeleted = await cleanupCollection(owner, TELEMETRY_EVENT_COLLECTION, expirationCutoff);
+      const dailyDeleted = await cleanupCollection(owner, TELEMETRY_DAILY_COLLECTION, expirationCutoff);
       return { eventDeleted, dailyDeleted, skipped: false };
     })();
     cleanupClaims.set(key, current);

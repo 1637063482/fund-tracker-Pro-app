@@ -118,6 +118,39 @@ describe('chat pipeline termination', () => {
     expect(JSON.stringify(payload.event)).not.toContain('result:call-telemetry');
   });
 
+  it('emits metadata-only cancellation telemetry when a cancelled tool has no channel record', async () => {
+    const controller = new AbortController();
+    const adapter = createAdapter([toolResponse('call-cancel')]);
+    const telemetryWriter = vi.fn().mockResolvedValue({ persisted: true });
+    const ctx = {
+      ...createCtx(2),
+      signal: controller.signal,
+      firestoreContext: { db: {}, appId: 'test-app', userId: 'owner-1' },
+      telemetryWriter,
+    };
+    ctx.toolRegistry.executeAll = async () => {
+      controller.abort(new DOMException('cancelled', 'AbortError'));
+      throw new DOMException('cancelled', 'AbortError');
+    };
+
+    await expect(runChatPipeline(adapter, ctx)).rejects.toMatchObject({ name: 'AbortError' });
+
+    expect(telemetryWriter).toHaveBeenCalledOnce();
+    const payload = telemetryWriter.mock.calls[0][0];
+    expect(payload).toMatchObject({
+      firestoreContext: ctx.firestoreContext,
+      signal: null,
+      event: expect.objectContaining({
+        toolName: 'get_macro_data',
+        finalStatus: 'CANCELLED',
+        reasonCode: 'USER_CANCELLED',
+        cancelled: true,
+      }),
+    });
+    expect(payload.event).not.toHaveProperty('output');
+    expect(payload.event).not.toHaveProperty('pendingActions');
+  });
+
   it('marks MAX_TOOL_ROUNDS in returned text, UI status, and serialized request context', async () => {
     const adapter = createAdapter([toolResponse('call-1'), toolResponse('call-2')]);
     const statuses = [];

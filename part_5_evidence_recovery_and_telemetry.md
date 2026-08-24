@@ -185,6 +185,13 @@ rtk npm run build
 rtk git diff --check
 ```
 
+## 8.1. 2026-08-25 Part 5B 合同校准补丁
+
+- 保留边界：事件和日聚合都以持久化 `expiresAt` 判断清理。事件写入 DAO 时将 `createdAt`/`expiresAt` 转为 Firestore `Timestamp`，Rules 强制 `createdAt <= expiresAt <= createdAt + 30d`；日聚合写入 `updatedAt`/`expiresAt` 为 `Timestamp`，强制 `updatedAt <= expiresAt <= updatedAt + 180d`，并校验路径 `dayKey` 与字段一致及日期形状。清理器每用户每个 UTC 日最多一次、每集合每批最多 50 条，查询条件固定为 `expiresAt <= now`；29/30/31 与 179/180/181 日冻结时钟边界均由测试锁定。真实 Rules emulator 验证仍留 Part 7。
+- 并发聚合：日计数通过 Firestore transaction 读取并原子合并，移除仅限单进程的 merge lock，测试覆盖两个并发 delta 不丢计数。仅有日摘要时无法精确合并 P50/P95，因此持久化日摘要将两者置为 `null`；20 日 reducer 只有窗口内每个有效日都收到事件级样本才重算，摘要级或混合输入不再把最后事件冒充全天分位数。
+- SLO 分类：provider-format/proxy error 保留独立计数，同时核心 `ERROR/MISSING` 仍计入 unexpected failure；只有显式 `OPTIONAL_UNREFERENCED` 才排除。未标记的 optional `MISSING/ERROR` 保守进入失败分母并计入 unexpected failure，optional `READY/MIXED` 不进入核心成功分母。
+- 取消边界：工具执行在 channel 尚无记录时，pipeline 发送 `CANCELLED/USER_CANCELLED` metadata-only telemetry，并绕过已中止 signal 仅完成遥测写入；不创建 channel result、pending action 或错误正文。
+
 ## 9. 出口门
 
 - 重试、fallback、timeout 和 abort 行为有确定性测试。
