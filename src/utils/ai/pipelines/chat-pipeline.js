@@ -4,6 +4,7 @@ import { estimateTokens } from '../providers/shared';
 import { debugLog } from '../../debugLog';
 import { createToolBudget, getEffectiveToolLoopLimit } from '../tool-budget';
 import { createSystemEvidence } from '../evidence/tool-result';
+import { parseAnswerContract, repairAnswerContractOnce } from '../answer-contract';
 
 const TOOL_LABELS_MAP = {
   'get_realtime_fund_data': '📊 读取最新确认净值',
@@ -37,21 +38,6 @@ function _truncate(s, maxLen) {
   if (s.length <= maxLen) return s;
   return s.substring(0, maxLen) + '…';
 }
-
-const UNSAFE_TRADE_CONCLUSION_PATTERNS = [
-  /(?:市场风险许可|风险许可|许可结论)\s*[:：]?\s*(?:BLOCK|DEFENSIVE|NEUTRAL|OPPORTUNISTIC|TREND_ALLOWED)\b/i,
-  /许可结论[\s\S]{0,40}(?:允许|建议|可以)[\s\S]{0,24}(?:买入|卖出|申购|赎回|加仓|减仓)/i,
-  /(?:建议|允许|可以|计划|执行)?[\s\S]{0,12}(?:买入|卖出|申购|赎回|加仓|减仓)[\s\S]{0,24}(?:\d[\d,.]*\s*元|\d+(?:\.\d+)?\s*%)/i,
-  /(?:立即|直接|现在)[\s\S]{0,16}(?:买入|卖出|申购|赎回|加仓|减仓)[\s\S]{0,24}(?:\d[\d,.]*\s*元|\d+(?:\.\d+)?\s*%)/i,
-  /(?:买入|卖出|申购|赎回|加仓|减仓)[\s\S]{0,24}(?:\d[\d,.]*\s*元|仓位\s*\d+(?:\.\d+)?\s*%)[\s\S]{0,24}(?:立即|执行|确定)/i,
-];
-
-const MARKET_PERMISSION_CONCLUSION_PATTERNS = [
-  /(?:市场风险许可|风险许可|许可结论)\s*[:：]?\s*(?:BLOCK|DEFENSIVE|NEUTRAL|OPPORTUNISTIC|TREND_ALLOWED)\b/i,
-  /许可结论[\s\S]{0,40}(?:允许|建议|可以)[\s\S]{0,24}(?:买入|卖出|申购|赎回|加仓|减仓)/i,
-];
-
-const PRECISION_TRADE_CONCLUSION_PATTERNS = UNSAFE_TRADE_CONCLUSION_PATTERNS.slice(2);
 
 const WRITE_ACTION_TOOL_NAMES = new Set([
   'update_ledger',
@@ -145,28 +131,6 @@ const collectEvidenceIssues = (toolCalls, channel) => toolCalls.flatMap(toolCall
     entityRefs: collectEvidenceEntityRefs(item.data),
   }));
 });
-
-const sanitizeDependentUnsafeConclusions = (content, issues) => {
-  let blocked = false;
-  const lines = String(content || '').split('\n').map(line => {
-    const hasPermissionConclusion = MARKET_PERMISSION_CONCLUSION_PATTERNS.some(pattern => pattern.test(line));
-    const hasPrecisionTradeConclusion = PRECISION_TRADE_CONCLUSION_PATTERNS.some(pattern => pattern.test(line));
-    if (!hasPermissionConclusion && !hasPrecisionTradeConclusion) return line;
-
-    const blockingIssue = issues.some(issue => {
-      const declaredUses = issue.requiredFor?.length > 0
-        ? issue.requiredFor
-        : (OPTIONAL_CONTEXT_TOOL_NAMES.has(issue.toolName) ? [] : [...REQUIRED_EVIDENCE_USES]);
-      if (hasPermissionConclusion && declaredUses.includes('MARKET_PERMISSION')) return true;
-      if (!hasPrecisionTradeConclusion || !declaredUses.includes('PRECISION_TRADE')) return false;
-      return issue.entityRefs.length === 0 || issue.entityRefs.some(ref => line.includes(ref));
-    });
-    if (!blockingIssue) return line;
-    blocked = true;
-    return '【BLOCKED_EVIDENCE】已移除一条依赖非 READY 证据的精确交易或许可结论。';
-  });
-  return { blocked, text: lines.join('\n') };
-};
 
 const formatEvidenceIssues = issues => {
   if (issues.length === 0) return '';
@@ -310,7 +274,6 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
   let accumulatedContent = '';
   let roundNum = 0;
   let toolErrorSeen = false;
-  let incompleteEvidenceSeen = false;
   let forcedEvidenceIncompleteSeen = false;
   const evidenceIssues = [];
   const evidenceRecords = new Map();
@@ -429,7 +392,6 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
       const record = channel.getRecord(toolCall.id);
       if (!record) continue;
       const blocking = hasBlockingEvidence(toolCall, record);
-      if (blocking) incompleteEvidenceSeen = true;
       if (blocking && record.status === 'ERROR') toolErrorSeen = true;
     }
     const roundEvidenceIssues = collectEvidenceIssues(rawToolCalls, channel);
@@ -486,8 +448,22 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
   if (finalText) accumulatedContent += finalText;
   if (finalReasoning) accumulatedReasoning += finalReasoning;
 
-  const sanitizedConclusions = sanitizeDependentUnsafeConclusions(accumulatedContent, evidenceIssues);
-  accumulatedContent = sanitizedConclusions.text;
+  // Provider 正文是不可变用户输出；证据审计只能写入结构化合同，不能后置删除或打码。
+  const providerContract = typeof adapter.parseAnswerContract === 'function'
+    ? adapter.parseAnswerContract(data)
+    : data?.answerContract
+      || data?.contract
+      || data?.choices?.[0]?.message?.answerContract
+      || data?.candidates?.[0]?.content?.answerContract
+      || null;
+  const answerContract = providerContract && typeof providerContract === 'object'
+    ? repairAnswerContractOnce({
+      candidate: providerContract,
+      originalContract: providerContract,
+      originalContent: accumulatedContent,
+      attempt: Number(providerContract.repairAttempts) || 1,
+    })
+    : parseAnswerContract(accumulatedContent, accumulatedContent);
 
   let terminationReason = 'NORMAL_COMPLETION';
   if (stoppedOnToolCall) {
@@ -496,17 +472,17 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
       accumulatedContent.trim(),
       `【MAX_TOOL_ROUNDS】已达到 ${maxLoops} 轮工具调用上限，响应被安全终止，不能视为完整分析。`,
     ].filter(Boolean).join('\n\n');
-  } else if (toolErrorSeen && sanitizedConclusions.blocked) {
+  } else if (toolErrorSeen && forcedEvidenceIncompleteSeen) {
     terminationReason = 'TOOL_ERROR';
     accumulatedContent = [
       accumulatedContent.trim(),
-      '【TOOL_ERROR】至少一个工具执行失败；现有正文仅为部分结果，不能视为完整分析。',
+      '【TOOL_ERROR】至少一个工具执行失败；正文保留，相关主张与动作由结构化证据合同降级。',
     ].filter(Boolean).join('\n\n');
-  } else if (forcedEvidenceIncompleteSeen || (incompleteEvidenceSeen && sanitizedConclusions.blocked)) {
+  } else if (forcedEvidenceIncompleteSeen) {
     terminationReason = 'EVIDENCE_INCOMPLETE';
     accumulatedContent = [
       accumulatedContent.trim(),
-      '【EVIDENCE_INCOMPLETE】至少一个工具证据为 DEGRADED、STALE、MISSING 或 DISABLED；只能作条件式参考，不能视为完整分析或据此给出精确交易金额。',
+      '【EVIDENCE_INCOMPLETE】至少一个工具证据为 DEGRADED、STALE、MISSING 或 DISABLED；正文保留，相关主张与动作由结构化证据合同降级。',
     ].filter(Boolean).join('\n\n');
   } else if (!accumulatedContent.trim() && !accumulatedReasoning.trim()) {
     terminationReason = 'EMPTY_RESPONSE';
@@ -516,9 +492,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
   if (['TOOL_ERROR', 'EVIDENCE_INCOMPLETE'].includes(terminationReason)) {
     accumulatedContent = [
       accumulatedContent.trim(),
-      sanitizedConclusions.blocked
-        ? `${terminationReason}: dependent evidence is not READY; affected precise conclusions were removed.`
-        : '',
+      `${terminationReason}: dependent evidence is not READY; original content remains visible and affected claims/actions are audited separately.`,
       formatEvidenceIssues(evidenceIssues),
     ].filter(Boolean).join('\n\n');
   } else if (evidenceIssues.length > 0) {
@@ -568,6 +542,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     text: accumulatedContent,
     reasoning: accumulatedReasoning,
     pendingActions: safePendingActions,
+    answerContract,
     evidenceIssues,
     roundNum,
     terminationReason,

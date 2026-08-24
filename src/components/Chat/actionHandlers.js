@@ -7,6 +7,7 @@ import { chatWithPortfolioAI } from '../../utils/ai';
 import { buildMarketReviewDigest, classifySnapshotForArchive, getDailyMarketReviewId, NO_PREVIOUS_PERMISSION, normalizeMarketReview } from '../../utils/ai/market-policy';
 import { buildConversationPatch } from '../../utils/conversationMeta';
 import { buildOcrEvidenceContext } from '../../utils/ai/context-manager';
+import { evaluateActionGate } from '../../utils/ai/answer-contract';
 
 const createAbortError = reason => {
   if (reason?.name === 'AbortError') return reason;
@@ -37,6 +38,15 @@ const buildActionEvidenceAudit = action => ({
   evidenceTrace: sanitizeEvidenceTrace(action.evidenceTrace),
 });
 
+const assertActionEvidenceAllowed = action => {
+  const gate = evaluateActionGate(action);
+  if (gate.allowed) return;
+  const error = new Error(`ACTION_EVIDENCE_BLOCKED:${gate.reason}`);
+  error.code = 'ACTION_EVIDENCE_BLOCKED';
+  error.reason = gate.reason;
+  throw error;
+};
+
 // ---- 工具函数：更新消息列表中指定 action 的状态 ----
 function markActionStatus(messages, cardId, status) {
   return messages.map(m => {
@@ -47,15 +57,33 @@ function markActionStatus(messages, cardId, status) {
   });
 }
 
+const getReplyText = reply => (
+  typeof reply === 'string' ? reply : (reply?.text || '')
+);
+
+const getReplyAnswerContract = reply => (
+  typeof reply === 'object' && reply !== null ? (reply.answerContract || null) : null
+);
+
 function appendAiReply(prevMessages, reply) {
   const finalMessages = [...prevMessages];
   if (typeof reply === 'object' && reply.type === 'ACTION_REQUIRED') {
     const actionsWithStatus = reply.payload.map((act, idx) => ({
       ...act, cardId: `act_${Date.now()}_${idx}`, status: 'pending'
     }));
-    finalMessages.push({ role: 'assistant', content: reply.text, isAction: true, actions: actionsWithStatus });
+    finalMessages.push({
+      role: 'assistant',
+      content: reply.text,
+      answerContract: reply.answerContract || null,
+      isAction: true,
+      actions: actionsWithStatus,
+    });
   } else {
-    finalMessages.push({ role: 'assistant', content: reply });
+    finalMessages.push({
+      role: 'assistant',
+      content: getReplyText(reply),
+      ...(getReplyAnswerContract(reply) ? { answerContract: getReplyAnswerContract(reply) } : {}),
+    });
   }
   return finalMessages;
 }
@@ -120,6 +148,7 @@ export async function handleDataConfirmation({ action, formData, setMessages, se
 // ---- 2. 备忘录写入处理器 ----
 export async function handleMemoWrite({ action, user, signal }) {
   throwIfAborted(signal);
+  assertActionEvidenceAllowed(action);
   const memoRef = doc(db, 'artifacts', appId, 'users', user.uid, 'ai_memos', action.target);
   throwIfAborted(signal);
   await setDoc(memoRef, {
@@ -168,6 +197,7 @@ export async function handleFofDictWrite({ action, user, formData, signal }) {
 
 export async function handleTodoCRUD({ action, onAddTodo, onUpdateTodo, onDeleteTodo, signal }) {
   throwIfAborted(signal);
+  assertActionEvidenceAllowed(action);
   let mType = 'add';
   const cleanId = action.id ? String(action.id).replace(/[^a-zA-Z0-9_-]/g, '') : null;
 
@@ -223,6 +253,7 @@ export async function handleTodoCRUD({ action, onAddTodo, onUpdateTodo, onDelete
 // ---- 5. 记账/调仓处理器 ----
 export async function handleLedgerTransaction({ action, formData, user, settings, signal }) {
   throwIfAborted(signal);
+  assertActionEvidenceAllowed(action);
   const parsedAmount = Number(action.amount);
   const fundsRef = collection(db, 'artifacts', appId, 'users', user.uid, 'funds');
   const q = query(fundsRef, where('fundCode', '==', action.fundCode));
@@ -338,6 +369,7 @@ async function getLatestOfficialPermission(user, signal) {
 
 export async function handleScoreRecord({ action, user, signal }) {
   throwIfAborted(signal);
+  assertActionEvidenceAllowed(action);
   if (!user || !db) return;
   const safeDate = getDailyMarketReviewId(action.date || new Date().toISOString().split('T')[0]);
   if (action.reviewType === 'DEGRADED_ATTEMPT') {

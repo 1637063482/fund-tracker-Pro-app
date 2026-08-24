@@ -1,6 +1,6 @@
 # Part 3 — 完整回答、主张证据审计与动作安全门
 
-状态：`PLANNED`  
+状态：`GREEN_FOCUSED`  
 依赖：Part 2 出口门完成，证据域名称冻结  
 阻塞后继：Part 4 reasoning 持久化、Part 5 遥测、Part 7 验收  
 对应决策：Q1–Q8、Q12、Q14、Q17、Q22、Q26、Q32、Q34、Q41–Q43
@@ -83,7 +83,13 @@ src/test/chatPipelineTermination.test.js
 src/test/actionCancellationIntegration.test.js
 src/test/renderMarkdown.test.jsx
 src/test/portfolioChatRuntimeAcceptance.test.js
+src/utils/ai/context-router.js
+src/test/contextRoutingSemantics.test.js
+src/utils/ai/core.js
 ```
+
+> 计划自洽修正：Task 3.7 明确要求验证并可能最小修改通用/个性化路由边界，因此将 `context-router.js` 与其公共边界测试加入本阶段允许路径；除这两条路径外，本阶段仍严格限定在上述清单内。
+> 执行边界记录：Task 3.6 的结构化 claims 必须从 pipeline 经 `core.js` 传递给 PortfolioChat；若不修改该传输边界，组件只能收到字符串，无法消费结构化审计。故将 `core.js` 作为本阶段必要的最小路径补入，禁止扩展到其他核心模块。
 
 ## 6. TDD 实施步骤
 
@@ -210,3 +216,34 @@ feat(ai): add structured claim evidence contract
 fix(ai): preserve answers while gating persistence actions
 feat(chat): render claim evidence audit
 ```
+
+## 12. Part 3 实际执行记录（2026-08-24）
+
+本节记录本阶段真实执行的 RED/GREEN 证据；测试通过不等同于真实 Provider、浏览器、Firebase、Worker 或部署验收。
+
+| Task | RED（先测） | GREEN（最小实现后） |
+|---|---|---|
+| 3.1 Prompt 不确定性框架 | `systemPrompt.test.js` 首次因缺少“已知事实/数据盲区/If-Then/失效条件/下一步验证/序数置信等级”合同失败；补充数字概率禁令后再次收紧断言。 | `systemPrompt.test.js`：15/15；保留 Token 估算日志。 |
+| 3.2 answer contract validator | `answerContract.test.js` 首次因 `answer-contract.js` 不存在而失败。 | `answerContract.test.js`：8/8；结构化 evidenceRefs、claim 支持状态、动作来源主张和原文字节保持通过。 |
+| 3.3 schema-only repair | 修复测试首次把“新增 claims”误判为 `REPAIRED_ONCE`，暴露需要与原合同比较的边界。 | `answer-contract.js` 与 pipeline 集成；一次修复上限、内容改变/新增主张/重试回退均保留原文并清空动作；相关 contract + pipeline：43/43。 |
+| 3.4 完整正文不可变 | 旧 pipeline 测试确认原 `sanitizeDependentUnsafeConclusions` 会删除/改写正文，否定句金额场景先失败。 | 删除后置删行/打码职责；正文逐字可见，证据问题仅进入结构化审计/诊断；`chatPipelineTermination.test.js`：35/35。 |
+| 3.5 确定性动作门 | DATA_GAP memo/todo/ledger/review 四类 fixture 首次 4 项失败，旧逻辑未按结构化证据与动作来源拦截。 | `actionCancellationIntegration.test.js`：16/16；DATA_GAP 仅允许补证/条件式 MEMO/TODO，LEDGER 仅用户既成事实且需确认，正式复核与 `DEGRADED_ATTEMPT` 分离；结构化 `ANSWER` 在 OCR 回写路径保持原文与合同。 |
+| 3.6 回答状态与主张审计 | 结构化主张审计按钮不存在；PortfolioChat 公开运行时先只能得到字符串。 | `renderMarkdown.test.jsx`：4/4；PortfolioChat runtime：20/20；状态条不遮正文，审计默认折叠、键盘可用、触摸目标至少 44px，并通过 `core.js` 传输合同。 |
+| 3.7 通用/个性化路由边界 | 新增的个人市场请求边界测试对旧路由 3 项失败：含“我的组合/基金/持仓”仍会被轻量通用路由命中。 | `context-router.js` 仅增加明确个人对象/“怎么操作”的排除边界；通用市场问题不注入持仓且不因缺个人数据变成 evidence failure；`contextRoutingSemantics.test.js`：11/11。 |
+
+### 12.1 阶段出口门
+
+- 定向 7 文件串行 Vitest：109 passed。
+- 全量串行 Vitest：110 files，747 passed，1 skipped（748 tests）；仅有 jsdom `window.scrollTo` 未实现提示。
+- `npm run build`：通过；存在 Vite chunk size warning，不影响构建退出码。
+- `npm run build:worker`：通过。
+- `npm run lint:llm:regression`：通过（基线既有 4 files / 6 errors，未新增回归）。
+- `npm run lint:llm:diff`：通过（42 changed files，added-line errors=0）。
+- 相关文件 ESLint：代码规则执行结果仍包含既有债务：`PortfolioChat.jsx` 3 个 `no-unused-vars`，`renderMarkdown.jsx` 8 个 `no-useless-escape`、3 个 `no-unused-vars`、2 个 `react-refresh/only-export-components`；未在本阶段扩大范围修复，LLM regression/diff 已证明无新增规则错误。
+- `git diff --check`：通过。
+
+### 12.2 未验证与边界
+
+- 尚未进行真实 Gemini/DeepSeek/OpenAI/SiliconFlow Provider 端点联调。
+- 尚未进行登录态浏览器交互、真实 Firebase/Firestore 写入、Cloudflare Worker 生产部署或权限验收。
+- Part 4 的 reasoning 持久化不属于本阶段，不能以本阶段的回答合同传输声称已完成。

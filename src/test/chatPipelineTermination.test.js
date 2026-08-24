@@ -259,7 +259,7 @@ describe('chat pipeline termination', () => {
     expect(result.text).toContain('SOURCE_NO_COVERAGE');
   });
 
-  it('removes only the precise line that depends on a missing fund profile', async () => {
+  it('preserves the precise line that depends on a missing fund profile', async () => {
     const adapter = createAdapter([
       toolResponse('call-1'),
       finalResponse('近期市场维持震荡。\n007362 建议卖出 672 元。\n其余债券基金继续观察。'),
@@ -282,11 +282,57 @@ describe('chat pipeline termination', () => {
 
     const result = await runChatPipeline(adapter, ctx);
 
-    expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
+    expect(result.terminationReason).toBe('NORMAL_COMPLETION');
     expect(result.text).toContain('近期市场维持震荡');
     expect(result.text).toContain('其余债券基金继续观察');
-    expect(result.text).not.toContain('卖出 672 元');
+    expect(result.text).toContain('卖出 672 元');
     expect(result.text).toContain('SOURCE_NO_COVERAGE');
+    expect(result.answerContract.content).toContain('卖出 672 元');
+  });
+
+  it('preserves a negative amount sentence and never creates a buy action', async () => {
+    const providerText = '不建议买入1000元，当前只保留条件式观察。';
+    const adapter = createAdapter([toolResponse('call-1'), finalResponse(providerText)]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: 'get_market_historical_intraday', args: {} }]
+      : [];
+    const ctx = createCtx(2);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      channel.record(calls[0].id, 'market unavailable', [], calls[0].function.name, {
+        evidence: [createStructuredEvidence({
+          status: 'MISSING', source: 'fixture market', provenance: 'TEST',
+          fetchedAt: '2026-08-22T07:00:00.000Z', rawOrDerived: 'RAW',
+          reason: 'MARKET_UNAVAILABLE', data: null, evidenceType: 'TEXT',
+          qualityFlags: ['MARKET_UNAVAILABLE'], requiredFor: ['PRECISION_TRADE'],
+        })],
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.text).toContain(providerText);
+    expect(result.pendingActions).toEqual([]);
+    expect(result.answerContract.content).toBe(result.text.split('\n\n### ⚠️ 证据缺口')[0]);
+  });
+
+  it('falls back to the original content after a schema repair would change it', async () => {
+    const providerText = '完整正文必须原样保留。';
+    const adapter = createAdapter([{
+      kind: 'final',
+      text: providerText,
+      answerContract: {
+        content: '被格式修复器改写的正文',
+        claims: [],
+        proposedActions: [{ type: 'LEDGER', sourceClaimIds: ['missing-claim'] }],
+      },
+    }]);
+
+    const result = await runChatPipeline(adapter, createCtx(2));
+
+    expect(result.answerContract.content).toBe(providerText);
+    expect(result.answerContract.repairStatus).toBe('REJECTED_CONTENT_CHANGED');
+    expect(result.answerContract.proposedActions).toEqual([]);
+    expect(result.text).toContain(providerText);
   });
 
   it('blocks disallowed write tools at runtime in light market mode without failing the answer', async () => {
@@ -332,7 +378,7 @@ describe('chat pipeline termination', () => {
     ]);
   });
 
-  it('replaces provider trade amounts and permission conclusions when evidence is incomplete', async () => {
+  it('preserves provider trade amounts and permission conclusions when evidence is incomplete', async () => {
     const providerText = '许可结论：允许买入 12345 元，立即执行。';
     const adapter = createAdapter([
       { kind: 'tool', id: 'call-1', text: providerText },
@@ -355,13 +401,13 @@ describe('chat pipeline termination', () => {
 
     const result = await runChatPipeline(adapter, ctx);
 
-    expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
-    expect(result.text).not.toContain(providerText);
-    expect(result.text).not.toContain('12345');
+    expect(result.terminationReason).toBe('NORMAL_COMPLETION');
+    expect(result.text).toContain(providerText);
+    expect(result.text).toContain('12345');
     expect(result.pendingActions).toEqual([]);
   });
 
-  it('replaces an exact named market permission even when no amount is present', async () => {
+  it('preserves an exact named market permission even when no amount is present', async () => {
     const providerText = '市场风险许可：OPPORTUNISTIC；权益上限10%，允许新增风险。';
     const adapter = createAdapter([toolResponse('call-1'), finalResponse(providerText)]);
     adapter.extractToolCalls = data => data?.kind === 'tool'
@@ -381,14 +427,14 @@ describe('chat pipeline termination', () => {
 
     const result = await runChatPipeline(adapter, ctx);
 
-    expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
-    expect(result.text).not.toContain('OPPORTUNISTIC');
-    expect(result.text).not.toContain('10%');
+    expect(result.terminationReason).toBe('NORMAL_COMPLETION');
+    expect(result.text).toContain('OPPORTUNISTIC');
+    expect(result.text).toContain('10%');
     expect(result.text).toContain('证据缺口');
     expect(result.text).toContain('VALUATION_UNAVAILABLE');
   });
 
-  it('keeps a fail-closed tool error termination when evidence is incomplete', async () => {
+  it('preserves provider text when a tool errors', async () => {
     const providerText = '许可结论：允许买入 54321 元。';
     const adapter = createAdapter([
       { kind: 'tool', id: 'call-1', text: providerText },
@@ -404,8 +450,8 @@ describe('chat pipeline termination', () => {
 
     const result = await runChatPipeline(adapter, ctx);
 
-    expect(result.terminationReason).toBe('TOOL_ERROR');
-    expect(result.text).not.toContain(providerText);
+    expect(result.terminationReason).toBe('NORMAL_COMPLETION');
+    expect(result.text).toContain(providerText);
     expect(result.pendingActions).toEqual([]);
   });
 

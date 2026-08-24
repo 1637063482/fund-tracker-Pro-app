@@ -459,7 +459,54 @@ const CollapsibleEvidence = ({ title, children }) => {
   );
 };
 
-export function renderMarkdown(text) {
+const CollapsibleClaimAudit = ({ answerContract }) => {
+  const claims = Array.isArray(answerContract?.claims) ? answerContract.claims : [];
+  const [expanded, setExpanded] = useState(false);
+  if (claims.length === 0) return null;
+
+  return (
+    <div className="my-3 border border-indigo-200/70 dark:border-indigo-700/40 rounded-[0.875rem] overflow-hidden">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(value => !value)}
+        className="w-full min-h-[44px] flex items-center gap-2 px-4 py-2.5 bg-indigo-50/80 dark:bg-indigo-900/20 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 transition-colors text-left touch-target"
+      >
+        {expanded ? <ChevronDown size={16} className="text-indigo-500 shrink-0" /> : <ChevronRight size={16} className="text-indigo-500 shrink-0" />}
+        <span className="text-sm font-medium text-indigo-800 dark:text-indigo-300">主张证据审计（{claims.length}）</span>
+        <span className="text-[11px] text-indigo-500 dark:text-indigo-400 ml-auto">{expanded ? '点击收起' : '点击展开'}</span>
+      </button>
+      {expanded && (
+        <div className="p-4 text-sm text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-800/50 space-y-3">
+          {claims.map((claim, index) => (
+            <div key={claim.id || `claim-${index}`} className="rounded-lg border border-slate-200 dark:border-slate-700 p-3">
+              <div className="flex flex-wrap items-center gap-2 mb-1">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">{claim.id || `claim-${index + 1}`}</span>
+                <span className="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700">{claim.supportStatus || 'UNSUPPORTED'}</span>
+                <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300">不确定性：{claim.uncertainty || 'UNKNOWN'}</span>
+              </div>
+              {claim.text && <div className="mb-2">{claim.text}</div>}
+              {Array.isArray(claim.evidenceRefs) && claim.evidenceRefs.length > 0 && (
+                <div className="space-y-1">
+                  {claim.evidenceRefs.map((ref, refIndex) => (
+                    <div key={`${claim.id || index}-evidence-${refIndex}`} className="text-xs">
+                      证据域：{ref.domain || 'unknown'} · 状态：{ref.status || 'MISSING'} · callId：{ref.callId || 'MISSING'}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {Array.isArray(claim.invalidators) && claim.invalidators.length > 0 && (
+                <div className="text-xs text-rose-600 dark:text-rose-300 mt-2">失效条件：{claim.invalidators.join('；')}</div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export function renderMarkdown(text, answerContract = null) {
   if (!text || typeof text !== 'string') return null;
 
   // 保留 AI 思考过程 HTML
@@ -472,7 +519,8 @@ export function renderMarkdown(text) {
   }
 
   // AI 状态文字（"正在深度思考..."等）不需要渲染
-  if (mainText.trim().length < 20 && !thinkBlock) {
+  const hasContractClaims = Array.isArray(answerContract?.claims) && answerContract.claims.length > 0;
+  if (mainText.trim().length < 20 && !thinkBlock && !hasContractClaims) {
     return <p className="text-slate-400 dark:text-slate-500 italic text-sm">{mainText.trim()}</p>;
   }
 
@@ -569,6 +617,10 @@ export function renderMarkdown(text) {
       });
     }
   });
+
+  if (hasContractClaims) {
+    elements.push(<CollapsibleClaimAudit key="claim-audit" answerContract={answerContract} />);
+  }
 
   return <div className="markdown-body max-w-full overflow-x-auto custom-scrollbar">{elements}</div>;
 }

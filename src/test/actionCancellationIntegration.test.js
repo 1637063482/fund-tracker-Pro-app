@@ -28,6 +28,7 @@ import {
   handleScoreRecord,
   handleTodoCRUD,
 } from '../components/Chat/actionHandlers';
+import { chatWithPortfolioAI } from '../utils/ai';
 
 const makeAbortedSignal = () => {
   const controller = new AbortController();
@@ -39,6 +40,7 @@ const user = { uid: 'user-1' };
 
 beforeEach(() => {
   Object.values(firestoreSpies).forEach(spy => spy.mockClear());
+  chatWithPortfolioAI.mockReset();
   firestoreSpies.setDoc.mockResolvedValue(undefined);
   firestoreSpies.updateDoc.mockResolvedValue(undefined);
   firestoreSpies.getDoc.mockResolvedValue({ exists: () => false, data: () => ({}) });
@@ -160,6 +162,99 @@ describe('action cancellation', () => {
     }));
   });
 
+  it('blocks a DATA_GAP memo that smuggles a trade amount instead of a condition', async () => {
+    await expect(handleMemoWrite({
+      action: {
+        target: 'GLOBAL_MARKET',
+        targetName: '市场',
+        decisionType: 'GLOBAL_MACRO',
+        coreLogic: '建议买入1000元',
+        evidenceMode: 'DATA_GAP',
+        evidenceStatus: 'DEGRADED',
+        sourceClaimIds: ['claim-market'],
+      },
+      user,
+    })).rejects.toMatchObject({ code: 'ACTION_EVIDENCE_BLOCKED' });
+
+    expect(firestoreSpies.setDoc).not.toHaveBeenCalled();
+  });
+
+  it('allows only observe-only DATA_GAP todos and blocks trade amounts', async () => {
+    const onAddTodo = vi.fn();
+    await handleTodoCRUD({
+      action: {
+        manageType: 'add',
+        fundCode: '000001',
+        fundName: '测试基金',
+        tradeDirection: 'observe',
+        amount: null,
+        condition: '等待行情源恢复后补证',
+        evidenceMode: 'DATA_GAP',
+        evidenceStatus: 'DEGRADED',
+        sourceClaimIds: ['claim-market'],
+      },
+      onAddTodo,
+      onUpdateTodo: vi.fn(),
+      onDeleteTodo: vi.fn(),
+    });
+    expect(onAddTodo).toHaveBeenCalledOnce();
+
+    await expect(handleTodoCRUD({
+      action: {
+        manageType: 'add',
+        fundCode: '000001',
+        fundName: '测试基金',
+        tradeDirection: 'buy',
+        amount: 1000,
+        condition: '等待行情源恢复后补证',
+        evidenceMode: 'DATA_GAP',
+        evidenceStatus: 'DEGRADED',
+        sourceClaimIds: ['claim-market'],
+      },
+      onAddTodo,
+      onUpdateTodo: vi.fn(),
+      onDeleteTodo: vi.fn(),
+    })).rejects.toMatchObject({ code: 'ACTION_EVIDENCE_BLOCKED' });
+    expect(onAddTodo).toHaveBeenCalledOnce();
+  });
+
+  it('blocks inferred DATA_GAP ledger writes but permits a user-stated fact after confirmation', async () => {
+    await expect(handleLedgerTransaction({
+      action: {
+        fundCode: '000001', fundName: '测试基金', actionType: 'buy', amount: 1000,
+        evidenceMode: 'DATA_GAP', evidenceStatus: 'DEGRADED', sourceClaimIds: ['claim-buy'],
+      },
+      formData: {}, user, settings: {},
+    })).rejects.toMatchObject({ code: 'ACTION_EVIDENCE_BLOCKED' });
+    expect(firestoreSpies.getDocs).not.toHaveBeenCalled();
+
+    await handleLedgerTransaction({
+      action: {
+        fundCode: '000001', fundName: '测试基金', actionType: 'buy', amount: 1000,
+        evidenceMode: 'DATA_GAP', evidenceStatus: 'DEGRADED', sourceClaimIds: ['claim-buy'],
+        userStatedFact: true, factOrigin: 'USER_MESSAGE', requiresConfirmation: true,
+      },
+      formData: { date: '2026-08-22' }, user, settings: {},
+    });
+    expect(firestoreSpies.getDocs).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a DATA_GAP market review out of the official archive', async () => {
+    await expect(handleScoreRecord({
+      action: {
+        toolType: 'score_record',
+        date: '2026-08-22',
+        reviewType: 'CLOSE_OFFICIAL',
+        evidenceMode: 'DATA_GAP',
+        evidenceStatus: 'DEGRADED',
+        sourceClaimIds: ['claim-market'],
+      },
+      user,
+    })).rejects.toMatchObject({ code: 'ACTION_EVIDENCE_BLOCKED' });
+    expect(firestoreSpies.getDocs).not.toHaveBeenCalled();
+    expect(firestoreSpies.setDoc).not.toHaveBeenCalled();
+  });
+
   it('does not mark an action completed when cancellation happens after its write', async () => {
     const controller = new AbortController();
     firestoreSpies.setDoc.mockImplementationOnce(async () => {
@@ -196,5 +291,42 @@ describe('action cancellation', () => {
     expect(queuedUpdates).toHaveLength(2);
     expect(queuedUpdates[0](initial)).toEqual(initial);
     expect(queuedUpdates[1](initial)).toEqual(initial);
+  });
+
+  it('keeps structured ANSWER text and its contract when OCR analysis returns without actions', async () => {
+    chatWithPortfolioAI.mockResolvedValue({
+      type: 'ANSWER',
+      text: '完整回答：不建议买入1000元。',
+      answerContract: {
+        answerMode: 'SCENARIO_ONLY',
+        evidenceStatus: 'MIXED',
+        claims: [{ id: 'claim-1', supportStatus: 'UNSUPPORTED' }],
+      },
+    });
+    const queuedUpdates = [];
+    const setMessages = vi.fn(updater => queuedUpdates.push(updater));
+
+    await handleDataConfirmation({
+      action: { cardId: 'card-structured', fileName: 'evidence.txt', conversationId: 'conv-1' },
+      formData: { extractedText: '用户提供的证据文本' },
+      setMessages,
+      settings: {},
+      portfolioStats: {},
+      useWebSearch: false,
+      enableMacroRadar: false,
+      messages: [],
+      todos: [],
+      memos: [],
+      activeConvId: 'conv-1',
+      signal: new AbortController().signal,
+    });
+
+    const initial = [{ isAction: true, actions: [{ cardId: 'card-structured', status: 'pending' }] }];
+    const finalMessages = queuedUpdates[0](initial);
+    expect(finalMessages.at(-1)).toMatchObject({
+      role: 'assistant',
+      content: '完整回答：不建议买入1000元。',
+      answerContract: expect.objectContaining({ answerMode: 'SCENARIO_ONLY' }),
+    });
   });
 });

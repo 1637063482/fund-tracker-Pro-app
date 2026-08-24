@@ -30,6 +30,36 @@ const renderMemoText = (text) => {
   return renderMarkdown(text);
 };
 
+// 回答合同状态条：正文始终正常流式渲染，证据审计只作为独立的可见状态信息。
+export const AnswerContractStatus = ({ answerContract }) => {
+  if (!answerContract || typeof answerContract !== 'object') return null;
+  const claims = Array.isArray(answerContract.claims) ? answerContract.claims : [];
+  const unsupportedClaims = claims.filter(claim => claim?.supportStatus !== 'SUPPORTED').length;
+  const answerMode = answerContract.answerMode || 'GENERIC';
+  const evidenceStatus = answerContract.evidenceStatus || (claims.length > 0 ? 'UNSUPPORTED' : 'UNKNOWN');
+
+  return (
+    <div
+      role="status"
+      aria-label="回答模式与证据状态"
+      data-testid="answer-contract-status"
+      className="mb-3 flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-2 text-xs text-indigo-900 dark:border-indigo-900/50 dark:bg-indigo-950/30 dark:text-indigo-100"
+    >
+      <span>回答模式：{answerMode}</span>
+      <span>证据状态：{evidenceStatus}</span>
+      {claims.length > 0 && <span>未支持主张：{unsupportedClaims}/{claims.length}</span>}
+    </div>
+  );
+};
+
+const getReplyText = (reply) => (
+  typeof reply === 'string' ? reply : (reply?.text || '')
+);
+
+const getReplyAnswerContract = (reply) => (
+  typeof reply === 'object' && reply !== null ? (reply.answerContract || null) : null
+);
+
 // 消息时间格式化：今天显示"今天 HH:mm"，昨天显示"昨天 HH:mm"，更早显示"M月D日 HH:mm"
 const formatMessageTime = (timestamp) => {
   if (!timestamp) return '';
@@ -899,9 +929,21 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
             const otherActs = (reply.payload || []).filter(act => !['score_record', 'market_opportunity_record'].includes(act.toolType));
             await persistAutomaticMarketRecords(automaticActs, user).catch(err => console.error('市场复核自动记录存储失败:', err));
             const archiveActions = otherActs.map((act, idx) => ({ ...act, cardId: `act_${Date.now()}_${idx}`, status: 'pending' }));
-          replyMessages = [...newMessages, { role: 'assistant', content: reply.text || (otherActs.length > 0 ? '已为您生成操作卡片' : ''), isAction: otherActs.length > 0, ...(otherActs.length > 0 ? { actions: archiveActions } : {}), timestamp: new Date().toISOString() }];
+          replyMessages = [...newMessages, {
+            role: 'assistant',
+            content: getReplyText(reply) || (otherActs.length > 0 ? '已为您生成操作卡片' : ''),
+            ...(getReplyAnswerContract(reply) ? { answerContract: getReplyAnswerContract(reply) } : {}),
+            isAction: otherActs.length > 0,
+            ...(otherActs.length > 0 ? { actions: archiveActions } : {}),
+            timestamp: new Date().toISOString()
+          }];
           } else {
-            replyMessages = [...newMessages, { role: 'assistant', content: typeof reply === 'string' ? reply : String(reply || ''), timestamp: new Date().toISOString() }];
+            replyMessages = [...newMessages, {
+              role: 'assistant',
+              content: getReplyText(reply),
+              ...(getReplyAnswerContract(reply) ? { answerContract: getReplyAnswerContract(reply) } : {}),
+              timestamp: new Date().toISOString()
+            }];
           }
           persistConversation(requestConvId, replyMessages).catch(err => console.error('❌ 归档AI回复失败:', err));
         } catch (archiveErr) {
@@ -931,13 +973,19 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
           }));
           finalMessages = [...newMessages, {
               role: 'assistant',
-              content: reply.text || (otherActions.length > 0 ? `已为您生成以下操作卡片，请逐一核对：` : ''),
+              content: getReplyText(reply) || (otherActions.length > 0 ? `已为您生成以下操作卡片，请逐一核对：` : ''),
+              ...(getReplyAnswerContract(reply) ? { answerContract: getReplyAnswerContract(reply) } : {}),
               isAction: otherActions.length > 0,
               ...(otherActions.length > 0 ? { actions: actionsWithStatus } : {}),
               timestamp: new Date().toISOString()
           }];
       } else {
-          finalMessages = [...newMessages, { role: 'assistant', content: typeof reply === 'string' ? reply : String(reply || ''), timestamp: new Date().toISOString() }];
+          finalMessages = [...newMessages, {
+            role: 'assistant',
+            content: getReplyText(reply),
+            ...(getReplyAnswerContract(reply) ? { answerContract: getReplyAnswerContract(reply) } : {}),
+            timestamp: new Date().toISOString()
+          }];
       }
       setMessages(finalMessages);
 
@@ -1074,7 +1122,12 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
             {msg.role === 'user' ? <User size={14} /> : <Bot size={15} />}
           </div>
           <div className={`px-4 py-3 text-[15px] leading-relaxed min-w-0 overflow-x-auto custom-scrollbar ${msg.role === 'user' ? 'bg-blue-500 text-white rounded-[1.25rem] shadow-apple-sm' : 'bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60 rounded-[1.25rem] shadow-apple-sm'}`}>
-            {msg.role === 'user' ? msg.content : renderMarkdown(msg.content)}
+            {msg.role === 'user' ? msg.content : (
+              <>
+                <AnswerContractStatus answerContract={msg.answerContract} />
+                {renderMarkdown(msg.content, msg.answerContract)}
+              </>
+            )}
 
             {/* 🌟 核心：遍历 msg.actions 渲染多个卡片 */}
             {msg.isAction && msg.actions && msg.actions.map(action => (

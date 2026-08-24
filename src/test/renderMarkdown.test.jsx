@@ -46,4 +46,28 @@ describe('Markdown evidence diagnostics', () => {
 
     expect(screen.getByText(/MISSING_CPI/)).toBeInTheDocument();
   });
+
+  it('keeps the full answer visible and collapses the structured claim audit by default', () => {
+    const answerContract = {
+      claims: [{
+        id: 'claim-1',
+        text: '精确金额缺少可核验来源。',
+        supportStatus: 'UNSUPPORTED',
+        uncertainty: 'HIGH',
+        evidenceRefs: [{ callId: 'market-1', domain: 'market', status: 'MISSING' }],
+        invalidators: ['行情源恢复并完成复核'],
+      }],
+    };
+
+    render(<>{renderMarkdown('完整回答：不建议买入1000元。', answerContract)}</>);
+
+    expect(screen.getByText('完整回答：不建议买入1000元。')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /主张证据审计/ })).toBeInTheDocument();
+    expect(screen.queryByText(/行情源恢复并完成复核/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /主张证据审计/ }));
+
+    expect(screen.getByText(/MISSING/)).toBeInTheDocument();
+    expect(screen.getByText(/行情源恢复并完成复核/)).toBeInTheDocument();
+  });
 });

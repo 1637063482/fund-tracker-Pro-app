@@ -9,6 +9,25 @@ import { buildLatestStateWrapper } from '../utils/ai/prompts/wrapper';
 import { defineTools } from '../utils/ai/tools-definitions';
 
 describe('market review system prompt', () => {
+  it('requires uncertainty framework for degraded or missing evidence', () => {
+    const prompt = buildFullSystemPrompt();
+    const facts = prompt.indexOf('已知事实');
+    const blindSpots = prompt.indexOf('数据盲区');
+    const ifThen = prompt.indexOf('If-Then');
+    const invalidators = prompt.indexOf('失效条件');
+    const verifyNext = prompt.indexOf('下一步验证');
+    const confidence = prompt.indexOf('置信等级');
+
+    expect(facts).toBeGreaterThanOrEqual(0);
+    expect(blindSpots).toBeGreaterThan(facts);
+    expect(ifThen).toBeGreaterThan(blindSpots);
+    expect(invalidators).toBeGreaterThan(ifThen);
+    expect(verifyNext).toBeGreaterThan(invalidators);
+    expect(confidence).toBeGreaterThan(verifyNext);
+    expect(prompt).toContain('不得把 DATA_GAP 描述成 READY');
+    expect(prompt).toContain('不得输出数字概率');
+  });
+
   it('routes casual market outlook questions away from formal review writes', () => {
     const prompt = buildFullSystemPrompt();
 
@@ -153,5 +172,21 @@ describe('market review system prompt', () => {
 
     expect(wrapper).toContain('年化XIRR相对目标差: 2.00%');
     expect(wrapper).not.toMatch(/\bAlpha\b/);
+  });
+
+  it('injects dynamic answer-contract state into the latest wrapper', () => {
+    const wrapper = buildLatestStateWrapper('', '', {
+      totalProfit: 0,
+      alpha: 0,
+      deviationAmount: 0,
+      totalCurrentValue: 0,
+      overallXirr: 0,
+      overallSimpleReturn: 0,
+    }, {}, '', '', '', '请给出条件式分析');
+
+    expect(wrapper).toContain('ANSWER_CONTRACT');
+    expect(wrapper).toContain('claims');
+    expect(wrapper).toContain('evidenceRefs');
+    expect(wrapper).toContain('正文逐字保留');
   });
 });

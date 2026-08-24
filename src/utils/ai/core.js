@@ -111,7 +111,13 @@ export const chatWithPortfolioAI = async (
     testRuntimeDeps: import.meta.env.MODE === 'test' ? options.testRuntimeDeps : undefined,
   });
 
-  let { text: accumulatedContent, reasoning, pendingActions, roundNum } = pipelineResult;
+  let {
+    text: accumulatedContent,
+    reasoning,
+    pendingActions,
+    roundNum,
+    answerContract,
+  } = pipelineResult;
 
   if (!accumulatedContent) {
     accumulatedContent = pipelineResult.data?.choices?.[0]?.message?.content || '';
@@ -149,7 +155,23 @@ export const chatWithPortfolioAI = async (
   );
 
   if (pendingActions.length > 0) {
-    return { type: 'ACTION_REQUIRED', payload: pendingActions, text: accumulatedContent };
+    return {
+      type: 'ACTION_REQUIRED',
+      payload: pendingActions,
+      text: accumulatedContent,
+      answerContract,
+      evidenceIssues: pipelineResult.evidenceIssues,
+      terminationReason: pipelineResult.terminationReason,
+    };
+  }
+  if (answerContract?.claims?.length > 0 || answerContract?.proposedActions?.length > 0) {
+    return {
+      type: 'ANSWER',
+      text: accumulatedContent,
+      answerContract,
+      evidenceIssues: pipelineResult.evidenceIssues,
+      terminationReason: pipelineResult.terminationReason,
+    };
   }
   return accumulatedContent;
 };

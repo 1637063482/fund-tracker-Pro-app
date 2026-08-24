@@ -1,0 +1,307 @@
+// AI 回答合同：保留原文，并以结构化主张与证据引用决定动作是否可落地
+
+export const ANSWER_CONTRACT_SCHEMA_VERSION = 'answer.v1';
+
+export const COMPLETION_STATUSES = Object.freeze([
+  'COMPLETE', 'PARTIAL', 'EMPTY', 'TOOL_LIMIT', 'PROVIDER_ERROR',
+]);
+export const EVIDENCE_STATUSES = Object.freeze([
+  'READY', 'MIXED', 'DEGRADED', 'MISSING', 'UNSUPPORTED',
+]);
+export const ANSWER_MODES = Object.freeze(['GENERIC', 'PERSONALIZED', 'SCENARIO_ONLY']);
+export const ACTION_STATUSES = Object.freeze(['NONE', 'PROPOSED', 'BLOCKED', 'CONFIRMATION_REQUIRED']);
+export const CLAIM_KINDS = Object.freeze(['FACT', 'INFERENCE', 'SCENARIO', 'RECOMMENDATION']);
+export const SUPPORT_STATUSES = Object.freeze(['SUPPORTED', 'PARTIALLY_SUPPORTED', 'UNSUPPORTED']);
+export const UNCERTAINTY_LEVELS = Object.freeze(['LOW', 'MEDIUM', 'HIGH', 'UNKNOWN']);
+export const ACTION_TYPES = Object.freeze(['MEMO', 'TODO', 'LEDGER', 'REVIEW']);
+
+const hasValue = value => value !== null && value !== undefined && value !== '';
+const unique = values => [...new Set(values)];
+const asString = value => (typeof value === 'string' ? value : '');
+
+const normalizeEvidenceRef = input => {
+  if (typeof input === 'string') {
+    return { callId: input, domain: 'unknown', status: 'READY', required: true };
+  }
+  if (!input || typeof input !== 'object') {
+    return { callId: '', domain: 'unknown', status: 'MISSING', required: true };
+  }
+  return {
+    callId: asString(input.callId).trim(),
+    domain: asString(input.domain).trim() || 'unknown',
+    status: asString(input.status).trim().toUpperCase() || 'MISSING',
+    required: input.required !== false,
+    requiredFor: Array.isArray(input.requiredFor) ? unique(input.requiredFor.map(asString).filter(Boolean)) : [],
+    source: hasValue(input.source) ? input.source : null,
+    observedAt: hasValue(input.observedAt) ? input.observedAt : null,
+    reason: hasValue(input.reason) ? input.reason : null,
+  };
+};
+
+const isRequiredEvidence = ref => ref.required !== false
+  && !ref.requiredFor.some(value => ['OPTIONAL', 'OPTIONAL_CONTEXT'].includes(value));
+
+const auditClaim = (claim, index) => {
+  const id = asString(claim?.id).trim() || `claim-${index + 1}`;
+  const evidenceRefs = (Array.isArray(claim?.evidenceRefs) ? claim.evidenceRefs : [])
+    .map(normalizeEvidenceRef);
+  const auditErrors = [];
+  const requiredRefs = evidenceRefs.filter(isRequiredEvidence);
+
+  requiredRefs.forEach(ref => {
+    if (!ref.callId) auditErrors.push('EVIDENCE_CALL_ID_REQUIRED');
+    if (ref.status !== 'READY') auditErrors.push(`EVIDENCE_NOT_READY:${ref.status}`);
+  });
+
+  const readyRequired = requiredRefs.length > 0
+    && requiredRefs.every(ref => ref.callId && ref.status === 'READY');
+  const hasPartial = requiredRefs.some(ref => ref.callId && ref.status === 'READY')
+    && requiredRefs.some(ref => !ref.callId || ref.status !== 'READY');
+  const supportStatus = requiredRefs.length === 0
+    ? 'UNSUPPORTED'
+    : (readyRequired ? 'SUPPORTED' : (hasPartial ? 'PARTIALLY_SUPPORTED' : 'UNSUPPORTED'));
+
+  return {
+    id,
+    text: asString(claim?.text),
+    kind: CLAIM_KINDS.includes(claim?.kind) ? claim.kind : 'INFERENCE',
+    evidenceRefs,
+    supportStatus,
+    uncertainty: UNCERTAINTY_LEVELS.includes(claim?.uncertainty) ? claim.uncertainty : 'UNKNOWN',
+    conditions: Array.isArray(claim?.conditions) ? claim.conditions.map(asString).filter(Boolean) : [],
+    invalidators: Array.isArray(claim?.invalidators) ? claim.invalidators.map(asString).filter(Boolean) : [],
+    auditErrors: unique(auditErrors),
+  };
+};
+
+const normalizeAction = action => ({
+  ...action,
+  type: ACTION_TYPES.includes(action?.type) ? action.type : 'REVIEW',
+  sourceClaimIds: Array.isArray(action?.sourceClaimIds)
+    ? unique(action.sourceClaimIds.map(asString).map(value => value.trim()).filter(Boolean))
+    : [],
+  requiresConfirmation: true,
+});
+
+export const normalizeAnswerContract = (input = {}, fallbackContent = '') => {
+  const content = typeof input.content === 'string' ? input.content : fallbackContent;
+  const claims = (Array.isArray(input.claims) ? input.claims : []).map(auditClaim);
+  const proposedActions = (Array.isArray(input.proposedActions) ? input.proposedActions : [])
+    .map(normalizeAction);
+  return {
+    schemaVersion: ANSWER_CONTRACT_SCHEMA_VERSION,
+    content,
+    claims,
+    proposedActions,
+    completionStatus: COMPLETION_STATUSES.includes(input.completionStatus) ? input.completionStatus : 'COMPLETE',
+    evidenceStatus: EVIDENCE_STATUSES.includes(input.evidenceStatus) ? input.evidenceStatus : null,
+    answerMode: ANSWER_MODES.includes(input.answerMode) ? input.answerMode : 'GENERIC',
+    actionStatus: ACTION_STATUSES.includes(input.actionStatus) ? input.actionStatus : null,
+  };
+};
+
+export const auditAnswerContract = (input = {}, fallbackContent = '') => {
+  const normalized = normalizeAnswerContract(input, fallbackContent);
+  const claimIds = new Set(normalized.claims.map(claim => claim.id));
+  const claimAudit = normalized.claims.map(claim => ({
+    claimId: claim.id,
+    supportStatus: claim.supportStatus,
+    evidenceRefs: claim.evidenceRefs,
+    uncertainty: claim.uncertainty,
+    invalidators: claim.invalidators,
+    errors: claim.auditErrors,
+  }));
+  const actionAudit = [];
+  const acceptedActions = [];
+
+  normalized.proposedActions.forEach((action, index) => {
+    const missingIds = action.sourceClaimIds.filter(id => !claimIds.has(id));
+    if (action.sourceClaimIds.length === 0) {
+      actionAudit.push({ index, type: action.type, status: 'REJECTED', reason: 'ACTION_SOURCE_CLAIMS_REQUIRED' });
+      return;
+    }
+    if (missingIds.length > 0) {
+      actionAudit.push({ index, type: action.type, status: 'REJECTED', reason: 'ACTION_SOURCE_CLAIM_NOT_FOUND', missingIds });
+      return;
+    }
+    acceptedActions.push(action);
+    actionAudit.push({ index, type: action.type, status: 'ACCEPTED', sourceClaimIds: action.sourceClaimIds });
+  });
+
+  const statuses = normalized.claims.map(claim => claim.supportStatus);
+  const evidenceStatus = normalized.evidenceStatus || (
+    statuses.length === 0
+      ? 'UNSUPPORTED'
+      : (statuses.every(status => status === 'SUPPORTED')
+        ? 'READY'
+        : (statuses.some(status => status === 'SUPPORTED') ? 'MIXED' : 'UNSUPPORTED'))
+  );
+  const rejectedActions = actionAudit.some(item => item.status === 'REJECTED');
+  const actionStatus = acceptedActions.length === 0
+    ? (rejectedActions ? 'BLOCKED' : 'NONE')
+    : (acceptedActions.some(action => action.requiresConfirmation) ? 'CONFIRMATION_REQUIRED' : 'PROPOSED');
+
+  return {
+    ...normalized,
+    evidenceStatus,
+    actionStatus,
+    proposedActions: acceptedActions,
+    claimAudit,
+    actionAudit,
+    audit: { claimAudit, actionAudit },
+  };
+};
+
+export const parseAnswerContract = (input, fallbackContent = '') => {
+  if (input && typeof input === 'object' && !Array.isArray(input)) {
+    return auditAnswerContract(input, fallbackContent);
+  }
+  if (typeof input === 'string') {
+    try {
+      const parsed = JSON.parse(input);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return auditAnswerContract(parsed, fallbackContent);
+      }
+    } catch {
+      // Provider 普通文本不是合同 JSON，必须按原文返回。
+    }
+    return auditAnswerContract({ content: input }, fallbackContent);
+  }
+  return auditAnswerContract({ content: fallbackContent }, fallbackContent);
+};
+
+const enumProperty = values => ({ type: 'string', enum: [...values] });
+
+export const buildAnswerContractSchema = provider => {
+  const schema = {
+    type: 'object',
+    ...(provider === 'gemini' ? {} : { additionalProperties: false }),
+    required: ['content', 'claims', 'proposedActions'],
+    properties: {
+      content: { type: 'string' },
+      claims: {
+        type: 'array',
+        items: {
+          type: 'object',
+          ...(provider === 'gemini' ? {} : { additionalProperties: false }),
+          required: ['id', 'text', 'kind', 'evidenceRefs'],
+          properties: {
+            id: { type: 'string' },
+            text: { type: 'string' },
+            kind: enumProperty(CLAIM_KINDS),
+            evidenceRefs: {
+              type: 'array',
+              items: {
+                type: 'object',
+                ...(provider === 'gemini' ? {} : { additionalProperties: false }),
+                required: ['callId', 'domain', 'status'],
+                properties: {
+                  callId: { type: 'string' },
+                  domain: { type: 'string' },
+                  status: { type: 'string' },
+                  required: { type: 'boolean' },
+                },
+              },
+            },
+            supportStatus: enumProperty(SUPPORT_STATUSES),
+            uncertainty: enumProperty(UNCERTAINTY_LEVELS),
+            conditions: { type: 'array', items: { type: 'string' } },
+            invalidators: { type: 'array', items: { type: 'string' } },
+          },
+        },
+      },
+      proposedActions: {
+        type: 'array',
+        items: {
+          type: 'object',
+          ...(provider === 'gemini' ? {} : { additionalProperties: false }),
+          required: ['type', 'sourceClaimIds', 'requiresConfirmation'],
+          properties: {
+            type: enumProperty(ACTION_TYPES),
+            sourceClaimIds: { type: 'array', items: { type: 'string' } },
+            requiresConfirmation: { type: 'boolean' },
+          },
+        },
+      },
+      completionStatus: enumProperty(COMPLETION_STATUSES),
+      evidenceStatus: enumProperty(EVIDENCE_STATUSES),
+      answerMode: enumProperty(ANSWER_MODES),
+      actionStatus: enumProperty(ACTION_STATUSES),
+    },
+  };
+  return schema;
+};
+
+export const createUnsupportedFallback = content => auditAnswerContract({
+  content,
+  claims: [],
+  proposedActions: [],
+  evidenceStatus: 'UNSUPPORTED',
+  actionStatus: 'NONE',
+});
+
+const actionTypeOf = action => {
+  if (action?.toolType) return String(action.toolType).toUpperCase();
+  if (action?.reviewType) return 'SCORE_RECORD';
+  if (action?.manageType) return 'TODO';
+  if (action?.actionType && action?.fundCode) return 'LEDGER';
+  return String(action?.type || '').toUpperCase();
+};
+const containsTradeAmount = value => /(?:买入|卖出|申购|赎回|加仓|减仓)\s*[\d,.]+\s*(?:元|%)/i.test(String(value || ''));
+
+// 持久化前的确定性动作门：DATA_GAP 只能落观察、补证或用户已陈述的既成事实。
+export const evaluateActionGate = action => {
+  const evidenceMode = action?.evidenceMode;
+  const evidenceStatus = action?.evidenceStatus;
+  if (!evidenceMode && !evidenceStatus) return { allowed: true, reason: null };
+
+  const type = actionTypeOf(action);
+  if (evidenceStatus === 'UNSUPPORTED') {
+    return { allowed: false, reason: 'UNSUPPORTED_EVIDENCE' };
+  }
+  if (evidenceMode !== 'DATA_GAP') return { allowed: true, reason: null };
+
+  if (type === 'MEMO') {
+    const memoText = `${action.coreLogic || ''}\n${action.condition || ''}\n${action.conditions || ''}`;
+    if (!memoText.trim() || containsTradeAmount(memoText)) {
+      return { allowed: false, reason: 'DATA_GAP_MEMO_REQUIRES_CONDITION_ONLY' };
+    }
+    return { allowed: true, reason: null };
+  }
+  if (type === 'TODO') {
+    const isObserveOnly = action.tradeDirection === 'observe'
+      && action.amount == null
+      && action.tradeAmount == null
+      && action.targetAmount == null
+      && String(action.condition || '').trim().length > 0;
+    return isObserveOnly
+      ? { allowed: true, reason: null }
+      : { allowed: false, reason: 'DATA_GAP_TODO_OBSERVE_ONLY' };
+  }
+  if (type === 'LEDGER') {
+    const isUserFact = action.userStatedFact === true
+      && action.factOrigin === 'USER_MESSAGE'
+      && action.requiresConfirmation === true;
+    return isUserFact
+      ? { allowed: true, reason: null }
+      : { allowed: false, reason: 'DATA_GAP_LEDGER_REQUIRES_USER_FACT' };
+  }
+  if (type === 'SCORE_RECORD' || type === 'REVIEW') {
+    return action.reviewType === 'DEGRADED_ATTEMPT'
+      ? { allowed: true, reason: null }
+      : { allowed: false, reason: 'DATA_GAP_OFFICIAL_REVIEW_BLOCKED' };
+  }
+  return { allowed: false, reason: 'DATA_GAP_ACTION_TYPE_BLOCKED' };
+};
+
+export const repairAnswerContractOnce = ({ candidate, originalContract, originalContent, attempt = 1 }) => {
+  const fallback = createUnsupportedFallback(originalContent);
+  if (attempt > 1) return { ...fallback, repairStatus: 'REJECTED_RETRY_LIMIT' };
+  const repaired = auditAnswerContract(candidate, originalContent);
+  if (repaired.content !== originalContent) return { ...fallback, repairStatus: 'REJECTED_CONTENT_CHANGED' };
+  const originalClaimCount = Array.isArray(originalContract?.claims)
+    ? originalContract.claims.length
+    : (Array.isArray(candidate?.claims) ? candidate.claims.length : 0);
+  if (repaired.claims.length > originalClaimCount) return { ...fallback, repairStatus: 'REJECTED_CLAIMS_ADDED' };
+  return { ...repaired, repairStatus: 'REPAIRED_ONCE' };
+};

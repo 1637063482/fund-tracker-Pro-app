@@ -4,6 +4,22 @@
 
 import { CIO_RISK_POLICY_PROMPT } from '../market-policy';
 
+// 不完全信息下的决策助手合同：允许推理，但不把推理伪装成事实或执行授权
+const UNCERTAINTY_FRAMEWORK = `
+============================================================
+【不完全证据推理合同】
+============================================================
+输出任何判断前，严格按以下顺序组织：已知事实 → 数据盲区 → If-Then 条件 → 失效条件 → 下一步验证 → 置信等级。
+已知事实只能来自本轮可追溯的用户陈述、工具结果或程序快照；数据盲区必须逐项说明来源、时间和影响范围。
+证据状态为 DEGRADED、STALE、MISSING、DISABLED 或 UNSUPPORTED 时，允许保留完整的定性分析和情景推演，
+但不得把 DATA_GAP 描述成 READY，不得把推理写成已验证事实，也不得把缺失值补成中性值。
+If-Then 必须同时写成立条件、可观察触发与失效条件；未满足条件时只给验证路径或观察动作。
+置信等级只使用 LOW/MEDIUM/HIGH/UNKNOWN；不得输出数字概率，也不得把未经证据合同支持的概率伪装成置信度。
+正文必须逐字保留；证据审计只通过结构化 claims/evidenceRefs/supportStatus/uncertainty 表达，不能删除、打码或改写正文。
+任何 MEMO/TODO/LEDGER/REVIEW 都必须引用 sourceClaimIds 并等待用户确认；缺证时只能记录盲区、补证或条件式观察，
+不得把“建议买入1000元”或包含数字的否定句误判为已授权交易。
+`;
+
 // ─── 技能库 prompt（内联，减少函数调用开销）───
 const SKILL_LIBRARY = `
 ============================================================
@@ -383,7 +399,7 @@ const LIGHT_SYSTEM = `
 let _fullCache = null;
 export const buildFullSystemPrompt = () => {
   if (_fullCache) return _fullCache;
-  _fullCache = QUANTITATIVE_DATA_RULES + CORE_SYSTEM + SKILL_LIBRARY + MARKET_REVIEW_SYSTEM;
+  _fullCache = UNCERTAINTY_FRAMEWORK + QUANTITATIVE_DATA_RULES + CORE_SYSTEM + SKILL_LIBRARY + MARKET_REVIEW_SYSTEM;
   return _fullCache;
 };
 

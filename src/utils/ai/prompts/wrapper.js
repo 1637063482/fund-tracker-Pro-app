@@ -42,6 +42,11 @@ export const buildLatestStateWrapper = (
 ⚠️ 致命纪律：上方模型历史均为 MODEL_HISTORY_NOT_CURRENT_FACT；只能按下列证据类别和时效状态判断。
 现在真实物理时间：${fullDateTimeStr()}
 
+▸▸▸ ANSWER_CONTRACT：本轮回答的动态结构化状态 ▸▸▸
+输出 content 时必须正文逐字保留；claims、evidenceRefs、supportStatus、uncertainty、conditions 和 invalidators
+只用于审计支持关系。proposedActions 必须引用 sourceClaimIds，并且所有 MEMO/TODO/LEDGER/REVIEW 都需要用户确认。
+证据缺失时保留完整正文，使用 DATA_GAP 与 If-Then 条件描述盲区；禁止把 DATA_GAP 写成 READY，禁止后置删除或打码正文。
+
 ▸▸▸ MARKET_OBSERVATION：市场观测（必须遵守其 observedAt/effectiveAvailableAt/fetchedAt/staleAfter） ▸▸▸
 ${alertsText}
 ${marketStr}

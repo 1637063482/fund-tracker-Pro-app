@@ -1,8 +1,11 @@
 // 普通 PortfolioChat 运行时合同：公开入口到 provider、工具证据与终局文本
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { createElement } from 'react';
 
 // ---
 import { chatWithPortfolioAI } from '../utils/ai/core';
+import { AnswerContractStatus } from '../components/Chat/PortfolioChat';
 
 const MARKET_SNAPSHOT_TEXT = [
   '【STRUCTURED_MARKET_SNAPSHOT】',
@@ -145,6 +148,18 @@ const runProviderChat = async ({ providerCase, marketData = 'FETCH_NOW', runtime
 describe('PortfolioChat runtime acceptance', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it('shows answer mode and evidence status without replacing the full answer body', () => {
+    render(createElement(AnswerContractStatus, { answerContract: {
+      answerMode: 'SCENARIO_ONLY',
+      evidenceStatus: 'MIXED',
+      claims: [{ supportStatus: 'UNSUPPORTED' }],
+    } }));
+
+    expect(screen.getByRole('status', { name: '回答模式与证据状态' })).toHaveTextContent('回答模式：SCENARIO_ONLY');
+    expect(screen.getByRole('status', { name: '回答模式与证据状态' })).toHaveTextContent('证据状态：MIXED');
+    expect(screen.getByRole('status', { name: '回答模式与证据状态' })).toHaveTextContent('未支持主张：1/1');
+  });
+
   it('does not let a public caller override runtime dependencies', async () => {
     const trustedRuntimeDeps = createRuntimeDeps();
     const publicRuntimeDeps = {
@@ -238,6 +253,54 @@ describe('PortfolioChat runtime acceptance', () => {
       role: 'tool',
       tool_call_id: 'openai-call-1',
     }));
+  });
+
+  it('returns the structured answer contract through the public chat entry', async () => {
+    const runtimeDeps = createRuntimeDeps();
+    vi.stubGlobal('fetch', vi.fn(async (url, options) => {
+      if (String(url).includes('/chat/completions')) {
+        return providerResponse({
+          choices: [{ message: {
+            role: 'assistant',
+            content: '完整回答：不建议买入1000元。',
+            answerContract: {
+              content: '完整回答：不建议买入1000元。',
+              claims: [{
+                id: 'claim-1',
+                text: '当前证据只支持条件式观察。',
+                kind: 'RECOMMENDATION',
+                evidenceRefs: [{ callId: 'market-call-1', domain: 'market', status: 'MISSING' }],
+                invalidators: ['行情源恢复后重新复核'],
+              }],
+              proposedActions: [],
+            },
+          } }],
+        });
+      }
+      throw new Error(`unexpected external request: ${url}`);
+    }));
+
+    const result = await chatWithPortfolioAI(
+      { aiProvider: 'openai', openaiApiKey: 'fixture-key', openaiModel: 'fixture-model', maxToolLoops: 2 },
+      portfolioStats,
+      [],
+      '请给出条件式分析',
+      'FETCH_NOW',
+      false,
+      [],
+      [],
+      null,
+      null,
+      { testRuntimeDeps: runtimeDeps },
+    );
+
+    expect(result).toMatchObject({
+      type: 'ANSWER',
+      text: '完整回答：不建议买入1000元。',
+      answerContract: expect.objectContaining({
+        claims: [expect.objectContaining({ supportStatus: 'UNSUPPORTED' })],
+      }),
+    });
   });
 
   it('does not claim a READY radar injection when the prefetched market snapshot is missing', async () => {

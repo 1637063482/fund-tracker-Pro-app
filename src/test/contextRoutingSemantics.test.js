@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // ---
 import { orchestratorChat } from '../utils/ai/orchestrator';
 import { downsampleHistory } from '../utils/ai/context/history';
+import { isLightMarketOutlook } from '../utils/ai/context-router';
 import { buildFullSystemPrompt } from '../utils/ai/prompts/system';
 import { buildLatestStateWrapper } from '../utils/ai/prompts/wrapper';
 
@@ -189,7 +190,7 @@ describe('context routing semantics', () => {
     });
     vi.stubGlobal('fetch', fetchSpy);
 
-    await orchestratorChat({
+    const result = await orchestratorChat({
       settings: { aiProvider: 'openai', openaiApiKey: 'test-key', openaiModel: 'gpt-test' },
       portfolioStats: { ...stats, computedFundsWithMetrics: [{ fundCode: '000001', name: 'SENSITIVE_FUND_TABLE_MARKER' }] },
       chatHistory: [],
@@ -207,5 +208,14 @@ describe('context routing semantics', () => {
     expect(promptText).not.toContain('SENSITIVE_FUND_TABLE_MARKER');
     expect(promptText).not.toContain('SENSITIVE_TODO_MARKER');
     expect(promptText).not.toContain('SENSITIVE_MEMO_MARKER');
+    expect(result?.terminationReason).not.toBe('EVIDENCE_INCOMPLETE');
+  });
+
+  it.each([
+    '当前市场对我的组合影响如何',
+    '近期行情下我的基金怎么办',
+    '现在市场和我的持仓怎么操作',
+  ])('keeps an explicit personal market request out of the generic light route: %s', (message) => {
+    expect(isLightMarketOutlook(message)).toBe(false);
   });
 });
