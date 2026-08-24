@@ -215,3 +215,10 @@ feat(ai): record privacy-safe evidence metrics
 - 文档路径本次按任务要求更新；未读取、修改、测试、暂存或删除 `.local-backups/fundtracker-draft-backup-2026-08-18.json`。
 - 验证记录：全量串行 `src/test` 为 112 个文件、775 通过、1 跳过；`rtk npm run build` 成功（Vite 1877 modules）；本单元改动路径定向 ESLint 无问题。
 - 全仓 `rtk npm run lint` 仍受基线噪音阻塞（472 problems：465 errors、7 warnings，含仓库已有 `_patch-pchat.mjs`、android bundle、UI/legacy 文件错误）；未发现本单元定向 ESLint 新错误。
+
+### 2026-08-25 Unit 5A 超时信号修复记录
+
+- 根因：`runOneAttempt` 已创建单次 attempt 的派生 `AbortSignal`，但 I/O 上下文在 caller signal 存在时仍传入 caller signal；原 timeout 只让 `Promise.race` 返回，无法中止仍在运行的 runner/parser，可能与 retry/fallback 重叠。
+- RED：`evidenceRecovery.test.js` 改写 signal identity，并新增 timeout 后实际 signal 已 abort、前一 attempt 已 settle 且不与 retry/fallback 重叠、caller abort 立即传播且不发后续请求的断言；旧实现失败。
+- GREEN：runner 与 parser 统一收到当前 attempt 的派生 signal，caller signal 仅作为取消根和元数据；每次 attempt 只有一个 timeout timer，timeout 会等待 abort-aware operation settle 后才进入下一步，caller abort 立即退出并消费迟到 rejection；recovery 定向 8/8、取消/市场/管道定向 79/79 通过。
+- 回归与边界：全量串行 `src/test` 为 112 个文件、777 通过、1 跳过；本次未实施 telemetry/Part 6，未读取、修改、测试、暂存或删除 `.local-backups/fundtracker-draft-backup-2026-08-18.json`。

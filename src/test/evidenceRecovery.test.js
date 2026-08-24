@@ -68,15 +68,15 @@ describe('bounded evidence recovery', () => {
     ))).toBe(true);
   });
 
-  it('passes one caller AbortSignal through retry, fallback and parsing', async () => {
+  it('passes a distinct attempt signal to retry, fallback and parsing while retaining the caller signal as metadata', async () => {
     const controller = new AbortController();
-    const signals = [];
+    const calls = [];
     const primary = vi.fn(({ signal }) => {
-      signals.push(signal);
+      calls.push({ signal });
       throw new Error('primary unavailable');
     });
     const fallback = vi.fn(({ signal }) => {
-      signals.push(signal);
+      calls.push({ signal });
       return { value: 'ok', status: 'READY' };
     });
 
@@ -85,13 +85,16 @@ describe('bounded evidence recovery', () => {
       fallback: source('fallback', fallback),
       signal: controller.signal,
       parse: vi.fn(async (payload, { signal }) => {
-        signals.push(signal);
+        calls.push({ signal });
         return payload;
       }),
     });
 
-    expect(signals).toHaveLength(4);
-    expect(signals.every(signal => signal === controller.signal)).toBe(true);
+    expect(calls).toHaveLength(4);
+    expect(calls.every(({ signal }) => signal !== controller.signal)).toBe(true);
+    expect(calls[0].signal).not.toBe(calls[1].signal);
+    expect(calls[1].signal).not.toBe(calls[2].signal);
+    expect(calls[2].signal).toBe(calls[3].signal);
   });
 
   it('does not retry a successful primary and never runs more than one fallback', async () => {
@@ -119,24 +122,105 @@ describe('bounded evidence recovery', () => {
 
   it('uses an independent timeout per attempt while preserving the real final status', async () => {
     vi.useFakeTimers();
-    const primary = vi.fn(() => new Promise(() => {}));
-    const retry = primary;
+    const primary = vi.fn(({ signal }) => new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }));
     const fallback = vi.fn().mockResolvedValue({ value: 'fallback-value', status: 'READY' });
 
-    const pending = runBoundedRecovery({
-      primary: source('primary', primary),
-      fallback: source('fallback', fallback),
-      timeoutMs: 10,
-      parse: vi.fn(async payload => payload),
-    });
-    await vi.advanceTimersByTimeAsync(30);
+    try {
+      const pending = runBoundedRecovery({
+        primary: source('primary', primary),
+        fallback: source('fallback', fallback),
+        timeoutMs: 10,
+        parse: vi.fn(async payload => payload),
+      });
+      await vi.advanceTimersByTimeAsync(30);
 
-    await expect(pending).resolves.toMatchObject({
-      status: 'READY', source: 'fallback', fallbackUsed: true, attemptCount: 3,
-    });
-    expect(retry).toHaveBeenCalledTimes(2);
-    expect(fallback).toHaveBeenCalledOnce();
-    vi.useRealTimers();
+      await expect(pending).resolves.toMatchObject({
+        status: 'READY', source: 'fallback', fallbackUsed: true, attemptCount: 3,
+      });
+      expect(primary).toHaveBeenCalledTimes(2);
+      expect(fallback).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('aborts a timed-out primary attempt before starting retry or fallback', async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const active = new Set();
+    const activeAtStart = [];
+    const attempts = [];
+    const primary = vi.fn(({ signal, callerSignal }) => new Promise((resolve, reject) => {
+      const attempt = { signal, callerSignal, settled: false };
+      attempts.push(attempt);
+      activeAtStart.push(active.size);
+      active.add(attempt);
+      const settle = () => {
+        if (attempt.settled) return;
+        attempt.settled = true;
+        active.delete(attempt);
+        reject(signal.reason);
+      };
+      signal.addEventListener('abort', settle, { once: true });
+    }));
+    const fallback = vi.fn().mockResolvedValue({ value: 'fallback', status: 'READY' });
+
+    try {
+      const pending = runBoundedRecovery({
+        primary: source('primary', primary),
+        fallback: source('fallback', fallback),
+        signal: controller.signal,
+        timeoutMs: 10,
+      });
+      await vi.advanceTimersByTimeAsync(35);
+
+      await expect(pending).resolves.toMatchObject({
+        status: 'READY', source: 'fallback', fallbackUsed: true, attemptCount: 3,
+      });
+      expect(primary).toHaveBeenCalledTimes(2);
+      expect(fallback).toHaveBeenCalledOnce();
+      expect(activeAtStart).toEqual([0, 0]);
+      expect(attempts).toHaveLength(2);
+      expect(attempts.every(({ signal, callerSignal, settled }) => (
+        signal.aborted && settled && callerSignal === controller.signal
+      ))).toBe(true);
+      expect(attempts[0].signal).not.toBe(attempts[1].signal);
+      expect(active.size).toBe(0);
+    } finally {
+      controller.abort(new DOMException('cancelled', 'AbortError'));
+      vi.useRealTimers();
+    }
+  });
+
+  it('propagates caller abort immediately without starting retry or fallback', async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const primary = vi.fn(() => new Promise(() => {}));
+    const fallback = vi.fn();
+    let settled = false;
+
+    try {
+      const pending = runBoundedRecovery({
+        primary: source('primary', primary),
+        fallback: source('fallback', fallback),
+        signal: controller.signal,
+        timeoutMs: 1000,
+      });
+      pending.catch(() => { settled = true; });
+      controller.abort(new DOMException('cancelled', 'AbortError'));
+      for (let tick = 0; tick < 8; tick += 1) await Promise.resolve();
+
+      expect(settled).toBe(true);
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      expect(primary).toHaveBeenCalledOnce();
+      expect(fallback).not.toHaveBeenCalled();
+    } finally {
+      controller.abort(new DOMException('cancelled', 'AbortError'));
+      vi.runOnlyPendingTimers();
+      vi.useRealTimers();
+    }
   });
 
   it('aborts primary, retry, fallback and parsing without a provider-style error', async () => {

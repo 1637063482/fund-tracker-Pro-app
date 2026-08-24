@@ -87,6 +87,7 @@ export { RecoveryContractError };
 
 const createAbortError = reason => {
   if (reason?.name === 'AbortError') return reason;
+  if (reason?.name === 'TimeoutError' || reason?.code === 'RECOVERY_ATTEMPT_TIMEOUT') return reason;
   const error = new Error('Evidence recovery cancelled');
   error.name = 'AbortError';
   if (reason !== undefined) error.cause = reason;
@@ -133,6 +134,40 @@ const sourceRunner = source => {
   return source?.run || source?.execute || source?.request || source?.fetch;
 };
 
+const createAbortPromise = signal => {
+  let cleanup = () => {};
+  const promise = new Promise((_, reject) => {
+    const rejectOnAbort = () => reject(signal.reason || createAbortError());
+    if (signal.aborted) {
+      rejectOnAbort();
+      return;
+    }
+    signal.addEventListener('abort', rejectOnAbort, { once: true });
+    cleanup = () => signal.removeEventListener('abort', rejectOnAbort);
+  });
+  return { promise, cleanup };
+};
+
+const awaitAttemptOperation = async (operation, { signal, callerSignal }) => {
+  const operationPromise = Promise.resolve(operation);
+  // The operation may reject after caller cancellation wins the race. Keep a
+  // rejection handler attached so an abort-aware source cannot become unhandled.
+  operationPromise.catch(() => {});
+  const abort = createAbortPromise(signal);
+  try {
+    return await Promise.race([operationPromise, abort.promise]);
+  } catch (error) {
+    if (!signal.aborted) throw error;
+    if (callerSignal?.aborted) throw createAbortError(callerSignal.reason || error);
+    // A timeout may only advance recovery after the source has observed the
+    // derived abort signal and settled; otherwise retry/fallback would overlap.
+    await operationPromise.catch(() => {});
+    throw createAbortError(signal.reason || error);
+  } finally {
+    abort.cleanup();
+  }
+};
+
 const safeReason = error => String(error?.code || error?.name || 'SOURCE_FETCH_ERROR');
 
 const normalizeAttemptStatus = value => {
@@ -150,25 +185,26 @@ const runOneAttempt = async ({ source, phase, attempt, callerSignal, timeoutMs, 
   const attemptSignal = createAttemptSignal(callerSignal, timeoutMs);
   const startedAt = now();
   const context = {
-    signal: callerSignal || attemptSignal.signal,
+    signal: attemptSignal.signal,
     attemptSignal: attemptSignal.signal,
     callerSignal: callerSignal || null,
     source: sourceName(source),
     phase,
     attempt,
   };
-  let timerRace = null;
   try {
     const operation = Promise.resolve().then(() => run(context));
-    const timeoutPromise = new Promise((_, reject) => {
-      if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) return;
-      timerRace = setTimeout(() => reject(createTimeoutError()), timeoutMs);
+    const raw = await awaitAttemptOperation(operation, {
+      signal: attemptSignal.signal,
+      callerSignal,
     });
-    const raw = await (timerRace ? Promise.race([operation, timeoutPromise]) : operation);
     throwIfAborted(callerSignal);
     throwIfAborted(attemptSignal.signal);
     const parseOperation = Promise.resolve().then(() => parse(raw, context));
-    const parsed = await (timerRace ? Promise.race([parseOperation, timeoutPromise]) : parseOperation);
+    const parsed = await awaitAttemptOperation(parseOperation, {
+      signal: attemptSignal.signal,
+      callerSignal,
+    });
     throwIfAborted(callerSignal);
     throwIfAborted(attemptSignal.signal);
     const status = normalizeAttemptStatus(parsed);
@@ -187,7 +223,6 @@ const runOneAttempt = async ({ source, phase, attempt, callerSignal, timeoutMs, 
       },
     };
   } finally {
-    if (timerRace !== null) clearTimeout(timerRace);
     attemptSignal.cleanup();
   }
 };
