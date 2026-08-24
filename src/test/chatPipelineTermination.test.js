@@ -91,6 +91,33 @@ describe('chat pipeline termination', () => {
     expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'NORMAL_COMPLETION' });
   });
 
+  it('emits metadata-only telemetry at the tool-result boundary without passing args or output text', async () => {
+    const adapter = createAdapter([toolResponse('call-telemetry'), finalResponse('done')]);
+    const telemetryWriter = vi.fn().mockResolvedValue({ persisted: true });
+    const ctx = {
+      ...createCtx(2),
+      firestoreContext: { db: {}, appId: 'test-app', userId: 'owner-1' },
+      telemetryWriter,
+    };
+
+    await runChatPipeline(adapter, ctx);
+
+    expect(telemetryWriter).toHaveBeenCalledOnce();
+    const payload = telemetryWriter.mock.calls[0][0];
+    expect(payload).toMatchObject({
+      firestoreContext: ctx.firestoreContext,
+      event: expect.objectContaining({
+        route: 'full_review',
+        toolName: 'get_macro_data',
+        domain: 'optional',
+        finalStatus: 'READY',
+      }),
+    });
+    expect(payload.event).not.toHaveProperty('argsSummary');
+    expect(payload.event).not.toHaveProperty('output');
+    expect(JSON.stringify(payload.event)).not.toContain('result:call-telemetry');
+  });
+
   it('marks MAX_TOOL_ROUNDS in returned text, UI status, and serialized request context', async () => {
     const adapter = createAdapter([toolResponse('call-1'), toolResponse('call-2')]);
     const statuses = [];

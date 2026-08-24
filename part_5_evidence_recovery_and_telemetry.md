@@ -1,6 +1,6 @@
 # Part 5 — 有界证据恢复、SLO 与隐私安全遥测
 
-状态：`IN_PROGRESS`（Unit 5A：Task 5.1–5.3 已完成）  
+状态：`GREEN_FOCUSED`（仅代表本地验证；Unit 5A 与 Unit 5B 已完成，Part 7 外部验收仍未完成）  
 依赖：Part 4 出口门完成；Part 3 状态轴和 claim audit 已稳定  
 阻塞后继：Part 7 外部验收与运行观测  
 对应决策：Q15、Q23、Q24、Q33、Q34、Q42、Q43
@@ -222,3 +222,15 @@ feat(ai): record privacy-safe evidence metrics
 - RED：`evidenceRecovery.test.js` 改写 signal identity，并新增 timeout 后实际 signal 已 abort、前一 attempt 已 settle 且不与 retry/fallback 重叠、caller abort 立即传播且不发后续请求的断言；旧实现失败。
 - GREEN：runner 与 parser 统一收到当前 attempt 的派生 signal，caller signal 仅作为取消根和元数据；每次 attempt 只有一个 timeout timer，timeout 会等待 abort-aware operation settle 后才进入下一步，caller abort 立即退出并消费迟到 rejection；recovery 定向 8/8、取消/市场/管道定向 79/79 通过。
 - 回归与边界：全量串行 `src/test` 为 112 个文件、777 通过、1 跳过；本次未实施 telemetry/Part 6，未读取、修改、测试、暂存或删除 `.local-backups/fundtracker-draft-backup-2026-08-18.json`。
+
+## 13. 2026-08-25 Unit 5B 交付记录（Task 5.4–5.7）
+
+- 状态：`GREEN_FOCUSED`，只表示本地代码、Rules 文本契约和自动化测试通过；真实 Firestore Rules/Provider/部署观测仍留 Part 7。
+- RED：新增 `src/test/evidenceTelemetry.test.js` 后，`src/utils/ai/evidence/telemetry.js` 尚不存在，Vitest 首次失败为模块解析错误；DAO/Rules 与 pipeline seam 首次失败分别为 `evidenceTelemetryDao` 未导出、遥测集合规则缺失和 `telemetryWriter` 未调用。
+- GREEN：事件 builder 仅允许 `route/toolName/domain/finalStatus/reasonCode/source/durationMs/attemptCount/retried/fallbackUsed/recovered/cancelled/createdAt/expiresAt`；prompt、question、answer、reasoning、claim text、portfolio、amount、fund code、raw payload、URL query/key、memo、todo、argsSummary 和非原始值在 builder/DAO 边界拒绝。`source` 只保存规范化 ID。
+- 路径/合同映射：事件写入 `artifacts/{appId}/users/{uid}/ai_evidence_events/{eventId}`，日聚合写入 `artifacts/{appId}/users/{uid}/ai_evidence_daily/{dayKey}`；`firestoreDao` 集中构建上述路径，pipeline/tool-result 边界只传 metadata-only event，组件不直接写入。事件 `expiresAt` 为 30 天边界，日聚合为 180 天边界；清理器按 `expiresAt` 仅查询/删除这两个集合，每用户 UTC 日最多一次、每集合每批最多 50 条。
+- SLO reducer：只取显式提供的有效交易日，滚动窗口最多 20 日且不以自然日补零；准确排除 `cancelled`、`disabled`、非交易跳过、`optional-unreferenced`、provider 格式错误和代理异常。核心 `READY/MIXED` 与 `MISSING/ERROR` 门槛分别为 95%/2%；恢复率、P50/P95、取消率仅报告，不伪造门槛。
+- Fail-open：遥测写入失败只输出受控 code/name 日志，不阻塞正文；沿用 Part 5A recovery metadata 的 `attemptCount/retried/fallbackUsed/recovered/cancelled`，不写入 `argsSummary`。
+- 本 Unit 未读取、修改、测试、暂存或删除 `.local-backups`，未进入 Part 6；部署和真实 Firestore/Provider 验证由 Part 7 负责。
+- 验证记录：遥测定向 `7/7`；最新 DAO/Rules/pipeline 定向回归 `4 files / 61 passed`；前一轮 recovery/market/channel/routing 扩展回归 `10 files / 126 passed`；最终可行全量串行 `113 files / 790 passed / 1 skipped`（共 791 tests）。
+- 工具验证：changed-path ESLint `No issues found`；`rtk npm run build` 成功（Vite 1878 modules；仅已有大 chunk warning）；`rtk git diff --check` 成功（仅 CRLF 转换提示）。

@@ -18,4 +18,21 @@ describe('market review Firestore access', () => {
     expect(rules).toContain('match /chunks/{chunkId}');
     expect(rules).toContain('allow read, write: if isOwner(userId);');
   });
+
+  it('authorizes only owner-scoped evidence telemetry collections', () => {
+    expect(rules).toContain('match /ai_evidence_events/{eventId}');
+    expect(rules).toContain('match /ai_evidence_daily/{dayKey}');
+    expect(rules).toContain('allow read: if isOwner(userId)');
+    expect(rules).toContain('allow create: if isOwner(userId)');
+    expect(rules).toContain('allow delete: if isOwner(userId)');
+    expect(rules).toContain('allow update: if isOwner(userId)');
+  });
+
+  it('limits telemetry writes to legal metadata fields and retention boundaries', () => {
+    expect(rules).toContain("request.resource.data.keys().hasOnly(['route', 'toolName', 'domain', 'finalStatus', 'reasonCode', 'source', 'durationMs', 'attemptCount', 'retried', 'fallbackUsed', 'recovered', 'cancelled', 'createdAt', 'expiresAt'])");
+    expect(rules).toContain("request.resource.data.keys().hasOnly(['dayKey', 'eventCount', 'readyCount', 'mixedCount', 'degradedCount', 'missingCount', 'errorCount', 'disabledCount', 'cancelledCount', 'nonTradingSkipCount', 'optionalUnreferencedCount', 'providerFormatErrorCount', 'proxyErrorCount', 'coreEligibleCount', 'coreReadyMixedCount', 'coreMissingErrorCount', 'unexpectedFailureCount', 'recoveryEligibleCount', 'recoveredCount', 'retryCount', 'fallbackCount', 'durationMsP50', 'durationMsP95', 'coreReadyMixedRate', 'coreMissingErrorRate', 'recoverySuccessRate', 'cancellationRate', 'updatedAt', 'expiresAt'])");
+    expect(rules).toContain('request.resource.data.expiresAt is string');
+    expect(rules).toContain('request.resource.data.durationMs is number');
+    expect(rules).toContain('request.resource.data.attemptCount is number');
+  });
 });

@@ -4,6 +4,7 @@ import { estimateTokens } from '../providers/shared';
 import { debugLog } from '../../debugLog';
 import { createToolBudget, getEffectiveToolLoopLimit } from '../tool-budget';
 import { createSystemEvidence } from '../evidence/tool-result';
+import { emitEvidenceTelemetry, sanitizeTelemetryReason } from '../evidence/telemetry';
 import { parseAnswerContract, repairAnswerContractOnce } from '../answer-contract';
 
 const TOOL_LABELS_MAP = {
@@ -65,6 +66,51 @@ const LIGHT_MARKET_ALLOWED_TOOL_NAMES = new Set([
   'get_index_valuation',
   'get_recent_scores',
 ]);
+
+const getTelemetryDurationMs = record => {
+  const started = record?.startedAt ? new Date(record.startedAt).getTime() : NaN;
+  const completed = record?.completedAt ? new Date(record.completedAt).getTime() : NaN;
+  if (Number.isFinite(started) && Number.isFinite(completed)) return Math.max(0, completed - started);
+  const attempts = Array.isArray(record?.recovery?.attempts) ? record.recovery.attempts : [];
+  const summed = attempts.reduce((total, attempt) => total + (Number.isFinite(attempt?.durationMs) ? attempt.durationMs : 0), 0);
+  return Number.isFinite(summed) ? summed : 0;
+};
+
+const buildToolTelemetryEvent = (toolCall, record, ctx) => {
+  const evidence = Array.isArray(record?.evidence) ? record.evidence[0] : null;
+  const recovery = record?.recovery || {};
+  return {
+    route: ctx.requestMode === 'LIGHT_MARKET_OUTLOOK' ? 'light_market_outlook' : 'full_review',
+    toolName: record?.toolName || toolCall?.name || 'unknown_tool',
+    domain: OPTIONAL_CONTEXT_TOOL_NAMES.has(record?.toolName || toolCall?.name) ? 'optional' : 'core',
+    finalStatus: record?.status || 'ERROR',
+    reasonCode: sanitizeTelemetryReason(record?.safeError || recovery.reasonCode || evidence?.reason),
+    source: evidence?.source || recovery.source || 'tool_runtime',
+    durationMs: getTelemetryDurationMs(record),
+    attemptCount: Number.isInteger(recovery.attemptCount) && recovery.attemptCount > 0 ? recovery.attemptCount : 1,
+    retried: Boolean(recovery.retried),
+    fallbackUsed: Boolean(recovery.fallbackUsed),
+    recovered: Boolean(recovery.recovered),
+    cancelled: Boolean(recovery.cancelled),
+    createdAt: record?.completedAt || new Date().toISOString(),
+  };
+};
+
+const queueToolTelemetry = (toolCall, record, ctx) => {
+  if (!record) return;
+  const writer = ctx.telemetryWriter || emitEvidenceTelemetry;
+  try {
+    Promise.resolve(writer({
+      firestoreContext: ctx.firestoreContext,
+      event: buildToolTelemetryEvent(toolCall, record, ctx),
+      signal: ctx.signal,
+    })).catch(error => {
+      debugLog(`[Evidence telemetry] skipped: ${String(error?.code || error?.name || 'WRITE_FAILED')}`);
+    });
+  } catch (error) {
+    debugLog(`[Evidence telemetry] skipped: ${String(error?.code || error?.name || 'WRITE_FAILED')}`);
+  }
+};
 
 const createProviderRequestContext = ctx => {
   if (ctx.requestMode !== 'LIGHT_MARKET_OUTLOOK') return ctx;
@@ -412,6 +458,9 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     for (const toolCall of rawToolCalls) {
       const record = channel.getRecord(toolCall.id);
       if (record) evidenceRecords.set(toolCall.id, record);
+    }
+    for (const toolCall of rawToolCalls) {
+      queueToolTelemetry(toolCall, channel.getRecord(toolCall.id), ctx);
     }
 
     if (roundNum >= maxLoops) {

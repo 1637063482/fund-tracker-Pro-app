@@ -1,0 +1,209 @@
+// 隐私安全证据遥测事件、日聚合与滚动 SLO reducer 测试
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  buildEvidenceTelemetryEvent,
+  emitEvidenceTelemetry,
+  reduceEvidenceDaily,
+  reduceRollingSlo,
+} from '../utils/ai/evidence/telemetry';
+
+const event = (overrides = {}) => buildEvidenceTelemetryEvent({
+  route: 'chat',
+  toolName: 'get_market_snapshot',
+  domain: 'core',
+  finalStatus: 'READY',
+  reasonCode: null,
+  source: 'https://quotes.example.test/api/market',
+  durationMs: 100,
+  attemptCount: 1,
+  retried: false,
+  fallbackUsed: false,
+  recovered: false,
+  cancelled: false,
+  createdAt: '2026-08-25T01:00:00.000Z',
+  ...overrides,
+});
+
+describe('privacy-safe evidence telemetry', () => {
+  it('writes only the metadata allowlist and normalizes source without retaining URL query or key', () => {
+    const result = event();
+
+    expect(result).toMatchObject({
+      route: 'chat',
+      toolName: 'get_market_snapshot',
+      domain: 'core',
+      finalStatus: 'READY',
+      source: 'quotes_example_test',
+      durationMs: 100,
+      attemptCount: 1,
+      retried: false,
+      fallbackUsed: false,
+      recovered: false,
+      cancelled: false,
+      createdAt: '2026-08-25T01:00:00.000Z',
+    });
+    expect(result.expiresAt).toBe('2026-09-24T01:00:00.000Z');
+    expect(() => event({ expiresAt: '2026-09-25T01:00:00.000Z' })).toThrow(/TELEMETRY_/);
+    expect(Object.keys(result).sort()).toEqual([
+      'attemptCount', 'cancelled', 'createdAt', 'domain', 'durationMs',
+      'expiresAt', 'fallbackUsed', 'finalStatus', 'reasonCode', 'recovered',
+      'retried', 'route', 'source', 'toolName',
+    ].sort());
+    expect(JSON.stringify(result)).not.toContain('api_key');
+    expect(JSON.stringify(result)).not.toContain('https://');
+    expect(() => event({ source: 'https://quotes.example.test/api/market?api_key=never-store' }))
+      .toThrow(/TELEMETRY_/);
+    expect(() => event({ source: 'fund-019354-source' })).toThrow(/TELEMETRY_/);
+  });
+
+  it('rejects sensitive or unknown input instead of silently preserving it', () => {
+    const sensitiveFields = [
+      'prompt', 'question', 'answer', 'reasoning', 'claimText', 'portfolio',
+      'amount', 'fundCode', 'rawPayload', 'memo', 'todo', 'argsSummary',
+    ];
+
+    sensitiveFields.forEach(field => {
+      expect(() => event({ [field]: 'do-not-store' })).toThrow(/TELEMETRY_/);
+    });
+    expect(() => event({ reasonCode: 'claim text' })).toThrow(/TELEMETRY_/);
+    expect(() => event({ sourceUrl: 'https://quotes.example.test/?key=secret' }))
+      .toThrow(/TELEMETRY_/);
+  });
+
+  it('reduces daily metadata while excluding cancelled, disabled, non-trading and optional-unreferenced events', () => {
+    const daily = reduceEvidenceDaily([
+      event({ finalStatus: 'READY', durationMs: 50 }),
+      event({ finalStatus: 'MIXED', durationMs: 150 }),
+      event({ finalStatus: 'MISSING', reasonCode: 'SOURCE_MISSING', durationMs: 300 }),
+      event({ finalStatus: 'ERROR', reasonCode: 'SOURCE_ERROR', durationMs: 400 }),
+      event({ finalStatus: 'MISSING', domain: 'optional', reasonCode: 'OPTIONAL_UNREFERENCED' }),
+      event({ finalStatus: 'ERROR', reasonCode: 'NON_TRADING_SKIP' }),
+      event({ finalStatus: 'DISABLED', reasonCode: 'FEATURE_DISABLED' }),
+      event({ finalStatus: 'CANCELLED', cancelled: true, reasonCode: 'USER_CANCELLED' }),
+    ], { dayKey: '2026-08-25', expiresAt: '2027-02-21T00:00:00.000Z' });
+
+    expect(daily).toMatchObject({
+      dayKey: '2026-08-25',
+      eventCount: 8,
+      coreEligibleCount: 4,
+      coreReadyMixedCount: 2,
+      coreMissingErrorCount: 2,
+      unexpectedFailureCount: 2,
+      optionalUnreferencedCount: 1,
+      nonTradingSkipCount: 1,
+      disabledCount: 1,
+      cancelledCount: 1,
+      durationMsP50: 225,
+      durationMsP95: 400,
+    });
+    expect(daily.coreReadyMixedRate).toBe(0.5);
+    expect(daily.coreMissingErrorRate).toBe(0.5);
+    expect(daily.recoverySuccessRate).toBeNull();
+    expect(daily.cancellationRate).toBe(0.125);
+  });
+
+  it('uses only supplied valid trading days and reports, without fabricating, the 20-day SLO window', () => {
+    const days = Array.from({ length: 20 }, (_, index) => ({
+      dayKey: `2026-08-${String(index + 1).padStart(2, '0')}`,
+      isTradingDay: true,
+      events: [event({
+        createdAt: `2026-08-${String(index + 1).padStart(2, '0')}T01:00:00.000Z`,
+        durationMs: index + 1,
+        finalStatus: index === 19 ? 'MISSING' : 'READY',
+        reasonCode: index === 19 ? 'SOURCE_MISSING' : null,
+      })],
+    }));
+    days.splice(5, 0, {
+      dayKey: '2026-08-06-weekend',
+      isTradingDay: false,
+      events: [event({ finalStatus: 'ERROR', reasonCode: 'NON_TRADING_SKIP' })],
+    });
+
+    const result = reduceRollingSlo(days, { windowSize: 20 });
+
+    expect(result).toMatchObject({
+      windowSize: 20,
+      windowComplete: true,
+      tradingDayCount: 20,
+      dayKeys: expect.arrayContaining(['2026-08-01', '2026-08-20']),
+      coreEligibleCount: 20,
+      coreReadyMixedCount: 19,
+      coreMissingErrorCount: 1,
+      unexpectedFailureCount: 1,
+    });
+    expect(result.coreReadyMixedRate).toBe(0.95);
+    expect(result.coreMissingErrorRate).toBe(0.05);
+    expect(result.sloGate).toMatchObject({
+      readyMixedPass: true,
+      missingErrorPass: false,
+    });
+    expect(result.recoverySuccessRate).toBeNull();
+    expect(result.durationMsP50).toBeGreaterThan(0);
+    expect(result.durationMsP95).toBeGreaterThan(result.durationMsP50);
+  });
+
+  it('persists only the built event and daily delta through the owner-scoped DAO', async () => {
+    const dao = {
+      recordEvent: vi.fn().mockResolvedValue({ id: 'event-1' }),
+      mergeDailyAggregate: vi.fn().mockResolvedValue(undefined),
+      cleanupExpired: vi.fn().mockResolvedValue({ skipped: false }),
+    };
+    const result = await emitEvidenceTelemetry({
+      firestoreContext: { db: {}, appId: 'test-app', userId: 'owner-1' },
+      dao,
+      event: event({ reasonCode: 'SOURCE_TIMEOUT', retried: true, recovered: true }),
+      now: new Date('2026-08-25T02:00:00.000Z'),
+    });
+
+    expect(result).toMatchObject({ persisted: true, dayKey: '2026-08-25' });
+    expect(dao.recordEvent).toHaveBeenCalledWith('owner-1', expect.objectContaining({
+      reasonCode: 'SOURCE_TIMEOUT', recovered: true,
+    }));
+    expect(dao.recordEvent.mock.calls[0][1]).not.toHaveProperty('argsSummary');
+    expect(dao.mergeDailyAggregate).toHaveBeenCalledWith('owner-1', '2026-08-25', expect.objectContaining({
+      eventCount: 1, recoveredCount: 1,
+    }));
+    expect(dao.cleanupExpired).toHaveBeenCalledOnce();
+  });
+
+  it('fails open with a controlled code when telemetry persistence fails', async () => {
+    const warn = console.warn;
+    const calls = [];
+    console.warn = (...args) => calls.push(args);
+    try {
+      const result = await emitEvidenceTelemetry({
+        firestoreContext: { db: {}, appId: 'test-app', userId: 'owner-1' },
+        dao: {
+          recordEvent: vi.fn().mockRejectedValue(Object.assign(new Error('prompt must never log'), { code: 'PERMISSION_DENIED' })),
+          mergeDailyAggregate: vi.fn(),
+          cleanupExpired: vi.fn(),
+        },
+        event: event(),
+      });
+      expect(result).toMatchObject({ persisted: false, errorCode: 'PERMISSION_DENIED' });
+      expect(calls).toHaveLength(1);
+      expect(JSON.stringify(calls)).not.toContain('prompt must never log');
+    } finally {
+      console.warn = warn;
+    }
+  });
+
+  it('does not persist after caller cancellation', async () => {
+    const controller = new AbortController();
+    controller.abort(new DOMException('cancelled', 'AbortError'));
+    const dao = {
+      recordEvent: vi.fn(),
+      mergeDailyAggregate: vi.fn(),
+      cleanupExpired: vi.fn(),
+    };
+
+    await expect(emitEvidenceTelemetry({
+      firestoreContext: { db: {}, appId: 'test-app', userId: 'owner-1' },
+      dao,
+      event: event(),
+      signal: controller.signal,
+    })).resolves.toMatchObject({ persisted: false, skipped: true });
+    expect(dao.recordEvent).not.toHaveBeenCalled();
+  });
+});

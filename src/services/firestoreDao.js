@@ -1,6 +1,9 @@
 ﻿// Unified Firestore DAO Layer
 // Centralizes all Firestore path building and CRUD operations
-import { collection, doc, setDoc, deleteDoc, onSnapshot, query, addDoc, getDocs, getDoc } from 'firebase/firestore';
+import {
+  collection, doc, setDoc, deleteDoc, onSnapshot, query, addDoc, getDocs, getDoc,
+  where, orderBy, limit,
+} from 'firebase/firestore';
 import { db, appId } from '../config/firebase';
 import { buildConversationPatch } from '../utils/conversationMeta';
 
@@ -18,6 +21,184 @@ function colRef(userId, subcollection) {
 function docRef(userId, subcollection, docId) {
   return doc(db, ...buildPath(userId, subcollection, docId));
 }
+
+const TELEMETRY_EVENT_COLLECTION = 'ai_evidence_events';
+const TELEMETRY_DAILY_COLLECTION = 'ai_evidence_daily';
+const TELEMETRY_EVENT_FIELDS = [
+  'route', 'toolName', 'domain', 'finalStatus', 'reasonCode', 'source',
+  'durationMs', 'attemptCount', 'retried', 'fallbackUsed', 'recovered',
+  'cancelled', 'createdAt', 'expiresAt',
+];
+const TELEMETRY_DAILY_FIELDS = [
+  'dayKey', 'eventCount', 'readyCount', 'mixedCount', 'degradedCount',
+  'missingCount', 'errorCount', 'disabledCount', 'cancelledCount',
+  'nonTradingSkipCount', 'optionalUnreferencedCount', 'providerFormatErrorCount',
+  'proxyErrorCount', 'coreEligibleCount', 'coreReadyMixedCount',
+  'coreMissingErrorCount', 'unexpectedFailureCount', 'recoveryEligibleCount',
+  'recoveredCount', 'retryCount', 'fallbackCount', 'durationMsP50',
+  'durationMsP95', 'coreReadyMixedRate', 'coreMissingErrorRate',
+  'recoverySuccessRate', 'cancellationRate', 'updatedAt', 'expiresAt',
+];
+const TELEMETRY_CLEANUP_BATCH_SIZE = 50;
+const cleanupClaims = new Map();
+const dailyMergeLocks = new Map();
+const TELEMETRY_DAILY_COUNTER_FIELDS = [
+  'eventCount', 'readyCount', 'mixedCount', 'degradedCount', 'missingCount',
+  'errorCount', 'disabledCount', 'cancelledCount', 'nonTradingSkipCount',
+  'optionalUnreferencedCount', 'providerFormatErrorCount', 'proxyErrorCount',
+  'coreEligibleCount', 'coreReadyMixedCount', 'coreMissingErrorCount',
+  'unexpectedFailureCount', 'recoveryEligibleCount', 'recoveredCount',
+  'retryCount', 'fallbackCount',
+];
+
+const requireUserId = userId => {
+  if (typeof userId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(userId.trim())) {
+    throw new Error('FIRESTORE_OWNER_REQUIRED');
+  }
+  return userId.trim();
+};
+
+const legalTelemetryPayload = (payload, fields, code) => {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new Error(code);
+  }
+  const unknown = Object.keys(payload).filter(key => !fields.includes(key));
+  if (unknown.length > 0) throw new Error(`${code}:FIELD_NOT_ALLOWED:${unknown.join(',')}`);
+  if (Object.values(payload).some(value => value && typeof value === 'object')) {
+    throw new Error(`${code}:NON_PRIMITIVE_FIELD`);
+  }
+  return { ...payload };
+};
+
+const validateTelemetryEventPayload = payload => {
+  const event = legalTelemetryPayload(payload, TELEMETRY_EVENT_FIELDS, 'TELEMETRY_EVENT_INVALID');
+  const identifierFields = ['route', 'toolName', 'domain', 'source'];
+  identifierFields.forEach(field => {
+    if (typeof event[field] !== 'string' || !/^[a-z0-9][a-z0-9._:-]{0,95}$/i.test(event[field])) {
+      throw new Error(`TELEMETRY_EVENT_INVALID:${field}`);
+    }
+  });
+  if (/\b\d{6}\b/.test(event.source)) throw new Error('TELEMETRY_EVENT_INVALID:source');
+  if (!['READY', 'MIXED', 'DEGRADED', 'STALE', 'MISSING', 'ERROR', 'DISABLED', 'CANCELLED', 'SKIPPED'].includes(event.finalStatus)) {
+    throw new Error('TELEMETRY_EVENT_INVALID:finalStatus');
+  }
+  if (event.reasonCode != null && (typeof event.reasonCode !== 'string' || !/^[A-Z0-9][A-Z0-9._:-]{0,95}$/.test(event.reasonCode))) {
+    throw new Error('TELEMETRY_EVENT_INVALID:reasonCode');
+  }
+  if (!Number.isFinite(event.durationMs) || event.durationMs < 0 || !Number.isInteger(event.attemptCount) || event.attemptCount < 1) {
+    throw new Error('TELEMETRY_EVENT_INVALID:metrics');
+  }
+  ['retried', 'fallbackUsed', 'recovered', 'cancelled'].forEach(field => {
+    if (typeof event[field] !== 'boolean') throw new Error(`TELEMETRY_EVENT_INVALID:${field}`);
+  });
+  if (typeof event.createdAt !== 'string' || typeof event.expiresAt !== 'string') {
+    throw new Error('TELEMETRY_EVENT_INVALID:timestamps');
+  }
+  return event;
+};
+
+const toIso = value => {
+  const date = value instanceof Date ? new Date(value.getTime()) : new Date(value);
+  if (Number.isNaN(date.getTime())) throw new Error('TELEMETRY_CLEANUP_TIME_INVALID');
+  return date.toISOString();
+};
+
+const collectSnapshotDocs = snapshot => {
+  if (Array.isArray(snapshot?.docs)) return snapshot.docs;
+  const docs = [];
+  snapshot?.forEach?.(item => docs.push(item));
+  return docs;
+};
+
+const cleanupCollection = async (userId, subcollection, cutoffIso) => {
+  const snapshot = await getDocs(query(
+    colRef(userId, subcollection),
+    where('expiresAt', '<=', cutoffIso),
+    orderBy('expiresAt', 'asc'),
+    limit(TELEMETRY_CLEANUP_BATCH_SIZE),
+  ));
+  const docs = collectSnapshotDocs(snapshot).slice(0, TELEMETRY_CLEANUP_BATCH_SIZE);
+  await Promise.all(docs.map(item => deleteDoc(docRef(userId, subcollection, item.id))));
+  return docs.length;
+};
+
+const cleanupDayKey = iso => iso.slice(0, 10);
+
+// Evidence telemetry DAO: all paths remain under artifacts/{appId}/users/{uid}.
+export const evidenceTelemetryDao = {
+  async recordEvent(userId, event, eventId = null) {
+    const owner = requireUserId(userId);
+    const payload = validateTelemetryEventPayload(event);
+    if (eventId) {
+      if (!/^[A-Za-z0-9_-]{1,120}$/.test(eventId)) throw new Error('TELEMETRY_EVENT_ID_INVALID');
+      return setDoc(docRef(owner, TELEMETRY_EVENT_COLLECTION, eventId), payload);
+    }
+    return addDoc(colRef(owner, TELEMETRY_EVENT_COLLECTION), payload);
+  },
+
+  async mergeDailyAggregate(userId, dayKey, aggregate) {
+    const owner = requireUserId(userId);
+    const parsedDay = new Date(`${dayKey}T00:00:00.000Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dayKey || ''))
+      || Number.isNaN(parsedDay.getTime()) || parsedDay.toISOString().slice(0, 10) !== dayKey) {
+      throw new Error('TELEMETRY_DAY_KEY_INVALID');
+    }
+    const payload = legalTelemetryPayload(aggregate, TELEMETRY_DAILY_FIELDS, 'TELEMETRY_DAILY_INVALID');
+    const key = `${owner}:${dayKey}`;
+    const previous = dailyMergeLocks.get(key) || Promise.resolve();
+    const current = previous.catch(() => {}).then(async () => {
+      const reference = docRef(owner, TELEMETRY_DAILY_COLLECTION, dayKey);
+      const currentSnap = await getDoc(reference);
+      const existing = currentSnap?.exists?.() ? (currentSnap.data() || {}) : {};
+      const merged = { ...payload };
+      TELEMETRY_DAILY_COUNTER_FIELDS.forEach(field => {
+        if (Object.prototype.hasOwnProperty.call(payload, field) && Number.isFinite(Number(payload[field]))) {
+          merged[field] = Number(existing[field] || 0) + Number(payload[field]);
+        }
+      });
+      if (merged.coreEligibleCount > 0) {
+        merged.coreReadyMixedRate = merged.coreReadyMixedCount / merged.coreEligibleCount;
+        merged.coreMissingErrorRate = merged.coreMissingErrorCount / merged.coreEligibleCount;
+      }
+      if (merged.recoveryEligibleCount > 0) merged.recoverySuccessRate = merged.recoveredCount / merged.recoveryEligibleCount;
+      if (merged.eventCount > 0) merged.cancellationRate = merged.cancelledCount / merged.eventCount;
+      return setDoc(reference, merged, { merge: true });
+    });
+    dailyMergeLocks.set(key, current);
+    try {
+      return await current;
+    } finally {
+      if (dailyMergeLocks.get(key) === current) dailyMergeLocks.delete(key);
+    }
+  },
+
+  async cleanupExpired(userId, now = new Date()) {
+    const owner = requireUserId(userId);
+    const nowIso = toIso(now);
+    const key = `${owner}:${cleanupDayKey(nowIso)}`;
+    const existing = cleanupClaims.get(key);
+    if (existing) return existing.then(result => ({ ...result, skipped: true }));
+
+    const current = (async () => {
+      const nowMs = new Date(nowIso).getTime();
+      const eventCutoff = new Date(nowMs - (30 * 24 * 60 * 60 * 1000)).toISOString();
+      const dailyCutoff = new Date(nowMs - (180 * 24 * 60 * 60 * 1000)).toISOString();
+      const eventDeleted = await cleanupCollection(owner, TELEMETRY_EVENT_COLLECTION, eventCutoff);
+      const dailyDeleted = await cleanupCollection(owner, TELEMETRY_DAILY_COLLECTION, dailyCutoff);
+      return { eventDeleted, dailyDeleted, skipped: false };
+    })();
+    cleanupClaims.set(key, current);
+    try {
+      return await current;
+    } catch (error) {
+      cleanupClaims.delete(key);
+      throw error;
+    }
+  },
+};
+
+export const aiEvidenceEventsDao = evidenceTelemetryDao;
+export const aiEvidenceDailyDao = evidenceTelemetryDao;
 
 // ===== Funds DAO =====
 export const fundsDao = {
