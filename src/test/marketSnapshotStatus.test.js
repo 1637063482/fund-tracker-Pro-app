@@ -10,8 +10,10 @@ import {
   deriveQuantitativeSnapshotStatus,
   fetchMacroSnapshot,
   formatQuantitativeSnapshot,
+  readArchiveTurnoverFeatures,
 } from '../utils/ai/market-snapshot';
 import { HANDLER_MAP } from '../utils/ai/tools/handlers';
+import { getPreviousTradingDayKeys } from '../utils/holidayCalendar';
 
 describe('market snapshot status and time contracts', () => {
   const createArchiveTurnoverRecord = (dayKey, value, overrides = {}) => ({
@@ -38,6 +40,18 @@ describe('market snapshot status and time contracts', () => {
     eligibleRecords: records,
     excludedSummary: [],
   });
+
+  const priorTwentyDayKeys = [
+    '2026-08-13', '2026-08-12', '2026-08-11', '2026-08-10', '2026-08-07',
+    '2026-08-06', '2026-08-05', '2026-08-04', '2026-08-03', '2026-07-31',
+    '2026-07-30', '2026-07-29', '2026-07-28', '2026-07-27', '2026-07-24',
+    '2026-07-23', '2026-07-22', '2026-07-21', '2026-07-20', '2026-07-17',
+  ];
+
+  const createCompleteTwentyDayRecords = () => [
+    ...priorTwentyDayKeys.map(dayKey => createArchiveTurnoverRecord(dayKey, 1000)),
+    createArchiveTurnoverRecord('2026-08-14', 1200),
+  ];
 
   it('computes strict VR from today and five prior official-ready archive turnovers', () => {
     const records = [
@@ -133,6 +147,123 @@ describe('market snapshot status and time contracts', () => {
       average20Status: 'WARMING',
       average20AvailableCount: 5,
     });
+  });
+
+  it('keeps twenty-day value and status consistent when excluded records are unrelated', () => {
+    const result = buildTurnoverFeaturesFromArchiveHistory({
+      todayDayKey: '2026-08-14',
+      historyResult: {
+        ...createArchiveHistoryResult(createCompleteTwentyDayRecords()),
+        status: 'DEGRADED',
+        excludedSummary: [{ reasonCode: 'OFFICIAL_DEGRADED', count: 1 }],
+      },
+    });
+
+    expect(result).toMatchObject({
+      status: 'READY',
+      average20TurnoverYi: 1000,
+      average20Status: 'READY',
+      average20AvailableCount: 20,
+    });
+  });
+
+  it('keeps inputRefs limited to today and the actual contiguous prior window', () => {
+    const extraDay = createArchiveTurnoverRecord('2026-07-16', 999);
+    const duplicateExtraDay = createArchiveTurnoverRecord('2026-07-16', 998, {
+      recordId: 'turnover-2026-07-16-duplicate',
+    });
+    const result = buildTurnoverFeaturesFromArchiveHistory({
+      todayDayKey: '2026-08-14',
+      historyResult: {
+        ...createArchiveHistoryResult([
+          ...createCompleteTwentyDayRecords(),
+          extraDay,
+          duplicateExtraDay,
+        ]),
+        inputRefs: [
+          'archive:2026-07-16:turnover-2026-07-16',
+          'https://archive.example/2026-07-16',
+          'reader:excluded-gap',
+        ],
+      },
+    });
+
+    expect(result.status).toBe('READY');
+    expect(result.inputRefs).toEqual([
+      'archive:2026-08-14:turnover-2026-08-14',
+      ...priorTwentyDayKeys.map(dayKey => `archive:${dayKey}:turnover-${dayKey}`),
+    ]);
+    expect(result.inputRefs).not.toContain('reader:excluded-gap');
+    expect(result.inputRefs).not.toContain('https://archive.example/2026-07-16');
+  });
+
+  it('does not leak refs from a post-five-day gap while the twenty-day window warms', () => {
+    const result = buildTurnoverFeaturesFromArchiveHistory({
+      todayDayKey: '2026-08-14',
+      historyResult: {
+        ...createArchiveHistoryResult([
+          createArchiveTurnoverRecord('2026-08-07', 1000),
+          createArchiveTurnoverRecord('2026-08-10', 1000),
+          createArchiveTurnoverRecord('2026-08-11', 1000),
+          createArchiveTurnoverRecord('2026-08-12', 1000),
+          createArchiveTurnoverRecord('2026-08-13', 1000),
+          createArchiveTurnoverRecord('2026-08-14', 1200),
+          createArchiveTurnoverRecord('2026-08-05', 999),
+          createArchiveTurnoverRecord('2026-08-05', 998, { recordId: 'turnover-2026-08-05-duplicate' }),
+        ]),
+        inputRefs: ['archive:2026-08-05:turnover-2026-08-05', 'reader:gap'],
+      },
+    });
+
+    expect(result).toMatchObject({
+      status: 'READY',
+      average20TurnoverYi: null,
+      average20Status: 'WARMING',
+      average20AvailableCount: 5,
+      inputRefs: [
+        'archive:2026-08-14:turnover-2026-08-14',
+        'archive:2026-08-13:turnover-2026-08-13',
+        'archive:2026-08-12:turnover-2026-08-12',
+        'archive:2026-08-11:turnover-2026-08-11',
+        'archive:2026-08-10:turnover-2026-08-10',
+        'archive:2026-08-07:turnover-2026-08-07',
+      ],
+    });
+    expect(result.inputRefs).not.toContain('reader:gap');
+    expect(result.inputRefs).not.toContain('archive:2026-08-05:turnover-2026-08-05');
+  });
+
+  it('returns an explicit bounded failure when a resolver stops after an initial match', () => {
+    const resolver = vi.fn(dayKey => dayKey === '2026-08-13');
+
+    expect(getPreviousTradingDayKeys('2026-08-14', 20, resolver)).toEqual([]);
+    expect(resolver).toHaveBeenCalledTimes(160);
+  });
+
+  it('keeps archive reader errors out of snapshot and provider-facing text', async () => {
+    const sensitiveMessage = 'Authorization=Bearer secret-token';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const result = await readArchiveTurnoverFeatures({
+        firestoreContext: {
+          archiveStore: {
+            list: vi.fn().mockRejectedValue(new Error(sensitiveMessage)),
+          },
+          appId: 'fund-tracker',
+          userId: 'owner-user',
+        },
+        todayDayKey: '2026-08-14',
+        asOf: '2026-08-14T12:00:00.000Z',
+        todayTurnoverYi: 1200,
+      });
+
+      expect(result).toMatchObject({ status: 'MISSING', reasonCode: 'ARCHIVE_READER_ERROR' });
+      expect(result.reason).toBe('Archive V2 成交额 reader 失败，已按安全策略隐藏内部错误细节。');
+      expect(JSON.stringify(result)).not.toContain(sensitiveMessage);
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('skips weekends and a project-calendar holiday when finding prior trading days', () => {

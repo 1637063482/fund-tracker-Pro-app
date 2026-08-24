@@ -38,12 +38,17 @@ export function getPreviousTradingDayKeys(dayKey, count = 20, resolver = isTradi
   const cursor = new Date(`${dayKey}T12:00:00+08:00`);
   if (Number.isNaN(cursor.getTime())) return [];
   const result = [];
-  while (result.length < count) {
+  // Bound the calendar walk independently of how many matches the resolver returns.
+  // A resolver that becomes permanently false must fail closed instead of walking
+  // until the Date implementation eventually underflows.
+  const maxScanDays = Math.max(31, count * 8);
+  let scannedDays = 0;
+  while (result.length < count && scannedDays < maxScanDays) {
+    scannedDays += 1;
     cursor.setUTCDate(cursor.getUTCDate() - 1);
     const candidate = cursor.toISOString().slice(0, 10);
-    if (resolver(candidate)) result.push(candidate);
-    // The guard prevents a malformed resolver from turning a contract helper into an infinite loop.
-    if (result.length === 0 && cursor.getUTCFullYear() < 1900) break;
+    if (resolver(candidate) === true) result.push(candidate);
   }
-  return result;
+  // A partial window cannot safely represent the requested prior-day contract.
+  return result.length === count ? result : [];
 }

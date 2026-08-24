@@ -166,7 +166,7 @@ const createArchiveTurnoverMissingResult = ({
   average5TurnoverYi: null,
   fiveDayAverageTurnoverYi: null,
   average20TurnoverYi: null,
-  average20Status: 'UNAVAILABLE',
+  average20Status: 'WARMING',
   average20AvailableCount: 0,
   turnoverSeries: [],
   vr: null,
@@ -233,6 +233,15 @@ export const buildTurnoverFeaturesFromArchiveHistory = ({
   }
 
   const priorDayKeys = getPreviousTradingDayKeys(todayDayKey, 20, tradingDayResolver);
+  if (priorDayKeys.length !== 20) {
+    return createArchiveTurnoverMissingResult({
+      reasonCode: 'PRIOR_TRADING_DAY_SCAN_INCOMPLETE',
+      reason: '无法在有界扫描内确定完整的前 20 个项目交易日，拒绝猜测 VR。',
+      todayDayKey,
+      asOf,
+      historyResult,
+    });
+  }
   const expectedPrior = priorDayKeys.map(dayKey => ({ dayKey, records: normalizedByDay.get(dayKey) || [] }));
   const prior5Expected = expectedPrior.slice(0, 5);
   const firstInvalidPrior = prior5Expected.find(({ records: candidates }) => candidates.length !== 1 || candidates[0].reasons.length > 0);
@@ -275,9 +284,7 @@ export const buildTurnoverFeaturesFromArchiveHistory = ({
   const prior5InputRefs = prior5.map(item => item.source.inputRef);
   const inputRefs = [...new Set([
     todayInputRef,
-    ...prior5InputRefs,
     ...prior20.map(item => item.source.inputRef),
-    ...(Array.isArray(historyResult.inputRefs) ? historyResult.inputRefs : []),
   ].filter(Boolean))];
   return {
     status: 'READY',
@@ -287,7 +294,7 @@ export const buildTurnoverFeaturesFromArchiveHistory = ({
     average5TurnoverYi: round(average5, 2),
     fiveDayAverageTurnoverYi: round(average5, 2),
     average20TurnoverYi: average20 === null ? null : round(average20, 2),
-    average20Status: readerStatus === 'DEGRADED' ? 'UNAVAILABLE' : (average20 === null ? 'WARMING' : 'READY'),
+    average20Status: average20 === null ? 'WARMING' : 'READY',
     average20AvailableCount: prior20.length,
     turnoverSeries: [
       ...prior20.slice().reverse().map(item => ({ date: item.source.dayKey, value: round(item.value, 2) })),
@@ -308,7 +315,7 @@ export const buildTurnoverFeaturesFromArchiveHistory = ({
     history20Sources: prior20.map(item => item.source),
     historyContractStatus: 'ARCHIVE_V2_OFFICIAL_READY',
     reason: readerStatus === 'DEGRADED'
-      ? 'Archive V2 reader 存在被排除的历史证据，VR 仍仅基于完整前 5 日；20 日统计不可用。'
+      ? `Archive V2 reader 存在被排除的历史证据；当前 VR 与 20 日统计仅基于连续合格输入。${average20 === null ? `近 20 个有效交易日仅有 ${prior20.length}/20 条，20 日均值 warming。` : ''}`
       : (average20 === null ? `近 20 个有效交易日仅有 ${prior20.length}/20 条，20 日均值 warming。` : null),
   };
 };
@@ -637,18 +644,21 @@ export const fetchEastmoneyTurnoverHistory = async (settings = {}, { signal, fet
     });
   } catch (error) {
     if (signal?.aborted) throw createAbortError(signal.reason);
+    // Keep source failures local; this legacy envelope may also be rendered into
+    // quantitative context, so never serialize an upstream exception message.
+    console.warn('[Eastmoney turnover history] internal source error', error);
     return createDatasetStatus('MISSING', {
       source: 'Eastmoney historical daily turnover + proxy rotation',
       sourceUrls,
       fetchedAt,
       effectiveAvailableAt: fetchedAt,
-      reason: `TURNOVER_HISTORY_SOURCE_ERROR:${error.message}`,
+      reason: 'TURNOVER_HISTORY_SOURCE_ERROR',
       values: { rows: [], historyContractStatus: 'EXTERNAL_EASTMONEY_DAILY_KLINE' },
     });
   }
 };
 
-const readArchiveTurnoverFeatures = async ({ firestoreContext, todayDayKey, asOf, todayTurnoverYi, signal } = {}) => {
+export const readArchiveTurnoverFeatures = async ({ firestoreContext, todayDayKey, asOf, todayTurnoverYi, signal } = {}) => {
   if (!todayDayKey) return createTurnoverFeaturesWithHistoryContract(todayTurnoverYi);
   if (!firestoreContext?.userId || !firestoreContext?.appId || (!firestoreContext.db && !firestoreContext.archiveStore)) {
     return createTurnoverFeaturesWithHistoryContract(todayTurnoverYi);
@@ -677,9 +687,12 @@ const readArchiveTurnoverFeatures = async ({ firestoreContext, todayDayKey, asOf
     });
   } catch (error) {
     if (signal?.aborted) throw createAbortError(signal.reason);
+    // Keep the raw exception in the local diagnostic channel only. The returned
+    // result is serialized into the quantitative snapshot and provider prompt.
+    console.warn('[Archive V2 turnover reader] internal error', error);
     return createArchiveTurnoverMissingResult({
       reasonCode: 'ARCHIVE_READER_ERROR',
-      reason: `Archive V2 成交额 reader 失败：${error.message}`,
+      reason: 'Archive V2 成交额 reader 失败，已按安全策略隐藏内部错误细节。',
       todayDayKey,
       asOf,
       historyResult: { methodVersion: ARCHIVE_HISTORY_METHOD_VERSION },

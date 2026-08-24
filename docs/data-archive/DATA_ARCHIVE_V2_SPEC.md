@@ -13,11 +13,13 @@ V2 固定六个数据域：
 1. 市场行情：13 个指数或 ETF 的收盘事实、1 分钟分时，以及最多 120 根日、周、月 K 线事实。
 2. 市场宽度：上涨、下跌、平盘、涨停、跌停及分布口径。
 3. 成交额：当日成交额，以及由正式 Archive V2 历史记录计算的 5 日、20 日均值和严格 VR。
-4. 北向资金：保留现有字段和现有接口口径，证据等级为人工跨应用核验。
+4. 上证指数主力资金流（东方财富口径）：仅提供方向上下文；金额口径未验证，不进入关键集合、VR 或评分。
 5. 行业资金流：保存完整分页快照，Top 10 仅为派生结果。
 6. 宏观数据：逐指标保存统计期、发布时间、有效可用时间和采集时间。
 
-市场行情的关键资产为上证指数、深证成指、创业板指、科创 50、沪深 300、中证 500、中证 1000。补充资产为上证 50、深证 100、北证 50、中证全指、10 年国债 ETF、30 年国债 ETF。除这六个补充资产外，六个数据域定义的事实字段在具备计算资格后均进入关键集合。
+市场行情的关键资产为上证指数、深证成指、创业板指、科创 50、沪深 300、中证 500、中证 1000。补充资产为上证 50、深证 100、北证 50、中证全指、10 年国债 ETF、30 年国债 ETF。除这六个补充资产外，除 `MAIN_FUND_FLOW` 外的数据域事实字段在具备计算资格后进入关键集合；`MAIN_FUND_FLOW` 始终是非关键方向上下文。
+
+旧 `northbound` / `archive-northbound` 记录仅作为 `LEGACY_SEMANTICALLY_INVALID` 的只读审计记录保留，不是当前数据域或 UI 能力。
 
 新采集分别保存最多 120 根日、周、月 K 线，以便在三个周期上形成 MA5、MA20、MA60；旧归档缺少周/月事实时才由日线派生，样本不足必须显示为不足。1 分钟分时按日全量保存。重复发布的宏观内容使用内容哈希引用，避免重复负载。
 
@@ -140,7 +142,7 @@ V1 数据保持不可变，通过兼容读取器标记为 `LEGACY_PARTIALLY_VERI
 
 LLM 只能通过统一 `readArchiveMarketHistory` reader 按需读取 `TURNOVER` 的 `eligibleRecords`；不得直接读取旧快照集合、任意 Firestore path 或调用归档写入接口。reader 在查询 `asOf` 下证明当前用户、active version、`OFFICIAL_READY`、`capturePhase=POST_CLOSE`、`completeness=COMPLETE`、`publishedAt` 和 `effectiveAvailableAt`，并排除 `OFFICIAL_DEGRADED`、`VOIDED`、`SUPERSEDED`、`LEGACY_*` 及未来可用记录。VR 边界会再次检查这些门槛。
 
-VR methodVersion 为 `archive-v2-strict-vr.v1`，定义为：目标 as-of 可用的今日沪深两市完整成交额，除以前 5 个连续有效交易日的正式成交额均值。目标日、前 5 日少于完整记录、存在交易日断档、今日不完整、任一关键记录不合格或前 5 日均值为零时返回 `vr=null` 和明确的缺口状态；周末与法定休市日按项目交易日合同跳过。近 20 日均值是附加统计，不足 20 日只标记 `WARMING/UNAVAILABLE`，不否定已有 5 日 VR。
+VR methodVersion 为 `archive-v2-strict-vr.v1`，定义为：目标 as-of 可用的今日沪深两市完整成交额，除以前 5 个连续有效交易日的正式成交额均值。目标日、前 5 日少于完整记录、存在交易日断档、今日不完整、任一关键记录不合格或前 5 日均值为零时返回 `vr=null` 和明确的缺口状态；周末与法定休市日按项目交易日合同跳过。近 20 日均值是附加统计，只有 20 条逐条合格输入时才返回 `average20Status=READY` 且带值；不足 20 日返回 `average20Status=WARMING` 且均值为 `null`，不否定已有 5 日 VR。
 
 今日与历史输入必须分开记录：`todayInputRef` 指向今日记录，`prior5InputRefs` 指向前 5 日记录，`inputRefs` 只能来自实际参与计算的 reader 记录。每条输入分别保留 `fetchedAt`（本系统采集时间）、`publishedAt`（来源发布时间）、`effectiveAvailableAt`（对查询可用时间）和 `observedAt`（事实观测时间）；任何时间都不能互相替代。`MAIN_FUND_FLOW` 只作历史方向上下文，不参与 VR 或评分；VR 不从 OHLCV 重建 POC/VA，也不改变 F3 阈值。
 

@@ -11,7 +11,7 @@
 | ARC-005 | VR 采用 5 日、20 日资格，不足时不降级 | 成交额校验器 | `dataArchiveV2Validators.test.js` 和领域资格测试 | VERIFIED |
 | ARC-006 | 1 分钟数据覆盖率、时间、价格、收盘一致性校验 | 市场质量校验器 | 完整午休曲线、重复时间、98% 覆盖率和关键资产缺失测试 | VERIFIED |
 | ARC-007 | 宽度、行业流、宏观按各自口径校验 | 分域质量校验器 | 宽度、行业完整性、宏观缺失不置零测试 | VERIFIED |
-| ARC-008 | 北向资金保留现有字段和人工跨应用核验证据 | 证据模型、验证工作区 | 现有字段和展示已保留；人工核验证据尚无独立持久化字段 | IN_PROGRESS |
+| ARC-008 | 上证指数主力资金流（东方财富口径）仅提供方向上下文，金额口径未验证，且为非关键域 | `MAIN_FUND_FLOW` 证据模型、归档验证工作区 | `mainFundFlowEvidence.test.js`、`dataArchiveV2Certification.test.js`、`DataArchiveExperienceV2.test.jsx`；金额不进入 VR/评分，旧 `northbound` 仅作 `LEGACY_SEMANTICALLY_INVALID` 只读审计记录 | VERIFIED |
 | ARC-009 | 两阶段保存，不再误报部分成功 | V2 持久化服务 | 全记录回读后发布、部分写入 `SAVE_FAILED`、幂等重试测试 | VERIFIED |
 | ARC-010 | 同日多版本、活动指针、SUPERSEDED、VOIDED | 版本仓储 | 同日后版本替代、活动指针、原因必填作废测试 | VERIFIED |
 | ARC-011 | V1 五日只读兼容且不伪造证据 | 兼容读取器 | V1 fixture 部分核验测试；真实五日浏览器检查 | VERIFIED |
@@ -32,7 +32,7 @@
 
 | 日期 | 提交 | 验证命令或人工检查 | 结果 | 覆盖 ID |
 |---|---|---|---|---|
-| 2026-08-09 | `feature/data-archive-center-v2` | `docs/data-archive/UI_ACCEPTANCE_MATRIX.md`：逐控件自动化与真实登录桌面验收 | 仅 ARC-008、ARC-017 保留真实证据缺口；ARC-023 按计划延期 | ARC-001 至 ARC-023 |
+| 2026-08-09 | `feature/data-archive-center-v2` | `docs/data-archive/UI_ACCEPTANCE_MATRIX.md`：逐控件自动化与真实登录桌面验收 | 仅 ARC-017 保留真实证据缺口；旧 `northbound` 仅按 `LEGACY_SEMANTICALLY_INVALID` 只读隔离；ARC-023 按计划延期 | ARC-001 至 ARC-023 |
 | 2026-08-09 | `feature/data-archive-center-v2` | `npm test -- --no-file-parallelism --maxWorkers=1` | 49 个测试文件、244 个测试通过 | ARC-001 至 ARC-022 |
 | 2026-08-09 | `feature/data-archive-center-v2` | `npm run build` | Vite 生产构建通过；XLSX 保持独立懒加载分块 | ARC-019、ARC-022 |
 | 2026-08-09 | `feature/data-archive-center-v2` | 归档范围定向 ESLint | 归档组件、服务和直接测试 0 错误 | ARC-001 至 ARC-022 |

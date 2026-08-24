@@ -87,4 +87,23 @@ describe('Eastmoney daily turnover history contract', () => {
     expect(customTargets.every(url => url.startsWith('https://push2delay.eastmoney.com/'))).toBe(true);
     expect(fetchSpy.mock.calls.filter(([url]) => url.includes('allorigins.win/get'))).toHaveLength(2);
   });
+
+  it('keeps external source errors out of the returned history envelope', async () => {
+    const sensitiveMessage = 'Authorization=Bearer secret-token';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error(sensitiveMessage)));
+
+    try {
+      const result = await fetchEastmoneyTurnoverHistory(
+        { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url={{url}}' },
+        { fetchedAt: '2026-08-14T00:00:00.000Z', tradingDate: '2026-08-13' },
+      );
+
+      expect(result).toMatchObject({ status: 'MISSING', reason: 'TURNOVER_HISTORY_SOURCE_ERROR' });
+      expect(JSON.stringify(result)).not.toContain(sensitiveMessage);
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
