@@ -28,6 +28,38 @@ describe('Markdown chart images', () => {
   });
 });
 
+describe('Markdown reasoning compatibility', () => {
+  it('renders explicit reasoning in collapsed panel without parsing content', () => {
+    render(<>{renderMarkdown('Visible answer text remains available.', null, 'Private reasoning marker')}</>);
+
+    const reasoningToggle = screen.getByRole('button', { name: /AI/ });
+    expect(reasoningToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('Visible answer text remains available.')).toBeInTheDocument();
+    expect(screen.queryByText('Private reasoning marker')).not.toBeInTheDocument();
+
+    fireEvent.click(reasoningToggle);
+
+    expect(reasoningToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Private reasoning marker')).toBeInTheDocument();
+  });
+
+  it('renders legacy embedded thinking without rewriting stored message', () => {
+    const legacy = '### AI reasoning\n<div class="legacy-thinking">LEGACY_REASONING_MARKER</div>\n\nPublic legacy answer that remains visible.';
+    const { container } = render(<>{renderMarkdown(legacy)}</>);
+
+    expect(screen.getByText('Public legacy answer that remains visible.')).toBeInTheDocument();
+    expect(screen.queryByText('LEGACY_REASONING_MARKER')).not.toBeInTheDocument();
+    expect(container.textContent).toContain('Public legacy answer');
+  });
+
+  it('excludes reasoning from share and print output', () => {
+    const legacy = '### AI reasoning\n<div class="legacy-thinking">PRINT_REASONING_MARKER</div>\n\nPublic printable answer with enough text.';
+
+    expect(renderMarkdownForPrint(legacy)).toContain('Public printable answer with enough text.');
+    expect(renderMarkdownForPrint(legacy)).not.toContain('PRINT_REASONING_MARKER');
+  });
+});
+
 describe('Markdown evidence diagnostics', () => {
   it('keeps evidence issue details collapsed until the user expands them', () => {
     render(<>{renderMarkdown([

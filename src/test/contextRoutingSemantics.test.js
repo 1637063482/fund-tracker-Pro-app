@@ -211,6 +211,32 @@ describe('context routing semantics', () => {
     expect(result?.terminationReason).not.toBe('EVIDENCE_INCOMPLETE');
   });
 
+  it('strips reasoning and internal audit metadata from provider history', () => {
+    const history = downsampleHistory([
+      { role: 'user', content: 'What happened?', timestamp: new Date().toISOString() },
+      {
+        role: 'assistant',
+        content: 'Public answer text',
+        reasoning: 'REASONING_MUST_NOT_REACH_PROVIDER',
+        answerContract: { claims: [{ id: 'claim-1' }] },
+        pendingActions: [{ toolType: 'todo' }],
+        evidenceRefs: ['audit-ref'],
+        auditMetadata: 'AUDIT_METADATA_MUST_NOT_REACH_PROVIDER',
+        timestamp: new Date().toISOString(),
+      },
+    ], { maxHistoryMessages: 6 });
+
+    expect(history).toEqual([
+      { role: 'user', content: 'What happened?' },
+      { role: 'assistant', content: expect.stringContaining('Public answer text') },
+    ]);
+    const providerHistory = JSON.stringify(history);
+    expect(providerHistory).not.toContain('REASONING_MUST_NOT_REACH_PROVIDER');
+    expect(providerHistory).not.toContain('AUDIT_METADATA_MUST_NOT_REACH_PROVIDER');
+    expect(providerHistory).not.toContain('claim-1');
+    expect(providerHistory).not.toContain('audit-ref');
+  });
+
   it.each([
     '当前市场对我的组合影响如何',
     '近期行情下我的基金怎么办',

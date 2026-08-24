@@ -303,6 +303,45 @@ describe('PortfolioChat runtime acceptance', () => {
     });
   });
 
+  it('returns reasoning separately from the persisted answer content', async () => {
+    const runtimeDeps = createRuntimeDeps();
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      if (String(url).includes('/chat/completions')) {
+        return providerResponse({
+          choices: [{ message: {
+            role: 'assistant',
+            content: 'Public answer from provider',
+            reasoning_content: 'PRIVATE_REASONING_FROM_PROVIDER',
+          } }],
+        });
+      }
+      throw new Error(`unexpected external request: ${url}`);
+    }));
+
+    const result = await chatWithPortfolioAI(
+      { aiProvider: 'openai', openaiApiKey: 'fixture-key', openaiModel: 'fixture-model', maxToolLoops: 2 },
+      portfolioStats,
+      [],
+      'Separate the answer and reasoning',
+      'RADAR_OFF',
+      false,
+      [],
+      [],
+      null,
+      null,
+      { testRuntimeDeps: runtimeDeps },
+    );
+
+    expect(result).toMatchObject({
+      type: 'ANSWER',
+      text: 'Public answer from provider',
+      content: 'Public answer from provider',
+      reasoning: 'PRIVATE_REASONING_FROM_PROVIDER',
+    });
+    expect(result.text).not.toContain('PRIVATE_REASONING_FROM_PROVIDER');
+    expect(result.text).not.toContain('<div');
+  });
+
   it('returns an ANSWER envelope when a provider contract has no claims or actions', async () => {
     const runtimeDeps = createRuntimeDeps();
     const content = '证据不足时保留完整的条件式分析，不生成持久化动作。';

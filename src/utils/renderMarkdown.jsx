@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Brain, ChevronDown, ChevronRight } from 'lucide-react';
 import DOMPurify from 'dompurify';
+import { splitLegacyThinking } from './conversationMeta';
 
 // ========================
 // 安全配置
@@ -15,6 +16,13 @@ const SANITIZE_CONFIG = {
   ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i
 };
 const sanitizeHtml = (html) => DOMPurify.sanitize(html, SANITIZE_CONFIG);
+const escapeHtml = value => String(value || '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+const reasoningToHtml = value => escapeHtml(value).replace(/\r?\n/g, '<br/>');
 
 // ========================
 // Inline 格式化
@@ -380,7 +388,7 @@ export function renderMarkdownForPrint(text) {
   if (!text || typeof text !== 'string') return '';
 
   // 剥离 AI 思考过程 HTML 块（分享 PDF 时不需要暴露内部推理过程）
-  let mainText = text.replace(/^### (🧠 AI[\s\S]*?<\/div>\n\n)/, '');
+  let mainText = splitLegacyThinking(text).content;
 
   if (mainText.trim().length < 20) {
     return '<p style="color:#94a3b8;font-style:italic;font-size:10px;">' + mainText.trim() + '</p>';
@@ -421,6 +429,7 @@ const CollapsibleThink = ({ html }) => {
     <div className="my-3 border border-amber-200/60 dark:border-amber-700/40 rounded-[0.875rem] overflow-hidden">
       <button
         type="button"
+        aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
         className="w-full flex items-center gap-2 px-4 py-2.5 bg-amber-50/80 dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/30 transition-colors text-left"
       >
@@ -506,17 +515,15 @@ const CollapsibleClaimAudit = ({ answerContract }) => {
   );
 };
 
-export function renderMarkdown(text, answerContract = null) {
+export function renderMarkdown(text, answerContract = null, reasoning = null) {
   if (!text || typeof text !== 'string') return null;
 
-  // 保留 AI 思考过程 HTML
-  const thinkMatch = text.match(/^### (🧠 AI[\s\S]*?<\/div>\n\n)/);
-  let thinkBlock = '';
-  let mainText = text;
-  if (thinkMatch) {
-    thinkBlock = thinkMatch[1];
-    mainText = text.slice(thinkMatch[0].length);
-  }
+  const legacy = splitLegacyThinking(text);
+  const explicitReasoning = typeof reasoning === 'string' && reasoning.trim() ? reasoning.trim() : '';
+  const thinkBlock = explicitReasoning
+    ? reasoningToHtml(explicitReasoning)
+    : legacy.reasoning;
+  const mainText = legacy.content;
 
   // AI 状态文字（"正在深度思考..."等）不需要渲染
   const hasContractClaims = Array.isArray(answerContract?.claims) && answerContract.claims.length > 0;

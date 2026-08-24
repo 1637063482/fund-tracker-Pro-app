@@ -1,6 +1,6 @@
 # Part 4 — Reasoning 独立持久化与兼容渲染
 
-状态：`PLANNED`  
+状态：`GREEN_FOCUSED`  
 依赖：Part 3 回答合同和 UI 状态结构冻结  
 阻塞后继：Part 7 浏览器与 Provider 验收  
 对应决策：Q3、Q13、Q21、Q28、Q41
@@ -60,6 +60,10 @@ src/test/renderMarkdown.test.jsx
 src/test/contextRoutingSemantics.test.js
 src/test/portfolioChatRuntimeAcceptance.test.js
 ```
+
+## 4a. 真实生产路径扩展边界（Part 4）
+
+本 Part 允许最小扩展 `src/components/Chat/actionHandlers.js`：OCR/ActionCard 确认流通过该文件的 `appendAiReply` 接收 `chatWithPortfolioAI` 结果；若不透传 `reasoning`，该实际生产路径会把独立思考字段丢失。扩展仅限于 assistant reply 的 `reasoning` 透传，保留既有 `answerContract`/`pendingActions` 语义，不修改其它动作或 Provider 实现。
 
 如 provider adapter 不能分别返回 text/reasoning，只允许修改实际受影响的 adapter，并必须先在本 Part 补充对应测试和路径说明。
 
@@ -166,3 +170,13 @@ refactor(chat): persist reasoning outside answer content
 fix(chat): exclude reasoning from history and exports
 ```
 
+## 11. 执行证据（2026-08-25）
+
+- 基线：分支 `feat/llm-data-audit-remediation`，起始 HEAD `d120d2eb9b91baa9199477c810b2e0a03bf62190`，工作树干净；未读取、修改、测试、暂存或删除 `.local-backups/fundtracker-draft-backup-2026-08-18.json`。
+- RED：新增行为测试首次运行 `5 failed / 45 passed`；失败分别锁定 core 将 reasoning 拼成 thinking HTML、renderer 无显式 reasoning seam、旧 thinking 进入正文/PDF、持久化保留内部审计元数据。
+- GREEN focused：`rtk npx vitest run src/test/conversationMeta.test.js src/test/renderMarkdown.test.jsx src/test/contextRoutingSemantics.test.js src/test/portfolioChatRuntimeAcceptance.test.js --no-file-parallelism --maxWorkers=1`，`4 files / 50 passed`。
+- 全量串行：`rtk npx vitest run --no-file-parallelism --maxWorkers=1`，`111 files / 765 passed / 1 skipped (766 tests)`，exit 0；仅既有 jsdom `Window.scrollTo()` not implemented 输出。
+- 构建：`rtk npm run build` 成功，Vite 转换 1876 modules；仅既有 chunk size warning。
+- lint：`rtk npm run lint` exit 1（全仓 465 errors / 7 warnings），为既有 android bundle、`_patch-pchat.mjs`、hooks/UI/worker/test 规则噪音；changed-path lint 仅报告 `PortfolioChat.jsx` 既有 3 个 unused-vars 与 `renderMarkdown.jsx` 既有 13 个规则问题，本 Part 新增行无 lint 报错。
+- `rtk git diff --check`：通过。
+- 未做真实 Provider、浏览器/Firebase、Firestore、Worker 或部署验证；按 Part 7 留置。

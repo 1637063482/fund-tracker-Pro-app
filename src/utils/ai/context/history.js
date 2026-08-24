@@ -3,6 +3,8 @@
 // 跨日：提取 [本轮摘要] 行 → 合并为单条 compact 消息
 // 同时清洗掉雷达开关、thinking div 等噪音
 
+import { splitLegacyThinking } from '../../conversationMeta';
+
 const RADAR_PATTERNS = [
   /🚨\s*【[^】]*】?\s*大盘雷达[^\n]*\n?/g,
   /【系统指令：用户已手动关闭大盘雷达[^】]*】/g,
@@ -10,6 +12,7 @@ const RADAR_PATTERNS = [
 ];
 
 const THINKING_PATTERN = /### 🧠 AI (?:深度多轮)?思考过程\n<div[^>]*>[\s\S]*?<\/div>\n\n/g;
+const toProviderHistoryMessage = (role, content) => ({ role, content });
 
 export const downsampleHistory = (msgs, settings) => {
   if (!msgs || msgs.length === 0) return [];
@@ -65,7 +68,7 @@ export const downsampleHistory = (msgs, settings) => {
         }
         // 若无摘要，从 AI 回复开头提取前一句话作为兜底
         if (!aiSummary) {
-          const firstPara = aMsg.content
+          const firstPara = splitLegacyThinking(aMsg.content).content
             .replace(THINKING_PATTERN, '')
             .replace(/^#{1,4}\s.*\n/gm, '')
             .trim();
@@ -95,7 +98,7 @@ export const downsampleHistory = (msgs, settings) => {
     let content = msg.content || '';
     // 清洗 assistant 消息
     if (msg.role === 'assistant') {
-      content = content.replace(THINKING_PATTERN, '');
+      content = splitLegacyThinking(content).content.replace(THINKING_PATTERN, '');
       if (!content.includes('MODEL_HISTORY_NOT_CURRENT_FACT')) {
         content = `[MODEL_HISTORY_NOT_CURRENT_FACT] 这是模型先前回复，不得作为当前行情、许可、净值或已执行操作的证据。\n${content}`;
       }
@@ -104,6 +107,6 @@ export const downsampleHistory = (msgs, settings) => {
     for (const pat of RADAR_PATTERNS) {
       content = content.replace(pat, '');
     }
-    return { role: msg.role, content };
+    return toProviderHistoryMessage(msg.role, content);
   });
 };

@@ -96,4 +96,35 @@ describe('conversation metadata rules', () => {
     expect(sortConversationEntries(conversations).map(([id]) => id))
       .toEqual(['olderButActive', 'newerButIdle']);
   });
+
+  it('persists content and reasoning as separate assistant fields', () => {
+    const answerContract = { claims: [{ id: 'claim-1', supportStatus: 'UNSUPPORTED' }] };
+    const pendingActions = [{ toolType: 'todo', evidenceStatus: 'DEGRADED' }];
+    const patch = buildConversationPatch([
+      { role: 'user', content: 'Show the public answer', timestamp: '2026-08-25T00:00:00.000Z' },
+      {
+        role: 'assistant',
+        content: 'Public answer only',
+        reasoning: 'Private reasoning must remain separate',
+        answerContract,
+        pendingActions,
+        evidenceIssues: [{ status: 'MISSING', reason: 'internal audit detail' }],
+        terminationReason: 'NORMAL_COMPLETION',
+        auditMetadata: { provider: 'fixture-provider' },
+        timestamp: '2026-08-25T00:00:01.000Z',
+      },
+    ], {}, new Date('2026-08-25T00:00:02.000Z'));
+
+    expect(patch.messages[1]).toMatchObject({
+      role: 'assistant',
+      content: 'Public answer only',
+      reasoning: 'Private reasoning must remain separate',
+      answerContract,
+      pendingActions,
+    });
+    expect(patch.messages[1]).not.toHaveProperty('evidenceIssues');
+    expect(patch.messages[1]).not.toHaveProperty('terminationReason');
+    expect(patch.messages[1]).not.toHaveProperty('auditMetadata');
+    expect(patch.messages[1].content).not.toContain('Private reasoning');
+  });
 });

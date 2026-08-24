@@ -58,23 +58,35 @@ function markActionStatus(messages, cardId, status) {
 }
 
 const getReplyText = reply => (
-  typeof reply === 'string' ? reply : (reply?.text || '')
+  typeof reply === 'string' ? reply : (reply?.content || reply?.text || '')
 );
 
 const getReplyAnswerContract = reply => (
   typeof reply === 'object' && reply !== null ? (reply.answerContract || null) : null
 );
 
+const getReplyReasoning = reply => (
+  typeof reply === 'object' && reply !== null && typeof reply.reasoning === 'string'
+    ? (reply.reasoning.trim() || null)
+    : null
+);
+
 function appendAiReply(prevMessages, reply) {
   const finalMessages = [...prevMessages];
+  const createdAt = new Date().toISOString();
   if (typeof reply === 'object' && reply.type === 'ACTION_REQUIRED') {
-    const actionsWithStatus = reply.payload.map((act, idx) => ({
+    const pendingActions = reply.pendingActions || reply.payload || [];
+    const actionsWithStatus = pendingActions.map((act, idx) => ({
       ...act, cardId: `act_${Date.now()}_${idx}`, status: 'pending'
     }));
     finalMessages.push({
       role: 'assistant',
-      content: reply.text,
+      content: getReplyText(reply),
+      reasoning: getReplyReasoning(reply),
       answerContract: reply.answerContract || null,
+      pendingActions,
+      createdAt,
+      timestamp: createdAt,
       isAction: true,
       actions: actionsWithStatus,
     });
@@ -82,6 +94,10 @@ function appendAiReply(prevMessages, reply) {
     finalMessages.push({
       role: 'assistant',
       content: getReplyText(reply),
+      reasoning: getReplyReasoning(reply),
+      pendingActions: [],
+      createdAt,
+      timestamp: createdAt,
       ...(getReplyAnswerContract(reply) ? { answerContract: getReplyAnswerContract(reply) } : {}),
     });
   }

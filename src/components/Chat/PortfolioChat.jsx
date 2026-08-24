@@ -19,7 +19,7 @@ import { Tooltip } from '../UI/Tooltip';
 import { AnimatedModal } from '../UI/AnimatedModal';
 import { doc, setDoc, getDoc, getDocs, onSnapshot, collection, query, orderBy, limit, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db, appId } from '../../config/firebase';
-import { buildConversationPatch, formatNewConversationTitle, getConversationTitle, isConversationTitleLocked, selectLastActiveConversation, sortConversationEntries } from '../../utils/conversationMeta';
+import { buildConversationPatch, formatNewConversationTitle, getConversationTitle, isConversationTitleLocked, selectLastActiveConversation, sortConversationEntries, splitLegacyThinking } from '../../utils/conversationMeta';
 import { buildMarketReviewDigest, selectLatestMarketReviews } from '../../utils/ai/market-policy';
 import { marketOpportunitiesDao } from '../../services/firestoreDao';
 import { buildInspectionPrompt } from '../../utils/ai/prompts/inspection';
@@ -53,11 +53,23 @@ export const AnswerContractStatus = ({ answerContract }) => {
 };
 
 const getReplyText = (reply) => (
-  typeof reply === 'string' ? reply : (reply?.text || '')
+  typeof reply === 'string' ? reply : (reply?.content || reply?.text || '')
 );
 
 const getReplyAnswerContract = (reply) => (
   typeof reply === 'object' && reply !== null ? (reply.answerContract || null) : null
+);
+
+const getReplyReasoning = (reply) => (
+  typeof reply === 'object' && reply !== null && typeof reply.reasoning === 'string'
+    ? (reply.reasoning.trim() || null)
+    : null
+);
+
+const getReplyPendingActions = (reply) => (
+  typeof reply === 'object' && reply !== null
+    ? (Array.isArray(reply.pendingActions) ? reply.pendingActions : (reply.payload || []))
+    : []
 );
 
 // 消息时间格式化：今天显示"今天 HH:mm"，昨天显示"昨天 HH:mm"，更早显示"M月D日 HH:mm"
@@ -811,7 +823,8 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
         renderedHTML = renderMarkdownForPrint(content);
     } catch (e) {
         // Fallback: 极少数情况报错时做简单降级
-        renderedHTML = content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br/>');
+        const printableContent = splitLegacyThinking(content).content;
+        renderedHTML = printableContent.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br/>');
     }
 
     const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>AI 投资分析报告</title>
@@ -915,6 +928,8 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
       const firestoreContext = user && db ? { db, userId: user.uid, appId } : null;
       const reply = await chatWithPortfolioAI(settings, portfolioStats, chatHistory, userMessage, activeMarketData, useWebSearch, todos, memos, setAiStatus, firestoreContext, { signal: requestController.signal });
       setAiStatus(null);
+      const replyReasoning = getReplyReasoning(reply);
+      const replyCreatedAt = new Date().toISOString();
       if (requestController.signal.aborted) return;
 
       // 🌟 核心防串线：AI 回复到达时，检查用户是否已切到其他对话
@@ -925,24 +940,31 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
           let replyMessages;
           if (typeof reply === 'object' && reply !== null && reply.type === 'ACTION_REQUIRED') {
             // 自动处理 score_record（市场复核快照无需用户确认，即使已切走也要存储）
-            const automaticActs = (reply.payload || []).filter(act => ['score_record', 'market_opportunity_record'].includes(act.toolType));
-            const otherActs = (reply.payload || []).filter(act => !['score_record', 'market_opportunity_record'].includes(act.toolType));
+            const pendingActions = getReplyPendingActions(reply);
+            const automaticActs = pendingActions.filter(act => ['score_record', 'market_opportunity_record'].includes(act.toolType));
+            const otherActs = pendingActions.filter(act => !['score_record', 'market_opportunity_record'].includes(act.toolType));
             await persistAutomaticMarketRecords(automaticActs, user).catch(err => console.error('市场复核自动记录存储失败:', err));
             const archiveActions = otherActs.map((act, idx) => ({ ...act, cardId: `act_${Date.now()}_${idx}`, status: 'pending' }));
           replyMessages = [...newMessages, {
             role: 'assistant',
             content: getReplyText(reply) || (otherActs.length > 0 ? '已为您生成操作卡片' : ''),
+            reasoning: replyReasoning,
+            pendingActions: otherActs,
             ...(getReplyAnswerContract(reply) ? { answerContract: getReplyAnswerContract(reply) } : {}),
             isAction: otherActs.length > 0,
             ...(otherActs.length > 0 ? { actions: archiveActions } : {}),
-            timestamp: new Date().toISOString()
+            createdAt: replyCreatedAt,
+            timestamp: replyCreatedAt
           }];
           } else {
             replyMessages = [...newMessages, {
               role: 'assistant',
               content: getReplyText(reply),
+              reasoning: replyReasoning,
+              pendingActions: [],
               ...(getReplyAnswerContract(reply) ? { answerContract: getReplyAnswerContract(reply) } : {}),
-              timestamp: new Date().toISOString()
+              createdAt: replyCreatedAt,
+              timestamp: replyCreatedAt
             }];
           }
           persistConversation(requestConvId, replyMessages).catch(err => console.error('❌ 归档AI回复失败:', err));
@@ -963,8 +985,9 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
       let finalMessages;
       if (typeof reply === 'object' && reply !== null && reply.type === 'ACTION_REQUIRED') {
           // 自动处理 score_record 类型（市场复核快照无需用户确认）
-          const automaticActions = (reply.payload || []).filter(act => ['score_record', 'market_opportunity_record'].includes(act.toolType));
-          const otherActions = (reply.payload || []).filter(act => !['score_record', 'market_opportunity_record'].includes(act.toolType));
+          const pendingActions = getReplyPendingActions(reply);
+          const automaticActions = pendingActions.filter(act => ['score_record', 'market_opportunity_record'].includes(act.toolType));
+          const otherActions = pendingActions.filter(act => !['score_record', 'market_opportunity_record'].includes(act.toolType));
           await persistAutomaticMarketRecords(automaticActions, user).catch(err => console.error('市场复核自动记录存储失败:', err));
           const actionsWithStatus = otherActions.map((act, idx) => ({
               ...act,
@@ -974,17 +997,23 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
           finalMessages = [...newMessages, {
               role: 'assistant',
               content: getReplyText(reply) || (otherActions.length > 0 ? `已为您生成以下操作卡片，请逐一核对：` : ''),
+              reasoning: replyReasoning,
+              pendingActions: otherActions,
               ...(getReplyAnswerContract(reply) ? { answerContract: getReplyAnswerContract(reply) } : {}),
               isAction: otherActions.length > 0,
               ...(otherActions.length > 0 ? { actions: actionsWithStatus } : {}),
-              timestamp: new Date().toISOString()
+              createdAt: replyCreatedAt,
+              timestamp: replyCreatedAt
           }];
       } else {
           finalMessages = [...newMessages, {
             role: 'assistant',
             content: getReplyText(reply),
+            reasoning: replyReasoning,
+            pendingActions: [],
             ...(getReplyAnswerContract(reply) ? { answerContract: getReplyAnswerContract(reply) } : {}),
-            timestamp: new Date().toISOString()
+            createdAt: replyCreatedAt,
+            timestamp: replyCreatedAt
           }];
       }
       setMessages(finalMessages);
@@ -1125,7 +1154,7 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
             {msg.role === 'user' ? msg.content : (
               <>
                 <AnswerContractStatus answerContract={msg.answerContract} />
-                {renderMarkdown(msg.content, msg.answerContract)}
+                {renderMarkdown(msg.content, msg.answerContract, msg.reasoning)}
               </>
             )}
 

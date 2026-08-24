@@ -6,6 +6,7 @@ import { debugLog } from '../debugLog';
 import { auth, appId, db } from '../../config/firebase';
 import { assertAiAnalysisEnabled } from '../../config/featureFlags';
 import { getEffectiveToolLoopLimit } from './tool-budget';
+import { splitLegacyThinking } from '../conversationMeta';
 
 const getFirestoreContext = () => auth.currentUser?.uid
   ? { db, appId, userId: auth.currentUser.uid }
@@ -136,21 +137,15 @@ export const chatWithPortfolioAI = async (
     }
   }
 
-  const thinkMatch = accumulatedContent.match(/<think>([\s\S]*?)<\/think>/);
-  if (thinkMatch) {
-    accumulatedContent = accumulatedContent.replace(/<think>[\s\S]*?<\/think>/, '').trim();
-  }
-
-  if (reasoning && reasoning.trim()) {
-    const thinkingBoxClass = 'text-slate-400 dark:text-slate-500 text-xs opacity-90 border-l-4 border-slate-300 dark:border-slate-600 pl-3 py-2 mb-4 bg-slate-50 dark:bg-slate-900/50 max-h-[300px] overflow-y-auto custom-scrollbar rounded-r-lg';
-    const thinkProcess = reasoning
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/\n/g, '<br/>');
-    accumulatedContent = '### 🧠 AI 深度多轮思考过程\n<div class="' + thinkingBoxClass + '">' + thinkProcess + '</div>\n\n' + accumulatedContent;
-  }
+  const embedded = splitLegacyThinking(accumulatedContent);
+  accumulatedContent = embedded.content;
+  const normalizedReasoning = [reasoning, embedded.reasoning]
+    .filter(value => typeof value === 'string' && value.trim())
+    .join('\n\n')
+    .trim() || null;
 
   debugLog(
-    '%c[完成] 工具轮次: ' + roundNum + ' | 思考: ' + (reasoning || '').length + ' chars | 输出: ' + accumulatedContent.length + ' chars | 待确认: ' + pendingActions.length,
+    '%c[完成] 工具轮次: ' + roundNum + ' | 思考: ' + (normalizedReasoning || '').length + ' chars | 输出: ' + accumulatedContent.length + ' chars | 待确认: ' + pendingActions.length,
     'color: #10b981; font-weight: bold;'
   );
 
@@ -158,7 +153,10 @@ export const chatWithPortfolioAI = async (
     return {
       type: 'ACTION_REQUIRED',
       payload: pendingActions,
+      pendingActions,
       text: accumulatedContent,
+      content: accumulatedContent,
+      reasoning: normalizedReasoning,
       answerContract,
       evidenceIssues: pipelineResult.evidenceIssues,
       terminationReason: pipelineResult.terminationReason,
@@ -168,10 +166,21 @@ export const chatWithPortfolioAI = async (
     return {
       type: 'ANSWER',
       text: accumulatedContent,
+      content: accumulatedContent,
+      reasoning: normalizedReasoning,
       answerContract,
       evidenceIssues: pipelineResult.evidenceIssues,
       terminationReason: pipelineResult.terminationReason,
     };
   }
-  return accumulatedContent;
+  return {
+    type: 'ANSWER',
+    text: accumulatedContent,
+    content: accumulatedContent,
+    reasoning: normalizedReasoning,
+    pendingActions,
+    answerContract,
+    evidenceIssues: pipelineResult.evidenceIssues,
+    terminationReason: pipelineResult.terminationReason,
+  };
 };
