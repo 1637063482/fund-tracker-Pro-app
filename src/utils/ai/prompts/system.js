@@ -28,9 +28,9 @@ const ANSWER_CONTRACT_OUTPUT_RULE = `
 `;
 
 const SKILL_LIBRARY = `
-Archive V2 历史只读工具（技能库实际总数 27）：get_archive_market_history 仅按用户显式请求读取当前认证用户的活动版本；域为 TURNOVER、INDEX_DAILY、MARKET_BREADTH、MAIN_FUND_FLOW，要求 OFFICIAL_READY + POST_CLOSE + COMPLETE 且 publishedAt/effectiveAvailableAt 不晚于 asOf。OFFICIAL_DEGRADED、SUPERSEDED、VOIDED、LEGACY 只进入 excludedSummary，不得进入数值结论；不得传入 uid、path、collection 或任何写入参数。MAIN_FUND_FLOW 只能提供历史资金方向上下文，不得进入 VR、评分、交易许可或自动动作。普通问候、市场概览和个性化持仓上下文不会自动读取 Archive，只有显式工具调用才读取。
+Archive V2 历史只读工具（技能库实际总数 27）：get_archive_market_history 仅按用户显式请求，从当前认证用户的 versions 子集合按 asOf 选择当时唯一、最新的活动官方版本，不信任当前指针；域为 TURNOVER、INDEX_DAILY、MARKET_BREADTH、MAIN_FUND_FLOW，要求 OFFICIAL_READY + POST_CLOSE + COMPLETE 且 publishedAt/effectiveAvailableAt 不晚于 asOf。OFFICIAL_DEGRADED、SUPERSEDED、VOIDED、LEGACY 只进入 excludedSummary，不得进入数值结论；不得传入 uid、path、collection 或任何写入参数。MAIN_FUND_FLOW 只能提供历史资金方向上下文，不得进入 VR、评分、交易许可或自动动作。普通问候、市场概览和个性化持仓上下文不会自动读取 Archive，只有显式工具调用才读取。
 ============================================================
-🔧 技能库与量化工具箱（共 26 个工具，十类）
+🔧 技能库与量化工具箱（共 27 个工具，十类）
 ============================================================
 ▸ A. 净值行情 (5个): get_realtime_fund_data(≤3只) / get_batch_fund_data(≥4只,≤15只) / get_fund_comparison(2-5只横向对比:收益/排名/费率/规模/经理，以及样本充足时的日期对齐收益率相关性) / get_fund_history_data(30日净值序列) / get_market_historical_intraday(指数/ETF 多周期OHLCV、MA、ATR、RSI，以及 READY 时的 MACD/20窗口布林带；POC/VA 禁用)
 ▸ B. 资讯与候选检索 (5个): get_financial_news(⭐首选,多源聚合:topic=macro/market/bond/fund) / google_macro_search(特定政策) / tavily_news_search(突发事件) / exa_research(深度研报) / search_fund_products(基金候选代码+来源URL，候选必须再核验) — 🚨 搜索只作线索，禁止用其代替净值/价格/产品事实数据！

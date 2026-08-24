@@ -85,6 +85,7 @@ src/utils/ai/tools-definitions.js
 src/utils/ai/tools/handlers.js
 src/utils/ai/pipelines/chat-pipeline.js
 src/utils/ai/prompts/system.js
+src/utils/ai/providers/shared.js
 src/services/dataArchive.js
 src/services/dataArchiveV2/domain.js
 src/services/dataArchiveV2/quality.js
@@ -101,6 +102,14 @@ src/test/firestoreRules.test.js
 docs/ai/VR_HISTORY_SOURCE_DECISION.md
 docs/data-archive/DATA_ARCHIVE_V2_SPEC.md
 ```
+
+### 5.1 Part 6A 严格时间旅行扩展
+
+Archive V2 reader 必须列出每个交易日的 `versions` 子集合，并按查询 `asOf` 选择唯一、最新的活动官方版本；不得把 `data_archive_days.activeOfficialVersionId` 当作历史查询时点的事实。版本选择仍受 `ownerId`、`OFFICIAL_READY`、`POST_CLOSE`、`COMPLETE`、`publishedAt <= asOf` 和 `effectiveAvailableAt <= asOf` 约束。`SUPERSEDED` 版本仅在 `asOf < supersededAt` 时保留为当时活动版本；`VOIDED`、`OFFICIAL_DEGRADED`、`LEGACY_*` 永远不得进入数值记录。
+
+替代版本发布成功后，V2 repository 只在旧版本元数据上追加 `supersededAt`（使用本次发布的 `capturedAt`）及 `supersededBy`，不重写旧版本记录或原始证据。历史版本缺少 `supersededAt` 时，reader 允许保守地把该版本 `updatedAt` 作为替代边界，但必须在结果的兼容标记中记录 `SUPERSEDED_AT_INFERRED_FROM_UPDATED_AT`；`fetchedAt` 不得承担发布时间或生效时间语义。
+
+历史窗口按 `dayKey`、`publishedAt`、`recordId` 升序返回，并在截断时保留最新的 `limit` 条记录；`inputRefs` 只能从实际返回的 `eligibleRecords` 构造。provider/shared 的工具状态标签与 system prompt 的工具总数必须与 27 个实际工具保持一致，避免出现 27/26 的合同漂移。
 
 ## 6. TDD 实施步骤
 

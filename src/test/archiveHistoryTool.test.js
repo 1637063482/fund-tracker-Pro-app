@@ -29,6 +29,11 @@ const createArchiveStore = ({ fail = false } = {}) => {
       calls.push(['list', key]);
       if (fail) throw new Error('raw archive backend secret');
       if (key.endsWith('/data_archive_days')) return [{ id: '2026-08-08', dayKey: '2026-08-08', activeOfficialVersionId: versionId }];
+      if (key.endsWith('/versions')) return [{
+        id: versionId, schemaVersion: 'data_archive.v2', lifecycleStatus: 'OFFICIAL_READY',
+        publicationStatus: 'OFFICIAL_READY', capturePhase: 'POST_CLOSE', completeness: 'COMPLETE',
+        publishedAt: '2026-08-08T09:00:00.000Z', effectiveAvailableAt: '2026-08-08T09:05:00.000Z',
+      }];
       if (key.endsWith(`/versions/${versionId}/records`)) return [{
         id: 'turnover-ready',
         recordId: 'turnover-ready',

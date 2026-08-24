@@ -116,6 +116,7 @@ export const saveOfficialArchive = async ({
       await store.set(joinPath(dayPath, 'versions', previousVersionId), {
         lifecycleStatus: 'SUPERSEDED',
         supersededBy: manifest.versionId,
+        supersededAt: capturedAt,
         updatedAt: capturedAt,
       }, { merge: true });
     }

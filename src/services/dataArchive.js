@@ -375,7 +375,11 @@ export const ARCHIVE_HISTORY_DOMAINS = Object.freeze([
   'MAIN_FUND_FLOW',
 ]);
 
-export const ARCHIVE_HISTORY_METHOD_VERSION = 'archive-v2-history-reader.v1';
+export const ARCHIVE_HISTORY_METHOD_VERSION = 'archive-v2-history-reader.v2';
+
+const ARCHIVE_HISTORY_COMPATIBILITY_FLAGS = Object.freeze({
+  INFERRED_SUPERSEDED_AT: 'SUPERSEDED_AT_INFERRED_FROM_UPDATED_AT',
+});
 
 const ARCHIVE_HISTORY_DOMAIN_ALIASES = Object.freeze({
   TURNOVER: 'TURNOVER',
@@ -452,7 +456,7 @@ const normalizeArchiveHistoryRequest = (input = {}) => {
 export const validateArchiveHistoryRequest = normalizeArchiveHistoryRequest;
 
 const createArchiveHistoryBackend = ({ db, store } = {}) => {
-  if (store && typeof store.list === 'function' && typeof store.get === 'function') return store;
+  if (store && typeof store.list === 'function') return store;
   if (!db) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.ARCHIVE_STORE_REQUIRED, 'archive read context is unavailable');
   return {
     async list(path) {
@@ -493,6 +497,8 @@ const isLegacyArchiveRecord = (record, version) => {
     record?.quality?.status === 'LEGACY_UNKNOWN' ? record.quality.status : null,
     version?.certificationStatus,
     version?.evidenceStatus,
+    version?.legacyStatus,
+    version?.quality?.status === 'LEGACY_UNKNOWN' ? version.quality.status : null,
   ));
   if (explicitStatus === 'LEGACY_SEMANTICALLY_INVALID') return explicitStatus;
   if (explicitStatus === 'LEGACY_UNKNOWN') return explicitStatus;
@@ -591,6 +597,67 @@ const collectRecordExclusionReasons = ({ record, version, day, userId, domain, a
   return reasons;
 };
 
+const versionTimestamp = (version, records, field) => {
+  if (isIsoTimestamp(version?.[field])) return version[field];
+  return (Array.isArray(records) ? records : []).map(record => record?.[field]).find(isIsoTimestamp) || null;
+};
+
+const resolveSupersededBoundary = version => {
+  if (isIsoTimestamp(version?.supersededAt)) return { value: version.supersededAt, inferred: false };
+  if (upperValue(firstDefined(version?.lifecycleStatus, version?.publicationStatus)) === 'SUPERSEDED'
+    && isIsoTimestamp(version?.updatedAt)) {
+    return { value: version.updatedAt, inferred: true };
+  }
+  return { value: null, inferred: false };
+};
+
+const versionLifecycle = version => upperValue(firstDefined(version?.lifecycleStatus, version?.publicationStatus));
+
+const selectVersionForAsOf = ({ version, records, userId, asOf, compatibilityFlags }) => {
+  const reasons = [];
+  if (ownerMismatch(version, userId)) reasons.push('OWNER_MISMATCH');
+  const legacyCode = isLegacyArchiveRecord({}, version);
+  if (legacyCode) reasons.push(legacyCode);
+
+  const lifecycle = versionLifecycle(version);
+  const supersededBoundary = resolveSupersededBoundary(version);
+  if (supersededBoundary.inferred) compatibilityFlags.add(ARCHIVE_HISTORY_COMPATIBILITY_FLAGS.INFERRED_SUPERSEDED_AT);
+  const asOfMs = new Date(asOf).getTime();
+  const boundaryMs = supersededBoundary.value ? new Date(supersededBoundary.value).getTime() : null;
+  const isActiveSupersededVersion = lifecycle === 'SUPERSEDED'
+    && Number.isFinite(boundaryMs)
+    && asOfMs < boundaryMs;
+
+  if (lifecycle === 'SUPERSEDED' && !isActiveSupersededVersion) reasons.push('SUPERSEDED');
+  if (lifecycle === 'VOIDED') reasons.push('VOIDED');
+  if (lifecycle === 'OFFICIAL_DEGRADED') reasons.push('OFFICIAL_DEGRADED');
+  if (lifecycle && lifecycle !== 'OFFICIAL_READY' && lifecycle !== 'SUPERSEDED'
+    && !['VOIDED', 'OFFICIAL_DEGRADED'].includes(lifecycle)) reasons.push('VERSION_NOT_OFFICIAL_READY');
+  if (lifecycle === 'OFFICIAL_READY' && Number.isFinite(boundaryMs) && asOfMs >= boundaryMs) reasons.push('SUPERSEDED');
+
+  const publishedAt = versionTimestamp(version, records, 'publishedAt');
+  if (publishedAt && new Date(publishedAt).getTime() > asOfMs) reasons.push('PUBLISHED_AFTER_AS_OF');
+  const effectiveAvailableAt = versionTimestamp(version, records, 'effectiveAvailableAt');
+  if (effectiveAvailableAt && new Date(effectiveAvailableAt).getTime() > asOfMs) reasons.push('EFFECTIVE_AFTER_AS_OF');
+
+  const activeVersion = isActiveSupersededVersion
+    ? { ...version, lifecycleStatus: 'OFFICIAL_READY', publicationStatus: 'OFFICIAL_READY' }
+    : version;
+  return {
+    reasons: Array.from(new Set(reasons)),
+    activeVersion,
+    publishedAt,
+    effectiveAvailableAt,
+    versionId: String(firstDefined(version?.versionId, version?.id, '')),
+  };
+};
+
+const compareArchiveRecords = (left, right) => `${left.dayKey}|${left.publishedAt || ''}|${left.recordId}`
+  .localeCompare(`${right.dayKey}|${right.publishedAt || ''}|${right.recordId}`);
+
+const compareVersionCandidates = (left, right) => `${left.publishedAt || ''}|${left.effectiveAvailableAt || ''}|${left.versionId}`
+  .localeCompare(`${right.publishedAt || ''}|${right.effectiveAvailableAt || ''}|${right.versionId}`);
+
 export const readArchiveMarketHistory = async ({
   db,
   store,
@@ -608,6 +675,7 @@ export const readArchiveMarketHistory = async ({
   const backend = createArchiveHistoryBackend({ db, store });
   const excludedCounts = {};
   const eligible = [];
+  const compatibilityFlags = new Set();
   const dayDocs = await backend.list(buildArchiveCollectionPath(appId, userId));
 
   for (const dayDoc of Array.isArray(dayDocs) ? dayDocs : []) {
@@ -617,54 +685,69 @@ export const readArchiveMarketHistory = async ({
       addReason(excludedCounts, 'OWNER_MISMATCH');
       continue;
     }
-    const versionId = firstDefined(dayDoc?.activeOfficialVersionId, dayDoc?.activeVersionId, null);
-    if (!versionId) {
-      addReason(excludedCounts, 'NO_ACTIVE_VERSION');
-      continue;
-    }
     const dayPath = buildArchivePath(appId, userId, dayKey);
-    const version = await backend.get([...dayPath, 'versions', String(versionId)]);
-    if (!version) {
-      addReason(excludedCounts, 'VERSION_NOT_FOUND');
+    const versions = await backend.list([...dayPath, 'versions']);
+    if (!Array.isArray(versions) || versions.length === 0) {
+      addReason(excludedCounts, 'NO_VERSION_HISTORY');
       continue;
     }
-    const versionLifecycle = upperValue(firstDefined(version.lifecycleStatus, version.publicationStatus));
-    const records = await backend.list([...dayPath, 'versions', String(versionId), 'records']);
-    if (!Array.isArray(records) || records.length === 0) {
-      addReason(excludedCounts, versionLifecycle === 'OFFICIAL_DEGRADED' ? 'OFFICIAL_DEGRADED' : 'NO_RECORDS');
-      continue;
+
+    const candidates = [];
+    for (const versionDoc of versions) {
+      const versionId = String(firstDefined(versionDoc?.versionId, versionDoc?.id, '')).trim();
+      if (!versionId) {
+        addReason(excludedCounts, 'INVALID_VERSION_ID');
+        continue;
+      }
+      const records = await backend.list([...dayPath, 'versions', versionId, 'records']);
+      if (!Array.isArray(records) || records.length === 0) {
+        addReason(excludedCounts, versionLifecycle(versionDoc) === 'OFFICIAL_DEGRADED' ? 'OFFICIAL_DEGRADED' : 'NO_RECORDS');
+        continue;
+      }
+      const selection = selectVersionForAsOf({
+        version: versionDoc,
+        records,
+        userId,
+        asOf: request.asOf,
+        compatibilityFlags,
+      });
+      if (selection.reasons.length > 0) {
+        selection.reasons.forEach(reasonCode => addReason(excludedCounts, reasonCode));
+        continue;
+      }
+      candidates.push({ ...selection, records });
     }
-    for (const record of records) {
+
+    const selected = candidates.sort(compareVersionCandidates).at(-1);
+    if (!selected) continue;
+    for (const record of selected.records) {
       if (normalizeHistoryDomain(record) !== request.domain) continue;
-      const reasons = collectRecordExclusionReasons({ record, version, day: dayDoc, userId, domain: request.domain, asOf: request.asOf });
-      if (isIsoTimestamp(version.publishedAt) && new Date(version.publishedAt).getTime() > new Date(request.asOf).getTime()) reasons.push('PUBLISHED_AFTER_AS_OF');
-      if (isIsoTimestamp(version.effectiveAvailableAt) && new Date(version.effectiveAvailableAt).getTime() > new Date(request.asOf).getTime()) reasons.push('EFFECTIVE_AFTER_AS_OF');
-      if (versionLifecycle === 'SUPERSEDED') reasons.push('SUPERSEDED');
-      if (versionLifecycle === 'VOIDED') reasons.push('VOIDED');
-      if (versionLifecycle === 'OFFICIAL_DEGRADED') reasons.push('OFFICIAL_DEGRADED');
-      if (versionLifecycle && versionLifecycle !== 'OFFICIAL_READY' && !['SUPERSEDED', 'VOIDED', 'OFFICIAL_DEGRADED'].includes(versionLifecycle)) reasons.push('VERSION_NOT_OFFICIAL_READY');
+      const reasons = collectRecordExclusionReasons({ record, version: selected.activeVersion, day: dayDoc, userId, domain: request.domain, asOf: request.asOf });
       if (reasons.length > 0) {
         Array.from(new Set(reasons)).forEach(reasonCode => addReason(excludedCounts, reasonCode));
         continue;
       }
-      eligible.push(projectArchiveRecord({ record, version, dayKey, versionId, domain: request.domain }));
+      eligible.push(projectArchiveRecord({ record, version: selected.activeVersion, dayKey, versionId: selected.versionId, domain: request.domain }));
     }
   }
 
-  eligible.sort((left, right) => `${left.dayKey}|${left.publishedAt}|${left.recordId}`.localeCompare(`${right.dayKey}|${right.publishedAt}|${right.recordId}`));
+  eligible.sort(compareArchiveRecords);
+  // Historical windows keep the newest limit records while preserving chronological order for consumers.
+  const returnedEligible = eligible.slice(-request.limit);
   const excludedSummary = Object.entries(excludedCounts)
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([reasonCode, count]) => ({ reasonCode, count }));
-  const inputRefs = eligible.flatMap(record => [
+  const inputRefs = returnedEligible.flatMap(record => [
     `archive:${record.dayKey}:${record.recordId}`,
     ...record.sourceUrls,
   ]).filter((value, index, values) => values.indexOf(value) === index);
   return {
-    eligibleRecords: eligible.slice(0, request.limit),
+    eligibleRecords: returnedEligible,
     excludedSummary,
     asOf: request.asOf,
     methodVersion: ARCHIVE_HISTORY_METHOD_VERSION,
     inputRefs,
+    compatibilityFlags: Array.from(compatibilityFlags).sort(),
     status: eligible.length > 0 ? (excludedSummary.length > 0 ? 'DEGRADED' : 'READY') : (excludedSummary.length > 0 ? 'DEGRADED' : 'MISSING'),
   };
 };

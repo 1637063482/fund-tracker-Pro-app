@@ -50,6 +50,10 @@ describe('saveOfficialArchive', () => {
     const first = await saveOfficialArchive({ store, basePath: 'users/u1/archive', ...bundle('2026-08-07T07:10:20.000Z') });
     const second = await saveOfficialArchive({ store, basePath: 'users/u1/archive', ...bundle('2026-08-07T07:20:20.000Z') });
     expect((await store.get(`users/u1/archive/2026-08-07/versions/${first.versionId}`)).lifecycleStatus).toBe('SUPERSEDED');
+    expect((await store.get(`users/u1/archive/2026-08-07/versions/${first.versionId}`))).toMatchObject({
+      supersededAt: '2026-08-07T07:20:20.000Z',
+      supersededBy: second.versionId,
+    });
     expect((await store.get('users/u1/archive/2026-08-07')).activeOfficialVersionId).toBe(second.versionId);
   });
 

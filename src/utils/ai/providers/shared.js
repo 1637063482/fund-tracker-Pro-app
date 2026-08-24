@@ -12,6 +12,8 @@ export const buildReasoningConfig = (effort) => {
 // 工具名称 → 用户友好状态提示
 export const TOOL_LABELS = {
   'get_archive_market_history': '🗂️ 读取只读归档历史…',
+  'get_market_opportunities': '🎯 读取市场机会池…',
+  'upsert_market_opportunities': '📝 更新市场机会池…',
   'get_realtime_fund_data': '📊 读取最新确认净值…',
   'get_batch_fund_data': '📊 批量拉取基金数据…',
   'get_fund_history_data': '📈 回溯历史走势…',
@@ -34,6 +36,8 @@ export const TOOL_LABELS = {
   'get_macro_data': '📡 采集宏观指标…',
   'get_recent_scores': '📋 读取历史市场复核…',
   'store_scoring_snapshot': '💾 保存市场复核快照…',
+  'get_fund_risk_metrics': '📐 计算基金风险指标…',
+  'get_market_microstructure': '🔬 读取市场微观结构…',
 };
 
 // Token 估算工具（中文约1.8字符/token）

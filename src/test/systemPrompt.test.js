@@ -7,8 +7,21 @@ import { buildInspectionPrompt } from '../utils/ai/prompts/inspection';
 import { buildFullSystemPrompt } from '../utils/ai/prompts/system';
 import { buildLatestStateWrapper } from '../utils/ai/prompts/wrapper';
 import { defineTools } from '../utils/ai/tools-definitions';
+import { TOOL_LABELS } from '../utils/ai/providers/shared';
 
 describe('market review system prompt', () => {
+  it('keeps the system prompt tool total aligned with the registered definitions', () => {
+    const prompt = buildFullSystemPrompt();
+    const definitions = defineTools({ serperApiKey: 'test', tavilyApiKey: 'test', exaApiKey: 'test' });
+
+    expect(definitions).toHaveLength(27);
+    expect(definitions.every(tool => Boolean(TOOL_LABELS[tool.function.name]))).toBe(true);
+    expect(prompt).toContain('共 27 个工具');
+    expect(prompt).not.toContain('共 26 个工具');
+    expect(prompt).toContain('versions 子集合');
+    expect(prompt).toContain('不信任当前指针');
+  });
+
   it('requires uncertainty framework for degraded or missing evidence', () => {
     const prompt = buildFullSystemPrompt();
     const facts = prompt.indexOf('已知事实');

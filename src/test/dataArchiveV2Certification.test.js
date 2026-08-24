@@ -72,6 +72,11 @@ describe('data source certification', () => {
       async list(path) {
         const key = path.join('/');
         if (key.endsWith('/data_archive_days')) return [{ id: '2026-08-08', dayKey: '2026-08-08', activeOfficialVersionId: 'v-flow' }];
+        if (key.endsWith('/versions')) return [{
+          id: 'v-flow', schemaVersion: 'data_archive.v2', lifecycleStatus: 'OFFICIAL_READY',
+          publicationStatus: 'OFFICIAL_READY', capturePhase: 'POST_CLOSE', completeness: 'COMPLETE',
+          publishedAt: '2026-08-08T09:00:00.000Z', effectiveAvailableAt: '2026-08-08T09:05:00.000Z',
+        }];
         if (key.endsWith('/versions/v-flow/records')) return [{
           id: 'flow-ready', recordId: 'flow-ready', schemaVersion: 'data_archive.v2', dayKey: '2026-08-08',
           domainId: 'mainFundFlow', publicationStatus: 'OFFICIAL_READY', capturePhase: 'POST_CLOSE', completeness: 'COMPLETE',
@@ -140,6 +145,11 @@ describe('data source certification', () => {
         const key = path.join('/');
         calls.push(['list', key]);
         if (key.endsWith('/data_archive_days')) return [{ id: dayKey, dayKey, activeOfficialVersionId: versionId }];
+        if (key.endsWith('/versions')) return [{
+          id: versionId, schemaVersion: 'data_archive.v2', lifecycleStatus: 'OFFICIAL_READY',
+          publicationStatus: 'OFFICIAL_READY', capturePhase: 'POST_CLOSE', completeness: 'COMPLETE',
+          publishedAt: '2026-08-08T09:00:00.000Z', effectiveAvailableAt: '2026-08-08T09:05:00.000Z',
+        }];
         if (key.endsWith(`/versions/${versionId}/records`)) return records;
         return [];
       },
@@ -192,5 +202,153 @@ describe('data source certification', () => {
     expect(JSON.stringify(result)).not.toContain('rawPayload');
     expect(calls.some(([, path]) => path.includes('/users/another-user/'))).toBe(false);
     expect(calls.some(([, path]) => path.includes('/users/owner-user/'))).toBe(true);
+  });
+
+  it('selects the version active at query asOf instead of trusting the current pointer', async () => {
+    const dayKey = '2026-08-08';
+    const v1PublishedAt = '2026-08-08T09:00:00.000Z';
+    const v1EffectiveAt = '2026-08-08T09:05:00.000Z';
+    const v2PublishedAt = '2026-08-09T09:00:00.000Z';
+    const v2EffectiveAt = '2026-08-09T09:05:00.000Z';
+    const versions = [
+      {
+        id: 'v1', schemaVersion: 'data_archive.v2', lifecycleStatus: 'SUPERSEDED',
+        publicationStatus: 'SUPERSEDED', capturePhase: 'POST_CLOSE', completeness: 'COMPLETE',
+        publishedAt: v1PublishedAt, effectiveAvailableAt: v1EffectiveAt, supersededAt: v2PublishedAt,
+      },
+      {
+        id: 'v2', schemaVersion: 'data_archive.v2', lifecycleStatus: 'OFFICIAL_READY',
+        publicationStatus: 'OFFICIAL_READY', capturePhase: 'POST_CLOSE', completeness: 'COMPLETE',
+        publishedAt: v2PublishedAt, effectiveAvailableAt: v2EffectiveAt,
+      },
+    ];
+    const recordsByVersion = {
+      v1: [{
+        id: 'turnover-v1', recordId: 'turnover-v1', schemaVersion: 'data_archive.v2', dayKey,
+        domainId: 'turnover', publicationStatus: 'OFFICIAL_READY', capturePhase: 'POST_CLOSE', completeness: 'COMPLETE',
+        publishedAt: v1PublishedAt, effectiveAvailableAt: v1EffectiveAt, sourceUrls: ['https://example.test/v1'],
+        data: { todayTurnoverYi: 100 },
+      }],
+      v2: [{
+        id: 'turnover-v2', recordId: 'turnover-v2', schemaVersion: 'data_archive.v2', dayKey,
+        domainId: 'turnover', publicationStatus: 'OFFICIAL_READY', capturePhase: 'POST_CLOSE', completeness: 'COMPLETE',
+        publishedAt: v2PublishedAt, effectiveAvailableAt: v2EffectiveAt, sourceUrls: ['https://example.test/v2'],
+        data: { todayTurnoverYi: 200 },
+      }],
+    };
+    const calls = [];
+    const store = {
+      async list(path) {
+        const key = path.join('/');
+        calls.push(['list', key]);
+        if (key.endsWith('/data_archive_days')) return [{ id: dayKey, dayKey, activeOfficialVersionId: 'v2' }];
+        if (key.endsWith('/versions')) return versions;
+        if (key.endsWith('/versions/v1/records')) return recordsByVersion.v1;
+        if (key.endsWith('/versions/v2/records')) return recordsByVersion.v2;
+        return [];
+      },
+    };
+
+    const beforeReplacement = await readArchiveMarketHistory({
+      store, appId: 'fund-tracker', userId: 'owner-user', domain: 'TURNOVER',
+      startDay: dayKey, endDay: dayKey, asOf: '2026-08-08T12:00:00.000Z', limit: 60,
+    });
+    const afterReplacement = await readArchiveMarketHistory({
+      store, appId: 'fund-tracker', userId: 'owner-user', domain: 'TURNOVER',
+      startDay: dayKey, endDay: dayKey, asOf: '2026-08-10T12:00:00.000Z', limit: 60,
+    });
+
+    expect(beforeReplacement.eligibleRecords).toHaveLength(1);
+    expect(beforeReplacement.eligibleRecords[0]).toMatchObject({
+      recordId: 'turnover-v1',
+      data: { todayTurnoverYi: 100 },
+      provenance: { versionId: 'v1' },
+    });
+    expect(afterReplacement.eligibleRecords).toHaveLength(1);
+    expect(afterReplacement.eligibleRecords[0]).toMatchObject({
+      recordId: 'turnover-v2',
+      data: { todayTurnoverYi: 200 },
+      provenance: { versionId: 'v2' },
+    });
+    expect(calls.filter(([, path]) => path.endsWith('/versions')).length).toBe(2);
+  });
+
+  it('marks conservative updatedAt compatibility when a superseded version lacks supersededAt', async () => {
+    const dayKey = '2026-08-08';
+    const store = {
+      async list(path) {
+        const key = path.join('/');
+        if (key.endsWith('/data_archive_days')) return [{ id: dayKey, dayKey, activeOfficialVersionId: 'v2' }];
+        if (key.endsWith('/versions')) return [
+          {
+            id: 'v1', schemaVersion: 'data_archive.v2', lifecycleStatus: 'SUPERSEDED', publicationStatus: 'SUPERSEDED',
+            capturePhase: 'POST_CLOSE', completeness: 'COMPLETE', publishedAt: '2026-08-08T09:00:00.000Z',
+            effectiveAvailableAt: '2026-08-08T09:05:00.000Z', updatedAt: '2026-08-09T09:00:00.000Z',
+          },
+          {
+            id: 'v2', schemaVersion: 'data_archive.v2', lifecycleStatus: 'OFFICIAL_READY', publicationStatus: 'OFFICIAL_READY',
+            capturePhase: 'POST_CLOSE', completeness: 'COMPLETE', publishedAt: '2026-08-09T09:00:00.000Z',
+            effectiveAvailableAt: '2026-08-09T09:05:00.000Z',
+          },
+        ];
+        const versionId = key.includes('/versions/v1/') ? 'v1' : key.includes('/versions/v2/') ? 'v2' : null;
+        if (!versionId || !key.endsWith('/records')) return [];
+        const publishedAt = versionId === 'v1' ? '2026-08-08T09:00:00.000Z' : '2026-08-09T09:00:00.000Z';
+        const effectiveAvailableAt = versionId === 'v1' ? '2026-08-08T09:05:00.000Z' : '2026-08-09T09:05:00.000Z';
+        return [{
+          id: `turnover-${versionId}`, recordId: `turnover-${versionId}`, schemaVersion: 'data_archive.v2', dayKey,
+          domainId: 'turnover', publicationStatus: 'OFFICIAL_READY', capturePhase: 'POST_CLOSE', completeness: 'COMPLETE',
+          publishedAt, effectiveAvailableAt, sourceUrls: [`https://example.test/${versionId}`], data: { todayTurnoverYi: versionId === 'v1' ? 100 : 200 },
+        }];
+      },
+      async get() { return null; },
+    };
+
+    const result = await readArchiveMarketHistory({
+      store, appId: 'fund-tracker', userId: 'owner-user', domain: 'TURNOVER',
+      startDay: dayKey, endDay: dayKey, asOf: '2026-08-08T12:00:00.000Z', limit: 60,
+    });
+
+    expect(result.eligibleRecords.map(record => record.recordId)).toEqual(['turnover-v1']);
+    expect(result.compatibilityFlags).toContain('SUPERSEDED_AT_INFERRED_FROM_UPDATED_AT');
+  });
+
+  it('retains the latest limit records and builds inputRefs only from returned records', async () => {
+    const days = ['2026-08-06', '2026-08-07', '2026-08-08'];
+    const store = {
+      async list(path) {
+        const key = path.join('/');
+        if (key.endsWith('/data_archive_days')) return days.map(dayKey => ({ id: dayKey, dayKey, activeOfficialVersionId: `v-${dayKey}` }));
+        const dayKey = days.find(day => key.includes(`/${day}/`));
+        if (key.endsWith('/versions')) return [{
+          id: `v-${dayKey}`, schemaVersion: 'data_archive.v2', lifecycleStatus: 'OFFICIAL_READY',
+          publicationStatus: 'OFFICIAL_READY', capturePhase: 'POST_CLOSE', completeness: 'COMPLETE',
+          publishedAt: `${dayKey}T09:00:00.000Z`, effectiveAvailableAt: `${dayKey}T09:05:00.000Z`,
+        }];
+        if (key.endsWith('/records')) return [{
+          id: `turnover-${dayKey}`, recordId: `turnover-${dayKey}`, schemaVersion: 'data_archive.v2', dayKey,
+          domainId: 'turnover', publicationStatus: 'OFFICIAL_READY', capturePhase: 'POST_CLOSE', completeness: 'COMPLETE',
+          publishedAt: `${dayKey}T09:00:00.000Z`, effectiveAvailableAt: `${dayKey}T09:05:00.000Z`,
+          sourceUrls: [`https://example.test/${dayKey}`], data: { todayTurnoverYi: Number(dayKey.slice(-2)) },
+        }];
+        return [];
+      },
+      async get() { return null; },
+    };
+
+    const result = await readArchiveMarketHistory({
+      store, appId: 'fund-tracker', userId: 'owner-user', domain: 'TURNOVER',
+      startDay: days[0], endDay: days[2], asOf: '2026-08-10T12:00:00.000Z', limit: 2,
+    });
+
+    expect(result.eligibleRecords.map(record => record.recordId)).toEqual(['turnover-2026-08-07', 'turnover-2026-08-08']);
+    expect(result.inputRefs).toEqual(expect.arrayContaining([
+      'archive:2026-08-07:turnover-2026-08-07',
+      'archive:2026-08-08:turnover-2026-08-08',
+      'https://example.test/2026-08-07',
+      'https://example.test/2026-08-08',
+    ]));
+    expect(result.inputRefs).not.toContain('archive:2026-08-06:turnover-2026-08-06');
+    expect(result.inputRefs).not.toContain('https://example.test/2026-08-06');
   });
 });

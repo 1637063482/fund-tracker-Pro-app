@@ -2480,6 +2480,7 @@ const handleGetArchiveMarketHistory = async (ctx) => {
       asOf: result.asOf,
       methodVersion: result.methodVersion,
       inputRefs: result.inputRefs,
+      compatibilityFlags: result.compatibilityFlags,
       status: result.status,
     });
     const qualityFlags = result.excludedSummary.map(item => `ARCHIVE_EXCLUDED_${item.reasonCode}`);
