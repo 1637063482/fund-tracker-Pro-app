@@ -1,5 +1,10 @@
 // Gemini Adapter — functionCall / functionResponse 协议
 import { AIAdapter } from './base';
+import {
+  buildAnswerContractSchema,
+  createUnsupportedFallback,
+  parseAnswerContract as normalizeAnswerContract,
+} from '../answer-contract';
 
 export class GeminiAdapter extends AIAdapter {
   constructor() {
@@ -72,7 +77,9 @@ export class GeminiAdapter extends AIAdapter {
       generationConfig: {
         temperature: ctx.settings.temperature ?? 0.1,
         topP: ctx.settings.topP ?? 0.1,
-        maxOutputTokens: ctx.settings.maxOutputTokens || 8192
+        maxOutputTokens: ctx.settings.maxOutputTokens || 8192,
+        responseMimeType: 'application/json',
+        responseSchema: buildAnswerContractSchema('gemini'),
       },
       safetySettings: [
         { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_ONLY_HIGH" },
@@ -86,9 +93,45 @@ export class GeminiAdapter extends AIAdapter {
   }
 
   parseText(data) {
+    const contract = this.extractAnswerContractPayload(data);
+    return contract ? contract.content : this.extractText(data);
+  }
+
+  parseAnswerContract(data) {
+    const content = this.extractText(data);
+    const contract = this.extractAnswerContractPayload(data);
+    return contract
+      ? normalizeAnswerContract(contract, content)
+      : createUnsupportedFallback(content);
+  }
+
+  extractText(data) {
     if (!data.candidates || !data.candidates[0]) return '';
     const parts = data.candidates[0].content?.parts || [];
-    return parts.filter(p => p.text).map(p => p.text).join('\n');
+    return parts.filter(p => typeof p?.text === 'string').map(p => p.text).join('\n');
+  }
+
+  extractAnswerContractPayload(data) {
+    const candidate = data?.candidates?.[0];
+    const direct = [candidate?.answerContract, candidate?.contract, candidate?.parsed]
+      .find(value => value && typeof value === 'object' && !Array.isArray(value)
+        && typeof value.content === 'string'
+        && Array.isArray(value.claims)
+        && Array.isArray(value.proposedActions));
+    if (direct) return direct;
+    const text = this.extractText(data);
+    if (!text) return null;
+    try {
+      const parsed = JSON.parse(text);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        && typeof parsed.content === 'string'
+        && Array.isArray(parsed.claims)
+        && Array.isArray(parsed.proposedActions)
+        ? parsed
+        : null;
+    } catch {
+      return null;
+    }
   }
 
   hasToolCalls(data) {

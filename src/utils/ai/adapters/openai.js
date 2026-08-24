@@ -1,12 +1,50 @@
 // OpenAI-compatible Adapter — 统一处理 OpenAI / DeepSeek / SiliconFlow
 import { AIAdapter } from './base';
 import { buildReasoningConfig } from '../providers/shared';
+import {
+  buildAnswerContractSchema,
+  createUnsupportedFallback,
+  parseAnswerContract as normalizeAnswerContract,
+} from '../answer-contract';
 
 const API_ENDPOINTS = {
   openai: 'https://api.openai.com/v1/chat/completions',
   deepseek: 'https://api.deepseek.com/chat/completions',
   siliconflow: 'https://api.siliconflow.cn/v1/chat/completions',
 };
+
+const isContractPayload = value => value && typeof value === 'object' && !Array.isArray(value)
+  && typeof value.content === 'string'
+  && Array.isArray(value.claims)
+  && Array.isArray(value.proposedActions);
+
+const textFromContent = content => {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content.filter(part => part?.type === 'text' && typeof part.text === 'string')
+    .map(part => part.text).join('\n');
+};
+
+const parseContractText = text => {
+  if (!text || typeof text !== 'string') return null;
+  try {
+    const parsed = JSON.parse(text);
+    return isContractPayload(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const extractProviderPayload = data => {
+  const message = data?.choices?.[0]?.message;
+  const direct = [message?.answerContract, message?.contract, message?.parsed]
+    .find(isContractPayload);
+  if (direct) return direct;
+  if (isContractPayload(message?.content)) return message.content;
+  return parseContractText(textFromContent(message?.content));
+};
+
+const extractProviderText = data => textFromContent(data?.choices?.[0]?.message?.content);
 
 export class OpenAIAdapter extends AIAdapter {
   constructor(provider) {
@@ -39,6 +77,17 @@ export class OpenAIAdapter extends AIAdapter {
       top_p: ctx.settings.topP ?? 0.1,
       max_tokens: ctx.settings.maxOutputTokens || 8192,
       tools: ctx.toolRegistry?.getDefinitions() || [],
+      response_format: this.providerType === 'openai'
+        && (!apiBase || /^https:\/\/api\.openai\.com(?:\/|$)/i.test(apiBase))
+        ? {
+          type: 'json_schema',
+          json_schema: {
+            name: 'investment_answer_contract',
+            strict: true,
+            schema: buildAnswerContractSchema('openai'),
+          },
+        }
+        : { type: 'json_object' },
       ...((this.providerType === 'deepseek' || this.providerType === 'siliconflow') &&
         buildReasoningConfig(ctx.settings.reasoningEffort))
     };
@@ -51,7 +100,16 @@ export class OpenAIAdapter extends AIAdapter {
   }
 
   parseText(data) {
-    return data?.choices?.[0]?.message?.content || '';
+    const contract = extractProviderPayload(data);
+    return contract ? contract.content : extractProviderText(data);
+  }
+
+  parseAnswerContract(data) {
+    const content = extractProviderText(data);
+    const contract = extractProviderPayload(data);
+    return contract
+      ? normalizeAnswerContract(contract, content)
+      : createUnsupportedFallback(content);
   }
 
   parseReasoning(data) {

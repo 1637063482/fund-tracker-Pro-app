@@ -195,7 +195,7 @@ describe('PortfolioChat runtime acceptance', () => {
       { runtimeDeps: publicRuntimeDeps, testRuntimeDeps: trustedRuntimeDeps },
     );
 
-    expect(result).toBe('fixture final answer');
+    expect(result).toMatchObject({ type: 'ANSWER', text: 'fixture final answer' });
     expect(trustedRuntimeDeps.fetchQuantitativeSnapshot).toHaveBeenCalledOnce();
     expect(publicRuntimeDeps.fetchQuantitativeSnapshot).not.toHaveBeenCalled();
     expect(providerRequests[0].body.messages.at(-1).content).toContain('fixture-market');
@@ -243,7 +243,7 @@ describe('PortfolioChat runtime acceptance', () => {
       { testRuntimeDeps: runtimeDeps },
     );
 
-    expect(result).toBe('fixture final answer');
+    expect(result).toMatchObject({ type: 'ANSWER', text: 'fixture final answer' });
     expect(runtimeDeps.fetchQuantitativeSnapshot).toHaveBeenCalledOnce();
     expect(providerRequests).toHaveLength(2);
     expect(providerRequests[0].body.messages.at(-1).content).toContain('STRUCTURED_MARKET_SNAPSHOT');
@@ -257,7 +257,7 @@ describe('PortfolioChat runtime acceptance', () => {
 
   it('returns the structured answer contract through the public chat entry', async () => {
     const runtimeDeps = createRuntimeDeps();
-    vi.stubGlobal('fetch', vi.fn(async (url, options) => {
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
       if (String(url).includes('/chat/completions')) {
         return providerResponse({
           choices: [{ message: {
@@ -303,6 +303,52 @@ describe('PortfolioChat runtime acceptance', () => {
     });
   });
 
+  it('returns an ANSWER envelope when a provider contract has no claims or actions', async () => {
+    const runtimeDeps = createRuntimeDeps();
+    const content = '证据不足时保留完整的条件式分析，不生成持久化动作。';
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      if (String(url).includes('/chat/completions')) {
+        return providerResponse({
+          choices: [{ message: {
+            role: 'assistant',
+            content: JSON.stringify({
+              content,
+              claims: [],
+              proposedActions: [],
+              evidenceStatus: 'UNSUPPORTED',
+            }),
+          } }],
+        });
+      }
+      throw new Error(`unexpected external request: ${url}`);
+    }));
+
+    const result = await chatWithPortfolioAI(
+      { aiProvider: 'openai', openaiApiKey: 'fixture-key', openaiModel: 'fixture-model', maxToolLoops: 2 },
+      portfolioStats,
+      [],
+      '请给出证据不足时的分析',
+      'RADAR_OFF',
+      false,
+      [],
+      [],
+      null,
+      null,
+      { testRuntimeDeps: runtimeDeps },
+    );
+
+    expect(result).toMatchObject({
+      type: 'ANSWER',
+      text: content,
+      answerContract: expect.objectContaining({
+        content,
+        claims: [],
+        proposedActions: [],
+        evidenceStatus: 'UNSUPPORTED',
+      }),
+    });
+  });
+
   it('does not claim a READY radar injection when the prefetched market snapshot is missing', async () => {
     const runtimeDeps = {
       fetchQuantitativeSnapshot: vi.fn(async () => ({
@@ -337,7 +383,7 @@ describe('PortfolioChat runtime acceptance', () => {
       { testRuntimeDeps: runtimeDeps },
     );
 
-    expect(result).toBe('fixture final answer');
+    expect(result).toMatchObject({ type: 'ANSWER', text: 'fixture final answer' });
     expect(providerRequests[0].body.messages.at(-1).content).toContain('RADAR_PREFETCH_STATUS=MISSING');
     expect(providerRequests[0].body.messages.at(-1).content).not.toContain('RADAR_READY_INJECTION');
   });
@@ -377,7 +423,7 @@ describe('PortfolioChat runtime acceptance', () => {
       { testRuntimeDeps: runtimeDeps },
     );
 
-    expect(result).toBe('fixture final answer');
+    expect(result).toMatchObject({ type: 'ANSWER', text: 'fixture final answer' });
     expect(providerRequests[0].body.messages.at(-1).content).toContain('RADAR_PREFETCH_STATUS=DEGRADED');
     expect(providerRequests[0].body.messages.at(-1).content).not.toContain('RADAR_READY_INJECTION');
   });
@@ -417,7 +463,7 @@ describe('PortfolioChat runtime acceptance', () => {
       { testRuntimeDeps: runtimeDeps },
     );
 
-    expect(result).toBe('fixture final answer');
+    expect(result).toMatchObject({ type: 'ANSWER', text: 'fixture final answer' });
     expect(providerRequests[0].body.messages.at(-1).content).toContain('RADAR_PREFETCH_STATUS=DEGRADED');
     expect(providerRequests[0].body.messages.at(-1).content).not.toContain('RADAR_READY_INJECTION');
   });
@@ -451,7 +497,7 @@ describe('PortfolioChat runtime acceptance', () => {
       { testRuntimeDeps: runtimeDeps },
     );
 
-    expect(result).toBe('fixture final answer');
+    expect(result).toMatchObject({ type: 'ANSWER', text: 'fixture final answer' });
     expect(runtimeDeps.fetchQuantitativeSnapshot).not.toHaveBeenCalled();
     expect(providerRequests[0].body.messages.at(-1).content).not.toContain('RADAR_READY_INJECTION');
     expect(providerRequests[0].body.messages.at(-1).content).toContain('RADAR_PREFETCH_STATUS=DISABLED');
@@ -468,7 +514,7 @@ describe('PortfolioChat runtime acceptance', () => {
       finalResponse: createProviderFinalResponse({ id: providerCase.id, gemini: isGemini }),
     });
 
-    expect(result).toBe(`${providerCase.id} final answer`);
+    expect(result).toMatchObject({ type: 'ANSWER', text: `${providerCase.id} final answer` });
     expect(providerRequests).toHaveLength(2);
     const stateText = isGemini
       ? providerRequests[0].body.contents.at(-1).parts[0].text
@@ -510,11 +556,11 @@ describe('PortfolioChat runtime acceptance', () => {
       finalResponse: createProviderFinalResponse({ id: `${providerCase.id}-missing`, gemini: isGemini }),
     });
 
-    expect(typeof result).toBe('string');
-    expect(result).toContain(`${providerCase.id}-missing final answer`);
-    expect(result).toContain('证据缺口');
-    expect(result).toContain('MISSING_FUND_LEDGER');
-    expect(result).not.toMatch(/ACTION_REQUIRED/);
+    expect(result.type).toBe('ANSWER');
+    expect(result.text).toContain(`${providerCase.id}-missing final answer`);
+    expect(result.text).toContain('证据缺口');
+    expect(result.text).toContain('MISSING_FUND_LEDGER');
+    expect(result.text).not.toMatch(/ACTION_REQUIRED/);
     expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'NORMAL_COMPLETION' });
     const callId = `${providerCase.callId}-missing`;
     if (isGemini) {
@@ -547,11 +593,11 @@ describe('PortfolioChat runtime acceptance', () => {
       finalResponse: createProviderFinalResponse({ id: `${providerCase.id}-degraded`, gemini: isGemini }),
     });
 
-    expect(typeof result).toBe('string');
-    expect(result).toContain(`${providerCase.id}-degraded final answer`);
-    expect(result).toContain('证据缺口');
-    expect(result).toContain('MISSING_SOURCE_OBSERVED_AT_AND_REPLAY_CONTRACT');
-    expect(result).not.toMatch(/ACTION_REQUIRED/);
+    expect(result.type).toBe('ANSWER');
+    expect(result.text).toContain(`${providerCase.id}-degraded final answer`);
+    expect(result.text).toContain('证据缺口');
+    expect(result.text).toContain('MISSING_SOURCE_OBSERVED_AT_AND_REPLAY_CONTRACT');
+    expect(result.text).not.toMatch(/ACTION_REQUIRED/);
     expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'NORMAL_COMPLETION' });
     const callId = `${providerCase.callId}-degraded`;
     if (isGemini) {

@@ -1,0 +1,187 @@
+// Provider answer-contract adapter 公共边界测试
+import { describe, expect, it, vi } from 'vitest';
+
+// ---
+import { GeminiAdapter } from '../utils/ai/adapters/gemini';
+import { OpenAIAdapter } from '../utils/ai/adapters/openai';
+import { buildAnswerContractSchema } from '../utils/ai/answer-contract';
+import { runChatPipeline } from '../utils/ai/pipelines/chat-pipeline';
+
+const contract = {
+  content: '完整回答：当前证据只支持条件式观察。',
+  claims: [{
+    id: 'claim-market-1',
+    text: '当前证据只支持条件式观察。',
+    kind: 'INFERENCE',
+    evidenceRefs: [{ callId: 'market-call-1', domain: 'market', status: 'READY' }],
+    uncertainty: 'MEDIUM',
+  }],
+  proposedActions: [],
+};
+
+const context = overrides => ({
+  provider: { apiKey: 'fixture-key', targetModel: 'fixture-model', ...overrides?.provider },
+  settings: {},
+  systemPrompt: 'system',
+  stateWrapper: 'state',
+  history: [],
+  toolRegistry: {
+    getDefinitions: () => [{
+      type: 'function',
+      function: {
+        name: 'get_market_data',
+        description: 'fixture',
+        parameters: { type: 'object', properties: {} },
+      },
+    }],
+    ...overrides?.toolRegistry,
+  },
+  ...overrides,
+});
+
+const openAiData = value => ({
+  choices: [{ message: { role: 'assistant', content: value } }],
+});
+
+const geminiData = value => ({
+  candidates: [{ content: { role: 'model', parts: [{ text: value }] } }],
+});
+
+describe('provider answer-contract adapter boundary', () => {
+  it('requests strict JSON schema for OpenAI and JSON object fallback for compatible providers', () => {
+    const openAi = new OpenAIAdapter('openai').buildRequest(context());
+    const deepSeek = new OpenAIAdapter('deepseek').buildRequest(context({ provider: { targetModel: 'deepseek-chat' } }));
+    const siliconFlow = new OpenAIAdapter('siliconflow').buildRequest(context({ provider: { targetModel: 'Qwen' } }));
+    const custom = new OpenAIAdapter('openai').buildRequest(context({ provider: { apiBase: 'https://compat.example/v1' } }));
+
+    expect(openAi.body.response_format).toEqual({
+      type: 'json_schema',
+      json_schema: {
+        name: 'investment_answer_contract',
+        strict: true,
+        schema: buildAnswerContractSchema('openai'),
+      },
+    });
+    expect(openAi.body.response_format.json_schema.schema.required)
+      .toEqual(Object.keys(openAi.body.response_format.json_schema.schema.properties));
+    expect(openAi.body.response_format.json_schema.schema.properties.claims.items.required)
+      .toEqual(Object.keys(openAi.body.response_format.json_schema.schema.properties.claims.items.properties));
+    expect(deepSeek.body.response_format).toEqual({ type: 'json_object' });
+    expect(siliconFlow.body.response_format).toEqual({ type: 'json_object' });
+    expect(custom.body.response_format).toEqual({ type: 'json_object' });
+    expect(openAi.body.tools).toHaveLength(1);
+    expect(deepSeek.body.tools).toHaveLength(1);
+  });
+
+  it('requests Gemini JSON schema without additionalProperties', () => {
+    const request = new GeminiAdapter().buildRequest(context({
+      provider: { targetModel: 'gemini-2.5-pro' },
+    }));
+
+    expect(request.body.generationConfig).toMatchObject({
+      responseMimeType: 'application/json',
+      responseSchema: buildAnswerContractSchema('gemini'),
+    });
+    expect(JSON.stringify(request.body.generationConfig.responseSchema)).not.toContain('additionalProperties');
+    expect(request.body.generationConfig.responseSchema.properties.claims.items.properties.kind.enum)
+      .toEqual(expect.arrayContaining(['FACT', 'INFERENCE', 'SCENARIO', 'RECOMMENDATION']));
+    expect(request.body.tools).toHaveLength(1);
+  });
+
+  it.each([
+    ['openai', new OpenAIAdapter('openai'), openAiData],
+    ['deepseek', new OpenAIAdapter('deepseek'), openAiData],
+    ['siliconflow', new OpenAIAdapter('siliconflow'), openAiData],
+    ['gemini', new GeminiAdapter(), geminiData],
+  ])('parses a legal %s contract without exposing raw JSON', (_name, adapter, makeData) => {
+    const data = makeData(JSON.stringify(contract));
+
+    expect(adapter.parseText(data)).toBe(contract.content);
+    expect(adapter.parseText(data)).not.toContain('claims');
+    expect(adapter.parseAnswerContract(data)).toMatchObject({
+      content: contract.content,
+      claims: [expect.objectContaining({ id: 'claim-market-1', supportStatus: 'SUPPORTED' })],
+      proposedActions: [],
+    });
+  });
+
+  it.each([
+    ['openai', new OpenAIAdapter('openai'), openAiData],
+    ['gemini', new GeminiAdapter(), geminiData],
+  ])('preserves ordinary %s Markdown and falls back to UNSUPPORTED', (_name, adapter, makeData) => {
+    const text = '普通 Markdown：不建议把缺失证据写成确定事实。';
+    const data = makeData(text);
+
+    expect(adapter.parseText(data)).toBe(text);
+    expect(adapter.parseAnswerContract(data)).toMatchObject({
+      content: text,
+      evidenceStatus: 'UNSUPPORTED',
+      proposedActions: [],
+    });
+  });
+
+  it('keeps an invalid contract payload verbatim while marking it unsupported', () => {
+    const adapter = new OpenAIAdapter('openai');
+    const raw = '{"content":"不完整合同","claims":[]}';
+    const data = openAiData(raw);
+
+    expect(adapter.parseText(data)).toBe(raw);
+    expect(adapter.parseAnswerContract(data)).toMatchObject({
+      content: raw,
+      evidenceStatus: 'UNSUPPORTED',
+      proposedActions: [],
+    });
+  });
+
+  it('keeps structured output constraints and tool loop compatibility at the pipeline seam', async () => {
+    const adapter = new OpenAIAdapter('openai');
+    const requestBodies = [];
+    adapter.executeOnce = vi.fn(async request => {
+      requestBodies.push(request.body);
+      return openAiData(JSON.stringify(contract));
+    });
+
+    const result = await runChatPipeline(adapter, {
+      ...context(),
+      settings: { maxToolLoops: 1 },
+      toolRegistry: {
+        getDefinitions: () => [],
+        executeAll: vi.fn(),
+      },
+    });
+
+    expect(result.text).toBe(contract.content);
+    expect(result.answerContract.claims[0]).toMatchObject({
+      id: 'claim-market-1',
+      supportStatus: 'SUPPORTED',
+      evidenceRefs: [expect.objectContaining({ callId: 'market-call-1' })],
+    });
+    expect(result.text).not.toContain('"claims"');
+    expect(requestBodies[0].response_format.type).toBe('json_schema');
+  });
+
+  it('keeps a Gemini-shaped contract visible through the pipeline seam', async () => {
+    const adapter = new GeminiAdapter();
+    const requestBodies = [];
+    adapter.executeOnce = vi.fn(async request => {
+      requestBodies.push(request.body);
+      return geminiData(JSON.stringify(contract));
+    });
+
+    const result = await runChatPipeline(adapter, {
+      ...context({ provider: { targetModel: 'gemini-2.5-pro' } }),
+      settings: { maxToolLoops: 1 },
+      toolRegistry: {
+        getDefinitions: () => [],
+        executeAll: vi.fn(),
+      },
+    });
+
+    expect(result.text).toBe(contract.content);
+    expect(result.answerContract).toMatchObject({
+      content: contract.content,
+      claims: [expect.objectContaining({ id: 'claim-market-1', supportStatus: 'SUPPORTED' })],
+    });
+    expect(requestBodies[0].generationConfig.responseMimeType).toBe('application/json');
+  });
+});

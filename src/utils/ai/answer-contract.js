@@ -172,6 +172,19 @@ export const parseAnswerContract = (input, fallbackContent = '') => {
 
 const enumProperty = values => ({ type: 'string', enum: [...values] });
 
+const strictifyObjectSchema = node => {
+  if (Array.isArray(node)) return node.map(strictifyObjectSchema);
+  if (!node || typeof node !== 'object') return node;
+  const normalized = Object.fromEntries(
+    Object.entries(node).map(([key, value]) => [key, strictifyObjectSchema(value)]),
+  );
+  if (normalized.type === 'object' && normalized.properties) {
+    normalized.additionalProperties = false;
+    normalized.required = Object.keys(normalized.properties);
+  }
+  return normalized;
+};
+
 export const buildAnswerContractSchema = provider => {
   const schema = {
     type: 'object',
@@ -200,6 +213,7 @@ export const buildAnswerContractSchema = provider => {
                   domain: { type: 'string' },
                   status: { type: 'string' },
                   required: { type: 'boolean' },
+                  requiredFor: { type: 'array', items: { type: 'string' } },
                 },
               },
             },
@@ -229,7 +243,7 @@ export const buildAnswerContractSchema = provider => {
       actionStatus: enumProperty(ACTION_STATUSES),
     },
   };
-  return schema;
+  return provider === 'gemini' ? schema : strictifyObjectSchema(schema);
 };
 
 export const createUnsupportedFallback = content => auditAnswerContract({

@@ -21,6 +21,12 @@ If-Then 必须同时写成立条件、可观察触发与失效条件；未满足
 `;
 
 // ─── 技能库 prompt（内联，减少函数调用开销）───
+const ANSWER_CONTRACT_OUTPUT_RULE = `
+============================================================
+【结构化回答输出协议】
+本轮最终回答必须是单个 JSON object，字段至少包含 content、claims、proposedActions；content 必须逐字保留面向用户的完整正文，claims 只能引用本轮真实 callId，proposedActions 必须引用 sourceClaimIds 且 requiresConfirmation 必须为 true。若证据不足，保留完整正文并将相关 claim 标为 UNSUPPORTED 或 PARTIALLY_SUPPORTED，清空不具备来源的动作；不得把 raw JSON、字段名或校验说明混入 content。若 Provider 仅支持 json_object 而不支持 strict json_schema，仍必须遵守本协议并由 validator 校验。
+`;
+
 const SKILL_LIBRARY = `
 ============================================================
 🔧 技能库与量化工具箱（共 26 个工具，十类）
@@ -386,6 +392,7 @@ const CORE_SYSTEM = `
 `;
 
 const LIGHT_SYSTEM = `
+结构化输出协议：最终回答必须是单个 JSON object，包含 content、claims、proposedActions；content 保留完整正文，证据不足时 claims 标记 UNSUPPORTED/PARTIALLY_SUPPORTED，动作必须有 sourceClaimIds 并等待确认，不得把 raw JSON 混入 content。
 【轻量对话安全合同】
 你只需简洁回应问候、感谢、告别或功能介绍，不执行市场分析、组合分析或交易判断。
 防幻觉：不得把模型记忆、历史回复、用户陈述或未提供的数据当作当前事实；缺少证据时明确说明无法核验。
@@ -399,7 +406,7 @@ const LIGHT_SYSTEM = `
 let _fullCache = null;
 export const buildFullSystemPrompt = () => {
   if (_fullCache) return _fullCache;
-  _fullCache = UNCERTAINTY_FRAMEWORK + QUANTITATIVE_DATA_RULES + CORE_SYSTEM + SKILL_LIBRARY + MARKET_REVIEW_SYSTEM;
+  _fullCache = UNCERTAINTY_FRAMEWORK + ANSWER_CONTRACT_OUTPUT_RULE + QUANTITATIVE_DATA_RULES + CORE_SYSTEM + SKILL_LIBRARY + MARKET_REVIEW_SYSTEM;
   return _fullCache;
 };
 

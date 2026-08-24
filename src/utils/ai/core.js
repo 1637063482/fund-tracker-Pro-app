@@ -164,7 +164,7 @@ export const chatWithPortfolioAI = async (
       terminationReason: pipelineResult.terminationReason,
     };
   }
-  if (answerContract?.claims?.length > 0 || answerContract?.proposedActions?.length > 0) {
+  if (answerContract) {
     return {
       type: 'ANSWER',
       text: accumulatedContent,

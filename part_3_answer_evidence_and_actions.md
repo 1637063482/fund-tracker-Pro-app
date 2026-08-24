@@ -86,6 +86,9 @@ src/test/portfolioChatRuntimeAcceptance.test.js
 src/utils/ai/context-router.js
 src/test/contextRoutingSemantics.test.js
 src/utils/ai/core.js
+src/utils/ai/adapters/openai.js
+src/utils/ai/adapters/gemini.js
+src/test/providerAnswerContract.test.js
 ```
 
 > 计划自洽修正：Task 3.7 明确要求验证并可能最小修改通用/个性化路由边界，因此将 `context-router.js` 与其公共边界测试加入本阶段允许路径；除这两条路径外，本阶段仍严格限定在上述清单内。
@@ -243,6 +246,20 @@ feat(chat): render claim evidence audit
 - `git diff --check`：通过。
 
 ### 12.2 未验证与边界
+
+### 12.3 Provider answer-contract 可达性复核（2026-08-25）
+
+主审发现：`buildAnswerContractSchema()` 原先仅存在于合同定义与测试，OpenAI-compatible/Gemini adapter 未把结构化输出约束接入真实请求，也未在 adapter 公共解析边界消费合同；因此真实 Provider 返回合同 JSON 时可能把 raw JSON 当作正文，普通文本也无法稳定形成 `UNSUPPORTED` 合同。该项属于本阶段生产可达性修复，允许路径新增 `src/utils/ai/adapters/openai.js`、`src/utils/ai/adapters/gemini.js` 与 `src/test/providerAnswerContract.test.js`；不扩展到真实 Provider 联调，外部兼容性仍留 Part 7。
+
+### 12.4 Provider 接线单元 RED/GREEN 执行记录（2026-08-25）
+
+| 单元 | RED（先测） | GREEN（最小实现后） |
+|---|---|---|
+| Provider request contract | 新增 `src/test/providerAnswerContract.test.js` 后，OpenAI/Gemini 请求缺少 `response_format`/`responseSchema`，adapter 无 `parseAnswerContract`，9/9 失败 | OpenAI 直连使用 `json_schema`，DeepSeek/SiliconFlow/自定义兼容端点使用 `json_object`，Gemini 使用 `application/json` + Gemini schema；新增 adapter 测试 11/11 通过 |
+| Provider response parsing | 合法合同 JSON 被 `parseText` 原样返回，普通 Markdown 没有合同回退 | OpenAI/Gemini adapter 均只将合法合同的 `content` 作为正文；普通 Markdown 与非法合同原文逐字保留，并回退 `UNSUPPORTED`、清空动作 |
+| Pipeline/core reachability | 0 claims/0 actions 的 `answerContract` 经过 `core.js` 会退回字符串，无法进入 PortfolioChat 持久化 | `core.js` 保留 `ACTION_REQUIRED` 优先级，并对任何存在的 `answerContract` 返回 `ANSWER`；OpenAI/Gemini shaped pipeline 与 PortfolioChat runtime 回归通过 |
+
+本次复核验证：Part 3 定向 8 文件 121/121 通过；全量串行 Vitest 111 文件、759 passed、1 skipped、0 failed；app build、Worker build、`lint:llm:regression`、`lint:llm:diff`、相关文件 ESLint 与 `git diff --check` 均通过。真实 Provider 端点、登录态浏览器、Firebase/Firestore、Worker 生产部署仍未验证。
 
 - 尚未进行真实 Gemini/DeepSeek/OpenAI/SiliconFlow Provider 端点联调。
 - 尚未进行登录态浏览器交互、真实 Firebase/Firestore 写入、Cloudflare Worker 生产部署或权限验收。
