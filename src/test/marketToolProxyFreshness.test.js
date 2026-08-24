@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // ---
 import { validateEvidenceEnvelope } from '../utils/ai/evidence/normalize';
 import { HANDLER_MAP } from '../utils/ai/tools/handlers';
+import { ToolResultChannel } from '../utils/ai/tools/channel';
+import { ToolRegistry } from '../utils/ai/tools/registry';
 
 const allOriginsJsonResponse = payload => ({
   ok: true,
@@ -365,5 +367,45 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
     expect(result.output).toContain('未使用债券指数涨跌幅替代信用利差');
     expect(result.evidence[0]).toMatchObject({ status: 'ERROR', reason: 'BOND_CREDIT_SPREAD_WORKER_NOT_CONFIGURED' });
     expect(validateEvidenceEnvelope(result.evidence[0])).toEqual({ valid: true, errors: [] });
+  });
+
+  it('uses the registry recovery contract with one same-source retry and one equivalent proxy fallback', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-13T08:00:00.000Z'));
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 502 })
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce(allOriginsJsonResponse({
+        data: {
+          sz000300: {
+            day: [['2026-08-13', '3990', '4000', '4010', '3980', '100']],
+          },
+        },
+      }));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const settings = {
+      proxyMode: 'custom',
+      customProxyUrl: 'https://proxy.example/?url={{url}}',
+    };
+    const registry = new ToolRegistry(settings, { provider: 'openai', useWebSearch: false });
+    const channel = new ToolResultChannel();
+    await registry.executeOne(
+      'get_market_historical_intraday',
+      { code: '000300', period: 'day', count: 1 },
+      'call-recovery',
+      { settings, signal: new AbortController().signal },
+      channel,
+    );
+
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(channel.getRecord('call-recovery')).toMatchObject({
+      status: 'DEGRADED',
+      recovery: {
+        source: 'allorigins-json', recovered: true, fallbackUsed: true, attemptCount: 3,
+      },
+    });
+    expect(channel.getRecord('call-recovery').recovery.attempts.map(attempt => attempt.source))
+      .toEqual(['custom-proxy', 'custom-proxy', 'allorigins-json']);
   });
 });

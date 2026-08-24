@@ -1,6 +1,6 @@
 # Part 5 — 有界证据恢复、SLO 与隐私安全遥测
 
-状态：`PLANNED`  
+状态：`IN_PROGRESS`（Unit 5A：Task 5.1–5.3 已完成）  
 依赖：Part 4 出口门完成；Part 3 状态轴和 claim audit 已稳定  
 阻塞后继：Part 7 外部验收与运行观测  
 对应决策：Q15、Q23、Q24、Q33、Q34、Q42、Q43
@@ -91,6 +91,9 @@ src/test/marketToolProxyFreshness.test.js
 
 ### Task 5.1：定义等价源合同
 
+状态：`GREEN`。已新增 `src/utils/ai/evidence/recovery.js` 与
+`src/test/evidenceRecovery.test.js`，覆盖实体、字段语义、单位、观测时点和用途许可的合同等价校验。
+
 1. 在 `evidenceRecovery.test.js` 新增 `rejects fallback with different entity unit or observed-time contract`。
 2. 新增 `accepts exactly one declared equivalent fallback`。
 3. RED：recovery 模块不存在。
@@ -103,6 +106,9 @@ rtk npx vitest run src/test/evidenceRecovery.test.js --no-file-parallelism --max
 
 ### Task 5.2：锁定重试次数和 provenance
 
+状态：`GREEN`。registry 固定一次同源重试和最多一个显式声明的等价 fallback；handler 只能通过 registry 注入的
+`ctx.recover` 执行恢复，channel 保留安全 recovery provenance，模型不参与来源选择。
+
 1. 新增测试：primary 成功不重试；primary 失败只重试一次；随后最多一个 fallback。
 2. 断言最终结果含每次 attempt 的 source/status/duration，但 provider-facing evidence 只暴露规范化结果和必要 provenance。
 3. RED：现有 handler/proxy 自行重试，缺统一上限或记录。
@@ -110,6 +116,9 @@ rtk npx vitest run src/test/evidenceRecovery.test.js --no-file-parallelism --max
 5. GREEN：运行 recovery 和 `marketToolProxyFreshness.test.js`。
 
 ### Task 5.3：实现全链路取消
+
+状态：`GREEN`。registry、handler、channel、pipeline 贯穿调用方 AbortSignal；取消后不再发起 retry/fallback，
+不记录 ToolResult、不保留 pending action，也不转化为 provider error。
 
 1. 在 `actionCancellationIntegration.test.js` 新增 `aborts primary retry fallback and persistence`。
 2. 在 primary 完成前、retry 前和 fallback 中分别触发 Abort。
@@ -196,3 +205,13 @@ recovery 故障时关闭 fallback，仅保留原来源一次请求并返回真�
 feat(ai): add bounded evidence recovery
 feat(ai): record privacy-safe evidence metrics
 ```
+
+## 12. 2026-08-25 Unit 5A 交付记录
+
+- Part 5 仍为 `IN_PROGRESS`；本次仅完成 Task 5.1–5.3，未实施 Task 5.4–5.7 或 Part 6。
+- RED：模块不存在时 `src/test/evidenceRecovery.test.js` 无法解析 recovery import；新增取消集成断言在 registry 未注入 `ctx.recover` 时失败。
+- GREEN：recovery 合同/重试/超时/Abort 测试、取消集成测试、market handler registry 恢复测试，以及 pipeline termination 回归均通过。
+- 生产边界：`get_market_historical_intraday` 仅在真实 registry 注入 `ctx.recover` 时使用固定 primary→retry→一个等价 proxy fallback；直接 handler 测试路径保持既有 transport 行为。
+- 文档路径本次按任务要求更新；未读取、修改、测试、暂存或删除 `.local-backups/fundtracker-draft-backup-2026-08-18.json`。
+- 验证记录：全量串行 `src/test` 为 112 个文件、775 通过、1 跳过；`rtk npm run build` 成功（Vite 1877 modules）；本单元改动路径定向 ESLint 无问题。
+- 全仓 `rtk npm run lint` 仍受基线噪音阻塞（472 problems：465 errors、7 warnings，含仓库已有 `_patch-pchat.mjs`、android bundle、UI/legacy 文件错误）；未发现本单元定向 ESLint 新错误。

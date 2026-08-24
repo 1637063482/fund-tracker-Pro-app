@@ -1,5 +1,9 @@
 // 工具处理器 — 每个 handler 返回 { output, pendingActions }，无副作用
-import { fetchJsonWithProxyFallback, fetchTextWithProxyFallback } from '../proxy';
+import {
+  buildCorsProxyCandidates,
+  fetchJsonWithProxyFallback,
+  fetchTextWithProxyFallback,
+} from '../proxy';
 import { fetchSerperSearch, fetchTavilySearch, fetchExaSearch } from '../search-engines';
 import { formatCashFlows, parseTencentQuoteTimestamp, selectKlineSeries } from '../market-data';
 import { fetchFinancialNews } from '../financial-news';
@@ -26,6 +30,46 @@ const RELATIVE_TIME_RE = /(?:[今明后昨](?:天|日|晚|早|晨|儿)|(?:本|�
 const evidenceNow = () => new Date().toISOString();
 const throwIfCancelled = (ctx, error) => {
   if (ctx?.signal?.aborted || error?.name === 'AbortError') throw error;
+};
+
+const readBoundedProxyJson = async (candidate, signal) => {
+  const response = await fetch(candidate.url, { cache: 'no-store', signal });
+  if (response.ok === false) throw new Error(`HTTP ${response.status || 'ERROR'}`);
+  let payload = typeof response.json === 'function'
+    ? await response.json()
+    : JSON.parse(await response.text());
+  if (candidate.wrapper === 'allorigins') {
+    payload = payload?.contents;
+  }
+  if (typeof payload === 'string') payload = JSON.parse(payload);
+  if (payload == null) throw new Error('EMPTY_PROXY_PAYLOAD');
+  return { data: payload, source: candidate.source };
+};
+
+const fetchJsonWithHandlerRecovery = async (ctx, targetUrl, contract) => {
+  if (typeof ctx?.recover !== 'function') {
+    return {
+      ...(await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal })),
+      recovery: null,
+    };
+  }
+  const candidates = buildCorsProxyCandidates(ctx.settings, targetUrl);
+  const primaryCandidate = candidates[0];
+  const fallbackCandidate = candidates[1];
+  const makeSource = candidate => ({
+    name: candidate.source,
+    contract,
+    run: ({ signal }) => readBoundedProxyJson(candidate, signal),
+  });
+  const recovery = await ctx.recover({
+    primary: makeSource(primaryCandidate),
+    fallback: makeSource(fallbackCandidate),
+  });
+  return {
+    ...(recovery.value || {}),
+    data: recovery.value?.data || null,
+    recovery,
+  };
 };
 const parseConfirmedNavDate = value => {
   const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -803,7 +847,14 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
     const period = (ctx.args.period || 'day').toLowerCase();
     const count = Math.min(ctx.args.count || (period === 'day' ? 60 : period === 'week' ? 20 : 12), 250);
     const targetUrl = `https://ifzq.gtimg.cn/appstock/app/kline/kline?param=${code},${period},,,${count},`;
-    const { data: resData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });
+    const klineFetch = await fetchJsonWithHandlerRecovery(ctx, targetUrl, {
+      entity: `market-kline:${code}:${period}`,
+      fields: ['open', 'close', 'high', 'low', 'volume', 'observedAt'],
+      unit: 'price_and_volume_native_units',
+      observedAt: 'bar-date-time',
+      usage: ['MARKET_PERMISSION', 'PRECISION_TRADE'],
+    });
+    const { data: resData } = klineFetch;
     const { rows: klineData, adjustment, isEtf } = selectKlineSeries(resData, code, period);
     const periodLabel = { day: '日K', week: '周K', month: '月K' }[period] || `${period}K`;
     const adjustmentLabel = adjustment === 'QFQ' ? 'QFQ前复权' : (adjustment === 'RAW_UNADJUSTED' ? 'RAW未复权(ETF证据降级)' : 'RAW原始');
@@ -856,7 +907,7 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
           grain: period, requiredFor: ['MARKET_PERMISSION', 'PRECISION_TRADE'],
           qualityFlags: [invalidSourceFields > 0 ? 'INVALID_SOURCE_FIELDS' : 'MISSING_SOURCE_DATA'],
         })];
-        return { output, pendingActions: [], evidence };
+        return { output, pendingActions: [], evidence, recovery: klineFetch.recovery };
       }
 
       let maxHigh = -Infinity, minLow = Infinity, upBars = 0, downBars = 0, totalBody = 0, totalShadow = 0;
@@ -996,7 +1047,7 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
     } else {
       output += '暂无历史K线数据。\n';
     }
-    return { output, pendingActions: [], evidence };
+    return { output, pendingActions: [], evidence, recovery: klineFetch.recovery };
   } catch (error) {
     if (ctx.signal?.aborted || error?.name === 'AbortError') throw error;
     return { output: 'K线数据库调用异常。', pendingActions: [] };

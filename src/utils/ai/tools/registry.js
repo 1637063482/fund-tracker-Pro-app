@@ -2,6 +2,13 @@
 import { defineTools } from '../tools-definitions';
 import { HANDLER_MAP } from './handlers';
 import { createSystemEvidence, deriveToolResultStatus } from '../evidence/tool-result';
+import { runBoundedRecovery, RECOVERY_LIMITS } from '../evidence/recovery';
+
+// 恢复策略由运行时固定，备用来源只能由 handler 显式声明合同，模型不能动态选择替代工具。
+export const TOOL_RECOVERY_POLICY = Object.freeze({
+  primaryRetries: RECOVERY_LIMITS.primaryRetries,
+  fallbacks: RECOVERY_LIMITS.fallbacks,
+});
 
 const WEB_TOOL_NAMES = new Set([
   'get_financial_news',
@@ -102,6 +109,8 @@ export class ToolRegistry {
 
   // 一次性执行一个工具，结果写入 channel
   async executeOne(toolName, args, toolCallId, ctx, channel) {
+    const requestContext = ctx || {};
+    channel?.setSignal?.(requestContext.signal);
     const startedAt = new Date().toISOString();
     const handler = this.has(toolName) ? this._handlers.get(toolName) : null;
     if (!handler) {
@@ -111,19 +120,25 @@ export class ToolRegistry {
       })];
       channel.record(toolCallId || toolName, '工具不可用。', [], toolName, {
         status: 'ERROR', startedAt, completedAt, safeError: 'UNKNOWN_TOOL', argsSummary: args, evidence,
+        signal: requestContext.signal,
       });
       return;
     }
 
     try {
       const handlerCtx = {
-        ...ctx,
+        ...requestContext,
         args,
         toolName,
         toolCallId,
-        signal: ctx.signal,
+        signal: requestContext.signal,
+        recoveryPolicy: TOOL_RECOVERY_POLICY,
+        recover: recoveryOptions => runBoundedRecovery({
+          ...recoveryOptions,
+          signal: requestContext.signal,
+        }),
       };
-      const result = await runWithAbort(handler(handlerCtx), ctx.signal);
+      const result = await runWithAbort(handler(handlerCtx), requestContext.signal);
       const completedAt = new Date().toISOString();
       let evidence = Array.isArray(result.evidence) ? result.evidence : null;
       let output = result.output || '';
@@ -143,10 +158,11 @@ export class ToolRegistry {
         {
           status: safeError ? 'ERROR' : (evidence ? deriveToolResultStatus(evidence) : undefined),
           evidence, argsSummary: args, startedAt, completedAt, safeError,
+          recovery: result.recovery || null, signal: requestContext.signal,
         },
       );
     } catch (e) {
-      if (e?.name === 'AbortError' || ctx.signal?.aborted) throw createAbortError(ctx.signal?.reason || e);
+      if (e?.name === 'AbortError' || requestContext.signal?.aborted) throw createAbortError(requestContext.signal?.reason || e);
       console.error(`❌ [工具执行失败] ${toolName}:`, e);
       const completedAt = new Date().toISOString();
       const evidence = [createSystemEvidence({
@@ -154,7 +170,7 @@ export class ToolRegistry {
       })];
       channel.record(toolCallId || toolName, '工具执行失败；敏感异常细节仅保留在本地日志。', [], toolName, {
         status: 'ERROR', startedAt, argsSummary: args, safeError: 'TOOL_EXECUTION_ERROR',
-        completedAt, evidence,
+        completedAt, evidence, signal: requestContext.signal,
       });
     }
   }

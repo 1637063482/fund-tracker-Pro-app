@@ -287,6 +287,14 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     todayStr: new Date().toISOString().split('T')[0]
   };
 
+  const throwIfCancelled = () => {
+    if (!ctx.signal?.aborted) return;
+    const error = ctx.signal.reason?.name === 'AbortError'
+      ? ctx.signal.reason
+      : Object.assign(new Error('AI request cancelled'), { name: 'AbortError' });
+    throw error;
+  };
+
   debugLog('%c🚀 [Pipeline] 启动 | adapter=' + adapter.provider + ' | maxLoops=' + maxLoops + ' | tools=' + providerRequestCtx.toolRegistry.getDefinitions().length, 'color: #6366f1; font-weight: bold;');
   const estInput = estimateTokens(request.body);
   debugLog('%c📊 [Pipeline] 初始输入 ≈' + estInput + ' tok | sys=' + ctx.systemPrompt.length + ' chars | wrapper=' + ctx.stateWrapper.length + ' chars | history=' + ctx.history.length + ' msgs', 'color: #6366f1;');
@@ -295,6 +303,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
 
   const executeProvider = async () => {
     try {
+      throwIfCancelled();
       return await adapter.executeOnce(request, { signal: ctx.signal });
     } catch (error) {
       const reason = error?.code === 'AI_REQUEST_CANCELLED' || error?.name === 'AbortError'
@@ -362,7 +371,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     }
 
     // 并行执行所有工具
-    const channel = new ToolResultChannel();
+    const channel = new ToolResultChannel({ signal: ctx.signal });
     try {
       if (toolCalls.length > 0) await ctx.toolRegistry.executeAll(toolCalls, handlerCtx, channel);
     } catch (error) {
@@ -372,6 +381,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
       throw error;
     }
     for (const blockedCall of blockedCalls) {
+      throwIfCancelled();
       const completedAt = new Date().toISOString();
       const blockedLabel = blockedCall.policyBlocked ? '轻量行情模式拦截' : '工具预算拦截';
       channel.record(blockedCall.id, `【${blockedLabel}】${blockedCall.reason}`, [], blockedCall.name, {
@@ -425,9 +435,11 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
       }
     }
 
+    throwIfCancelled();
     allPendingActions.push(...channel.getPendingActions());
 
     // 将工具结果写入请求 body 供下一轮
+    throwIfCancelled();
     adapter.applyToolResults(request.body, channel, data);
 
     // Token 预估日志

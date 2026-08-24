@@ -29,6 +29,8 @@ import {
   handleTodoCRUD,
 } from '../components/Chat/actionHandlers';
 import { chatWithPortfolioAI } from '../utils/ai';
+import { ToolResultChannel } from '../utils/ai/tools/channel';
+import { ToolRegistry } from '../utils/ai/tools/registry';
 
 const makeAbortedSignal = () => {
   const controller = new AbortController();
@@ -328,5 +330,61 @@ describe('action cancellation', () => {
       content: '完整回答：不建议买入1000元。',
       answerContract: expect.objectContaining({ answerMode: 'SCENARIO_ONLY' }),
     });
+  });
+
+  it.each(['primary', 'retry', 'fallback'])('aborts %s recovery without duplicate result or persistence', async stage => {
+    const controller = new AbortController();
+    const runCounts = { primary: 0, fallback: 0 };
+    const fallback = vi.fn(async () => {
+      runCounts.fallback += 1;
+      if (stage === 'fallback') {
+        controller.abort(new DOMException('cancelled', 'AbortError'));
+        throw new DOMException('cancelled', 'AbortError');
+      }
+      return { value: 'fallback', status: 'READY' };
+    });
+    const primary = vi.fn(async () => {
+      runCounts.primary += 1;
+      if (stage === 'primary' || (stage === 'retry' && runCounts.primary === 2)) {
+        controller.abort(new DOMException('cancelled', 'AbortError'));
+        throw new DOMException('cancelled', 'AbortError');
+      }
+      throw new Error('primary unavailable');
+    });
+    const handler = async ctx => {
+      const result = await ctx.recover({
+        primary: {
+          name: 'primary',
+          contract: {
+            entity: 'index:000300', fields: ['price'], unit: 'INDEX_POINT',
+            observedAt: 'source-observation-time', usage: ['MARKET_PERMISSION'],
+          },
+          run: primary,
+        },
+        fallback: {
+          name: 'fallback',
+          contract: {
+            entity: 'index:000300', fields: ['price'], unit: 'INDEX_POINT',
+            observedAt: 'source-observation-time', usage: ['MARKET_PERMISSION'],
+          },
+          run: fallback,
+        },
+      });
+      await firestoreSpies.setDoc({ path: 'must-not-persist' }, result);
+      return { output: 'unexpected', pendingActions: [{ toolType: 'memo' }], evidence: [] };
+    };
+    const registry = new ToolRegistry({}, { provider: 'openai', useWebSearch: false });
+    registry._handlers = new Map([['get_fund_risk_metrics', handler]]);
+    const channel = new ToolResultChannel({ signal: controller.signal });
+
+    await expect(registry.executeOne(
+      'get_fund_risk_metrics', {}, `cancel-${stage}`, { signal: controller.signal }, channel,
+    )).rejects.toMatchObject({ name: 'AbortError' });
+
+    expect(primary).toHaveBeenCalledTimes(stage === 'primary' ? 1 : 2);
+    expect(fallback).toHaveBeenCalledTimes(stage === 'fallback' ? 1 : 0);
+    expect(channel.size).toBe(0);
+    expect(channel.getPendingActions()).toEqual([]);
+    expect(firestoreSpies.setDoc).not.toHaveBeenCalled();
   });
 });

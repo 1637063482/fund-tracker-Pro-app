@@ -8,14 +8,58 @@ import {
   redactToolValue,
 } from '../evidence/tool-result';
 
+const redactRecovery = recovery => {
+  if (!recovery || typeof recovery !== 'object') return null;
+  const attempts = Array.isArray(recovery.attempts)
+    ? recovery.attempts.map(attempt => ({
+      source: attempt.source || 'UNKNOWN_SOURCE',
+      phase: attempt.phase || null,
+      attempt: attempt.attempt || null,
+      status: attempt.status || 'ERROR',
+      reasonCode: attempt.reasonCode || null,
+      durationMs: Number.isFinite(attempt.durationMs) ? attempt.durationMs : null,
+    }))
+    : [];
+  return {
+    status: recovery.status || null,
+    reasonCode: recovery.reasonCode || null,
+    source: recovery.source || null,
+    recovered: Boolean(recovery.recovered),
+    retried: Boolean(recovery.retried),
+    fallbackUsed: Boolean(recovery.fallbackUsed),
+    cancelled: Boolean(recovery.cancelled),
+    attemptCount: Number.isFinite(recovery.attemptCount) ? recovery.attemptCount : attempts.length,
+    attempts,
+  };
+};
+
 export class ToolResultChannel {
-  constructor() {
+  constructor({ signal = null } = {}) {
     this._results = new Map();
     this._pendingActions = [];
+    this._signal = signal;
+    this._onAbort = () => { this._pendingActions = []; };
+    this._signal?.addEventListener('abort', this._onAbort, { once: true });
+  }
+
+  setSignal(signal) {
+    if (this._signal === signal) return;
+    this._signal?.removeEventListener('abort', this._onAbort);
+    this._signal = signal || null;
+    this._signal?.addEventListener('abort', this._onAbort, { once: true });
+  }
+
+  _throwIfCancelled(signal = this._signal) {
+    if (!signal?.aborted) return;
+    const error = signal.reason?.name === 'AbortError'
+      ? signal.reason
+      : Object.assign(new Error('Tool result cancelled'), { name: 'AbortError' });
+    throw error;
   }
 
   // 记录一次工具调用的结果
   record(toolCallId, output, pendingActions = [], toolName = null, metadata = {}) {
+    this._throwIfCancelled(metadata.signal || this._signal);
     if (!toolCallId) throw new Error('MISSING_TOOL_RESULT_ID');
     if (this._results.has(toolCallId)) throw new Error(`DUPLICATE_TOOL_RESULT_ID:${toolCallId}`);
     const completedAt = metadata.completedAt || new Date().toISOString();
@@ -66,8 +110,10 @@ export class ToolResultChannel {
       completedAt,
       evidence,
       safeError: invalidEvidence ? 'INVALID_EVIDENCE_ENVELOPE' : (metadata.safeError || null),
+      recovery: redactRecovery(metadata.recovery),
       timestamp: Date.now(),
     };
+    this._throwIfCancelled(metadata.signal || this._signal);
     this._results.set(toolCallId, result);
     if (safePendingActions.length > 0) {
       this._pendingActions.push(...safePendingActions);
@@ -98,6 +144,7 @@ export class ToolResultChannel {
       status: result.status,
       displayText: result.output,
       evidence: result.evidence,
+      recovery: result.recovery,
       error: result.safeError,
     };
   }
