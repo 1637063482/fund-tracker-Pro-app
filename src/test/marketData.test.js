@@ -5,6 +5,7 @@ import {
   fetchIntradayTrend,
   fetchMultiPeriodKLines,
   parseLlmLimitEventCounts,
+  parseTencentQuoteTimestamp,
   fetchTencentQuoteText,
 } from '../utils/ai/market-data';
 
@@ -13,6 +14,13 @@ describe('结构化行情历史抓取', () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     vi.useRealTimers();
+  });
+
+  it('parses Tencent formatted local timestamps as well as compact timestamps', () => {
+    expect(parseTencentQuoteTimestamp('2026-08-22 01:08:43')).toMatchObject({
+      observedAt: '2026-08-21T17:08:43.000Z',
+      tradingDate: '2026-08-22',
+    });
   });
 
   it('行情报价首个代理失败后会轮换到后续代理，不直连腾讯源', async () => {

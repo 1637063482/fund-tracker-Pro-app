@@ -88,7 +88,10 @@ export const selectKlineSeries = (payload, code, period) => {
 };
 
 export const parseTencentQuoteTimestamp = (value) => {
-  const match = String(value || '').match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/);
+  const raw = String(value || '').trim();
+  const compactMatch = raw.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/);
+  const formattedMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/);
+  const match = compactMatch || formattedMatch;
   if (!match) return null;
   const [, yearText, monthText, dayText, hourText, minuteText, secondText] = match;
   const parts = [yearText, monthText, dayText, hourText, minuteText, secondText].map(Number);

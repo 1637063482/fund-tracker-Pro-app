@@ -181,4 +181,31 @@ describe('context routing semantics', () => {
     expect(promptText).toContain('get_market_historical_intraday');
     expect(promptText).not.toContain('严禁读取、臆测或分析任何 A股');
   });
+  it('routes a casual market outlook through a lightweight market context', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ choices: [{ message: { content: 'conditional market outlook' } }] }),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await orchestratorChat({
+      settings: { aiProvider: 'openai', openaiApiKey: 'test-key', openaiModel: 'gpt-test' },
+      portfolioStats: { ...stats, computedFundsWithMetrics: [{ fundCode: '000001', name: 'SENSITIVE_FUND_TABLE_MARKER' }] },
+      chatHistory: [],
+      newMessage: '近期市场行情怎么看',
+      marketData: 'MARKET_DATA_ON_DEMAND',
+      todos: [{ condition: 'SENSITIVE_TODO_MARKER' }],
+      memos: [{ target: 'GLOBAL_MARKET', coreLogic: 'SENSITIVE_MEMO_MARKER' }],
+      useWebSearch: false,
+    });
+
+    const requestBody = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    const promptText = JSON.stringify(requestBody.messages);
+    expect(promptText).toContain('LIGHT_MARKET_OUTLOOK');
+    expect(promptText).toContain('不得调用 store_scoring_snapshot');
+    expect(promptText).not.toContain('SENSITIVE_FUND_TABLE_MARKER');
+    expect(promptText).not.toContain('SENSITIVE_TODO_MARKER');
+    expect(promptText).not.toContain('SENSITIVE_MEMO_MARKER');
+  });
 });

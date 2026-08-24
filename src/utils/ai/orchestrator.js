@@ -4,7 +4,7 @@ import { resolveProvider } from './providers';
 import { createDisabledQuantitativeSnapshot, fetchQuantitativeSnapshot, persistQuantitativeSnapshot } from './market-snapshot';
 import { getDataCache } from './precompute';
 import { getAdapter } from './adapters/index';
-import { isLightMessage } from './context-router';
+import { isLightMarketOutlook, isLightMessage } from './context-router';
 import { ContextManager } from './context-manager';
 import { downsampleHistory } from './context/history';
 import { ToolRegistry } from './tools/registry';
@@ -336,11 +336,15 @@ export async function orchestratorChat(input) {
     useWebSearch,
   });
   const isLight = isLightMessage(newMessage);
+  const isLightMarket = isLightMarketOutlook(newMessage);
+  const contextIsLight = isLight || isLightMarket;
   const systemPrompt = isLight
     ? buildLightSystemPrompt()
-    : `${buildFullSystemPrompt()}\n\n${toolRegistry.getPromptCapabilityNotice()}`;
+    : `${buildFullSystemPrompt()}\n\n${toolRegistry.getPromptCapabilityNotice()}${isLightMarket
+      ? '\n\n[LIGHT_MARKET_OUTLOOK] 本轮只回答一般市场观点；只允许调用 get_market_historical_intraday、get_index_valuation、get_recent_scores，不得请求跨资产、宏观、新闻、持仓基金或任何写工具；不得调用 store_scoring_snapshot、update_ledger、manage_plan_todo、update_decision_memo，不得扩张为正式复核或输出精确交易金额。'
+      : ''}`;
   const cache = getDataCache(portfolioStats, settings);
-  const radarEnabled = marketData === 'FETCH_NOW';
+  const radarEnabled = marketData === 'FETCH_NOW' && !isLightMarket;
   let marketStr = '';
   let radarOverride = '';
 
@@ -391,18 +395,18 @@ export async function orchestratorChat(input) {
 
   const ctxManager = new ContextManager({
     memos, todos, portfolioStats, settings, marketStr,
-    cache, radarEnabled, isLight
+    cache, radarEnabled, isLight: contextIsLight
   });
   const { marketStr: mktOut, memosText, todosContext, activeFundsDetail, alertsText } = ctxManager.build();
 
-  const stateWrapper = isLight
+  const stateWrapper = contextIsLight
     ? buildLightStateWrapper(newMessage)
     : buildLatestStateWrapper(
       radarOverride + mktOut, memosText, portfolioStats, settings,
       activeFundsDetail, todosContext, alertsText, newMessage
     );
 
-  const history = isLight ? [] : downsampleHistory(chatHistory, settings);
+  const history = contextIsLight ? [] : downsampleHistory(chatHistory, settings);
 
   const ctx = {
     provider, settings, systemPrompt, history, stateWrapper,
@@ -410,6 +414,7 @@ export async function orchestratorChat(input) {
     portfolioStats, firestoreContext, useWebSearch,
     fullDateTimeStr: fullDateTimeStr(),
     signal: input.signal,
+    requestMode: isLightMarket ? 'LIGHT_MARKET_OUTLOOK' : 'FULL_REVIEW',
   };
 
   const adapter = getAdapter(provider.provider);

@@ -3,12 +3,10 @@
 // v2: 分层 useMemo —— AI 参数等无关 settings 字段不再触发全量 XIRR 重算
 import { useMemo } from 'react';
 import { evaluateExpression, calculateXIRR } from '../utils/helpers';
+import { deriveWealthGoal } from '../utils/wealthGoal';
 
 export function useFundMetrics(funds, fundNavs, settings, fundProfiles) {
-  const safeFunds = funds || [];
-  const safeNavs = fundNavs || {};
   const safeSettings = settings || {};
-  const safeProfiles = fundProfiles || {};
   // 提取真正影响组合计算的 settings 字段，避免 AI 参数（temperature、
   // maxOutputTokens、reasoningEffort、aiProvider 等）变更触发全量重算
   const targetAmount = safeSettings.targetAmount;
@@ -18,6 +16,9 @@ export function useFundMetrics(funds, fundNavs, settings, fundProfiles) {
   // ━━━ 第一层：基金基础指标 + XIRR + 全盘汇总 + 衍生指标 ━━━
   // 仅依赖 funds / fundNavs / fundProfiles，不受 AI 参数等 settings 变更影响
   const baseResult = useMemo(() => {
+    const safeFunds = funds || [];
+    const safeNavs = fundNavs || {};
+    const safeProfiles = fundProfiles || {};
     const globalCashFlows = [];
 
     // ── 第一步：逐只基金基础指标 + XIRR ──
@@ -193,10 +194,14 @@ export function useFundMetrics(funds, fundNavs, settings, fundProfiles) {
 
     // ── 第四步：目标规划（Alpha、偏离、投影等） ──
     const safeTargetAmount = Number(targetAmount) || 0;
-    const gap = Math.max(0, safeTargetAmount - portfolioTotalProfit);
-    const today = new Date();
-    const target = new Date(targetDate);
-    const monthsLeft = Math.max(1, (target.getFullYear() - today.getFullYear()) * 12 + target.getMonth() - today.getMonth());
+    const wealthGoal = deriveWealthGoal({
+      targetCumulativeProfit: safeTargetAmount,
+      currentCumulativeProfit: portfolioTotalProfit,
+      targetDate,
+    });
+    const gap = wealthGoal.gap;
+    const monthsLeft = wealthGoal.remainingMonthEquivalent;
+    const requiredMonthly = wealthGoal.monthlyAverageTarget;
     let projectedAssets = portfolioTotalCurrentValue;
     if (overallXirr > 0 && monthsLeft > 0) {
       projectedAssets = portfolioTotalCurrentValue * Math.pow(1 + overallXirr, monthsLeft / 12);
@@ -235,7 +240,7 @@ export function useFundMetrics(funds, fundNavs, settings, fundProfiles) {
         rankedByProfit,
         computedFundsWithMetrics,
         alpha,
-        gap, monthsLeft, requiredMonthly: gap / monthsLeft,
+        gap, monthsLeft, requiredMonthly, wealthGoal, goalStatus: wealthGoal.status,
         safeTargetAmount, targetAnnualRate: rate,
         projectedAssets,
         baselineValue, deviationAmount,

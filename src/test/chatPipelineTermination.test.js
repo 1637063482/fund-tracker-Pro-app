@@ -132,8 +132,26 @@ describe('chat pipeline termination', () => {
 
     const result = await runChatPipeline(adapter, ctx);
 
-    expect(result).toMatchObject({ terminationReason: 'TOOL_ERROR' });
-    expect(result.text).toContain('TOOL_ERROR');
+    expect(result).toMatchObject({ terminationReason: 'NORMAL_COMPLETION' });
+    expect(result.text).toContain('partial');
+    expect(result.text).toContain('TOOL_RESULT_ERROR');
+  });
+
+  it('keeps conditional analysis when a required tool errors without an unsafe conclusion', async () => {
+    const adapter = createAdapter([toolResponse('call-1'), finalResponse('conditional market analysis')]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: 'get_market_historical_intraday', args: {} }]
+      : [];
+    const ctx = createCtx(2);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      channel.record(calls[0].id, 'tool failed', [], calls[0].function.name, { status: 'ERROR' });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.terminationReason).toBe('NORMAL_COMPLETION');
+    expect(result.text).toContain('conditional market analysis');
+    expect(result.text).toContain('TOOL_RESULT_ERROR');
   });
 
   it.each(['MISSING', 'STALE', 'DEGRADED', 'DISABLED'])(
@@ -159,8 +177,8 @@ describe('chat pipeline termination', () => {
 
       const result = await runChatPipeline(adapter, ctx);
 
-      expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
-      expect(result.text).toContain('EVIDENCE_INCOMPLETE');
+      expect(result.terminationReason).toBe('NORMAL_COMPLETION');
+      expect(result.text).toContain('conditional answer');
       expect(result.pendingActions).toEqual([]);
     },
   );
@@ -189,16 +207,14 @@ describe('chat pipeline termination', () => {
 
     const result = await runChatPipeline(adapter, ctx, status => statuses.push(status));
 
-    expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
+    expect(result.terminationReason).toBe('NORMAL_COMPLETION');
     expect(result.text).toContain('近期行情仍可作条件式观察');
     expect(result.text).toContain('证据缺口');
-    expect(result.text).toContain('get_macro_data');
     expect(result.text).toContain('MISSING_CPI');
-    expect(result.text).toContain('fixture macro source');
     expect(result.reasoning).toContain('先区分已确认行情');
     expect(statuses.at(-1)).toMatchObject({
       type: 'termination',
-      reason: 'EVIDENCE_INCOMPLETE',
+      reason: 'NORMAL_COMPLETION',
       evidenceIssues: [expect.objectContaining({
         toolName: 'get_macro_data',
         status: 'MISSING',
@@ -208,12 +224,123 @@ describe('chat pipeline termination', () => {
     });
   });
 
+  it('does not let one missing fund profile block a precise suggestion for another fund', async () => {
+    const providerText = '近期市场维持震荡。\n019354 建议减仓 6150 元。';
+    const adapter = createAdapter([toolResponse('call-1'), finalResponse(providerText)]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: 'get_batch_fund_data', args: { fundCodes: ['019354', '007362'] } }]
+      : [];
+    const ctx = createCtx(2);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      channel.record(calls[0].id, 'partial batch result', [], calls[0].function.name, {
+        evidence: [
+          createStructuredEvidence({
+            status: 'READY', source: 'fixture fund source', provenance: 'TEST',
+            fetchedAt: '2026-08-22T07:00:00.000Z', rawOrDerived: 'RAW', reason: null,
+            data: { fundCode: '019354', unitNav: 1.7 }, evidenceType: 'NUMERIC',
+            unit: 'NAV_CNY_PER_SHARE', grain: 'fund_daily_snapshot',
+            requiredFor: ['PRECISION_TRADE'], qualityFlags: [],
+          }),
+          createStructuredEvidence({
+            status: 'MISSING', source: 'fixture fund source', provenance: 'TEST',
+            fetchedAt: '2026-08-22T07:00:00.000Z', rawOrDerived: 'RAW', reason: 'SOURCE_NO_COVERAGE',
+            data: { fundCode: '007362' }, evidenceType: 'NUMERIC',
+            unit: 'NAV_CNY_PER_SHARE', grain: 'fund_daily_snapshot',
+            requiredFor: ['PRECISION_TRADE'], qualityFlags: ['SOURCE_NO_COVERAGE'],
+          }),
+        ],
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.terminationReason).toBe('NORMAL_COMPLETION');
+    expect(result.text).toContain('019354 建议减仓 6150 元');
+    expect(result.text).toContain('SOURCE_NO_COVERAGE');
+  });
+
+  it('removes only the precise line that depends on a missing fund profile', async () => {
+    const adapter = createAdapter([
+      toolResponse('call-1'),
+      finalResponse('近期市场维持震荡。\n007362 建议卖出 672 元。\n其余债券基金继续观察。'),
+    ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: 'get_batch_fund_data', args: { fundCodes: ['007362'] } }]
+      : [];
+    const ctx = createCtx(2);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      channel.record(calls[0].id, 'fund unavailable', [], calls[0].function.name, {
+        evidence: [createStructuredEvidence({
+          status: 'MISSING', source: 'fixture fund source', provenance: 'TEST',
+          fetchedAt: '2026-08-22T07:00:00.000Z', rawOrDerived: 'RAW', reason: 'SOURCE_NO_COVERAGE',
+          data: { fundCode: '007362' }, evidenceType: 'NUMERIC',
+          unit: 'NAV_CNY_PER_SHARE', grain: 'fund_daily_snapshot',
+          requiredFor: ['PRECISION_TRADE'], qualityFlags: ['SOURCE_NO_COVERAGE'],
+        })],
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
+    expect(result.text).toContain('近期市场维持震荡');
+    expect(result.text).toContain('其余债券基金继续观察');
+    expect(result.text).not.toContain('卖出 672 元');
+    expect(result.text).toContain('SOURCE_NO_COVERAGE');
+  });
+
+  it('blocks disallowed write tools at runtime in light market mode without failing the answer', async () => {
+    const adapter = createAdapter([toolResponse('write-todo'), finalResponse('近期市场维持区间震荡。')]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: 'manage_plan_todo', args: { manageType: 'add' } }]
+      : [];
+    const ctx = { ...createCtx(2), requestMode: 'LIGHT_MARKET_OUTLOOK' };
+    ctx.toolRegistry.executeAll = vi.fn();
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(ctx.toolRegistry.executeAll).not.toHaveBeenCalled();
+    expect(result.terminationReason).toBe('NORMAL_COMPLETION');
+    expect(result.text).toContain('近期市场维持区间震荡');
+    expect(result.text).toContain('LIGHT_MARKET_TOOL_NOT_ALLOWED');
+  });
+
+  it('only exposes the light-market allowlist to the provider', async () => {
+    const adapter = createAdapter([finalResponse('近期市场维持区间震荡。')]);
+    adapter.buildRequest = vi.fn(requestCtx => ({
+      body: { messages: [], tools: requestCtx.toolRegistry.getDefinitions() },
+    }));
+    const ctx = { ...createCtx(2), requestMode: 'LIGHT_MARKET_OUTLOOK' };
+    ctx.toolRegistry.getDefinitions = () => [
+      'get_market_historical_intraday',
+      'get_index_valuation',
+      'get_recent_scores',
+      'get_cross_asset_data',
+      'get_financial_news',
+      'manage_plan_todo',
+    ].map(name => ({ function: { name } }));
+
+    await runChatPipeline(adapter, ctx);
+
+    const exposedNames = adapter.buildRequest.mock.calls[0][0]
+      .toolRegistry.getDefinitions()
+      .map(tool => tool.function.name);
+    expect(exposedNames).toEqual([
+      'get_market_historical_intraday',
+      'get_index_valuation',
+      'get_recent_scores',
+    ]);
+  });
+
   it('replaces provider trade amounts and permission conclusions when evidence is incomplete', async () => {
     const providerText = '许可结论：允许买入 12345 元，立即执行。';
     const adapter = createAdapter([
       { kind: 'tool', id: 'call-1', text: providerText },
       finalResponse(providerText),
     ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: 'get_market_historical_intraday', args: {} }]
+      : [];
     const ctx = createCtx(2);
     ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
       channel.record(calls[0].id, 'market evidence missing', [], calls[0].function.name, {
@@ -221,7 +348,7 @@ describe('chat pipeline termination', () => {
           status: 'MISSING', source: 'test source', provenance: 'TEST',
           fetchedAt: '2026-08-13T07:00:00.000Z', rawOrDerived: 'RAW',
           reason: 'MISSING_MARKET', data: null, evidenceType: 'TEXT',
-          qualityFlags: ['MISSING_MARKET'],
+          qualityFlags: ['MISSING_MARKET'], requiredFor: ['PRECISION_TRADE'],
         })],
       });
     };
@@ -237,6 +364,9 @@ describe('chat pipeline termination', () => {
   it('replaces an exact named market permission even when no amount is present', async () => {
     const providerText = '市场风险许可：OPPORTUNISTIC；权益上限10%，允许新增风险。';
     const adapter = createAdapter([toolResponse('call-1'), finalResponse(providerText)]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: 'get_index_valuation', args: {} }]
+      : [];
     const ctx = createCtx(2);
     ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
       channel.record(calls[0].id, 'valuation unavailable', [], calls[0].function.name, {
@@ -244,7 +374,7 @@ describe('chat pipeline termination', () => {
           status: 'MISSING', source: 'fixture valuation', provenance: 'TEST',
           fetchedAt: '2026-08-22T07:00:00.000Z', rawOrDerived: 'RAW',
           reason: 'VALUATION_UNAVAILABLE', data: null, evidenceType: 'TEXT',
-          qualityFlags: ['VALUATION_UNAVAILABLE'],
+          qualityFlags: ['VALUATION_UNAVAILABLE'], requiredFor: ['MARKET_PERMISSION'],
         })],
       });
     };
@@ -264,6 +394,9 @@ describe('chat pipeline termination', () => {
       { kind: 'tool', id: 'call-1', text: providerText },
       finalResponse(providerText),
     ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: 'get_market_historical_intraday', args: {} }]
+      : [];
     const ctx = createCtx(2);
     ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
       channel.record(calls[0].id, providerText, [{ toolType: 'ledger' }], calls[0].function.name, { status: 'ERROR' });
@@ -285,7 +418,7 @@ describe('chat pipeline termination', () => {
     adapter.extractToolCalls = data => data?.kind === 'tool'
       ? [{
         id: data.id,
-        name: data.id === 'write-ledger' ? 'update_ledger' : 'get_macro_data',
+        name: data.id === 'write-ledger' ? 'update_ledger' : 'get_market_historical_intraday',
         args: {},
       }]
       : [];
@@ -300,13 +433,14 @@ describe('chat pipeline termination', () => {
           rawOrDerived: 'RAW', reason: isWrite ? null : 'MISSING_MARKET',
           data: isWrite ? { action: 'write' } : null, evidenceType: 'TEXT',
           qualityFlags: isWrite ? ['PENDING_USER_CONFIRMATION'] : ['MISSING_MARKET'],
+          ...(isWrite ? {} : { requiredFor: ['PRECISION_TRADE'] }),
         })],
       });
     };
 
     const result = await runChatPipeline(adapter, ctx);
 
-    expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
+    expect(result.terminationReason).toBe('NORMAL_COMPLETION');
     expect(result.pendingActions).toEqual([]);
   });
 
@@ -358,7 +492,7 @@ describe('chat pipeline termination', () => {
 
     const result = await runChatPipeline(adapter, ctx);
 
-    expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
+    expect(result.terminationReason).toBe('NORMAL_COMPLETION');
     expect(result.pendingActions).toEqual([
       expect.objectContaining({
         toolType: 'todo',

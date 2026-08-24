@@ -1,7 +1,7 @@
 // 量化交易数据快照：统一状态、来源、时间和预计算特征，供 LLM 只读判断
 import { doc, setDoc } from 'firebase/firestore';
 import { fetchJsonWithProxyFallback, fetchTextWithProxyFallback } from './proxy';
-import { buildMarketQuoteQuery, fetchAdvancedMarketSnapshot } from './market-data';
+import { buildMarketQuoteQuery, fetchAdvancedMarketSnapshot, parseTencentQuoteTimestamp } from './market-data';
 import { RESULT_PROVENANCE, formatResultProvenance } from './result-provenance';
 import { createStructuredEvidence } from './evidence/tool-result';
 
@@ -220,27 +220,35 @@ export const createMacroIndicatorRecord = ({
   sourceField = null,
   sourceUrl = null,
   observationPeriod = null,
+  publishedAt = null,
   fetchedAt,
   reason = null,
-}) => ({
-  status: value == null ? 'MISSING' : 'DEGRADED',
-  reason: value == null ? (reason || 'SOURCE_FIELD_MISSING') : 'MISSING_SOURCE_PUBLICATION_TIME',
-  value,
-  unit,
-  frequency,
-  source,
-  sourceField,
-  sourceUrl,
-  observationPeriod,
-  publishedAt: null,
-  observedAt: null,
-  fetchedAt: fetchedAt || null,
-  effectiveAvailableAt: fetchedAt,
-  staleAfter: null,
-  qualityFlags: value == null
-    ? ['SOURCE_FIELD_MISSING', 'MISSING_OBSERVED_AT']
-    : ['MISSING_SOURCE_PUBLICATION_TIME', 'MISSING_OBSERVED_AT'],
-});
+}) => {
+  const hasValue = value != null;
+  const hasPublicationTime = Boolean(publishedAt);
+  const status = !hasValue ? 'MISSING' : (hasPublicationTime ? 'READY' : 'DEGRADED');
+  return {
+    status,
+    reason: !hasValue
+      ? (reason || 'SOURCE_FIELD_MISSING')
+      : (hasPublicationTime ? null : 'MISSING_SOURCE_PUBLICATION_TIME'),
+    value,
+    unit,
+    frequency,
+    source,
+    sourceField,
+    sourceUrl,
+    observationPeriod,
+    publishedAt: hasPublicationTime ? publishedAt : null,
+    observedAt: null,
+    fetchedAt: fetchedAt || null,
+    effectiveAvailableAt: fetchedAt,
+    staleAfter: null,
+    qualityFlags: !hasValue
+      ? ['SOURCE_FIELD_MISSING', 'MISSING_OBSERVED_AT']
+      : (hasPublicationTime ? [] : ['MISSING_SOURCE_PUBLICATION_TIME', 'MISSING_OBSERVED_AT']),
+  };
+};
 
 const stripHtml = (html) => String(html || '')
   .replace(/<script[\s\S]*?<\/script>/gi, ' ')
@@ -465,6 +473,27 @@ export const finalizeDatasetFreshness = (dataset, {
   };
 };
 
+const parseMacroPublicationTime = item => {
+  const fields = [
+    'PUBLISH_DATE', 'PUBLISH_TIME', 'PUBLICATION_TIME', 'PUBLISHED_AT',
+    'publish_date', 'publish_time', 'publication_time', 'published_at',
+  ];
+  for (const field of fields) {
+    const raw = String(item?.[field] ?? '').trim();
+    if (!raw) continue;
+    const timestamp = parseTencentQuoteTimestamp(raw)?.observedAt;
+    if (timestamp) return timestamp;
+    const dateOnly = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (dateOnly) {
+      const date = new Date(`${raw}T15:00:00+08:00`);
+      if (!Number.isNaN(date.getTime())) return date.toISOString();
+    }
+    const iso = new Date(raw);
+    if (!Number.isNaN(iso.getTime()) && /T|Z|[+-]\d{2}:?\d{2}$/.test(raw)) return iso.toISOString();
+  }
+  return null;
+};
+
 const parseMacroReport = (payload, source, fieldCandidates, valueLabel) => {
   const item = payload?.result?.data?.[0];
   if (!item) throw new Error(`${valueLabel} 返回空记录`);
@@ -474,6 +503,7 @@ const parseMacroReport = (payload, source, fieldCandidates, valueLabel) => {
     value: finiteNumber(item[key]),
     label: valueLabel,
     reportDate: item.REPORT_DATE || item.DATE || item.STAT_DATE || null,
+    publishedAt: parseMacroPublicationTime(item),
     field: key,
     source,
   };
@@ -579,6 +609,7 @@ export const fetchMacroSnapshot = async (settings, fetchedAt, signal) => {
       source: item.report.source,
       sourceField: item.report.field,
       observationPeriod: item.report.reportDate,
+      publishedAt: item.report.publishedAt,
       fetchedAt,
     });
   }

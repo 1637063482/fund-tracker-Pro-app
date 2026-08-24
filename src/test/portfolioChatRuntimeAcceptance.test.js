@@ -432,7 +432,7 @@ describe('PortfolioChat runtime acceptance', () => {
     }
   });
 
-  it.each(providerCases)('$name terminates as EVIDENCE_INCOMPLETE for a MISSING tool result', async (providerCase) => {
+  it.each(providerCases)('$name preserves a normal answer when an unrelated tool result is MISSING', async (providerCase) => {
     const statuses = [];
     const isGemini = providerCase.id === 'gemini';
     const { result, providerRequests } = await runProviderChat({
@@ -448,9 +448,11 @@ describe('PortfolioChat runtime acceptance', () => {
     });
 
     expect(typeof result).toBe('string');
-    expect(result).toContain('EVIDENCE_INCOMPLETE');
+    expect(result).toContain(`${providerCase.id}-missing final answer`);
+    expect(result).toContain('证据缺口');
+    expect(result).toContain('MISSING_FUND_LEDGER');
     expect(result).not.toMatch(/ACTION_REQUIRED/);
-    expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'EVIDENCE_INCOMPLETE' });
+    expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'NORMAL_COMPLETION' });
     const callId = `${providerCase.callId}-missing`;
     if (isGemini) {
       const payload = providerRequests[1].body.contents.at(-1).parts[0].functionResponse.response;
@@ -465,7 +467,7 @@ describe('PortfolioChat runtime acceptance', () => {
     }
   });
 
-  it.each(providerCases)('$name terminates as EVIDENCE_INCOMPLETE for a DEGRADED tool result', async (providerCase) => {
+  it.each(providerCases)('$name preserves a normal answer when an unrelated tool result is DEGRADED', async (providerCase) => {
     const statuses = [];
     const isGemini = providerCase.id === 'gemini';
     const { result, providerRequests } = await runProviderChat({
@@ -483,9 +485,11 @@ describe('PortfolioChat runtime acceptance', () => {
     });
 
     expect(typeof result).toBe('string');
-    expect(result).toContain('EVIDENCE_INCOMPLETE');
+    expect(result).toContain(`${providerCase.id}-degraded final answer`);
+    expect(result).toContain('证据缺口');
+    expect(result).toContain('MISSING_SOURCE_OBSERVED_AT_AND_REPLAY_CONTRACT');
     expect(result).not.toMatch(/ACTION_REQUIRED/);
-    expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'EVIDENCE_INCOMPLETE' });
+    expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'NORMAL_COMPLETION' });
     const callId = `${providerCase.callId}-degraded`;
     if (isGemini) {
       const payload = providerRequests[1].body.contents.at(-1).parts[0].functionResponse.response;

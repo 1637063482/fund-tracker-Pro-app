@@ -1,5 +1,6 @@
 // 本地预计算层 — 将确定性的、规则化的计算前置到 JS 端
 // 避免 AI 每轮重新分析同一份原始数据，节省输入 + 输出 token
+import { deriveWealthGoal } from '../wealthGoal';
 import { analyzeHoldingPeriods } from './fifo';
 import { classifyFundType, classifyAssetClass } from '../fundClassifier';
 import { createContextFreshness } from './context-manager';
@@ -216,6 +217,12 @@ export const precomputePortfolioInsights = (portfolioStats, settings) => {
     }
   }
 
+  const wealthGoal = portfolioStats.wealthGoal || deriveWealthGoal({
+    targetCumulativeProfit: Number(settings?.targetAmount) || 0,
+    currentCumulativeProfit: portfolioStats.totalProfit || 0,
+    targetDate: settings?.targetDate,
+  });
+
   // --- 2. 组合摘要 ---
   const summary = {
     totalValue: Math.round(portfolioStats.totalCurrentValue || 0),
@@ -224,8 +231,13 @@ export const precomputePortfolioInsights = (portfolioStats, settings) => {
     simpleReturn: portfolioStats.overallSimpleReturn || 0,
     idleFunds,
     fundCount: activeFunds.length,
-    targetAmountContractState: 'BLOCKED_BY_DECISION',
-    targetAmountDecision: 'DEC-01 TARGET_AMOUNT_SEMANTICS',
+    targetCumulativeProfit: wealthGoal.targetCumulativeProfit,
+    currentCumulativeProfit: wealthGoal.currentCumulativeProfit,
+    targetProfitGap: wealthGoal.gap,
+    targetDate: wealthGoal.targetDate,
+    goalStatus: wealthGoal.status,
+    monthlyAverageTarget: wealthGoal.monthlyAverageTarget,
+    targetAmountContractState: 'RESOLVED_TARGET_CUMULATIVE_PROFIT',
     alpha: portfolioStats.alpha || 0,
     deviationAmount: portfolioStats.deviationAmount || 0,
   };

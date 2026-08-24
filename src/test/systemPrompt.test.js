@@ -9,6 +9,16 @@ import { buildLatestStateWrapper } from '../utils/ai/prompts/wrapper';
 import { defineTools } from '../utils/ai/tools-definitions';
 
 describe('market review system prompt', () => {
+  it('routes casual market outlook questions away from formal review writes', () => {
+    const prompt = buildFullSystemPrompt();
+
+    expect(prompt).toContain('[QUERY_ROUTING]');
+    expect(prompt).toContain('LIGHT_MARKET_OUTLOOK');
+    expect(prompt).toContain('不得调用 store_scoring_snapshot');
+    expect(prompt).toContain('只有用户明确要求');
+    expect(prompt).toContain('正式复核');
+  });
+
   it('uses the risk-permission boundary instead of the legacy additive scorecard', () => {
     const prompt = buildFullSystemPrompt();
 

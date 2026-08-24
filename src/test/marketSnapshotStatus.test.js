@@ -73,6 +73,27 @@ describe('market snapshot status and time contracts', () => {
     expect(indicator.effectiveAvailableAt).not.toBe(indicator.observationPeriod);
   });
 
+  it('marks a macro value READY only when source publication time is explicit', () => {
+    const indicator = createMacroIndicatorRecord({
+      value: 1.8,
+      unit: '%',
+      source: 'Eastmoney RPT_ECONOMY_CPI',
+      sourceField: 'NATIONAL_SAME',
+      observationPeriod: '2026-07-01',
+      publishedAt: '2026-08-09T01:30:00.000Z',
+      fetchedAt: '2026-08-13T07:00:00.000Z',
+    });
+
+    expect(indicator).toMatchObject({
+      status: 'READY',
+      reason: null,
+      publishedAt: '2026-08-09T01:30:00.000Z',
+      observedAt: null,
+      fetchedAt: '2026-08-13T07:00:00.000Z',
+    });
+    expect(indicator.qualityFlags).not.toContain('MISSING_SOURCE_PUBLICATION_TIME');
+  });
+
   it('creates explicit missing macro field records instead of only a dataset-level reason', () => {
     const indicator = createMacroIndicatorRecord({
       value: null,

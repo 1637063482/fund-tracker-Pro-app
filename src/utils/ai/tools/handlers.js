@@ -15,7 +15,7 @@ import {
   CHINABOND_PUBLIC_CURVE_URL,
   CREDIT_SPREAD_MATURITIES,
 } from '../bond-credit-spread';
-import { collection, query, where, orderBy, limit, getDocs, getDoc, setDoc, doc } from 'firebase/firestore';
+import { collection, query, orderBy, limit, getDocs, setDoc } from 'firebase/firestore';
 import { themeColors, getThemeColor } from './colors';
 
 // ============================================================================
@@ -91,6 +91,31 @@ const addMilliseconds = (value, milliseconds) => {
   return Number.isNaN(parsed.getTime()) ? null : new Date(parsed.getTime() + milliseconds).toISOString();
 };
 
+const buildAshareQuoteStaleAfter = observedAt => {
+  if (!observedAt) return null;
+  const observed = new Date(observedAt);
+  if (Number.isNaN(observed.getTime())) return null;
+  const shanghai = new Date(observed.getTime() + 8 * 60 * 60 * 1000);
+  const localTime = shanghai.getUTCHours() * 100 + shanghai.getUTCMinutes();
+  if (localTime < 1500) return addMilliseconds(observedAt, 15 * 60 * 1000);
+
+  const nextSessionDate = new Date(Date.UTC(
+    shanghai.getUTCFullYear(),
+    shanghai.getUTCMonth(),
+    shanghai.getUTCDate() + 1,
+  ));
+  while ([0, 6].includes(nextSessionDate.getUTCDay())) {
+    nextSessionDate.setUTCDate(nextSessionDate.getUTCDate() + 1);
+  }
+  return new Date(Date.UTC(
+    nextSessionDate.getUTCFullYear(),
+    nextSessionDate.getUTCMonth(),
+    nextSessionDate.getUTCDate(),
+    1,
+    45,
+  )).toISOString();
+};
+
 const parseObservationDate = value => {
   if (!value) return null;
   const parsed = new Date(value);
@@ -122,15 +147,30 @@ const parseStrictMarketNumber = value => {
   return Number.isFinite(number) ? number : null;
 };
 
-const createDegradedTextEvidence = ({ source, sourceUrl, data, reason, fetchedAt = evidenceNow(), observedAt = null, staleAfter = null, inputRefs = [] }) => (
-  createStructuredEvidence({
-    status: 'DEGRADED', source, ...(sourceUrl ? { sourceKind: 'EXTERNAL', sourceUrl } : {}),
-    provenance: 'TOOL_HANDLER_STRUCTURED_FIELDS', fetchedAt, observedAt, staleAfter, rawOrDerived: 'DERIVED',
-    reason, data, evidenceType: 'TEXT', methodVersion: 'handler-fields.v1',
-    inputRefs: inputRefs.length > 0 ? inputRefs : (sourceUrl ? [sourceUrl] : [source]),
-    qualityFlags: [reason],
-  })
-);
+const parseValuationObservedAt = valuation => {
+  const sourceFields = [
+    'as_of', 'asOf', 'valuation_date', 'valuationDate', 'data_date', 'dataDate',
+    'trade_date', 'tradeDate', 'report_date', 'reportDate', 'updated_at', 'updatedAt',
+    'publish_date', 'publishDate', 'PUBLISH_DATE', 'publication_time', 'publicationTime',
+    'published_at', 'publishedAt',
+  ];
+  for (const field of sourceFields) {
+    const raw = valuation?.[field];
+    if (raw == null || String(raw).trim() === '') continue;
+    const timestamp = parseTencentQuoteTimestamp(raw)?.observedAt;
+    if (timestamp) return timestamp;
+    const date = String(raw).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (date) {
+      const parsed = parseConfirmedNavDate(String(raw).trim());
+      if (parsed) return parsed;
+    }
+    const iso = new Date(String(raw).trim());
+    if (!Number.isNaN(iso.getTime()) && /T|Z|[+-]\d{2}:?\d{2}$/.test(String(raw).trim())) {
+      return iso.toISOString();
+    }
+  }
+  return null;
+};
 
 const createToolSourceError = ({ source, reason = 'SOURCE_FETCH_ERROR', output = '数据源获取失败；异常细节仅保留在本地日志。' }) => ({
   output,
@@ -236,21 +276,71 @@ ${metaStr ? '【基金概况】' + metaStr + '\n' : ''}【最新确认净值】$
 // ============================================================================
 // 工具 2: 批量基金数据
 // ============================================================================
+const buildEastmoneyFundProfileUrl = code => (
+  `https://fundmobapi.eastmoney.com/FundMNewApi/FundMNNBasicInformation?FCODE=${encodeURIComponent(code)}`
+  + '&deviceid=3EA024C2-7F22-408B-95E4-383D38160FB3&plat=Iphone&product=EFund&version=6.3.8'
+);
+
+const normalizeEastmoneyFundProfile = (payload, code) => {
+  const info = payload?.Datas || payload?.data?.Datas || payload?.data?.baseInfo?.[0] || payload?.baseInfo?.[0];
+  if (!info || typeof info !== 'object') return null;
+  const sourceCode = String(info.FCODE || info.fundCode || info.CODE || '').trim();
+  if (sourceCode && sourceCode !== code) return null;
+  const fundCode = sourceCode || code;
+  const subscribeRate = info.SOURCERATE ?? info.RATE ?? null;
+  return {
+    fd_code: fundCode,
+    fd_name: info.SHORTNAME || info.NAME || null,
+    type_desc: info.FTYPE || info.FundType || '',
+    risk_level: info.RISKLEVEL || info.RiskLevel || '',
+    totshare: info.ENDNAV || info.TOTSHARE || '',
+    fund_derived: {
+      unit_nav: info.DWJZ ?? info.unitNav ?? null,
+      end_date: info.FSRQ ?? info.navDate ?? null,
+      nav_grl1m: info.SYL_Z ?? null,
+      nav_grl1y: info.SYL_Y ?? null,
+    },
+    fund_rates: {
+      subscribe_rate: subscribeRate == null ? null : String(subscribeRate).replace(/%$/, ''),
+    },
+  };
+};
+
+const fetchBatchFundProfile = async (ctx, code) => {
+  const normalizedCode = String(code || '').trim();
+  if (!/^\d{6}$/.test(normalizedCode)) {
+    return { code: normalizedCode, success: false, failureReason: 'INVALID_FUND_CODE' };
+  }
+  const fundCode = normalizedCode;
+  const danjuanUrl = `https://danjuanfunds.com/djapi/fund/${fundCode}`;
+  try {
+    const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, danjuanUrl, { signal: ctx.signal });
+    if (actualData?.data) return { code: fundCode, actualData, success: true, source: 'Danjuan fund profile', sourceUrl: danjuanUrl };
+  } catch (error) {
+    throwIfCancelled(ctx, error);
+  }
+
+  const eastmoneyUrl = buildEastmoneyFundProfileUrl(fundCode);
+  try {
+    const { data: payload } = await fetchJsonWithProxyFallback(ctx.settings, eastmoneyUrl, { signal: ctx.signal });
+    const normalized = normalizeEastmoneyFundProfile(payload, fundCode);
+    if (normalized) return {
+      code: fundCode, actualData: { data: normalized }, success: true,
+      source: 'Eastmoney fund profile', sourceUrl: eastmoneyUrl,
+    };
+    return { code: fundCode, success: false, failureReason: 'SOURCE_NO_COVERAGE' };
+  } catch (error) {
+    throwIfCancelled(ctx, error);
+    return { code: fundCode, success: false, failureReason: 'SOURCE_FETCH_ERROR' };
+  }
+};
+
 const handleGetBatchFundData = async (ctx) => {
   const fetchedAt = evidenceNow();
   try {
-    const promises = (ctx.args.fundCodes || []).map(async (code) => {
-      const targetUrl = `https://danjuanfunds.com/djapi/fund/${code}`;
-      try {
-        const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });
-        return { code, actualData, success: true };
-      } catch (error) {
-        if (ctx.signal?.aborted || error?.name === 'AbortError') throw error;
-        return { code, success: false };
-      }
-    });
+    const promises = (ctx.args.fundCodes || []).map(code => fetchBatchFundProfile(ctx, code));
     const results = await Promise.all(promises);
-    let output = `【批量基金最新确认净值】\n来源：蛋卷基金公开接口；抓取时间：${fetchedAt}\n`;
+    let output = `【批量基金最新确认净值】\n来源：蛋卷基金公开接口；单只失败时切换东方财富 FundMNNBasicInformation；抓取时间：${fetchedAt}\n`;
     const evidence = [];
     results.forEach(item => {
       if (item.success && item.actualData?.data) {
@@ -274,12 +364,12 @@ const handleGetBatchFundData = async (ctx) => {
         const navDate = parseConfirmedNavDate(der.end_date) ? der.end_date : null;
         const timing = buildConfirmedNavTiming(navDate, fetchedAt);
         output += `- ${fd.fd_name}(${fd.fd_code}) | ${meta} | 最新确认净值 ${nav == null ? 'MISSING' : nav} (确认日: ${navDate || 'MISSING'}；非盘中实时估值${timing.isStale ? '；数据已过期' : ''}) | 近1月 ${formatConfirmedPercent(der.nav_grl1m)} | 近1年 ${formatConfirmedPercent(der.nav_grl1y)}\n`;
-        const sourceUrl = `https://danjuanfunds.com/djapi/fund/${item.code}`;
+        const sourceUrl = item.sourceUrl || `https://danjuanfunds.com/djapi/fund/${item.code}`;
         const missingFields = [nav == null && 'unitNav', !navDate && 'navDate', !timing.observedAt && 'navObservedAt'].filter(Boolean);
         const status = missingFields.length > 0 || invalidRateFields ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
         evidence.push(createStructuredEvidence({
           status,
-          source: 'Danjuan fund profile', sourceKind: 'EXTERNAL', sourceUrl,
+          source: item.source || 'Danjuan fund profile', sourceKind: 'EXTERNAL', sourceUrl,
           provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: timing.observedAt,
           effectiveAvailableAt: timing.effectiveAvailableAt, staleAfter: timing.staleAfter,
           rawOrDerived: 'RAW',
@@ -287,6 +377,7 @@ const handleGetBatchFundData = async (ctx) => {
           data: { fundCode: fd.fd_code || item.code, fundName: fd.fd_name || null, unitNav: nav, navDate, subscribeFee: effectiveFee || null },
           evidenceType: timing.observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
           unit: 'NAV_CNY_PER_SHARE', grain: 'fund_confirmed_daily_nav',
+          requiredFor: ['PRECISION_TRADE'],
           qualityFlags: [
             ...missingFields.map(missingFieldFlag),
             ...(invalidRateFields ? ['INVALID_FUND_RATE_FIELDS'] : []),
@@ -297,12 +388,13 @@ const handleGetBatchFundData = async (ctx) => {
       } else {
         output += `- 代码 ${item.code}: 数据抓取失败、代码错误或已退市。\n`;
         evidence.push(createStructuredEvidence({
-          status: 'MISSING', source: 'Danjuan fund profile', sourceKind: 'EXTERNAL',
-          sourceUrl: `https://danjuanfunds.com/djapi/fund/${item.code}`,
+          status: 'MISSING', source: 'Danjuan + Eastmoney fund profile', sourceKind: 'EXTERNAL',
+          sourceUrl: `https://fundmobapi.eastmoney.com/FundMNewApi/FundMNNBasicInformation?FCODE=${encodeURIComponent(item.code)}`,
           provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, rawOrDerived: 'RAW',
-          reason: 'MISSING_FUND_PROFILE', data: { fundCode: item.code },
+          reason: item.failureReason || 'SOURCE_NO_COVERAGE', data: { fundCode: item.code },
           evidenceType: 'NUMERIC', unit: 'declared_per_field', grain: 'fund_daily_snapshot',
-          qualityFlags: ['MISSING_FUND_PROFILE'],
+          requiredFor: ['PRECISION_TRADE'],
+          qualityFlags: [item.failureReason || 'SOURCE_NO_COVERAGE'],
         }));
       }
     });
@@ -761,7 +853,8 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
           status: 'MISSING', source: 'Tencent K-line', sourceKind: 'EXTERNAL', sourceUrl: targetUrl,
           provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, rawOrDerived: 'RAW', reason: invalidSourceFields > 0 ? 'INVALID_SOURCE_FIELDS' : 'MISSING_KLINE_ROWS',
           data: { code, period, bars: [] }, evidenceType: 'NUMERIC', unit: 'price_and_volume_native_units',
-          grain: period, qualityFlags: [invalidSourceFields > 0 ? 'INVALID_SOURCE_FIELDS' : 'MISSING_SOURCE_DATA'],
+          grain: period, requiredFor: ['MARKET_PERMISSION', 'PRECISION_TRADE'],
+          qualityFlags: [invalidSourceFields > 0 ? 'INVALID_SOURCE_FIELDS' : 'MISSING_SOURCE_DATA'],
         })];
         return { output, pendingActions: [], evidence };
       }
@@ -855,7 +948,7 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
           provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt, effectiveAvailableAt: fetchedAt, staleAfter,
           rawOrDerived: 'RAW', reason: sourceReason,
           data: { code, period, adjustment, bars }, evidenceType: observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'price_and_volume_native_units',
-          grain: period, qualityFlags: [
+          grain: period, requiredFor: ['MARKET_PERMISSION', 'PRECISION_TRADE'], qualityFlags: [
             ...sourceQualityFlags,
             ...(unadjustedEtf ? ['RAW_UNADJUSTED_ETF_SERIES'] : []),
             ...(isStale ? ['MARKET_OBSERVATION_STALE'] : []),
@@ -881,6 +974,7 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
                 : null))),
           data: { code, period, adjustment, sampleSize: n, asOf: bars.at(-1).date, ma, atr, rsi, macd, bollinger },
           evidenceType: observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'mixed_technical_indicator_units', grain: period,
+          requiredFor: ['MARKET_PERMISSION', 'PRECISION_TRADE'],
           methodVersion: 'technical-indicators.v2', inputRefs: [`Tencent:${code}:${period}:${bars[0].date}:${bars.at(-1).date}`],
           qualityFlags: !technicalDerivativesAvailable
             ? ['DISABLED']
@@ -916,7 +1010,7 @@ const handleGenerateTrendChart = async (ctx) => {
   try {
     const cleanTitle = (ctx.args.title || '').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
     let rawLabels = ctx.args.labels || [];
-    if (typeof rawLabels === 'string') { try { rawLabels = JSON.parse(rawLabels.replace(/'/g,'"')); } catch { rawLabels = rawLabels.replace(/[\[\]]/g,'').split(','); } }
+    if (typeof rawLabels === 'string') { try { rawLabels = JSON.parse(rawLabels.replace(/'/g,'"')); } catch { rawLabels = rawLabels.replaceAll('[', '').replaceAll(']', '').split(','); } }
     const safeLabels = (Array.isArray(rawLabels) ? rawLabels : []).map(l => String(l).trim().substring(0,16));
     const globalChartType = ctx.args.chartType || 'line';
     const enableDualAxis = ctx.args.enableDualAxis === true;
@@ -926,7 +1020,7 @@ const handleGenerateTrendChart = async (ctx) => {
     if (Array.isArray(rawDatasets) && rawDatasets.length > 0) {
       rawDatasets.forEach((ds, index) => {
         let rData = ds.data || [];
-        if (typeof rData === 'string') { try { rData = JSON.parse(rData); } catch { rData = rData.replace(/[\[\]]/g,'').split(','); } }
+        if (typeof rData === 'string') { try { rData = JSON.parse(rData); } catch { rData = rData.replaceAll('[', '').replaceAll(']', '').split(','); } }
         const sData = (Array.isArray(rData) ? rData : []).map(d => {
           if (d === null || d === 'null' || d === '' || String(d).trim() === '-' || String(d).trim() === '—') return null;
           const num = parseFloat(String(d).replace(/[^\d.-]/g,''));
@@ -935,7 +1029,7 @@ const handleGenerateTrendChart = async (ctx) => {
         if (sData.length === 0) return;
         const autoTheme = themeColors[index % themeColors.length];
         let theme = autoTheme;
-        if (ds.color) { try { theme = getThemeColor(ds.color) || autoTheme; } catch {} }
+        if (ds.color) { try { theme = getThemeColor(ds.color) || autoTheme; } catch { /* use the automatic theme */ } }
         const dsChartType = ds.chartType || globalChartType;
         const isScatter = dsChartType === 'scatter';
         const showPoints = ds.showPoints !== undefined ? ds.showPoints : (safeLabels.length <= 30);
@@ -1276,9 +1370,11 @@ const handleGetIndexValuation = async (ctx) => {
         observedAt: qt?.observedAt ?? null,
         peTtm: null, pePercentilePct: null, pb: null, pbPercentilePct: null,
         roePct: null, dividendYieldPct: null, valuationBand: null,
+        valuationObservedAt: null,
       };
       if (qt && !isNaN(qt.price)) parts.push(`现价: ${qt.price.toFixed(2)}`, (qt.pct ? `涨跌: ${qt.pct>0?'+':''}${qt.pct.toFixed(2)}%` : ''));
       if (eva) {
+        record.valuationObservedAt = parseValuationObservedAt(eva);
         const pe = eva.pe != null && eva.pe !== 0 ? parseStrictMarketNumber(eva.pe) : null;
         const pb = eva.pb != null ? parseStrictMarketNumber(eva.pb) : null;
         const pePctRaw = eva.pe_percentile != null ? parseStrictMarketNumber(eva.pe_percentile) : null;
@@ -1303,22 +1399,65 @@ const handleGetIndexValuation = async (ctx) => {
       return { record, text: parts.join(' | ') };
     });
     const results = resultRecords.map(item => item.text);
-    const quoteObservedAtValues = resultRecords.map(item => item.record.observedAt).filter(Boolean);
-    const quoteObservedAt = quoteObservedAtValues.length > 0
-      ? quoteObservedAtValues.sort().at(-1)
-      : null;
-    const staleAfter = addMilliseconds(quoteObservedAt, 15 * 60 * 1000);
+    const evidence = resultRecords.flatMap(({ record }) => {
+      const quoteStaleAfter = buildAshareQuoteStaleAfter(record.observedAt);
+      const quoteStale = Boolean(quoteStaleAfter && fetchedAt >= quoteStaleAfter);
+      const quoteStatus = record.price == null
+        ? 'MISSING'
+        : (!record.observedAt ? 'DEGRADED' : (quoteStale ? 'STALE' : 'READY'));
+      const quoteReason = record.price == null
+        ? 'MISSING_QUOTE_DATA'
+        : (!record.observedAt ? 'MISSING_QUOTE_OBSERVED_AT' : (quoteStale ? 'QUOTE_STALE' : null));
+      const quoteEvidence = createStructuredEvidence({
+        status: quoteStatus,
+        source: 'Tencent index quote', sourceKind: 'EXTERNAL', sourceUrl: priceUrl,
+        provenance: 'EXTERNAL_API_RESPONSE', fetchedAt,
+        observedAt: record.observedAt, effectiveAvailableAt: fetchedAt,
+        staleAfter: quoteStaleAfter, rawOrDerived: 'RAW', reason: quoteReason,
+        data: { code: record.code, name: record.name, price: record.price, changePct: record.changePct },
+        evidenceType: record.observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
+        unit: 'INDEX_POINT', grain: 'index_quote', inputRefs: [priceUrl],
+        requiredFor: ['MARKET_PERMISSION', 'PRECISION_TRADE'],
+        qualityFlags: [
+          ...(record.price == null ? ['MISSING_QUOTE_DATA'] : []),
+          ...(!record.observedAt ? ['MISSING_QUOTE_OBSERVED_AT'] : []),
+          ...(quoteStale ? ['QUOTE_STALE'] : []),
+        ],
+      });
+      const valuationValues = {
+        peTtm: record.peTtm, pePercentilePct: record.pePercentilePct, pb: record.pb,
+        pbPercentilePct: record.pbPercentilePct, roePct: record.roePct,
+        dividendYieldPct: record.dividendYieldPct, valuationBand: record.valuationBand,
+      };
+      const hasValuation = Object.values(valuationValues).some(value => value != null);
+      const valuationStaleAfter = addMilliseconds(record.valuationObservedAt, 30 * 24 * 60 * 60 * 1000);
+      const valuationStale = Boolean(valuationStaleAfter && fetchedAt >= valuationStaleAfter);
+      const valuationStatus = !hasValuation
+        ? 'MISSING'
+        : (!record.valuationObservedAt ? 'DEGRADED' : (valuationStale ? 'STALE' : 'READY'));
+      const valuationReason = !hasValuation
+        ? 'MISSING_VALUATION_DATA'
+        : (!record.valuationObservedAt ? 'MISSING_VALUATION_OBSERVED_AT' : (valuationStale ? 'VALUATION_STALE' : null));
+      const valuationEvidence = createStructuredEvidence({
+        status: valuationStatus,
+        source: 'Danjuan index valuation', sourceKind: 'EXTERNAL', sourceUrl: evaUrl,
+        provenance: 'EXTERNAL_API_RESPONSE', fetchedAt,
+        observedAt: record.valuationObservedAt, effectiveAvailableAt: fetchedAt,
+        staleAfter: valuationStaleAfter, rawOrDerived: 'RAW', reason: valuationReason,
+        data: { code: record.code, name: record.name, ...valuationValues, valuationObservedAt: record.valuationObservedAt },
+        evidenceType: record.valuationObservedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
+        unit: 'declared_per_field', grain: 'index_valuation', inputRefs: [evaUrl],
+        qualityFlags: [
+          ...(hasValuation ? [] : ['MISSING_VALUATION_DATA']),
+          ...(!record.valuationObservedAt && hasValuation ? ['MISSING_VALUATION_OBSERVED_AT'] : []),
+          ...(valuationStale ? ['VALUATION_STALE'] : []),
+        ],
+      });
+      return [quoteEvidence, valuationEvidence];
+    });
     return {
       output: `【指数估值快照】\n\n${results.join('\n')}`, pendingActions: [],
-      evidence: [createStructuredEvidence({
-        status: 'DEGRADED', source: 'Danjuan index valuation + Tencent index quote',
-        sourceKind: 'EXTERNAL', sourceUrl: evaUrl, provenance: 'PROGRAM_PRECOMPUTED',
-        fetchedAt, observedAt: quoteObservedAt, staleAfter, rawOrDerived: 'DERIVED', reason: 'MISSING_VALUATION_OBSERVED_AT',
-        data: { records: resultRecords.map(item => item.record), additionalSourceUrl: priceUrl },
-        evidenceType: 'NUMERIC', unit: 'declared_per_field', grain: 'index_snapshot',
-        methodVersion: 'index-valuation-format.v1', inputRefs: [evaUrl, priceUrl],
-        qualityFlags: ['MISSING_VALUATION_OBSERVED_AT', ...(quoteObservedAt ? [] : ['MISSING_QUOTE_OBSERVED_AT']), 'MIXED_UNITS_DECLARED'],
-      })],
+      evidence,
     };
   } catch (e) {
     console.warn('[指数估值] 数据源处理失败:', e);
@@ -1353,6 +1492,9 @@ const handleGetCrossAssetData = async (ctx) => {
       if (name && price != null) {
         const changeText = pct == null ? 'MISSING' : `${pct > 0 ? '+' : ''}${pct.toFixed(2)}%`;
         parts.push(`${name}: ${(name.includes('黄金') ? price.toFixed(2) : price.toFixed(4))} (${changeText})`);
+        const isFx = variableCode.toLowerCase().startsWith('fx');
+        const timestamp = parseTencentQuoteTimestamp(isFx ? dataArr[5] : dataArr[30])
+          || (isFx ? parseTencentQuoteTimestamp(dataArr[30]) : null);
         observations.push({
           ...(tencentContract[variableCode] || {
             instrument: variableCode || name, assetClass: 'UNKNOWN', unit: 'SOURCE_NATIVE_UNIT',
@@ -1360,7 +1502,7 @@ const handleGetCrossAssetData = async (ctx) => {
           }),
           name, value: price, changePct: pct,
           qualityFlags: pct == null ? ['MISSING_PREVIOUS_CLOSE'] : [],
-          observedAt: parseTencentQuoteTimestamp(dataArr[30])?.observedAt || null, fetchedAt,
+          observedAt: timestamp?.observedAt || null, fetchedAt,
           source: 'Tencent quote', sourceUrl: fxUrl,
         });
       }
@@ -1424,7 +1566,8 @@ const handleGetCrossAssetData = async (ctx) => {
         status: 'MISSING', source: 'Tencent FX/Gold + Sina futures', sourceKind: 'EXTERNAL',
         sourceUrl: fxUrl, provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, rawOrDerived: 'RAW',
         reason: 'MISSING_CROSS_ASSET_QUOTES', data: { observations: [] }, evidenceType: 'NUMERIC',
-        unit: 'declared_per_asset', grain: 'cross_asset_quote', qualityFlags: ['MISSING_CROSS_ASSET_QUOTES'],
+        unit: 'declared_per_asset', grain: 'cross_asset_quote',
+        qualityFlags: ['MISSING_CROSS_ASSET_QUOTES'],
       }));
     }
     return {
@@ -1634,17 +1777,20 @@ const handleGetMacroData = async (ctx) => {
   try {
     const indicators = [];
     const fieldRecords = [];
-    const recordField = ({ indicator, label, value, unit, source, sourceUrl, sourceField = null, observationPeriod = null, reason = null }) => {
+    const recordField = ({ indicator, label, value, unit, source, sourceUrl, sourceField = null, observationPeriod = null, publishedAt = null, reason = null }) => {
       const missing = value == null;
-      const fieldReason = missing ? (reason || 'SOURCE_FIELD_MISSING_OR_FETCH_FAILED') : 'MISSING_SOURCE_PUBLICATION_TIME';
+      const fieldReason = missing
+        ? (reason || 'SOURCE_FIELD_MISSING_OR_FETCH_FAILED')
+        : (publishedAt ? null : 'MISSING_SOURCE_PUBLICATION_TIME');
       const record = {
         indicator, label, value, unit, frequency: 'MONTHLY', source, sourceUrl,
-        sourceField, observationPeriod, status: missing ? 'MISSING' : 'DEGRADED',
+        sourceField, observationPeriod, publishedAt,
+        status: missing ? 'MISSING' : (publishedAt ? 'READY' : 'DEGRADED'),
         reason: fieldReason,
       };
       fieldRecords.push(record);
       indicators.push(
-        `${label}: ${value ?? 'MISSING'} | 单位=${unit} | 频率=MONTHLY | 来源=${source} | 观测期=${observationPeriod || 'MISSING'} | 来源发布时间=MISSING`
+        `${label}: ${value ?? 'MISSING'} | 单位=${unit} | 频率=MONTHLY | 来源=${source} | 观测期=${observationPeriod || 'MISSING'} | 来源发布时间=${publishedAt || 'MISSING'}`
         + (indicator === 'PMI' && value != null
           ? ` | 状态=${value > 50 ? '扩张' : value < 50 ? '收缩' : '荣枯线'}`
           : ''),
@@ -1657,10 +1803,11 @@ const handleGetMacroData = async (ctx) => {
       const { data: d } = await fetchJsonWithProxyFallback(ctx.settings, cpiUrl, { signal: ctx.signal });
       const item = d?.result?.data?.[0];
       const observationPeriod = item?.REPORT_DATE || null;
+      const publishedAt = parseValuationObservedAt(item);
       const sourceField = ['NATIONAL_SAME', 'CPI_GR', 'CPI_SAME'].find(field => parseStrictMarketNumber(item?.[field]) != null) || null;
       recordField({
         indicator: 'CPI', label: 'CPI同比', value: parseStrictMarketNumber(item?.[sourceField]), unit: '%',
-        source: 'Eastmoney RPT_ECONOMY_CPI', sourceUrl: cpiUrl, sourceField, observationPeriod,
+        source: 'Eastmoney RPT_ECONOMY_CPI', sourceUrl: cpiUrl, sourceField, observationPeriod, publishedAt,
       });
     } catch (error) {
       throwIfCancelled(ctx, error);
@@ -1675,10 +1822,11 @@ const handleGetMacroData = async (ctx) => {
       const { data: d } = await fetchJsonWithProxyFallback(ctx.settings, pmiUrl, { signal: ctx.signal });
       const item = d?.result?.data?.[0];
       const observationPeriod = item?.REPORT_DATE || null;
+      const publishedAt = parseValuationObservedAt(item);
       const sourceField = ['PMI_GR', 'PMI', 'MAKE_INDEX', 'MANUFACTURING_PMI'].find(field => parseStrictMarketNumber(item?.[field]) != null) || null;
       recordField({
         indicator: 'PMI', label: '制造业PMI', value: parseStrictMarketNumber(item?.[sourceField]), unit: 'INDEX_POINT',
-        source: 'Eastmoney RPT_ECONOMY_PMI', sourceUrl: pmiUrl, sourceField, observationPeriod,
+        source: 'Eastmoney RPT_ECONOMY_PMI', sourceUrl: pmiUrl, sourceField, observationPeriod, publishedAt,
       });
     } catch (error) {
       throwIfCancelled(ctx, error);
@@ -1698,6 +1846,7 @@ const handleGetMacroData = async (ctx) => {
       fetchedAt: requestCompletedAt,
       effectiveAvailableAt: requestCompletedAt,
       observedAt: null,
+      publishedAt: record.publishedAt,
       staleAfter: null,
       rawOrDerived: 'RAW',
       reason: record.reason,
@@ -1707,17 +1856,12 @@ const handleGetMacroData = async (ctx) => {
       grain: 'macro_indicator',
       qualityFlags: record.status === 'MISSING'
         ? ['SOURCE_FIELD_MISSING_OR_FETCH_FAILED', 'MISSING_OBSERVED_AT']
-        : ['MISSING_SOURCE_PUBLICATION_TIME', 'MISSING_OBSERVED_AT'],
+        : (record.publishedAt ? [] : ['MISSING_SOURCE_PUBLICATION_TIME', 'MISSING_OBSERVED_AT']),
     }));
     return {
       output: `【宏观经济指标快照】\n抓取开始=${fetchStartedAt} | 请求完成=${requestCompletedAt}\n\n${indicators.join('\n\n')}\n\n📌 CPI<2%=低通胀 | PMI>50=经济扩张`,
       pendingActions: [],
-      evidence: [createDegradedTextEvidence({
-        source: 'Eastmoney CPI/PMI datasets',
-        sourceUrl: 'https://datacenter-web.eastmoney.com/api/data/v1/get', fetchedAt: requestCompletedAt,
-        observedAt: null, staleAfter: null,
-        reason: 'MISSING_SOURCE_PUBLICATION_TIME', data: { indicators: fieldRecords, requestCompletedAt },
-      }), ...fieldEvidence],
+      evidence: fieldEvidence,
     };
   } catch (e) {
     console.warn('[宏观数据] 数据源处理失败:', e);

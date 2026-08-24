@@ -53,13 +53,87 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
     expect(fetchSpy.mock.calls[3][0]).toContain('api.allorigins.win');
     expect(result.output).toContain('现价: 4000.00');
     expect(result.output).toContain('PE(TTM): 12.00');
-    expect(result.evidence[0]).toMatchObject({
-      status: 'DEGRADED',
-      observedAt: '2026-08-13T07:59:00.000Z',
-      staleAfter: '2026-08-13T08:14:00.000Z',
-      reason: 'MISSING_VALUATION_OBSERVED_AT',
+    const quoteEvidence = result.evidence.find(item => item.grain === 'index_quote');
+    const valuationEvidence = result.evidence.find(item => item.grain === 'index_valuation');
+    expect(quoteEvidence).toMatchObject({
+      status: 'READY', observedAt: '2026-08-13T07:59:00.000Z',
+      staleAfter: '2026-08-14T01:45:00.000Z', reason: null,
     });
-    expect(validateEvidenceEnvelope(result.evidence[0])).toEqual({ valid: true, errors: [] });
+    expect(valuationEvidence).toMatchObject({
+      status: 'DEGRADED', observedAt: null,
+      staleAfter: null, reason: 'MISSING_VALUATION_OBSERVED_AT',
+    });
+    expect(valuationEvidence.requiredFor || []).not.toContain('MARKET_PERMISSION');
+    result.evidence.forEach(item => expect(validateEvidenceEnvelope(item)).toEqual({ valid: true, errors: [] }));
+  });
+
+  it('keeps the latest Friday index close READY during the weekend', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-22T12:00:00.000Z'));
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(allOriginsJsonResponse({
+        data: { items: [{ index_code: '000300', pe: 12, pe_percentile: 0.3, eva_type: 'low' }] },
+      }))
+      .mockResolvedValueOnce(allOriginsTextResponse(tencentQuoteLine({ timestamp: '20260821161451' }))));
+
+    const result = await HANDLER_MAP.get('get_index_valuation')({
+      args: { codes: '000300' }, settings: { proxyMode: 'allorigins' },
+    });
+
+    expect(result.evidence.find(item => item.grain === 'index_quote')).toMatchObject({
+      status: 'READY',
+      observedAt: '2026-08-21T08:14:51.000Z',
+      staleAfter: '2026-08-24T01:45:00.000Z',
+      reason: null,
+    });
+  });
+
+  it('promotes valuation evidence only when the source supplies an as-of date', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-22T08:00:00.000Z'));
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce(allOriginsJsonResponse({
+        data: { items: [{ index_code: '000300', pe: 12, pe_percentile: 0.3, eva_type: 'low', as_of: '2026-08-21' }] },
+      }))
+      .mockResolvedValueOnce(allOriginsTextResponse(tencentQuoteLine({ timestamp: '20260822155900' })));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await HANDLER_MAP.get('get_index_valuation')({
+      args: { codes: '000300' }, settings: { proxyMode: 'allorigins' },
+    });
+
+    expect(result.evidence.find(item => item.grain === 'index_valuation')).toMatchObject({
+      status: 'READY', observedAt: '2026-08-21T07:00:00.000Z', reason: null,
+    });
+  });
+
+  it('falls back to Eastmoney basic fund information for a Danjuan-only miss', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-22T08:00:00.000Z'));
+    const eastmoneyProfile = {
+      Datas: {
+        FCODE: '007362', SHORTNAME: '易方达中短期美元债(QDII)A美元现汇', FTYPE: 'QDII-纯债',
+        RISKLEVEL: '3', DWJZ: '0.1730', FSRQ: '2026-08-20', SOURCERATE: '0.50%',
+      }, Success: true, ErrCode: 0,
+    };
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 403 })
+      .mockResolvedValueOnce({ ok: false, status: 403 })
+      .mockResolvedValueOnce({ ok: false, status: 403 })
+      .mockResolvedValueOnce({ ok: false, status: 403 })
+      .mockResolvedValueOnce({ ok: true, json: async () => eastmoneyProfile });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await HANDLER_MAP.get('get_batch_fund_data')({
+      args: { fundCodes: ['007362'] },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url={{url}}' },
+    });
+
+    expect(result.evidence[0]).toMatchObject({
+      status: 'READY', source: 'Eastmoney fund profile', sourceUrl: expect.stringContaining('FundMNNBasicInformation'),
+      data: { fundCode: '007362', unitNav: 0.173, navDate: '2026-08-20' },
+    });
+    expect(result.output).toContain('007362');
   });
 
   it('rotates CPI and PMI requests while keeping unknown publication time DEGRADED', async () => {
@@ -78,13 +152,29 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(4);
     expect(result.output).toContain('CPI同比: 1.8');
     expect(result.output).toContain('制造业PMI: 50.2');
-    expect(result.evidence[0]).toMatchObject({
-      status: 'DEGRADED',
-      observedAt: null,
-      staleAfter: null,
-      reason: 'MISSING_SOURCE_PUBLICATION_TIME',
+    expect(result.evidence).toHaveLength(2);
+    expect(result.evidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({ status: 'DEGRADED', observedAt: null, publishedAt: null, reason: 'MISSING_SOURCE_PUBLICATION_TIME' }),
+    ]));
+    result.evidence.forEach(item => expect(item.requiredFor || []).not.toContain('MARKET_PERMISSION'));
+    expect(result.evidence.some(item => item.grain === 'macro_dataset')).toBe(false);
+  });
+
+  it('marks CPI and PMI READY only when each source exposes publication time', async () => {
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce(allOriginsJsonResponse({ result: { data: [{ NATIONAL_SAME: 1.8, REPORT_DATE: '2026-07-01', PUBLISH_DATE: '2026-08-09 09:30:00' }] } }))
+      .mockResolvedValueOnce(allOriginsJsonResponse({ result: { data: [{ PMI: 50.2, REPORT_DATE: '2026-07-01', PUBLISH_DATE: '2026-08-01T09:30:00+08:00' }] } }));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await HANDLER_MAP.get('get_macro_data')({
+      args: {}, settings: { proxyMode: 'allorigins' },
     });
-    expect(result.evidence[0].staleAfter).toBeNull();
+
+    expect(result.evidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({ status: 'READY', qualityFlags: [], data: expect.objectContaining({ indicator: 'CPI', publishedAt: '2026-08-09T01:30:00.000Z' }) }),
+      expect.objectContaining({ status: 'READY', qualityFlags: [], data: expect.objectContaining({ indicator: 'PMI', publishedAt: '2026-08-01T01:30:00.000Z' }) }),
+    ]));
+    expect(result.evidence.some(item => item.grain === 'macro_dataset')).toBe(false);
   });
 
   it('rotates cross-asset sources and separates timestamped quotes from undated futures', async () => {
@@ -129,6 +219,41 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
     result.evidence.forEach(item => {
       expect(validateEvidenceEnvelope(item)).toEqual({ valid: true, errors: [] });
     });
+  });
+
+  it('parses Tencent FX field 5 and AU9999 formatted field 30 as READY observations', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-22T03:00:00.000Z'));
+    const fxFields = Array(31).fill('');
+    fxFields[1] = '美元人民币';
+    fxFields[2] = 'USDCNY';
+    fxFields[3] = '7.1800';
+    fxFields[4] = '7.1700';
+    fxFields[5] = '20260822105958';
+    const goldFields = Array(31).fill('');
+    goldFields[1] = '黄金9999';
+    goldFields[2] = 'AU9999';
+    goldFields[3] = '800.00';
+    goldFields[4] = '799.00';
+    goldFields[30] = '2026-08-22 10:59:43';
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce(allOriginsTextResponse(`v_fxUSDCNY="${fxFields.join('~')}";v_spAU9999="${goldFields.join('~')}";`))
+      .mockResolvedValueOnce(allOriginsTextResponse(''));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await HANDLER_MAP.get('get_cross_asset_data')({
+      args: {}, settings: { proxyMode: 'allorigins' },
+    });
+
+    expect(result.evidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        status: 'READY', unit: 'CNY_PER_USD', observedAt: '2026-08-22T02:59:58.000Z',
+      }),
+      expect.objectContaining({
+        status: 'READY', unit: 'CNY_PER_GRAM', observedAt: '2026-08-22T02:59:43.000Z',
+      }),
+    ]));
+    result.evidence.forEach(item => expect(item.requiredFor || []).not.toContain('MARKET_PERMISSION'));
   });
 
   it('does not mark a cross-asset quote READY when its numeric field is polluted', async () => {
@@ -205,7 +330,10 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
 
     expect(result.output).not.toContain('PE(TTM): 12.00');
     expect(result.output).not.toContain('现价: 4000.00');
-    expect(result.evidence[0].data.records[0]).toMatchObject({ price: null, peTtm: null, pePercentilePct: null });
+    const quoteEvidence = result.evidence.find(item => item.grain === 'index_quote');
+    const valuationEvidence = result.evidence.find(item => item.grain === 'index_valuation');
+    expect(quoteEvidence.data).toMatchObject({ price: null });
+    expect(valuationEvidence.data).toMatchObject({ peTtm: null, pePercentilePct: null });
   });
 
   it('renders polluted CPI and PMI source fields as explicit missing values', async () => {

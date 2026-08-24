@@ -1291,7 +1291,7 @@ export default function App() {
                         />
                       </div>
                       <div>
-                        <label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1 block">总目标金额 (元)</label>
+                        <label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1 block">累计收益目标（元）</label>
                         <input
                           type={showAmounts ? 'number' : 'password'}
                           value={settings.targetAmount === '' ? '' : settings.targetAmount}
@@ -1340,15 +1340,30 @@ export default function App() {
                         </span>
                       </div>
                       
-                      <div className="flex justify-between text-sm"><span className="text-slate-500">距总收益目标还差</span><span className="font-bold font-mono text-base"><AnimatedNumber value={portfolioStats.gap} /></span></div>
-                      <div className="flex justify-between text-sm"><span className="text-slate-500">剩余倒数时间</span><span className="font-bold text-base">{portfolioStats.monthsLeft} 个月</span></div>
+                      <div className="flex justify-between text-sm"><span className="text-slate-500">距累计收益目标还差</span><span className="font-bold font-mono text-base"><AnimatedNumber value={portfolioStats.gap} /></span></div>
+                      <div className="flex justify-between text-sm"><span className="text-slate-500">剩余倒数时间</span><span className="font-bold text-base">{portfolioStats.wealthGoal?.remainingDays != null ? (portfolioStats.wealthGoal.remainingDays > 0 ? `${portfolioStats.wealthGoal.remainingDays} 天 (${portfolioStats.wealthGoal.remainingMonthEquivalent.toFixed(1)} 个月)` : '已到期') : `${portfolioStats.monthsLeft} 个月`}</span></div>
                       <div className="w-full bg-slate-100 dark:bg-slate-700 h-2.5 rounded-full overflow-hidden mt-3 mb-1 shadow-inner">
                         <div className="bg-gradient-to-r from-blue-500 to-indigo-500 h-full rounded-full transition-all duration-1000 ease-out" style={{width: `${Math.max(0, Math.min(100, (portfolioStats.totalProfit / (portfolioStats.safeTargetAmount || 1)) * 100))}%`}}></div>
                       </div>
 
                       <div className="flex flex-col text-sm bg-blue-50 dark:bg-blue-900/20 p-4 sm:p-5 rounded-[0.875rem] mt-4 border border-blue-200/60 dark:border-blue-800/40 shadow-apple-sm hover:shadow-apple-md hover:-translate-y-0.5 transition-all duration-300">
-                        <span className="text-blue-700 dark:text-blue-300 font-medium mb-1">为达成目标金额，每月需新增收益：</span>
-                        <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400 break-all"><AnimatedNumber value={portfolioStats.requiredMonthly} /></span>
+                        <div className="flex justify-between items-center mb-1">
+                          <span className="text-blue-700 dark:text-blue-300 font-medium">月均新增收益目标</span>
+                          {portfolioStats.wealthGoal?.status === 'CURRENTLY_ACHIEVED' && (
+                            <span className="text-[10px] bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-full">提前达成</span>
+                          )}
+                          {portfolioStats.wealthGoal?.status === 'ACHIEVED' && (
+                            <span className="text-[10px] bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-full">已达成结算</span>
+                          )}
+                          {portfolioStats.wealthGoal?.status === 'OVERDUE' && (
+                            <span className="text-[10px] bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 font-bold px-2 py-0.5 rounded-full">已到期未达</span>
+                          )}
+                        </div>
+                        {portfolioStats.requiredMonthly !== null ? (
+                          <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400 break-all"><AnimatedNumber value={portfolioStats.requiredMonthly} /></span>
+                        ) : (
+                          <span className="text-sm font-bold font-mono text-slate-500 dark:text-slate-400">已到期（无月均目标）</span>
+                        )}
                       </div>
                       
                       {portfolioStats.totalProfit < 0 && portfolioStats.daysToBreakEven !== null && (

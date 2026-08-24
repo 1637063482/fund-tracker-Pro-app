@@ -65,7 +65,7 @@ describe('conversation metadata rules', () => {
     });
 
   it('keeps an empty conversation title as date and time', () => {
-    const createdAt = new Date('2026-08-03T10:20:00+08:00');
+    const createdAt = new Date(2026, 7, 3, 10, 20);
     expect(formatNewConversationTitle(createdAt)).toBe('新对话 2026-08-03 10:20');
     expect(getConversationTitle([], { title: formatNewConversationTitle(createdAt), titleLocked: false }))
       .toBe('新对话 2026-08-03 10:20');

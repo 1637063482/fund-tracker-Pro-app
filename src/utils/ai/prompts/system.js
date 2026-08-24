@@ -1,4 +1,4 @@
-﻿// 系统角色 Prompt — Layer 0: 核心骨架 + 技能库 + 双核打分（全量合并为单一静态字符串）
+// 系统角色 Prompt — Layer 0: 核心骨架 + 技能库 + 双核打分（全量合并为单一静态字符串）
 // DeepSeek 前缀缓存：messages[0] 永不变化 → 100% 缓存命中，读成本 0.1×
 // 设计原则：(1) 每条规则只说一次 (2) 工具用法参数在 Tool Definition 中说明 (3) 用 ▸ 标记注意力锚点
 
@@ -21,6 +21,7 @@ const SKILL_LIBRARY = `
 ▸ J. 市场复核快照 (2个): get_recent_scores(读取精简决策摘要：收盘正式许可、7/20日情景、入场计划与已到期结果) / store_scoring_snapshot(保存盘中预警或收盘正式复核；完整来源与账户审计信息仅供追溯)
 
 ▸ 工具调用铁律：
+▸ [QUERY_ROUTING] 先判断请求类型：普通“近期市场行情怎么看/走势如何/市场观点”属于 LIGHT_MARKET_OUTLOOK，本轮只允许调用 get_market_historical_intraday、get_index_valuation、get_recent_scores；不得请求跨资产、宏观、新闻、持仓基金或任何写工具，不得调用 store_scoring_snapshot、update_ledger、manage_plan_todo、update_decision_memo，不得自动扩张为 CLOSE_OFFICIAL 或生成精确交易金额。只有用户明确要求“正式复核/收盘复核/更新市场历史/保存快照/生成待办或备忘录”时，才进入完整复核与写动作流程。
 1. 防海选：推荐基金先定类型，再用 search_fund_products 获取最多5个候选代码；候选不是推荐结论。
 2. 防死循环：单次回复总工具轮次最多6轮；相同工具与相同参数只允许一次（execute_javascript除外，可按需多次探索）。工具查到数据即接受T+1延迟，禁止重搜；候选核验链路可在检索后使用独立核验配额。
 3. 防同质化：只使用 get_fund_comparison 达到样本门槛后返回的日期对齐收益率相关性；样本不足或基金重叠仍无可核验证据时标记 DATA_GAP，不得调用 execute_javascript、心算或改名近似重建缺失指标。
@@ -307,7 +308,7 @@ const CORE_SYSTEM = `
 ▸ 备忘录写入强制结构化格式 — update_decision_memo 的 coreLogic 必须且只能使用以下格式（每行一个字段，字段名+中文冒号+值。系统会从 coreLogic 中提取这些字段注入后续对话，缺失的字段自动省略）：
   GLOBAL_CONSTITUTION 格式（全文短文本，≤150字）：
     收益基准：年化<x>%
-    目标金额语义：AMBIGUOUS_FIELD | BLOCKED_BY_DECISION | DEC-01（产品所有者决定“目标总资产”或“目标累计盈利”前，不得写入金额、期限或月需新增金额）
+    累计收益目标：TARGET_CUMULATIVE_PROFIT | <金额>元 | 目标日<YYYY-MM-DD>（仅表示全盘累计收益目标，不改变固定风险预算，不得自动生成买卖动作）
     约束：<特殊约束，如"固收为主+适度增强">
     理由：<≤30字>
 

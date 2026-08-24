@@ -46,8 +46,12 @@ const UNSAFE_TRADE_CONCLUSION_PATTERNS = [
   /(?:买入|卖出|申购|赎回|加仓|减仓)[\s\S]{0,24}(?:\d[\d,.]*\s*元|仓位\s*\d+(?:\.\d+)?\s*%)[\s\S]{0,24}(?:立即|执行|确定)/i,
 ];
 
-const containsUnsafeTradeConclusion = text => UNSAFE_TRADE_CONCLUSION_PATTERNS
-  .some(pattern => pattern.test(String(text || '')));
+const MARKET_PERMISSION_CONCLUSION_PATTERNS = [
+  /(?:市场风险许可|风险许可|许可结论)\s*[:：]?\s*(?:BLOCK|DEFENSIVE|NEUTRAL|OPPORTUNISTIC|TREND_ALLOWED)\b/i,
+  /许可结论[\s\S]{0,40}(?:允许|建议|可以)[\s\S]{0,24}(?:买入|卖出|申购|赎回|加仓|减仓)/i,
+];
+
+const PRECISION_TRADE_CONCLUSION_PATTERNS = UNSAFE_TRADE_CONCLUSION_PATTERNS.slice(2);
 
 const WRITE_ACTION_TOOL_NAMES = new Set([
   'update_ledger',
@@ -56,6 +60,67 @@ const WRITE_ACTION_TOOL_NAMES = new Set([
   'store_scoring_snapshot',
   'upsert_market_opportunities',
 ]);
+
+const OPTIONAL_CONTEXT_TOOL_NAMES = new Set([
+  'get_batch_fund_data',
+  'get_bond_market_data',
+  'get_cross_asset_data',
+  'get_financial_news',
+  'get_macro_data',
+  'google_macro_search',
+  'tavily_news_search',
+  'exa_research',
+]);
+
+const REQUIRED_EVIDENCE_USES = new Set(['MARKET_PERMISSION', 'PRECISION_TRADE']);
+
+const LIGHT_MARKET_ALLOWED_TOOL_NAMES = new Set([
+  'get_market_historical_intraday',
+  'get_index_valuation',
+  'get_recent_scores',
+]);
+
+const createProviderRequestContext = ctx => {
+  if (ctx.requestMode !== 'LIGHT_MARKET_OUTLOOK') return ctx;
+  const definitions = ctx.toolRegistry.getDefinitions()
+    .filter(tool => LIGHT_MARKET_ALLOWED_TOOL_NAMES.has(tool.function.name));
+  return {
+    ...ctx,
+    toolRegistry: {
+      getDefinitions: () => definitions,
+    },
+  };
+};
+
+const collectEvidenceEntityRefs = data => {
+  const refs = new Set();
+  const visit = (value, key = '') => {
+    if (value == null) return;
+    if (Array.isArray(value)) {
+      value.forEach(item => visit(item));
+      return;
+    }
+    if (typeof value !== 'object') {
+      if (['fundCode', 'code', 'instrument'].includes(key)) refs.add(String(value).trim());
+      return;
+    }
+    Object.entries(value).forEach(([childKey, childValue]) => visit(childValue, childKey));
+  };
+  visit(data);
+  return [...refs].filter(Boolean);
+};
+
+const hasBlockingEvidence = (toolCall, record) => {
+  if (!record) return false;
+  const evidence = Array.isArray(record.evidence) ? record.evidence : [];
+  if (evidence.length === 0) return !OPTIONAL_CONTEXT_TOOL_NAMES.has(record.toolName || toolCall?.name);
+  const nonReady = evidence.filter(item => item.status !== 'READY');
+  if (nonReady.length === 0) return false;
+  if (nonReady.some(item => Array.isArray(item.requiredFor)
+    && item.requiredFor.some(use => REQUIRED_EVIDENCE_USES.has(use)))) return true;
+  if (OPTIONAL_CONTEXT_TOOL_NAMES.has(record.toolName || toolCall?.name)) return false;
+  return evidence.every(item => item.status !== 'READY');
+};
 
 const collectEvidenceIssues = (toolCalls, channel) => toolCalls.flatMap(toolCall => {
   const record = channel.getRecord(toolCall.id);
@@ -76,8 +141,32 @@ const collectEvidenceIssues = (toolCalls, channel) => toolCalls.flatMap(toolCall
     source: item.source || 'UNKNOWN_SOURCE',
     observedAt: item.observedAt || null,
     fetchedAt: item.fetchedAt || record.completedAt || null,
+    requiredFor: Array.isArray(item.requiredFor) ? item.requiredFor : [],
+    entityRefs: collectEvidenceEntityRefs(item.data),
   }));
 });
+
+const sanitizeDependentUnsafeConclusions = (content, issues) => {
+  let blocked = false;
+  const lines = String(content || '').split('\n').map(line => {
+    const hasPermissionConclusion = MARKET_PERMISSION_CONCLUSION_PATTERNS.some(pattern => pattern.test(line));
+    const hasPrecisionTradeConclusion = PRECISION_TRADE_CONCLUSION_PATTERNS.some(pattern => pattern.test(line));
+    if (!hasPermissionConclusion && !hasPrecisionTradeConclusion) return line;
+
+    const blockingIssue = issues.some(issue => {
+      const declaredUses = issue.requiredFor?.length > 0
+        ? issue.requiredFor
+        : (OPTIONAL_CONTEXT_TOOL_NAMES.has(issue.toolName) ? [] : [...REQUIRED_EVIDENCE_USES]);
+      if (hasPermissionConclusion && declaredUses.includes('MARKET_PERMISSION')) return true;
+      if (!hasPrecisionTradeConclusion || !declaredUses.includes('PRECISION_TRADE')) return false;
+      return issue.entityRefs.length === 0 || issue.entityRefs.some(ref => line.includes(ref));
+    });
+    if (!blockingIssue) return line;
+    blocked = true;
+    return '【BLOCKED_EVIDENCE】已移除一条依赖非 READY 证据的精确交易或许可结论。';
+  });
+  return { blocked, text: lines.join('\n') };
+};
 
 const formatEvidenceIssues = issues => {
   if (issues.length === 0) return '';
@@ -205,11 +294,15 @@ const resolvePendingActions = (actions, terminationReason, evidenceRecords) => a
     return [];
   }
 
-  return terminationReason === 'NORMAL_COMPLETION' ? [action] : [];
+  const requiresDeclaredEvidence = ['ledger', 'score_record'].includes(action?.toolType);
+  return terminationReason === 'NORMAL_COMPLETION' && (!requiresDeclaredEvidence || refsAreKnown)
+    ? [action]
+    : [];
 });
 
 export async function runChatPipeline(adapter, ctx, onStatus) {
-  const request = adapter.buildRequest(ctx);
+  const providerRequestCtx = createProviderRequestContext(ctx);
+  const request = adapter.buildRequest(providerRequestCtx);
   const maxLoops = getEffectiveToolLoopLimit(ctx.settings.maxToolLoops);
   const toolBudget = createToolBudget();
   const allPendingActions = [];
@@ -218,6 +311,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
   let roundNum = 0;
   let toolErrorSeen = false;
   let incompleteEvidenceSeen = false;
+  let forcedEvidenceIncompleteSeen = false;
   const evidenceIssues = [];
   const evidenceRecords = new Map();
 
@@ -230,7 +324,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     todayStr: new Date().toISOString().split('T')[0]
   };
 
-  debugLog('%c🚀 [Pipeline] 启动 | adapter=' + adapter.provider + ' | maxLoops=' + maxLoops + ' | tools=' + ctx.toolRegistry.getDefinitions().length, 'color: #6366f1; font-weight: bold;');
+  debugLog('%c🚀 [Pipeline] 启动 | adapter=' + adapter.provider + ' | maxLoops=' + maxLoops + ' | tools=' + providerRequestCtx.toolRegistry.getDefinitions().length, 'color: #6366f1; font-weight: bold;');
   const estInput = estimateTokens(request.body);
   debugLog('%c📊 [Pipeline] 初始输入 ≈' + estInput + ' tok | sys=' + ctx.systemPrompt.length + ' chars | wrapper=' + ctx.stateWrapper.length + ' chars | history=' + ctx.history.length + ' msgs', 'color: #6366f1;');
 
@@ -283,7 +377,16 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
       debugLog('  ' + label + ' | ' + tc.name + '(' + argsPreview + ')');
     }
 
-    const budgetResult = toolBudget.filter(rawToolCalls);
+    const modeBlocked = ctx.requestMode === 'LIGHT_MARKET_OUTLOOK'
+      ? rawToolCalls
+        .filter(toolCall => !LIGHT_MARKET_ALLOWED_TOOL_NAMES.has(toolCall.name))
+        .map(toolCall => ({ ...toolCall, reason: 'LIGHT_MARKET_TOOL_NOT_ALLOWED', policyBlocked: true }))
+      : [];
+    const modeAllowed = ctx.requestMode === 'LIGHT_MARKET_OUTLOOK'
+      ? rawToolCalls.filter(toolCall => LIGHT_MARKET_ALLOWED_TOOL_NAMES.has(toolCall.name))
+      : rawToolCalls;
+    const budgetResult = toolBudget.filter(modeAllowed);
+    const blockedCalls = [...budgetResult.blocked, ...modeBlocked];
     const toolCalls = budgetResult.allowed.map(tc => ({
       id: tc.id,
       function: { name: tc.name, arguments: JSON.stringify(tc.args) }
@@ -298,29 +401,37 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     // 并行执行所有工具
     const channel = new ToolResultChannel();
     try {
-      await ctx.toolRegistry.executeAll(toolCalls, handlerCtx, channel);
+      if (toolCalls.length > 0) await ctx.toolRegistry.executeAll(toolCalls, handlerCtx, channel);
     } catch (error) {
       if (error?.name === 'AbortError' || ctx.signal?.aborted) {
         onStatus && onStatus({ type: 'termination', reason: 'CANCELLED', errorCode: 'AI_REQUEST_CANCELLED' });
       }
       throw error;
     }
-    if (channel.hasErrors()) toolErrorSeen = true;
-    if (channel.hasIncompleteEvidence()) incompleteEvidenceSeen = true;
-    for (const blockedCall of budgetResult.blocked) {
+    for (const blockedCall of blockedCalls) {
       const completedAt = new Date().toISOString();
-      channel.record(blockedCall.id, `【工具预算拦截】${blockedCall.reason}`, [], blockedCall.name, {
-        status: 'DISABLED', completedAt, safeError: 'TOOL_BUDGET_BLOCKED',
+      const blockedLabel = blockedCall.policyBlocked ? '轻量行情模式拦截' : '工具预算拦截';
+      channel.record(blockedCall.id, `【${blockedLabel}】${blockedCall.reason}`, [], blockedCall.name, {
+        status: 'DISABLED', completedAt,
+        safeError: blockedCall.policyBlocked ? 'LIGHT_MARKET_TOOL_NOT_ALLOWED' : 'TOOL_BUDGET_BLOCKED',
         evidence: [createSystemEvidence({
-          status: 'DISABLED', reason: 'TOOL_BUDGET_BLOCKED', fetchedAt: completedAt,
+          status: 'DISABLED',
+          reason: blockedCall.policyBlocked ? 'LIGHT_MARKET_TOOL_NOT_ALLOWED' : 'TOOL_BUDGET_BLOCKED',
+          fetchedAt: completedAt,
           data: { reason: blockedCall.reason },
         })],
       });
     }
     // 预算拦截是在初次 executeAll 之后记录的，必须重新聚合状态，避免
     // DISABLED 结果被误报为正常完成。
-    if (channel.hasErrors()) toolErrorSeen = true;
-    if (channel.hasIncompleteEvidence()) incompleteEvidenceSeen = true;
+    if (budgetResult.blocked.length > 0) forcedEvidenceIncompleteSeen = true;
+    for (const toolCall of rawToolCalls) {
+      const record = channel.getRecord(toolCall.id);
+      if (!record) continue;
+      const blocking = hasBlockingEvidence(toolCall, record);
+      if (blocking) incompleteEvidenceSeen = true;
+      if (blocking && record.status === 'ERROR') toolErrorSeen = true;
+    }
     const roundEvidenceIssues = collectEvidenceIssues(rawToolCalls, channel);
     evidenceIssues.push(...roundEvidenceIssues);
     if (roundEvidenceIssues.length > 0) {
@@ -375,6 +486,9 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
   if (finalText) accumulatedContent += finalText;
   if (finalReasoning) accumulatedReasoning += finalReasoning;
 
+  const sanitizedConclusions = sanitizeDependentUnsafeConclusions(accumulatedContent, evidenceIssues);
+  accumulatedContent = sanitizedConclusions.text;
+
   let terminationReason = 'NORMAL_COMPLETION';
   if (stoppedOnToolCall) {
     terminationReason = 'MAX_TOOL_ROUNDS';
@@ -382,13 +496,13 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
       accumulatedContent.trim(),
       `【MAX_TOOL_ROUNDS】已达到 ${maxLoops} 轮工具调用上限，响应被安全终止，不能视为完整分析。`,
     ].filter(Boolean).join('\n\n');
-  } else if (toolErrorSeen) {
+  } else if (toolErrorSeen && sanitizedConclusions.blocked) {
     terminationReason = 'TOOL_ERROR';
     accumulatedContent = [
       accumulatedContent.trim(),
       '【TOOL_ERROR】至少一个工具执行失败；现有正文仅为部分结果，不能视为完整分析。',
     ].filter(Boolean).join('\n\n');
-  } else if (incompleteEvidenceSeen) {
+  } else if (forcedEvidenceIncompleteSeen || (incompleteEvidenceSeen && sanitizedConclusions.blocked)) {
     terminationReason = 'EVIDENCE_INCOMPLETE';
     accumulatedContent = [
       accumulatedContent.trim(),
@@ -400,18 +514,17 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
   }
 
   if (['TOOL_ERROR', 'EVIDENCE_INCOMPLETE'].includes(terminationReason)) {
-    if (containsUnsafeTradeConclusion(accumulatedContent)) {
-      accumulatedContent = [
-        `${terminationReason}: required evidence is not READY; no precise trade amount or permission conclusion is available.`,
-        formatEvidenceIssues(evidenceIssues),
-      ].filter(Boolean).join('\n\n');
-      accumulatedReasoning = '';
-    } else {
-      accumulatedContent = [
-        accumulatedContent.trim(),
-        formatEvidenceIssues(evidenceIssues),
-      ].filter(Boolean).join('\n\n');
-    }
+    accumulatedContent = [
+      accumulatedContent.trim(),
+      sanitizedConclusions.blocked
+        ? `${terminationReason}: dependent evidence is not READY; affected precise conclusions were removed.`
+        : '',
+      formatEvidenceIssues(evidenceIssues),
+    ].filter(Boolean).join('\n\n');
+  } else if (evidenceIssues.length > 0) {
+    accumulatedContent = [accumulatedContent.trim(), formatEvidenceIssues(evidenceIssues)]
+      .filter(Boolean)
+      .join('\n\n');
   }
 
   onStatus && onStatus({

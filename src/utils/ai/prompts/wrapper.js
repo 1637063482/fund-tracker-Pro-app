@@ -1,4 +1,5 @@
 // 最新状态注入 Wrapper + 时间函数 + 向后兼容组合 Prompt
+import { deriveWealthGoal } from '../../wealthGoal';
 import { buildFullSystemPrompt } from './system';
 
 export const fullDateTimeStr = () => new Date().toLocaleString('zh-CN', {
@@ -21,6 +22,14 @@ export const buildLatestStateWrapper = (
   activeFundsDetailCompact, todosContext, alertsText, newMessage
 ) => {
   const idleFunds = Number(settings.idleFunds) || 0;
+  const wealthGoal = portfolioStats.wealthGoal || deriveWealthGoal({
+    targetCumulativeProfit: Number(settings?.targetAmount) || 0,
+    currentCumulativeProfit: portfolioStats.totalProfit || 0,
+    targetDate: settings?.targetDate,
+  });
+  const monthlyTargetStr = wealthGoal.monthlyAverageTarget !== null
+    ? ` | 月均新增目标: ${Math.round(wealthGoal.monthlyAverageTarget).toLocaleString()} 元`
+    : ' | 月均新增目标: 无（已达成或已到期）';
   // 优先使用组合派生层已经归一化的基准，避免原始设置类型/默认值与 Alpha 不一致。
   const targetRate = Number(portfolioStats.targetAnnualRate)
     || Number(settings.targetAnnualRate)
@@ -41,8 +50,7 @@ ${marketStr}
 ${memosText}
 
 ▸▸▸ PORTFOLIO_LEDGER：持仓账本与程序派生快照 ▸▸▸
-目标金额: AMBIGUOUS_FIELD | contractState=BLOCKED_BY_DECISION | decision=DEC-01 TARGET_AMOUNT_SEMANTICS
-在产品所有者选择“目标总资产”或“目标累计盈利”前，不注入目标金额、剩余月份或月需新增金额。
+累计收益目标: ${Math.round(wealthGoal.targetCumulativeProfit).toLocaleString()} 元 | 当前全盘累计收益: ${Math.round(wealthGoal.currentCumulativeProfit).toLocaleString()} 元 | 差额: ${Math.round(wealthGoal.gap).toLocaleString()} 元 | 目标日期: ${wealthGoal.targetDate} | 状态: ${wealthGoal.status}${monthlyTargetStr}
 基准年化: ${targetRate}%
 年化XIRR相对目标差: ${(portfolioStats.alpha * 100).toFixed(2)}% | 偏离: ${portfolioStats.deviationAmount >= 0 ? '+' : ''}${portfolioStats.deviationAmount.toFixed(0)} 元
 全盘市值: ${Math.round(portfolioStats.totalCurrentValue).toLocaleString()} 元 | 累计盈亏: ${Math.round(portfolioStats.totalProfit).toLocaleString()} 元 | 年化XIRR: ${(portfolioStats.overallXirr * 100).toFixed(2)}% | 简单收益率: ${(portfolioStats.overallSimpleReturn * 100).toFixed(2)}% | 空闲子弹: ${idleFunds.toLocaleString()} 元
