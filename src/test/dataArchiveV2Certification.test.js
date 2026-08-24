@@ -1,5 +1,6 @@
 // 数据归档 V2 数据源认证测试：锁定 5/10 日门槛和暂停规则
 import { describe, expect, it } from 'vitest';
+import { readArchiveMarketHistory } from '../services/dataArchive';
 import { advanceCertification, createCertificationProfile } from '../services/dataArchiveV2/certification';
 import { adaptLegacyArchiveDay } from '../services/dataArchiveV2/legacyAdapter';
 
@@ -64,5 +65,132 @@ describe('data source certification', () => {
     const twice = advanceCertification(once, { type: 'ANOMALY', dayKey: '2026-08-12' });
     expect(once.status).toBe('CERTIFIED');
     expect(twice.status).toBe('SUSPENDED');
+  });
+
+  it('keeps MAIN_FUND_FLOW as historical direction context without VR or scoring fields', async () => {
+    const store = {
+      async list(path) {
+        const key = path.join('/');
+        if (key.endsWith('/data_archive_days')) return [{ id: '2026-08-08', dayKey: '2026-08-08', activeOfficialVersionId: 'v-flow' }];
+        if (key.endsWith('/versions/v-flow/records')) return [{
+          id: 'flow-ready', recordId: 'flow-ready', schemaVersion: 'data_archive.v2', dayKey: '2026-08-08',
+          domainId: 'mainFundFlow', publicationStatus: 'OFFICIAL_READY', capturePhase: 'POST_CLOSE', completeness: 'COMPLETE',
+          publishedAt: '2026-08-08T09:00:00.000Z', effectiveAvailableAt: '2026-08-08T09:05:00.000Z',
+          data: { direction: 'INFLOW', mainNetDirection: 'INFLOW', vr: 1.5, score: 88, action: 'BUY' },
+        }];
+        return [];
+      },
+      async get(path) {
+        if (path.join('/').endsWith('/versions/v-flow')) return {
+          id: 'v-flow', schemaVersion: 'data_archive.v2', lifecycleStatus: 'OFFICIAL_READY',
+          capturePhase: 'POST_CLOSE', completeness: 'COMPLETE', publishedAt: '2026-08-08T09:00:00.000Z',
+          effectiveAvailableAt: '2026-08-08T09:05:00.000Z',
+        };
+        return null;
+      },
+    };
+
+    const result = await readArchiveMarketHistory({
+      store, appId: 'fund-tracker', userId: 'owner-user', domain: 'MAIN_FUND_FLOW',
+      startDay: '2026-08-08', endDay: '2026-08-08', asOf: '2026-08-10T08:00:00.000Z', limit: 1,
+    });
+
+    expect(result.eligibleRecords).toHaveLength(1);
+    expect(result.eligibleRecords[0].data).toMatchObject({ direction: 'INFLOW', mainNetDirection: 'INFLOW' });
+    expect(result.eligibleRecords[0].data).not.toHaveProperty('vr');
+    expect(result.eligibleRecords[0].data).not.toHaveProperty('score');
+    expect(result.eligibleRecords[0].data).not.toHaveProperty('action');
+  });
+
+  it('reads only owner-scoped active official post-close complete records available at asOf', async () => {
+    const asOf = '2026-08-10T08:00:00.000Z';
+    const dayKey = '2026-08-08';
+    const versionId = 'v-ready';
+    const baseRecord = {
+      schemaVersion: 'data_archive.v2',
+      dayKey,
+      domainId: 'turnover',
+      publicationStatus: 'OFFICIAL_READY',
+      capturePhase: 'POST_CLOSE',
+      completeness: 'COMPLETE',
+      publishedAt: '2026-08-08T09:00:00.000Z',
+      effectiveAvailableAt: '2026-08-08T09:05:00.000Z',
+      fetchedAt: '2026-08-08T09:06:00.000Z',
+      source: 'archive-fixture',
+      sourceUrls: ['https://example.test/turnover'],
+      data: { todayTurnoverYi: 1234, rawPayload: { secret: 'must-not-leak' } },
+    };
+    const records = [
+      { ...baseRecord, id: 'turnover-ready', recordId: 'turnover-ready' },
+      { ...baseRecord, id: 'future-published', recordId: 'future-published', publishedAt: '2026-08-11T09:00:00.000Z' },
+      { ...baseRecord, id: 'future-effective', recordId: 'future-effective', effectiveAvailableAt: '2026-08-11T09:05:00.000Z' },
+      { ...baseRecord, id: 'superseded', recordId: 'superseded', lifecycleStatus: 'SUPERSEDED' },
+      { ...baseRecord, id: 'voided', recordId: 'voided', lifecycleStatus: 'VOIDED' },
+      { ...baseRecord, id: 'degraded', recordId: 'degraded', publicationStatus: 'OFFICIAL_DEGRADED' },
+      { ...baseRecord, id: 'legacy', recordId: 'legacy', schemaVersion: 'data_archive.v1', certificationStatus: 'LEGACY_UNKNOWN' },
+      { ...baseRecord, id: 'other-user', recordId: 'other-user', ownerId: 'another-user' },
+      { ...baseRecord, id: 'not-post-close', recordId: 'not-post-close', capturePhase: 'INTRADAY' },
+      { ...baseRecord, id: 'incomplete', recordId: 'incomplete', completeness: 'PARTIAL' },
+      { ...baseRecord, id: 'fetched-only', recordId: 'fetched-only', publishedAt: null, effectiveAvailableAt: null },
+      { ...baseRecord, id: 'other-domain', recordId: 'other-domain', domainId: 'market_breadth' },
+    ];
+    const calls = [];
+    const store = {
+      async list(path) {
+        const key = path.join('/');
+        calls.push(['list', key]);
+        if (key.endsWith('/data_archive_days')) return [{ id: dayKey, dayKey, activeOfficialVersionId: versionId }];
+        if (key.endsWith(`/versions/${versionId}/records`)) return records;
+        return [];
+      },
+      async get(path) {
+        const key = path.join('/');
+        calls.push(['get', key]);
+        if (key.endsWith(`/versions/${versionId}`)) {
+          return {
+            id: versionId,
+            schemaVersion: 'data_archive.v2',
+            lifecycleStatus: 'OFFICIAL_READY',
+            publicationStatus: 'OFFICIAL_READY',
+            capturePhase: 'POST_CLOSE',
+            completeness: 'COMPLETE',
+            publishedAt: '2026-08-08T09:00:00.000Z',
+            effectiveAvailableAt: '2026-08-08T09:05:00.000Z',
+          };
+        }
+        return null;
+      },
+    };
+
+    const result = await readArchiveMarketHistory({
+      store,
+      appId: 'fund-tracker',
+      userId: 'owner-user',
+      domain: 'TURNOVER',
+      startDay: dayKey,
+      endDay: dayKey,
+      asOf,
+      limit: 60,
+    });
+
+    expect(result.eligibleRecords.map(record => record.recordId)).toEqual(['turnover-ready']);
+    expect(result.excludedSummary).toEqual(expect.arrayContaining([
+      { reasonCode: 'PUBLISHED_AFTER_AS_OF', count: 1 },
+      { reasonCode: 'EFFECTIVE_AFTER_AS_OF', count: 1 },
+      { reasonCode: 'SUPERSEDED', count: 1 },
+      { reasonCode: 'VOIDED', count: 1 },
+      { reasonCode: 'OFFICIAL_DEGRADED', count: 1 },
+      { reasonCode: 'LEGACY_UNKNOWN', count: 1 },
+      { reasonCode: 'OWNER_MISMATCH', count: 1 },
+      { reasonCode: 'CAPTURE_PHASE_NOT_POST_CLOSE', count: 1 },
+      { reasonCode: 'COMPLETENESS_NOT_COMPLETE', count: 1 },
+      { reasonCode: 'MISSING_PUBLISHED_AT', count: 1 },
+      { reasonCode: 'MISSING_EFFECTIVE_AVAILABLE_AT', count: 1 },
+    ]));
+    expect(result.status).toBe('DEGRADED');
+    expect(JSON.stringify(result)).not.toContain('must-not-leak');
+    expect(JSON.stringify(result)).not.toContain('rawPayload');
+    expect(calls.some(([, path]) => path.includes('/users/another-user/'))).toBe(false);
+    expect(calls.some(([, path]) => path.includes('/users/owner-user/'))).toBe(true);
   });
 });

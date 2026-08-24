@@ -8,6 +8,7 @@ import { emitEvidenceTelemetry, sanitizeTelemetryReason } from '../evidence/tele
 import { parseAnswerContract, repairAnswerContractOnce } from '../answer-contract';
 
 const TOOL_LABELS_MAP = {
+  'get_archive_market_history': '🗂️ 读取只读归档历史',
   'get_realtime_fund_data': '📊 读取最新确认净值',
   'get_batch_fund_data': '📊 批量拉取基金数据',
   'get_fund_history_data': '📈 回溯历史走势',
@@ -58,6 +59,8 @@ const OPTIONAL_CONTEXT_TOOL_NAMES = new Set([
   'tavily_news_search',
   'exa_research',
 ]);
+
+OPTIONAL_CONTEXT_TOOL_NAMES.add('get_archive_market_history');
 
 const REQUIRED_EVIDENCE_USES = new Set(['MARKET_PERMISSION', 'PRECISION_TRADE']);
 

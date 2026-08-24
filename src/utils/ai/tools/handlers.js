@@ -15,6 +15,7 @@ import { calculateBenchmarkRiskMetrics, calculatePearsonCorrelation } from '../m
 import { buildAlignedReturnSeries, priceLevelsToReturns } from '../metrics/series';
 import { calculateBollingerWindow, calculateMACD } from '../metrics/technical';
 import { createStructuredEvidence } from '../evidence/tool-result';
+import { readArchiveMarketHistory } from '../../../services/dataArchive';
 import {
   CHINABOND_PUBLIC_CURVE_URL,
   CREDIT_SPREAD_MATURITIES,
@@ -2445,6 +2446,80 @@ const handleGetMarketMicrostructure = async (ctx) => {
   }
 };
 
+const handleGetArchiveMarketHistory = async (ctx) => {
+  const runtime = ctx?.firestoreContext || {};
+  const runtimeUserId = String(runtime.userId || '').trim();
+  if (!runtimeUserId) {
+    return createToolSourceError({
+      source: 'Archive V2 read-only history',
+      reason: 'AUTH_CONTEXT_REQUIRED',
+      output: '归档历史查询需要已认证用户上下文；未读取任何归档路径。',
+    });
+  }
+
+  const args = ctx?.args || {};
+  const request = {
+    domain: args.domain,
+    startDay: args.startDay,
+    endDay: args.endDay,
+    asOf: args.asOf,
+    limit: args.limit,
+  };
+  try {
+    const result = await readArchiveMarketHistory({
+      db: runtime.db,
+      store: runtime.archiveStore,
+      appId: runtime.appId,
+      userId: runtimeUserId,
+      ...request,
+    });
+    const fetchedAt = evidenceNow();
+    const safeOutput = JSON.stringify({
+      eligibleRecords: result.eligibleRecords,
+      excludedSummary: result.excludedSummary,
+      asOf: result.asOf,
+      methodVersion: result.methodVersion,
+      inputRefs: result.inputRefs,
+      status: result.status,
+    });
+    const qualityFlags = result.excludedSummary.map(item => `ARCHIVE_EXCLUDED_${item.reasonCode}`);
+    const evidence = createStructuredEvidence({
+      status: result.status,
+      source: 'Archive V2 read-only history',
+      sourceKind: 'INTERNAL',
+      provenance: 'ARCHIVE_V2_READ_ONLY',
+      fetchedAt,
+      rawOrDerived: 'RAW',
+      reason: result.status === 'READY' ? null : `ARCHIVE_HISTORY_${result.status}`,
+      data: result,
+      evidenceType: 'TEXT',
+      inputRefs: result.inputRefs,
+      qualityFlags,
+    });
+    return {
+      ...result,
+      output: safeOutput,
+      pendingActions: [],
+      evidence: [evidence],
+    };
+  } catch (error) {
+    throwIfCancelled(ctx, error);
+    const code = String(error?.code || '');
+    const reason = /^(INVALID_|AUTH_CONTEXT_REQUIRED|ARCHIVE_STORE_REQUIRED)/.test(code)
+      ? code
+      : 'ARCHIVE_READ_ERROR';
+    return createToolSourceError({
+      source: 'Archive V2 read-only history',
+      reason,
+      output: reason.startsWith('INVALID_')
+        ? '归档历史查询参数无效；请修正日期、asOf 或 limit。'
+        : reason === 'AUTH_CONTEXT_REQUIRED'
+          ? '归档历史查询需要已认证用户上下文。'
+          : '归档历史读取失败；后端异常细节仅保留在本地日志。',
+    });
+  }
+};
+
 export const HANDLER_MAP = new Map([
   ['get_realtime_fund_data', handleGetRealtimeFundData],
   ['get_batch_fund_data', handleGetBatchFundData],
@@ -2472,4 +2547,5 @@ export const HANDLER_MAP = new Map([
   ['store_scoring_snapshot', handleStoreScoringSnapshot],
   ['get_fund_risk_metrics', handleGetFundRiskMetrics],
   ['get_market_microstructure', handleGetMarketMicrostructure],
+  ['get_archive_market_history', handleGetArchiveMarketHistory],
 ]);

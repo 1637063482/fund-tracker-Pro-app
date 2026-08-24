@@ -28,6 +28,7 @@ const ANSWER_CONTRACT_OUTPUT_RULE = `
 `;
 
 const SKILL_LIBRARY = `
+Archive V2 历史只读工具（技能库实际总数 27）：get_archive_market_history 仅按用户显式请求读取当前认证用户的活动版本；域为 TURNOVER、INDEX_DAILY、MARKET_BREADTH、MAIN_FUND_FLOW，要求 OFFICIAL_READY + POST_CLOSE + COMPLETE 且 publishedAt/effectiveAvailableAt 不晚于 asOf。OFFICIAL_DEGRADED、SUPERSEDED、VOIDED、LEGACY 只进入 excludedSummary，不得进入数值结论；不得传入 uid、path、collection 或任何写入参数。MAIN_FUND_FLOW 只能提供历史资金方向上下文，不得进入 VR、评分、交易许可或自动动作。普通问候、市场概览和个性化持仓上下文不会自动读取 Archive，只有显式工具调用才读取。
 ============================================================
 🔧 技能库与量化工具箱（共 26 个工具，十类）
 ============================================================

@@ -208,3 +208,5 @@ rtk git diff --check
 feat(ai): add read-only archive history tool
 feat(ai): derive strict VR from official archive history
 ```
+# Part 6A 状态：COMPLETED（Tasks 6.1–6.4）；Part 6 状态：IN_PROGRESS（Tasks 6.5–6.6 留待后续）。
+Part 6A 生产链备注：现有 V2 writer 尚未在每条版本/记录上统一写入 capturePhase、completeness、publishedAt、effectiveAvailableAt 等全部严格门槛字段；本次 reader 对缺失字段 fail-closed，producer metadata wiring 留待后续明确授权的 Part 6 工作，不在本次扩展。未进行真实 Firestore、Provider、Worker 或部署验证。

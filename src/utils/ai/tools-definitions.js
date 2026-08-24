@@ -553,5 +553,29 @@ export const defineTools = (settings) => {
     }
   });
 
+  // ── J. Archive V2 历史只读查询 ──
+  tools.push({
+    type: "function",
+    function: {
+      name: "get_archive_market_history",
+      description: "按需读取当前用户的 Archive V2 官方历史记录。仅返回 OFFICIAL_READY、POST_CLOSE、COMPLETE 且在 asOf 前已发布并可用的活动版本；DEGRADED、SUPERSEDED、VOIDED、LEGACY 记录只计入排除摘要，不进入数值结果。MAIN_FUND_FLOW 仅作历史方向上下文，不用于 VR、评分或交易许可。",
+      parameters: {
+        type: "object",
+        properties: {
+          domain: {
+            type: "string",
+            enum: ["TURNOVER", "INDEX_DAILY", "MARKET_BREADTH", "MAIN_FUND_FLOW"],
+            description: "归档历史域。"
+          },
+          startDay: { type: "string", description: "开始日期，格式 YYYY-MM-DD。" },
+          endDay: { type: "string", description: "结束日期，格式 YYYY-MM-DD。" },
+          asOf: { type: "string", description: "证据可见时间上限，必须是 ISO timestamp。" },
+          limit: { type: "integer", minimum: 1, maximum: 60, description: "最多返回的可用记录数，范围 1-60。" }
+        },
+        required: ["domain", "startDay", "endDay", "asOf", "limit"]
+      }
+    }
+  });
+
   return tools;
 };

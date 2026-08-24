@@ -367,6 +367,308 @@ export const buildArchiveCollectionPath = (appId, userId) => [
   'artifacts', appId, 'users', userId, ARCHIVE_COLLECTION,
 ];
 
+// 鏁版嵁褰掓。V2 鍘嗗彶璇诲彇锛氬彧杩斿洖鎵€鏈夋潈銆佸叧闂悗銆佸畬鏁村彲鐢ㄧ殑瀹樻柟鐗堟湰
+export const ARCHIVE_HISTORY_DOMAINS = Object.freeze([
+  'TURNOVER',
+  'INDEX_DAILY',
+  'MARKET_BREADTH',
+  'MAIN_FUND_FLOW',
+]);
+
+export const ARCHIVE_HISTORY_METHOD_VERSION = 'archive-v2-history-reader.v1';
+
+const ARCHIVE_HISTORY_DOMAIN_ALIASES = Object.freeze({
+  TURNOVER: 'TURNOVER',
+  'MARKET_TURNOVER': 'TURNOVER',
+  'QUANT_TURNOVER': 'TURNOVER',
+  'WORKER_TURNOVER': 'TURNOVER',
+  INDEX_DAILY: 'INDEX_DAILY',
+  INDEXDAILY: 'INDEX_DAILY',
+  DAILY_INDEX: 'INDEX_DAILY',
+  INDEX: 'INDEX_DAILY',
+  MARKET: 'INDEX_DAILY',
+  MARKET_INDEX: 'INDEX_DAILY',
+  MARKET_BREADTH: 'MARKET_BREADTH',
+  BREADTH: 'MARKET_BREADTH',
+  QUANT_BREADTH: 'MARKET_BREADTH',
+  MAIN_FUND_FLOW: 'MAIN_FUND_FLOW',
+  MAINFUNDFLOW: 'MAIN_FUND_FLOW',
+  QUANT_MAIN_FUND_FLOW: 'MAIN_FUND_FLOW',
+  WORKER_MAIN_FUND_FLOW: 'MAIN_FUND_FLOW',
+});
+
+const ARCHIVE_HISTORY_REASON_CODES = Object.freeze({
+  INVALID_DOMAIN: 'INVALID_DOMAIN',
+  INVALID_START_DAY: 'INVALID_START_DAY',
+  INVALID_END_DAY: 'INVALID_END_DAY',
+  INVALID_DATE_RANGE: 'INVALID_DATE_RANGE',
+  INVALID_AS_OF: 'INVALID_AS_OF',
+  INVALID_LIMIT: 'INVALID_LIMIT',
+  AUTH_CONTEXT_REQUIRED: 'AUTH_CONTEXT_REQUIRED',
+  ARCHIVE_STORE_REQUIRED: 'ARCHIVE_STORE_REQUIRED',
+});
+
+const createArchiveHistoryInputError = (code, message) => {
+  const error = new Error(message || code);
+  error.code = code;
+  return error;
+};
+
+const isIsoDayKey = value => {
+  const text = String(value || '');
+  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return false;
+  const [, yearText, monthText, dayText] = match;
+  const date = new Date(Date.UTC(Number(yearText), Number(monthText) - 1, Number(dayText)));
+  return date.getUTCFullYear() === Number(yearText)
+    && date.getUTCMonth() === Number(monthText) - 1
+    && date.getUTCDate() === Number(dayText);
+};
+
+const isIsoTimestamp = value => typeof value === 'string'
+  && /^\d{4}-\d{2}-\d{2}T/.test(value)
+  && !Number.isNaN(Date.parse(value));
+
+const normalizeArchiveHistoryRequest = (input = {}) => {
+  const domain = ARCHIVE_HISTORY_DOMAIN_ALIASES[String(input.domain || '').trim().toUpperCase()];
+  if (!domain) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.INVALID_DOMAIN, 'domain must be a supported archive history domain');
+
+  const startDay = String(input.startDay || '').trim();
+  if (!isIsoDayKey(startDay)) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.INVALID_START_DAY, 'startDay must be YYYY-MM-DD');
+
+  const endDay = String(input.endDay || '').trim();
+  if (!isIsoDayKey(endDay)) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.INVALID_END_DAY, 'endDay must be YYYY-MM-DD');
+  if (startDay > endDay) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.INVALID_DATE_RANGE, 'startDay must not be after endDay');
+
+  const asOf = String(input.asOf || '').trim();
+  if (!isIsoTimestamp(asOf)) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.INVALID_AS_OF, 'asOf must be an ISO timestamp');
+
+  const limit = Number(input.limit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 60) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.INVALID_LIMIT, 'limit must be an integer from 1 to 60');
+
+  return { domain, startDay, endDay, asOf: new Date(asOf).toISOString(), limit };
+};
+
+export const validateArchiveHistoryRequest = normalizeArchiveHistoryRequest;
+
+const createArchiveHistoryBackend = ({ db, store } = {}) => {
+  if (store && typeof store.list === 'function' && typeof store.get === 'function') return store;
+  if (!db) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.ARCHIVE_STORE_REQUIRED, 'archive read context is unavailable');
+  return {
+    async list(path) {
+      const snapshot = await getDocs(collection(db, ...path));
+      return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+    },
+    async get(path) {
+      const snapshot = await getDoc(doc(db, ...path));
+      return snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null;
+    },
+  };
+};
+
+const normalizeHistoryDomain = record => {
+  const raw = String(record?.domainId || record?.domain || record?.meta?.domain || record?.kind || '').trim().toUpperCase();
+  const normalized = raw.replace(/[^A-Z0-9]+/g, '_');
+  return ARCHIVE_HISTORY_DOMAIN_ALIASES[normalized] || null;
+};
+
+const firstDefined = (...values) => values.find(value => value !== undefined && value !== null && value !== '');
+
+const inheritedArchiveField = (record, version, field) => Object.prototype.hasOwnProperty.call(record || {}, field)
+  ? record[field]
+  : version?.[field];
+
+const upperValue = value => String(value || '').trim().toUpperCase();
+
+const ownerMismatch = (value, userId) => {
+  const declaredOwner = firstDefined(value?.ownerId, value?.uid, value?.userId, value?.ownerUid);
+  return declaredOwner !== undefined && String(declaredOwner) !== String(userId);
+};
+
+const isLegacyArchiveRecord = (record, version) => {
+  const explicitStatus = upperValue(firstDefined(
+    record?.certificationStatus,
+    record?.evidenceStatus,
+    record?.legacyStatus,
+    record?.quality?.status === 'LEGACY_UNKNOWN' ? record.quality.status : null,
+    version?.certificationStatus,
+    version?.evidenceStatus,
+  ));
+  if (explicitStatus === 'LEGACY_SEMANTICALLY_INVALID') return explicitStatus;
+  if (explicitStatus === 'LEGACY_UNKNOWN') return explicitStatus;
+  const legacyDomain = upperValue(record?.domainId || record?.kind).replace(/[^A-Z0-9]+/g, '_');
+  if (['NORTHBOUND', 'QUANT_NORTHBOUND', 'WORKER_NORTHBOUND', 'ARCHIVE_NORTHBOUND'].includes(legacyDomain)) return 'LEGACY_SEMANTICALLY_INVALID';
+  const schemaVersion = String(firstDefined(record?.schemaVersion, version?.schemaVersion, '')).toLowerCase();
+  if (!schemaVersion) return 'LEGACY_UNKNOWN';
+  if (schemaVersion && schemaVersion !== 'data_archive.v2') return 'LEGACY_UNKNOWN';
+  return null;
+};
+
+const isRawArchiveKey = key => /^(raw$|raw[_-]|rawpayload|rawdata|source[_-]?payload|payload|chunks?|chunkrefs?)/i.test(String(key || ''));
+const isDecisionOnlyKey = key => /(^|_)(score|vr|signal|action|recommendation|position|confidence|probability)($|_)/i.test(String(key || ''));
+
+const sanitizeArchiveValue = (value, { stripDecisionFields = false } = {}, seen = new WeakSet()) => {
+  if (value === null || value === undefined || typeof value !== 'object') return value;
+  if (seen.has(value)) return null;
+  seen.add(value);
+  if (Array.isArray(value)) return value.map(item => sanitizeArchiveValue(item, { stripDecisionFields }, seen));
+  return Object.fromEntries(Object.entries(value)
+    .filter(([key]) => !isRawArchiveKey(key) && !(stripDecisionFields && isDecisionOnlyKey(key)))
+    .map(([key, item]) => [key, sanitizeArchiveValue(item, { stripDecisionFields }, seen)]));
+};
+
+const buildArchiveProvenance = ({ record, version, dayKey, versionId }) => {
+  const source = String(firstDefined(record?.source, version?.source, record?.provenance?.source, version?.provenance?.source, 'archive-v2')).trim();
+  const sourceUrls = Array.from(new Set([
+    ...(Array.isArray(record?.sourceUrls) ? record.sourceUrls : []),
+    ...(record?.sourceUrl ? [record.sourceUrl] : []),
+    ...(Array.isArray(record?.provenance?.sourceUrls) ? record.provenance.sourceUrls : []),
+    ...(Array.isArray(version?.sourceUrls) ? version.sourceUrls : []),
+  ].filter(Boolean).map(String)));
+  return {
+    source,
+    sourceUrls,
+    schemaVersion: firstDefined(record?.schemaVersion, version?.schemaVersion, 'data_archive.v2'),
+    adapterVersion: firstDefined(record?.provenance?.adapterVersion, version?.provenance?.adapterVersion, null),
+    profileVersion: firstDefined(record?.provenance?.profileVersion, version?.provenance?.profileVersion, null),
+    runtimeRoute: firstDefined(record?.provenance?.runtimeRoute, version?.provenance?.runtimeRoute, null),
+    archiveDayKey: dayKey,
+    versionId,
+  };
+};
+
+const projectArchiveRecord = ({ record, version, dayKey, versionId, domain }) => {
+  const publishedAt = inheritedArchiveField(record, version, 'publishedAt');
+  const effectiveAvailableAt = inheritedArchiveField(record, version, 'effectiveAvailableAt');
+  const provenance = buildArchiveProvenance({ record, version, dayKey, versionId });
+  return {
+    recordId: String(firstDefined(record?.recordId, record?.id, `${domain.toLowerCase()}-${dayKey}`)),
+    dayKey,
+    domain,
+    data: sanitizeArchiveValue(record?.data ?? record?.values ?? null, { stripDecisionFields: domain === 'MAIN_FUND_FLOW' }),
+    observedAt: firstDefined(record?.observedAt, record?.asOf, record?.capturedAt, version?.observedAt, null),
+    publishedAt,
+    effectiveAvailableAt,
+    capturePhase: firstDefined(record?.capturePhase, version?.capturePhase),
+    completeness: firstDefined(record?.completeness, version?.completeness),
+    publicationStatus: 'OFFICIAL_READY',
+    source: provenance.source,
+    sourceUrls: provenance.sourceUrls,
+    provenance,
+  };
+};
+
+const addReason = (reasons, reasonCode) => {
+  if (!reasonCode) return;
+  reasons[reasonCode] = (reasons[reasonCode] || 0) + 1;
+};
+
+const collectRecordExclusionReasons = ({ record, version, day, userId, domain, asOf }) => {
+  const reasons = [];
+  if (ownerMismatch(day, userId) || ownerMismatch(version, userId) || ownerMismatch(record, userId)) reasons.push('OWNER_MISMATCH');
+  const legacyCode = isLegacyArchiveRecord(record, version);
+  if (legacyCode) reasons.push(legacyCode);
+
+  const lifecycleStatus = upperValue(firstDefined(record?.lifecycleStatus, record?.publicationStatus, version?.lifecycleStatus, version?.publicationStatus));
+  if (lifecycleStatus === 'SUPERSEDED') reasons.push('SUPERSEDED');
+  if (lifecycleStatus === 'VOIDED') reasons.push('VOIDED');
+  if (lifecycleStatus === 'OFFICIAL_DEGRADED' || upperValue(record?.quality?.status) === 'DEGRADED' || ['DEGRADED', 'OFFICIAL_DEGRADED'].includes(upperValue(record?.status))) reasons.push('OFFICIAL_DEGRADED');
+  if (lifecycleStatus && lifecycleStatus !== 'OFFICIAL_READY' && !['SUPERSEDED', 'VOIDED', 'OFFICIAL_DEGRADED'].includes(lifecycleStatus)) reasons.push('RECORD_NOT_OFFICIAL_READY');
+
+  const capturePhase = upperValue(inheritedArchiveField(record, version, 'capturePhase'));
+  if (capturePhase !== 'POST_CLOSE') reasons.push('CAPTURE_PHASE_NOT_POST_CLOSE');
+  const completeness = upperValue(inheritedArchiveField(record, version, 'completeness'));
+  if (completeness !== 'COMPLETE') reasons.push('COMPLETENESS_NOT_COMPLETE');
+
+  const publishedAt = inheritedArchiveField(record, version, 'publishedAt');
+  if (!isIsoTimestamp(publishedAt)) reasons.push('MISSING_PUBLISHED_AT');
+  else if (new Date(publishedAt).getTime() > new Date(asOf).getTime()) reasons.push('PUBLISHED_AFTER_AS_OF');
+  const effectiveAvailableAt = inheritedArchiveField(record, version, 'effectiveAvailableAt');
+  if (!isIsoTimestamp(effectiveAvailableAt)) reasons.push('MISSING_EFFECTIVE_AVAILABLE_AT');
+  else if (new Date(effectiveAvailableAt).getTime() > new Date(asOf).getTime()) reasons.push('EFFECTIVE_AFTER_AS_OF');
+
+  if (normalizeHistoryDomain(record) !== domain) return [];
+  return reasons;
+};
+
+export const readArchiveMarketHistory = async ({
+  db,
+  store,
+  appId,
+  userId,
+  domain,
+  startDay,
+  endDay,
+  asOf,
+  limit: limitCount,
+} = {}) => {
+  const request = normalizeArchiveHistoryRequest({ domain, startDay, endDay, asOf, limit: limitCount });
+  if (!String(userId || '').trim()) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.AUTH_CONTEXT_REQUIRED, 'authenticated archive owner is required');
+  if (!String(appId || '').trim()) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.ARCHIVE_STORE_REQUIRED, 'archive application scope is required');
+  const backend = createArchiveHistoryBackend({ db, store });
+  const excludedCounts = {};
+  const eligible = [];
+  const dayDocs = await backend.list(buildArchiveCollectionPath(appId, userId));
+
+  for (const dayDoc of Array.isArray(dayDocs) ? dayDocs : []) {
+    const dayKey = String(firstDefined(dayDoc?.dayKey, dayDoc?.id, '')).trim();
+    if (!isIsoDayKey(dayKey) || dayKey < request.startDay || dayKey > request.endDay) continue;
+    if (ownerMismatch(dayDoc, userId)) {
+      addReason(excludedCounts, 'OWNER_MISMATCH');
+      continue;
+    }
+    const versionId = firstDefined(dayDoc?.activeOfficialVersionId, dayDoc?.activeVersionId, null);
+    if (!versionId) {
+      addReason(excludedCounts, 'NO_ACTIVE_VERSION');
+      continue;
+    }
+    const dayPath = buildArchivePath(appId, userId, dayKey);
+    const version = await backend.get([...dayPath, 'versions', String(versionId)]);
+    if (!version) {
+      addReason(excludedCounts, 'VERSION_NOT_FOUND');
+      continue;
+    }
+    const versionLifecycle = upperValue(firstDefined(version.lifecycleStatus, version.publicationStatus));
+    const records = await backend.list([...dayPath, 'versions', String(versionId), 'records']);
+    if (!Array.isArray(records) || records.length === 0) {
+      addReason(excludedCounts, versionLifecycle === 'OFFICIAL_DEGRADED' ? 'OFFICIAL_DEGRADED' : 'NO_RECORDS');
+      continue;
+    }
+    for (const record of records) {
+      if (normalizeHistoryDomain(record) !== request.domain) continue;
+      const reasons = collectRecordExclusionReasons({ record, version, day: dayDoc, userId, domain: request.domain, asOf: request.asOf });
+      if (isIsoTimestamp(version.publishedAt) && new Date(version.publishedAt).getTime() > new Date(request.asOf).getTime()) reasons.push('PUBLISHED_AFTER_AS_OF');
+      if (isIsoTimestamp(version.effectiveAvailableAt) && new Date(version.effectiveAvailableAt).getTime() > new Date(request.asOf).getTime()) reasons.push('EFFECTIVE_AFTER_AS_OF');
+      if (versionLifecycle === 'SUPERSEDED') reasons.push('SUPERSEDED');
+      if (versionLifecycle === 'VOIDED') reasons.push('VOIDED');
+      if (versionLifecycle === 'OFFICIAL_DEGRADED') reasons.push('OFFICIAL_DEGRADED');
+      if (versionLifecycle && versionLifecycle !== 'OFFICIAL_READY' && !['SUPERSEDED', 'VOIDED', 'OFFICIAL_DEGRADED'].includes(versionLifecycle)) reasons.push('VERSION_NOT_OFFICIAL_READY');
+      if (reasons.length > 0) {
+        Array.from(new Set(reasons)).forEach(reasonCode => addReason(excludedCounts, reasonCode));
+        continue;
+      }
+      eligible.push(projectArchiveRecord({ record, version, dayKey, versionId, domain: request.domain }));
+    }
+  }
+
+  eligible.sort((left, right) => `${left.dayKey}|${left.publishedAt}|${left.recordId}`.localeCompare(`${right.dayKey}|${right.publishedAt}|${right.recordId}`));
+  const excludedSummary = Object.entries(excludedCounts)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([reasonCode, count]) => ({ reasonCode, count }));
+  const inputRefs = eligible.flatMap(record => [
+    `archive:${record.dayKey}:${record.recordId}`,
+    ...record.sourceUrls,
+  ]).filter((value, index, values) => values.indexOf(value) === index);
+  return {
+    eligibleRecords: eligible.slice(0, request.limit),
+    excludedSummary,
+    asOf: request.asOf,
+    methodVersion: ARCHIVE_HISTORY_METHOD_VERSION,
+    inputRefs,
+    status: eligible.length > 0 ? (excludedSummary.length > 0 ? 'DEGRADED' : 'READY') : (excludedSummary.length > 0 ? 'DEGRADED' : 'MISSING'),
+  };
+};
+
 export const buildArchiveChunksPath = (appId, userId, dayKey, recordId, chunkIndex) => [
   ...buildArchivePath(appId, userId, dayKey, recordId),
   'chunks',

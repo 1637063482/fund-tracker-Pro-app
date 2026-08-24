@@ -182,6 +182,35 @@ describe('context routing semantics', () => {
     expect(promptText).toContain('get_market_historical_intraday');
     expect(promptText).not.toContain('严禁读取、臆测或分析任何 A股');
   });
+  it.each([
+    ['greeting', '浣犲ソ'],
+    ['market outlook', '杩戞湡甯傚満琛屾儏鎬庝箞鐪?'],
+    ['personalized holdings', '褰撳墠甯傚満瀵规垜鐨勭粍鍚堝奖鍝嶅浣?'],
+  ])('does not read Archive V2 automatically for %s without an explicit tool call', async (_label, newMessage) => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ choices: [{ message: { content: 'conditional answer' } }] }),
+    });
+    const archiveStore = { list: vi.fn(), get: vi.fn() };
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await orchestratorChat({
+      settings: { aiProvider: 'openai', openaiApiKey: 'test-key', openaiModel: 'gpt-test' },
+      portfolioStats: { ...stats, computedFundsWithMetrics: [] },
+      chatHistory: [],
+      newMessage,
+      marketData: 'NO_ARCHIVE_PREFETCH',
+      todos: [],
+      memos: [],
+      useWebSearch: false,
+      firestoreContext: { appId: 'fund-tracker', userId: 'owner-user', archiveStore },
+    });
+
+    expect(archiveStore.list).not.toHaveBeenCalled();
+    expect(archiveStore.get).not.toHaveBeenCalled();
+  });
+
   it('routes a casual market outlook through a lightweight market context', async () => {
     const fetchSpy = vi.fn().mockResolvedValue({
       ok: true,
@@ -203,6 +232,12 @@ describe('context routing semantics', () => {
 
     const requestBody = JSON.parse(fetchSpy.mock.calls[0][1].body);
     const promptText = JSON.stringify(requestBody.messages);
+    expect(requestBody.tools.map(tool => tool.function.name)).toEqual([
+      'get_market_historical_intraday',
+      'get_index_valuation',
+      'get_recent_scores',
+    ]);
+    expect(requestBody.tools.map(tool => tool.function.name)).not.toContain('get_archive_market_history');
     expect(promptText).toContain('LIGHT_MARKET_OUTLOOK');
     expect(promptText).toContain('不得调用 store_scoring_snapshot');
     expect(promptText).not.toContain('SENSITIVE_FUND_TABLE_MARKER');
