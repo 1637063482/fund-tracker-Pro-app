@@ -93,6 +93,16 @@ export const ARCHIVE_VR_METHOD_VERSION = 'archive-v2-strict-vr.v1';
 
 const ISO_DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T/;
+const SAFE_ERROR_META_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
+
+const toSafeErrorMeta = error => ({
+  code: typeof error?.code === 'string' && SAFE_ERROR_META_PATTERN.test(error.code)
+    ? error.code
+    : 'UNKNOWN_ERROR',
+  name: typeof error?.name === 'string' && SAFE_ERROR_META_PATTERN.test(error.name)
+    ? error.name
+    : 'Error',
+});
 
 const firstDefined = (...values) => values.find(value => value !== undefined && value !== null && value !== '');
 
@@ -233,10 +243,10 @@ export const buildTurnoverFeaturesFromArchiveHistory = ({
   }
 
   const priorDayKeys = getPreviousTradingDayKeys(todayDayKey, 20, tradingDayResolver);
-  if (priorDayKeys.length !== 20) {
+  if (priorDayKeys.length < 5) {
     return createArchiveTurnoverMissingResult({
       reasonCode: 'PRIOR_TRADING_DAY_SCAN_INCOMPLETE',
-      reason: '无法在有界扫描内确定完整的前 20 个项目交易日，拒绝猜测 VR。',
+      reason: '无法在有界扫描内确定至少 5 个项目交易日，拒绝猜测 VR。',
       todayDayKey,
       asOf,
       historyResult,
@@ -646,7 +656,7 @@ export const fetchEastmoneyTurnoverHistory = async (settings = {}, { signal, fet
     if (signal?.aborted) throw createAbortError(signal.reason);
     // Keep source failures local; this legacy envelope may also be rendered into
     // quantitative context, so never serialize an upstream exception message.
-    console.warn('[Eastmoney turnover history] internal source error', error);
+    console.warn('[Eastmoney turnover history] internal source error', toSafeErrorMeta(error));
     return createDatasetStatus('MISSING', {
       source: 'Eastmoney historical daily turnover + proxy rotation',
       sourceUrls,
@@ -689,7 +699,7 @@ export const readArchiveTurnoverFeatures = async ({ firestoreContext, todayDayKe
     if (signal?.aborted) throw createAbortError(signal.reason);
     // Keep the raw exception in the local diagnostic channel only. The returned
     // result is serialized into the quantitative snapshot and provider prompt.
-    console.warn('[Archive V2 turnover reader] internal error', error);
+    console.warn('[Archive V2 turnover reader] internal error', toSafeErrorMeta(error));
     return createArchiveTurnoverMissingResult({
       reasonCode: 'ARCHIVE_READER_ERROR',
       reason: 'Archive V2 成交额 reader 失败，已按安全策略隐藏内部错误细节。',

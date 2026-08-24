@@ -223,3 +223,10 @@ feat(ai): derive strict VR from official archive history
 ```
 # Part 6A 状态：COMPLETED（Tasks 6.1–6.4）；Part 6B 状态：GREEN_FOCUSED（Tasks 6.5–6.6，本地验证完成）。
 Part 6A 生产链备注：现有 V2 writer 尚未在每条版本/记录上统一写入 capturePhase、completeness、publishedAt、effectiveAvailableAt 等全部严格门槛字段；本次 reader 对缺失字段 fail-closed，producer metadata wiring 留待后续明确授权的 Part 6 工作，不在本次扩展。未进行真实 Firestore、Provider、Worker 或部署验证。
+## Part 6B follow-up execution record — partial trading-day warm-up and safe logs (2026-08-25)
+
+- 基线：`0b25b5cd2de0e9bf31d7723a0958f6d2c2a146eb`；执行前工作树干净。
+- RED：当交易日 resolver 仅确认 5 个前置日时，`getPreviousTradingDayKeys` 清空 partial 结果，VR 错误返回 `MISSING`；Archive reader 日志会把完整 Error 对象传入 `console.warn`。
+- GREEN：helper 保持有界扫描并返回已确认 partial list；VR 只要求至少 5 个前置交易日，20 日均值不足时保持 `WARMING/null`；Eastmoney、Archive 与节假日异常日志仅保留安全 `code/name`，返回值不含错误 message/URL/key。
+- 自动化证据：`src/test/marketSnapshotStatus.test.js` 定向 26/26；Part 6 相关测试 10 files / 106 tests 通过（均串行）。
+- 范围：仅 `src/utils/holidayCalendar.js`、`src/utils/ai/market-snapshot.js`、相关测试与本执行记录；未触碰 `.local-backups`，未进行凭据、Firestore、Provider、Worker、部署或推送操作。

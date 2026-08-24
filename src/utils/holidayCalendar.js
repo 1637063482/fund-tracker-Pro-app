@@ -18,7 +18,7 @@ export function isHolidayToday(date = new Date()) {
       }
     }
   } catch (e) {
-    console.warn("节假日校验失败", e);
+    console.warn("节假日校验失败", toSafeErrorMeta(e));
   }
 
   return false;
@@ -33,7 +33,18 @@ export function isTradingDayKey(dayKey) {
   return !Number.isNaN(date.getTime()) && !isHolidayToday(date);
 }
 
-export function getPreviousTradingDayKeys(dayKey, count = 20, resolver = isTradingDayKey) {
+const SAFE_ERROR_META_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
+
+const toSafeErrorMeta = error => ({
+  code: typeof error?.code === 'string' && SAFE_ERROR_META_PATTERN.test(error.code)
+    ? error.code
+    : 'UNKNOWN_ERROR',
+  name: typeof error?.name === 'string' && SAFE_ERROR_META_PATTERN.test(error.name)
+    ? error.name
+    : 'Error',
+});
+
+export function getPreviousTradingDayKeys(dayKey, count = 20, resolver = isTradingDayKey, scanLimit = null) {
   if (!isDayKey(dayKey) || !Number.isInteger(count) || count < 0) return [];
   const cursor = new Date(`${dayKey}T12:00:00+08:00`);
   if (Number.isNaN(cursor.getTime())) return [];
@@ -41,7 +52,10 @@ export function getPreviousTradingDayKeys(dayKey, count = 20, resolver = isTradi
   // Bound the calendar walk independently of how many matches the resolver returns.
   // A resolver that becomes permanently false must fail closed instead of walking
   // until the Date implementation eventually underflows.
-  const maxScanDays = Math.max(31, count * 8);
+  const requestedScanDays = Number.isInteger(scanLimit) && scanLimit >= 0
+    ? scanLimit
+    : Math.max(31, count * 8);
+  const maxScanDays = Math.min(366, requestedScanDays);
   let scannedDays = 0;
   while (result.length < count && scannedDays < maxScanDays) {
     scannedDays += 1;
@@ -49,6 +63,7 @@ export function getPreviousTradingDayKeys(dayKey, count = 20, resolver = isTradi
     const candidate = cursor.toISOString().slice(0, 10);
     if (resolver(candidate) === true) result.push(candidate);
   }
-  // A partial window cannot safely represent the requested prior-day contract.
-  return result.length === count ? result : [];
+  // Return confirmed partial windows so callers can distinguish a valid five-day
+  // VR input from an unavailable twenty-day warm-up statistic.
+  return result;
 }

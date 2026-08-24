@@ -149,6 +149,35 @@ describe('market snapshot status and time contracts', () => {
     });
   });
 
+  it('keeps VR ready when the bounded trading-day scan confirms only five prior days', () => {
+    const priorDayKeys = [
+      '2026-08-13',
+      '2026-08-12',
+      '2026-08-11',
+      '2026-08-10',
+      '2026-08-07',
+    ];
+    const records = [
+      ...priorDayKeys.map(dayKey => createArchiveTurnoverRecord(dayKey, 1000)),
+      createArchiveTurnoverRecord('2026-08-14', 1200),
+    ];
+    const tradingDayResolver = dayKey => dayKey === '2026-08-14' || priorDayKeys.includes(dayKey);
+
+    const result = buildTurnoverFeaturesFromArchiveHistory({
+      todayDayKey: '2026-08-14',
+      historyResult: createArchiveHistoryResult(records),
+      tradingDayResolver,
+    });
+
+    expect(result).toMatchObject({
+      status: 'READY',
+      vr: 1.2,
+      average20TurnoverYi: null,
+      average20Status: 'WARMING',
+      average20AvailableCount: 5,
+    });
+  });
+
   it('keeps twenty-day value and status consistent when excluded records are unrelated', () => {
     const result = buildTurnoverFeaturesFromArchiveHistory({
       todayDayKey: '2026-08-14',
@@ -236,7 +265,7 @@ describe('market snapshot status and time contracts', () => {
   it('returns an explicit bounded failure when a resolver stops after an initial match', () => {
     const resolver = vi.fn(dayKey => dayKey === '2026-08-13');
 
-    expect(getPreviousTradingDayKeys('2026-08-14', 20, resolver)).toEqual([]);
+    expect(getPreviousTradingDayKeys('2026-08-14', 20, resolver)).toEqual(['2026-08-13']);
     expect(resolver).toHaveBeenCalledTimes(160);
   });
 
@@ -261,6 +290,8 @@ describe('market snapshot status and time contracts', () => {
       expect(result.reason).toBe('Archive V2 成交额 reader 失败，已按安全策略隐藏内部错误细节。');
       expect(JSON.stringify(result)).not.toContain(sensitiveMessage);
       expect(warn).toHaveBeenCalled();
+      expect(warn.mock.calls.at(-1)?.[1]).toEqual({ code: 'UNKNOWN_ERROR', name: 'Error' });
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(sensitiveMessage);
     } finally {
       warn.mockRestore();
     }

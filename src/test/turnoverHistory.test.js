@@ -102,6 +102,8 @@ describe('Eastmoney daily turnover history contract', () => {
       expect(result).toMatchObject({ status: 'MISSING', reason: 'TURNOVER_HISTORY_SOURCE_ERROR' });
       expect(JSON.stringify(result)).not.toContain(sensitiveMessage);
       expect(warn).toHaveBeenCalled();
+      expect(warn.mock.calls.at(-1)?.[1]).toEqual({ code: 'UNKNOWN_ERROR', name: 'Error' });
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(sensitiveMessage);
     } finally {
       warn.mockRestore();
     }
