@@ -21,6 +21,18 @@ describe('data source certification', () => {
     });
   });
 
+  it('keeps bare legacy northbound records invalid even without raw field hints', () => {
+    const adapted = adaptLegacyArchiveDay({
+      records: [{ kind: 'northbound', status: 'READY', data: { netFlow: 1 } }],
+    });
+
+    expect(adapted.records[0]).toMatchObject({
+      evidenceStatus: 'LEGACY_SEMANTICALLY_INVALID',
+      certificationStatus: 'LEGACY_SEMANTICALLY_INVALID',
+      quality: { status: 'INVALID', reason: 'NORTHBOUND_SEMANTIC_MISMATCH' },
+    });
+  });
+
   it('certifies a normal profile after five non-consecutive valid days and one failure exercise', () => {
     let profile = createCertificationProfile({ profileId: 'macro', critical: false, versionKey: 'a1:p1:s1:web' });
     profile = advanceCertification(profile, { type: 'FAILURE_EXERCISE', dayKey: '2026-08-01' });
@@ -47,7 +59,7 @@ describe('data source certification', () => {
   });
 
   it('suspends a certified profile after two consecutive anomalies', () => {
-    const profile = { ...createCertificationProfile({ profileId: 'northbound', critical: true, versionKey: 'a1:p1:s1:web' }), status: 'CERTIFIED' };
+    const profile = { ...createCertificationProfile({ profileId: 'macro', critical: true, versionKey: 'a1:p1:s1:web' }), status: 'CERTIFIED' };
     const once = advanceCertification(profile, { type: 'ANOMALY', dayKey: '2026-08-11' });
     const twice = advanceCertification(once, { type: 'ANOMALY', dayKey: '2026-08-12' });
     expect(once.status).toBe('CERTIFIED');

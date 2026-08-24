@@ -14,7 +14,6 @@ export const TREND_DATASET_OPTIONS = Object.freeze([
 
 const MARKET_RECORD_KINDS = new Set(['market', 'market-index', 'quant-market', 'archive-market', 'worker-market-quote']);
 const TURNOVER_RECORD_KINDS = new Set(['quant-turnover', 'archive-turnover', 'worker-turnover']);
-const NORTHBOUND_RECORD_KINDS = new Set();
 const MAIN_FUND_FLOW_RECORD_KINDS = new Set(['quant-main-fund-flow', 'archive-main-fund-flow', 'worker-main-fund-flow']);
 const BREADTH_RECORD_KINDS = new Set(['quant-breadth', 'archive-breadth']);
 const SECTOR_RECORD_KINDS = new Set(['quant-sectorflow', 'archive-sectorflow', 'quant-sector-flow', 'worker-sector-flow']);

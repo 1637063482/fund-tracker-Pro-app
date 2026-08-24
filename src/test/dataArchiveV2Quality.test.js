@@ -18,7 +18,6 @@ const completeRecords = () => {
     { kind: 'archive-market', capturedAt: '2026-08-07T07:10:00.000Z', data: { assets, intraday, klines: { day } } },
     { kind: 'archive-breadth', data: { upCount: 3000, downCount: 2000, flatCount: 100, limitUpCount: 80, limitDownCount: 5, breadthScope: '沪深京A股（含ST）' } },
     { kind: 'archive-turnover', data: { todayTurnoverYi: 20000, prior20TurnoverYi: [18000, 18100, 18200, 18300, 18400] } },
-    { kind: 'archive-northbound', data: { totalCumulativeYi: 100, shNetFlowYi: 1, shCumulativeYi: 50, szNetFlowYi: 2, szCumulativeYi: 50 } },
     { kind: 'archive-sectorflow', data: { totalSectors: 2, sectorSnapshotComplete: true, sectors: [{ name: '电子' }, { name: '银行' }] } },
     { kind: 'archive-macro', capturedAt: '2026-08-07T07:10:00.000Z', data: { macroIndicators } },
   ];
@@ -53,5 +52,19 @@ describe('数据归档 V2 质量编排', () => {
 
     expect(result.canSaveOfficial).toBe(true);
     expect(result.profileStatuses.mainFundFlow).toBe('DEGRADED');
+  });
+
+  it('keeps official archive eligible when main fund flow is missing without retired northbound data', () => {
+    const result = evaluateArchiveRecords({
+      dayKey: '2026-08-07',
+      records: [
+        ...completeRecords(),
+        { kind: 'archive-main-fund-flow', status: 'MISSING', data: null },
+      ],
+    });
+
+    expect(result.canSaveOfficial).toBe(true);
+    expect(result.profileStatuses.mainFundFlow).toBe('DEGRADED');
+    expect(result.fields.some(field => field.domainId === 'northbound')).toBe(false);
   });
 });

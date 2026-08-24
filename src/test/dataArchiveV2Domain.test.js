@@ -12,7 +12,8 @@ import {
 
 describe('data archive v2 domain', () => {
   it('freezes seven domains and separates optional main fund flow from critical domains', () => {
-    expect(ARCHIVE_DOMAINS).toHaveLength(7);
+    expect(ARCHIVE_DOMAINS).toHaveLength(6);
+    expect(ARCHIVE_DOMAINS.some(domain => domain.id === 'northbound')).toBe(false);
     expect(ARCHIVE_DOMAINS.find(domain => domain.id === 'mainFundFlow')).toMatchObject({ critical: false });
     expect(CRITICAL_MARKET_ASSET_CODES).toHaveLength(7);
     expect(SUPPLEMENTAL_MARKET_ASSET_CODES).toHaveLength(6);
@@ -62,7 +63,7 @@ describe('data archive v2 domain', () => {
 
   it('requires conflict resolution before either official save path', () => {
     const summary = summarizeArchiveQuality([
-      { domainId: 'northbound', fieldId: 'shNetFlowYi', critical: true, status: 'CONFLICT' },
+      { domainId: 'mainFundFlow', fieldId: 'mainNetDirection', critical: false, status: 'CONFLICT' },
     ]);
 
     expect(summary.canSaveOfficial).toBe(false);

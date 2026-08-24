@@ -1,6 +1,6 @@
 # Part 2 — MAIN_FUND_FLOW 语义纠偏与归档迁移
 
-状态：`COMPLETED_AUTOMATION_BLOCKED_EXTERNAL_ACCEPTANCE`  
+状态：`COMPLETED_REVIEW_AUTOMATION_BLOCKED_EXTERNAL_ACCEPTANCE`  
 依赖：Part 1 出口门完成  
 阻塞后继：Part 3 市场回答验收、Part 6 Archive/VR、Part 7 发布  
 对应决策：DEC-02、DEC-04、Q18、Q27、Q35–Q48
@@ -47,6 +47,7 @@ docs/ai/NORTHBOUND_FIELD_CONTRACT.md
 ### 3.2 Archive 与 UI
 
 ```text
+CONTEXT.md
 src/services/archiveDataFetcher.js
 src/services/dataArchive.js
 src/services/dataArchiveV2/domain.js
@@ -67,7 +68,10 @@ src/test/marketDataDetail.test.js
 src/test/dataArchiveV2Domain.test.js
 src/test/dataArchiveV2Quality.test.js
 src/test/dataArchiveV2Certification.test.js
+src/test/DataArchiveExperienceV2.test.jsx
 ```
+
+本次 Part 2 复核额外纳入 `CONTEXT.md` 与 `src/test/DataArchiveExperienceV2.test.jsx`：前者用于记录已确认的领域词汇边界，后者用于证明归档 UI 不再把已退役的北向资金作为当前入口；两者均属于该出口门的公共边界证据。
 
 ### 3.3 回测隔离
 
@@ -227,7 +231,7 @@ rtk rg -n "f136|f137|f138|f139|f140|northbound|北向|MAIN_FUND_FLOW" src docs s
 
 ## Part 2 实际执行记录（2026-08-24）
 
-状态：`COMPLETED_AUTOMATION_BLOCKED_EXTERNAL_ACCEPTANCE`
+状态：`COMPLETED_REVIEW_AUTOMATION_BLOCKED_EXTERNAL_ACCEPTANCE`
 
 ### 自动化证据
 
@@ -239,6 +243,15 @@ rtk rg -n "f136|f137|f138|f139|f140|northbound|北向|MAIN_FUND_FLOW" src docs s
 - Task 2.6：RED 为旧 UI 文案/字段；GREEN 为“上证指数主力资金流（东方财富口径）”方向上下文，并明确“仅供上下文参考 / 金额口径未验证 / 非关键域”。
 - Task 2.7：RED 为回测抓取脚本把 f 字段写入 Northbound 命名空间；GREEN 为 `main_fund_flow_*` 独立输出、smoke 命名空间检查和审计 `LEGACY_SEMANTICALLY_INVALID` 隔离。
 - Task 2.8：RED 为 Prompt 缺少能力分离；GREEN 为 `MAIN_FUND_FLOW` 与 `NORTHBOUND_DAILY_TURNOVER` 分离描述，官方路径只允许成交总额/笔数背景。
+
+### Part 2 复核单元：关闭归档北向占位阻塞
+
+本复核单元针对出口门发现的旧占位仍会阻塞正式归档的问题执行。依照允许路径补充了 `CONTEXT.md` 与 `src/test/DataArchiveExperienceV2.test.jsx`：前者冻结当前资金语义，后者验证退役 Northbound 不再作为当前 UI 入口。
+
+- RED：采集快照仍暴露 `datasets.northbound`，快照映射仍生成 `archive-northbound`，质量 fixture 的旧北向记录会形成 critical 阻塞，且 UI 测试仍期待“北向资金”按钮。
+- GREEN：采集快照和映射移除 active Northbound；`ARCHIVE_DOMAINS` 不再注册 `northbound`；`MAIN_FUND_FLOW` 缺失或降级保持非关键；旧 Northbound 记录只在历史排序、审计标签和 legacy 适配路径保留，并排除聚焦展示与质量门。
+- 领域词汇：当前域为“主力资金流（上下文）”，官方独立数据为“互联互通成交活跃度”，旧数据为“历史误标北向记录”。
+- 定向验证：7 个文件、58 个测试通过（串行）；Part 2 既有 15 文件加 `DataArchiveExperienceV2` 共 16 个文件、163 个测试通过（串行）。
 
 定向 Vitest：15 files / 151 tests passed（串行）；Python `smoke_test.py`：5/5 passed；历史基础审计：`DAILY_FOUNDATION_READY_INTRADAY_INCOMPLETE`。相关生产文件 ESLint passed；`npm run lint:llm` passed；`npm run build` passed；`git diff --check` passed。
 

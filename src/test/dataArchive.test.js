@@ -107,7 +107,7 @@ describe('data archive contract', () => {
     ];
 
     expect(sortArchiveRecords(records).map(record => record.recordId)).toEqual([
-      'sh', 'sz', 'cy', 'turnover', 'northbound', 'sector', 'breadth', 'macro', 'bond10', 'bond30',
+      'sh', 'sz', 'cy', 'turnover', 'sector', 'breadth', 'macro', 'bond10', 'bond30', 'northbound',
     ]);
   });
 
@@ -164,9 +164,9 @@ describe('data archive contract', () => {
     });
 
     expect(manifest).toMatchObject({
-      recordCount: 18,
+      recordCount: 17,
       rawRecordCount: 6,
-      displayRecordCount: 18,
+      displayRecordCount: 17,
     });
   });
 
@@ -197,7 +197,7 @@ describe('data archive contract', () => {
   });
 
   it('returns Chinese labels for market data kinds and does not register fund NAV archive data', () => {
-    expect(getArchiveKindLabel('quant-northbound')).toEqual({ zh: '北向资金' });
+    expect(getArchiveKindLabel('quant-northbound')).toEqual({ zh: '历史误标北向记录' });
     expect(getArchiveKindLabel('unknown-kind')).toEqual({ zh: 'unknown-kind' });
     expect(getArchiveKindLabel('fund-nav-state')).toEqual({ zh: 'fund-nav-state' });
   });
@@ -221,7 +221,7 @@ describe('data archive contract', () => {
       { recordId: 'market-new', kind: 'market', capturedAt: '2026-08-03T07:02:00.000Z' },
     ];
 
-    expect(getFocusedArchiveRecords(records).map(record => record.recordId)).toEqual(['northbound', 'market-new']);
+    expect(getFocusedArchiveRecords(records).map(record => record.recordId)).toEqual(['market-new']);
     expect(records).toHaveLength(3);
   });
 
@@ -265,12 +265,12 @@ describe('data archive contract', () => {
       'archive-market',
       'archive-breadth',
       'archive-turnover',
-      'archive-northbound',
       'archive-main-fund-flow',
       'archive-sectorflow',
       'archive-macro',
     ]);
     expect(records.find(record => record.kind === 'archive-macro')).toMatchObject({ status: 'MISSING', data: null });
+    expect(records.some(record => record.kind === 'archive-northbound')).toBe(false);
   });
 
   it('maps main fund flow to its independent archive contract with raw provenance', () => {
@@ -308,7 +308,7 @@ describe('data archive contract', () => {
     });
 
     expect(markdown).toContain('# 市场数据归档');
-    expect(markdown).toContain('## 1. 北向资金');
+    expect(markdown).toContain('## 1. 历史误标北向记录');
     expect(markdown).toContain('### 数据');
     expect(markdown).toContain('totalCumulativeYi');
     expect(markdown).not.toContain('来源路径');

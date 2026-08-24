@@ -849,10 +849,6 @@ export const fetchArchiveSnapshot = async (settings = {}, options = {}) => {
       market,
       breadth,
       turnover,
-      northbound: createDataset('MISSING', {
-        source: 'Retired Northbound mapping', sourceUrl: MAIN_FUND_FLOW_URL, fetchedAt,
-        reason: 'NORTHBOUND_SEMANTIC_MISMATCH',
-      }),
       mainFundFlow,
       sectorFlow,
       macro,

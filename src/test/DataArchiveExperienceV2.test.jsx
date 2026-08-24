@@ -159,8 +159,9 @@ describe('数据归档中心 V2 完整界面', () => {
     expect(screen.getByRole('button', { name: /收起日K线明细/ })).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(screen.getByRole('button', { name: '刷新证据' }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
-    for (const label of ['历史分时', '成交额与VR', '北向资金', '涨跌家数与市场宽度', '行业资金流', '宏观数据']) fireEvent.click(screen.getByRole('button', { name: label }));
-    expect(onDatasetChange.mock.calls.map(call => call[0])).toEqual(['intraday', 'turnover', 'northbound', 'breadth', 'sectorFlow', 'macro']);
+    expect(screen.queryByRole('button', { name: '北向资金' })).not.toBeInTheDocument();
+    for (const label of ['历史分时', '成交额与VR', '上证指数主力资金流', '涨跌家数与市场宽度', '行业资金流', '宏观数据']) fireEvent.click(screen.getByRole('button', { name: label }));
+    expect(onDatasetChange.mock.calls.map(call => call[0])).toEqual(['intraday', 'turnover', 'mainFundFlow', 'breadth', 'sectorFlow', 'macro']);
   });
 
   it('历史分时把最多五个交易日按时间首尾相连并支持连续区间归一化', () => {

@@ -5,7 +5,7 @@ export const adaptLegacyArchiveDay = (legacyDay = {}) => ({
   evidenceStatus: 'LEGACY_PARTIALLY_VERIFIED',
   readOnly: true,
   records: (legacyDay.records || []).map(record => {
-    const legacyNorthbound = record.kind === 'archive-northbound'
+    const legacyNorthbound = ['archive-northbound', 'quant-northbound', 'worker-northbound', 'northbound'].includes(String(record.kind || '').toLowerCase())
       || record.domainId === 'northbound'
       || Object.keys(record.data?.raw || {}).some(field => /^f13[6-9]|f140$/.test(field));
     return {

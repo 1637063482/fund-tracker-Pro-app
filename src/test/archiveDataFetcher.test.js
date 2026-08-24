@@ -53,7 +53,7 @@ describe('archive data pipeline boundary', () => {
       },
     });
     expect(snapshot.datasets.mainFundFlow.effectiveAvailableAt).toBeTruthy();
-    expect(snapshot.datasets.northbound.status).toBe('MISSING');
+    expect(snapshot.datasets).not.toHaveProperty('northbound');
   });
 
   it('uses the archive index list and does not depend on LLM modules', () => {
@@ -88,7 +88,6 @@ describe('archive data pipeline boundary', () => {
       'market',
       'breadth',
       'turnover',
-      'northbound',
       'mainFundFlow',
       'sectorFlow',
       'macro',
@@ -97,7 +96,7 @@ describe('archive data pipeline boundary', () => {
       expect.objectContaining({ marketCode: 'sh000001', name: '上证指数', status: 'READY' }),
       expect.objectContaining({ marketCode: 'sz399001', status: 'MISSING' }),
     ]));
-    expect(snapshot.datasets.northbound.status).toBe('MISSING');
+    expect(snapshot.datasets).not.toHaveProperty('northbound');
     expect(snapshot.datasets.breadth.status).toBe('MISSING');
     expect(snapshot.datasets.macro.status).toBe('MISSING');
   });
