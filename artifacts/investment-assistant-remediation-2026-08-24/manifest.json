@@ -1,0 +1,73 @@
+{
+  "artifactSet": "investment-assistant-remediation-2026-08-24",
+  "scope": "Part 7A Tasks 7.1-7.4 automated and static evidence only",
+  "generatedDate": "2026-08-25",
+  "branch": "feat/llm-data-audit-remediation",
+  "candidateHead": "640b0a887d7cc07a9ea5b560fb194d54c5d7d46d",
+  "testedCodeHead": "640b0a887d7cc07a9ea5b560fb194d54c5d7d46d",
+  "mergeBaseMain": "d321069f120c320bdef7c41acc45d5513b2b74e7",
+  "remoteSameBranchRef": "NOT_PRESENT; no inference made",
+  "preCommitStageIntent": [
+    "artifacts/investment-assistant-remediation-2026-08-24/automated.md",
+    "artifacts/investment-assistant-remediation-2026-08-24/browser.md",
+    "artifacts/investment-assistant-remediation-2026-08-24/providers.md",
+    "artifacts/investment-assistant-remediation-2026-08-24/firestore.md",
+    "artifacts/investment-assistant-remediation-2026-08-24/worker-proxy.md",
+    "artifacts/investment-assistant-remediation-2026-08-24/manifest.json",
+    "part_7_acceptance_and_release.md"
+  ],
+  "freeze": {
+    "worktreeBeforeArtifacts": "CLEAN",
+    "stagingBeforeArtifacts": "CLEAN",
+    "trackedDiffBeforeArtifacts": "EMPTY",
+    "untrackedBeforeArtifacts": "EMPTY",
+    "mainDotHeadCommitCount": 181,
+    "generatedVerificationPathsExcludedFromStage": [".worker-build/**"]
+  },
+  "protectedBackup": {
+    "path": ".local-backups/fundtracker-draft-backup-2026-08-18.json",
+    "sha256": "6EA12005DC4E7261940251804A5FC4C28BBC24774E33D5BD0D3AC641E9D8BD4A",
+    "matchesFrozenPart0Part1Value": true,
+    "gitStatus": "ignored and not staged",
+    "contentRead": false,
+    "copiedToArtifact": false,
+    "usedAsFixture": false,
+    "modified": false
+  },
+  "commands": [
+    {"id": "7.2-focused-vitest", "result": "PASS", "exit": 0, "files": 14, "passed": 181, "failed": 0, "skipped": 0},
+    {"id": "7.3-full-vitest", "result": "PASS", "exit": 0, "files": 115, "passed": 832, "failed": 0, "skipped": 1, "tests": 833},
+    {"id": "7.3-build", "result": "PASS", "exit": 0},
+    {"id": "7.3-build-worker", "result": "PASS", "exit": 0},
+    {"id": "7.3-lint-llm-regression", "result": "PASS", "exit": 0, "baselineErrors": 6, "newFiles": 15},
+    {"id": "7.3-lint-llm-diff", "result": "PASS", "exit": 0, "changedFiles": 45, "addedLineErrors": 0},
+    {"id": "7.3-diff-check", "result": "PASS", "exit": 0},
+    {"id": "7.3-full-lint", "result": "BASELINE_BLOCKED", "exit": 1, "existingErrors": 465, "existingWarnings": 7, "existingProblems": 472, "generatedWorkerErrors": 12},
+    {"id": "7.4-semantic-scan", "result": "FAIL_FINDINGS", "exit": 0, "matches": 413, "files": 71, "findings": ["P7A-SEM-001", "P7A-SEM-002"]}
+  ],
+  "gates": {
+    "task7_1": "PASS",
+    "task7_2": "PASS",
+    "task7_3_automated": "PASS_WITH_EXISTING_FULL_LINT_BASELINE",
+    "task7_4": "FAIL_FINDINGS",
+    "task7_5_browser": "NOT_RUN",
+    "task7_6_providers": "BLOCKED_EXTERNAL_ACCEPTANCE",
+    "task7_7_firestore": "BLOCKED_EXTERNAL_ACCEPTANCE",
+    "task7_8_worker_proxy": "BLOCKED_EXTERNAL_ACCEPTANCE",
+    "deployment": "NOT_DEPLOYED"
+  },
+  "semanticFindings": [
+    {"id": "P7A-SEM-001", "scope": "src/App.jsx:640,756", "classification": "PRODUCTION_NORTHBOUND_PROFILE_REMAINS_CRITICAL"},
+    {"id": "P7A-SEM-002", "scope": "src/utils/ai/pipelines/analysis-pipeline.js:25-27; src/utils/ai/providers/shared.js:137-140", "classification": "REASONING_REINJECTED_INTO_CONTENT"}
+  ],
+  "deployment": "NOT_DEPLOYED",
+  "artifactHashes": {
+    "automated.md": "74AC66B417F100C03A5C19FA2BD0ED418AEDAE7AA4C6C390392181F6C23240DA",
+    "browser.md": "24099A0B7CCF20EA7448FAC84F7DA3308B82E08F23BCA38A50172E43B8CE8CD9",
+    "providers.md": "C8F7974AC320F30DDBEE64BBDAE3E2593A9EFDD0295A885904F89B059DDDBAAE",
+    "firestore.md": "0B026970456DC319FCCA2A9A4E110353BA0FEB3E73914A72DFF02ABC850B81DF",
+    "worker-proxy.md": "B7D21D668A8E3FDBA98FF6519D6ADE37988107EF2D4BFC4F9CBAD4A4DB101E03",
+    "manifest.json": "OMITTED_TO_AVOID_SELF_HASH_CYCLE"
+  },
+  "hashPolicy": "SHA-256 values for non-manifest evidence files are filled after final content review; manifest self-hash is intentionally omitted."
+}

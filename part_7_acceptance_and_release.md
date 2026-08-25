@@ -1,6 +1,6 @@
 # Part 7 — 全链路验收、证据封装与发布门
 
-状态：`PLANNED`  
+状态：`IN_PROGRESS`（Part 7A 自动化/静态证据已记录；Part 7B 浏览器与外部验收仍未执行）  
 依赖：Part 1–Part 6 分别达到 `GREEN_FOCUSED`  
 后继：仅在额外授权后提交、推送或部署  
 对应目标：把右下角投资对话组件交付为可信的投资决策分析助手
@@ -225,3 +225,14 @@ DEPLOYED                 实际部署 SHA 和路由已确认
 ## 8. 建议提交与部署边界
 
 本 Part 不自动提交或部署。只有用户逐项授权后，才能提交验收文档/证据，并按已验收 SHA 发布。
+
+## 9. Part 7A 实际执行记录（2026-08-25）
+
+本次执行仅覆盖 Tasks 7.1–7.4，候选业务代码为 `640b0a887d7cc07a9ea5b560fb194d54c5d7d46d`。冻结时 branch、HEAD、`main` merge-base 和工作树状态已记录；受保护备份只计算 SHA-256，未打开、复制、测试或暂存。
+
+- Task 7.1：`PASS`；merge-base=`d321069f120c320bdef7c41acc45d5513b2b74e7`；备份 hash 与既有 Part 0/1 冻结值一致。
+- Task 7.2：`PASS`；定向串行 `14 files / 181 tests passed / 0 skipped`。
+- Task 7.3：定向之外的全量串行 `115 files / 832 passed / 1 skipped`，应用构建、Worker 构建、LLM regression/diff 和 diff check 均 exit 0；全仓 lint 仍是既有 `465 errors / 7 warnings = 472 problems` 基线，构建生成的 `.worker-build` 另有 12 条产物错误，未作为业务新增。
+- Task 7.4：`FAIL_FINDINGS`；`413 matches in 71 files` 中发现 `src/App.jsx` 退役 Northbound profile/回退仍为当前关键路径，以及 analysis pipeline/shared helper 的 reasoning HTML 回灌。未修改业务代码，详见脱敏 artifact `automated.md`。
+- Task 7.5–7.8：`NOT_RUN / BLOCKED_EXTERNAL_ACCEPTANCE`；browser、真实四 Provider、Firestore/Rules、Worker/代理生产验收均不得以本地自动化替代。
+- deployment：`NOT_DEPLOYED`；Part 7 仍为 `IN_PROGRESS`，不得标记 `AUTOMATED_ACCEPTED`、`LOCAL_BROWSER_ACCEPTED`、`EXTERNAL_ACCEPTED`、`READY_FOR_DEPLOY` 或 `DEPLOYED`。
