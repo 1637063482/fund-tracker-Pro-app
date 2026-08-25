@@ -3,6 +3,7 @@
 > 状态（2026-08-25 交接）：`PART_0_PLAN_VERIFIED / PART_1_GREEN_FOCUSED / PART_2_COMPLETED_REVIEW_AUTOMATION_BLOCKED_EXTERNAL_ACCEPTANCE / PART_3_GREEN_FOCUSED / PART_4_GREEN_FOCUSED / PART_5_GREEN_FOCUSED / PART_6_GREEN_FOCUSED / PART_7A_AUTOMATED_ACCEPTED / PART_7B_BROWSER_PARTIAL / PART_7_IN_PROGRESS / PROVIDER_FIRESTORE_WORKER_PROXY_BLOCKED_EXTERNAL_ACCEPTANCE / DEPLOYMENT_NOT_DEPLOYED`  
 > Part 2 当前代码与自动化已完成但外部验收阻塞；Part 7 总体仍为 `IN_PROGRESS`，不得据此宣称浏览器、外部验收或发布完成。  
 > Part 7B Firestore 当前为 `EMULATOR_ACCEPTED_LOG_SAFE / BLOCKED_EXTERNAL_ACCEPTANCE`：Rules `7/7`、wrapper harness `2/2`、分层全量 `117 files / 838 passed / 1 skipped`；生产 Firestore/Rules、Provider、Worker/proxy 与 deployment 仍由外部阻塞。  
+> 2026-08-25 发布前阻塞修复候选：business SHA `830ab2228d88fb9d462eaf02d4c4c8b891f1730e`；主力资金归档、发布门、LLM 正文恢复、证据聚合、市场决策分析与运行时北向清退已完成自动化复核。浏览器由用户人工验收，状态仍为 `PART_7_IN_PROGRESS / NOT_DEPLOYED`。  
 > 记录日期：2026-08-24（Asia/Tokyo）  
 > 目标组件：`src/components/Chat/PortfolioChat.jsx` 及其 AI、证据、归档与持久化链路  
 > 产品边界：投资决策支持，不连接券商，不自动交易，不以模型文本替代事实证据
@@ -13,7 +14,7 @@
 - `main` 分叉基点：`d321069f120c320bdef7c41acc45d5513b2b74e7`
 - 计划编写时 HEAD：`e8780e354a0b`
 - 基点到 HEAD：164 个提交
-- 本次交接审计/被审计实现与纠正 HEAD：`6301ef8879fe64cfbb828ff0c6037af174b33982`
+- 本次发布前阻塞修复候选业务 HEAD：`830ab2228d88fb9d462eaf02d4c4c8b891f1730e`
 - 本次交接审计 `main..HEAD`：189 个提交
 - 当前工作树是混合工作树，已有 LLM 源码、测试和研究文档修改；不得 reset、checkout、stash、覆盖或把无关路径混入提交。
 - 用户数据备份已按用户授权原样迁移到仓库内、Git 忽略的 `.local-backups/fundtracker-draft-backup-2026-08-18.json`；不得修改、删除、提交或用于自动测试。

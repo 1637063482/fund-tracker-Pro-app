@@ -277,3 +277,26 @@ DEPLOYED                 实际部署 SHA 和路由已确认
 - 纠正后 Task 7.7 标记为 `EMULATOR_ACCEPTED_LOG_SAFE / BLOCKED_EXTERNAL_ACCEPTANCE`。Rules SHA-256 仍为 `6FDC0E646D4F9C19BBDD5EF1BF5C2DC2E2469B7BEA88F075E1A667BD19406232`；candidate business SHA 保持 `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`，browser=`PARTIAL`、Provider/Worker=`BLOCKED_EXTERNAL_ACCEPTANCE`、deployment=`NOT_DEPLOYED`。
 - Sol 复核安全摘要：公开 package 入口 exit `0`；Rules `7/7`；捕获输出 sentinel 匹配 `0`；已知 debug logs sentinel 匹配 `0`；已知日志发现 `1`，按精确仓库路径删除后 remaining `0`；wrapper harness `2/2`。仅记录计数与状态，不记录环境变量名、值、日志内容或凭据。
 - 交接证明：上述日志安全纠正已由仓库提交 `6301ef8879fe64cfbb828ff0c6037af174b33982` 证明，提交链为 `b3bfdeeaca0a99365749414a64a9e7337ebd67e3` → `6301ef8879fe64cfbb828ff0c6037af174b33982`；不再保留 evidence self-reference 待交接状态。该提交是证据/纠正提交，不改变 candidate business SHA `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`，也不代表生产/真实 Firestore Rules、Provider、Worker、代理或 deployment 外部验收已完成。
+
+## 14. 发布前阻塞修复候选（2026-08-25，candidate business `830ab222`）
+
+本节记录用户在未发布状态下发现的主力资金归档与投资对话回归。候选业务代码为 `830ab2228d88fb9d462eaf02d4c4c8b891f1730e`；浏览器验收由用户人工执行，因此本节不得升级为 `LOCAL_BROWSER_ACCEPTED`、`READY_FOR_DEPLOY` 或 `DEPLOYED`。
+
+- 修复提交链：`0336031a4848b3a742d2e59b00e15753de756d09`（收盘后采集阶段）→ `be7efdb840942eee124218f1437d9e4cf61ebc13`（正式发布门与金额展示）→ `7f15eaaf0a8399ba796407bfb557ff770f053465`（正文合同恢复与证据聚合）→ `f3c6b3874bbe5f0fac2c95fc59b41421168c1f15`（f135 主力流入）→ `4a9327d61b43c4160c27a2995ba3aae3507050b6`（市场决策分析模式）→ `830ab2228d88fb9d462eaf02d4c4c8b891f1730e`（LLM 六字段主力资金与运行时北向清退）。
+- Archive：默认按 `Asia/Shanghai` 15:00 判断收盘后阶段；新快照请求 `f135`–`f140` 六字段。主力资金缺失或金额不完整时普通正式发布失败关闭，仅允许填写人工理由后发布降级版本。流入/正净流入使用红色语义，流出/负净流入使用绿色语义；缺失值不补零。
+- LLM：轻微损坏的 answer-contract JSON 通过 256 KiB 有界状态机修复，恢复出的 Markdown 正文继续走既有净化渲染；无法可信恢复时保留原文但清空动作。同一调用、同一状态/原因/来源/时点的证据缺口聚合显示，实体引用合并，不隐藏真实缺口。
+- 决策分析：请求“评价/分析近期行情并询问后续操作”进入 `MARKET_DECISION_ANALYSIS`；读取完整个人上下文但只暴露读取类工具，不持久化快照，不创建待办、备忘录、账本或机会写入。输出合同要求结论、核心证据看板、7/20 个交易日情景、组合含义与条件式行动、反证/盲区/复核触发。单轮并行取得完整覆盖可以结束，不把轮数当作深度指标。
+- 当前资金语义：运行时不再抓取北向成交背景，也不再生成当前 `northbound` 数据集。LLM 使用上证指数东方财富 `f135`–`f140` 六项原始金额与 `f137/f140` 方向；原始单位、观测时点、方法阈值、修订与许可仍未验证，因此保持 `DEGRADED_CONTEXT_ONLY`，可作带盲区的上下文分析，但不得单因子评分、授权交易或产生精确交易金额。旧 northbound 记录只保留 `LEGACY_SEMANTICALLY_INVALID` 隔离与审计。
+- 自动化：各 Implementation Unit 的分层全量最高记录为 `117 files / 864 passed / 1 skipped`；本地 Firestore Rules emulator `7/7`。Sol 跨提交聚焦回归为 `15 files / 237 passed`，生产构建通过（仅既有 chunk-size warning），`79d0025..830ab22` 的 `git diff --check` 通过。
+- 未执行：真实 Provider、生产 Firestore/Rules、Worker/代理部署与正式发布均未执行；状态保持 `BLOCKED_EXTERNAL_ACCEPTANCE / NOT_DEPLOYED`。
+
+### 14.1 用户人工浏览器验收清单
+
+1. 收盘后重新采集：确认主力流入、主力流出、主力净流入、超大单流入、超大单流出、超大单净流入均有具体原始值；不再出现 `mainInflow=MISSING`。
+2. 颜色与文案：流入/正净流入为红，流出/负净流入为绿；标题为“上证指数主力资金流（东方财富口径）”，无当前北向资金文案。
+3. 发布门：人为制造主力资金缺失时，“发布正式版本”不可用；降级发布必须填写非空理由。六字段完整时普通正式发布资格恢复。
+4. 对话正文：发送“评价分析一下最近的行情，后续如何操作”，正文不得显示 raw JSON，Markdown 标题和表格应正常渲染。
+5. 分析深度：回答至少包含结论与当前姿态、核心证据看板、未来 7/20 个交易日情景、组合含义与条件式行动、反证/盲区/下一次复核触发。
+6. 证据缺口：相同 `callId/status/reason/source/time` 的估值缺口只显示一个聚合项并列出受影响实体；POC/VA 不可用只作为局部限制，不屏蔽其他分析。
+7. 只读边界：该决策分析不生成待确认账本、待办、备忘录、机会池或正式复核快照；明确要求写动作时仍走原有确认流程。
+8. 回归：关闭并重新打开思考过程仍可查看，切换会话不串线；刷新后正文与折叠状态不丢失。
