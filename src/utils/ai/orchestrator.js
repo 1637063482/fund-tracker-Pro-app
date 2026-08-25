@@ -4,7 +4,8 @@ import { resolveProvider } from './providers';
 import { createDisabledQuantitativeSnapshot, fetchQuantitativeSnapshot, persistQuantitativeSnapshot } from './market-snapshot';
 import { getDataCache } from './precompute';
 import { getAdapter } from './adapters/index';
-import { isLightMarketOutlook, isLightMessage } from './context-router';
+import { resolveContextMode } from './context-router';
+import { MARKET_DECISION_ALLOWED_TOOL_NAMES, MARKET_DECISION_ANALYSIS } from './market-decision-mode';
 import { ContextManager } from './context-manager';
 import { downsampleHistory } from './context/history';
 import { ToolRegistry } from './tools/registry';
@@ -16,6 +17,7 @@ import {
   buildLatestStateWrapper,
   buildLightStateWrapper,
   buildLightSystemPrompt,
+  buildMarketDecisionSystemPrompt,
   fullDateTimeStr,
 } from './prompts/index';
 import { assertAiAnalysisEnabled } from '../../config/featureFlags';
@@ -341,13 +343,21 @@ export async function orchestratorChat(input) {
     targetModel: provider.targetModel,
     useWebSearch,
   });
-  const isLight = isLightMessage(newMessage);
-  const isLightMarket = isLightMarketOutlook(newMessage);
+  const requestMode = resolveContextMode(newMessage);
+  const isLight = requestMode === 'LIGHT';
+  const isLightMarket = requestMode === 'LIGHT_MARKET_OUTLOOK';
+  const isMarketDecision = requestMode === MARKET_DECISION_ANALYSIS;
   const contextIsLight = isLight || isLightMarket;
+  const capabilityNotice = isMarketDecision
+    ? toolRegistry.getPromptCapabilityNotice(MARKET_DECISION_ALLOWED_TOOL_NAMES)
+    : toolRegistry.getPromptCapabilityNotice();
+  const marketDecisionPrompt = isMarketDecision ? `\n\n${buildMarketDecisionSystemPrompt()}` : '';
   const systemPrompt = isLight
     ? buildLightSystemPrompt()
-    : `${buildFullSystemPrompt()}\n\n${toolRegistry.getPromptCapabilityNotice()}${isLightMarket
+    : `${buildFullSystemPrompt()}\n\n${capabilityNotice}${marketDecisionPrompt}${isLightMarket
       ? '\n\n[LIGHT_MARKET_OUTLOOK] 本轮只回答一般市场观点；只允许调用 get_market_historical_intraday、get_index_valuation、get_recent_scores，不得请求跨资产、宏观、新闻、持仓基金或任何写工具；不得调用 store_scoring_snapshot、update_ledger、manage_plan_todo、update_decision_memo，不得扩张为正式复核或输出精确交易金额。'
+      : isMarketDecision
+        ? '\n\n[MARKET_DECISION_ANALYSIS] 本轮读取完整个人上下文进行只读决策支持；只允许读取类工具，不是正式复核，不调用任何写工具，不持久化快照，不自动生成待办/备忘录/记账。'
       : ''}`;
   const cache = getDataCache(portfolioStats, settings);
   const radarEnabled = marketData === 'FETCH_NOW' && !isLightMarket;
@@ -378,11 +388,15 @@ export async function orchestratorChat(input) {
       ? evidenceMarketStatus
       : datasetMarketStatus;
     marketStr = quantitativeSnapshot.text || quantitativeSnapshot.marketText || '';
-    try {
-      await (runtimeDeps.persistQuantitativeSnapshot || persistQuantitativeSnapshot)(quantitativeSnapshot, firestoreContext, input.signal);
-    } catch (error) {
-      console.warn('[量化快照] 历史持久化失败，已保留本轮注入:', error.message);
-      marketStr += '\nmarket_quant_snapshot_persistence: MISSING | DATA_GAP=PERSISTENCE_ERROR_DETAILS_LOCAL_ONLY';
+    if (isMarketDecision) {
+      marketStr += '\nmarket_quant_snapshot_persistence: DISABLED | DECISION_ANALYSIS_NON_PERSISTENT';
+    } else {
+      try {
+        await (runtimeDeps.persistQuantitativeSnapshot || persistQuantitativeSnapshot)(quantitativeSnapshot, firestoreContext, input.signal);
+      } catch (error) {
+        console.warn('[量化快照] 历史持久化失败，已保留本轮注入:', error.message);
+        marketStr += '\nmarket_quant_snapshot_persistence: MISSING | DATA_GAP=PERSISTENCE_ERROR_DETAILS_LOCAL_ONLY';
+      }
     }
     const overnight = await (runtimeDeps.fetchOvernightMarketEvidence || fetchOvernightMarketEvidence)(settings, input.signal);
     const overnightStr = overnight.lines.length > 0
@@ -420,7 +434,7 @@ export async function orchestratorChat(input) {
     portfolioStats, firestoreContext, useWebSearch,
     fullDateTimeStr: fullDateTimeStr(),
     signal: input.signal,
-    requestMode: isLightMarket ? 'LIGHT_MARKET_OUTLOOK' : 'FULL_REVIEW',
+    requestMode,
   };
 
   const adapter = getAdapter(provider.provider);

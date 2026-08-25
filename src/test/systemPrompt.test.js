@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 // ---
 import { buildFundAnalysisPrompt, buildPortfolioAnalysisPrompt } from '../utils/ai/prompts/analysis';
 import { buildInspectionPrompt } from '../utils/ai/prompts/inspection';
-import { buildFullSystemPrompt } from '../utils/ai/prompts/system';
+import { buildFullSystemPrompt, buildMarketDecisionSystemPrompt } from '../utils/ai/prompts/system';
 import { buildLatestStateWrapper } from '../utils/ai/prompts/wrapper';
 import { defineTools } from '../utils/ai/tools-definitions';
 import { TOOL_LABELS } from '../utils/ai/providers/shared';
@@ -49,6 +49,30 @@ describe('market review system prompt', () => {
     expect(prompt).toContain('不得调用 store_scoring_snapshot');
     expect(prompt).toContain('只有用户明确要求');
     expect(prompt).toContain('正式复核');
+  });
+
+  it('defines a readable, read-only market decision analysis contract', () => {
+    const prompt = buildMarketDecisionSystemPrompt();
+
+    expect(prompt).toContain('MARKET_DECISION_ANALYSIS');
+    expect(prompt).toContain('最小证据覆盖合同');
+    expect(prompt).toContain('趋势（上证+成长代表，日/周结构）');
+    expect(prompt).toContain('量价与宽度');
+    expect(prompt).toContain('主力资金上下文');
+    expect(prompt).toContain('近期正式复核历史');
+    expect(prompt).toContain('宏观/跨资产/新闻按相关性调用');
+    expect(prompt).toContain('POC/VA DISABLED 不得视为整体分析失败');
+    expect(prompt).toContain('## 结论与当前姿态');
+    expect(prompt).toContain('## 核心证据看板');
+    expect(prompt).toContain('维度|数据|解读|证据状态');
+    expect(prompt).toContain('## 未来 7 / 20 个交易日情景');
+    expect(prompt).toContain('情景|触发条件|应对|失效条件|置信度');
+    expect(prompt).toContain('## 对当前组合的含义与条件式行动');
+    expect(prompt).toContain('## 反证、盲区与下一次复核触发');
+    expect(prompt).toContain('不得调用 store_scoring_snapshot');
+    expect(prompt).toContain('不得调用 update_ledger');
+    expect(prompt).toContain('不得生成精确扣款/记账');
+    expect(prompt).toContain('content 中不得出现 claims、proposedActions 或 evidenceRefs 字段');
   });
 
   it('uses the risk-permission boundary instead of the legacy additive scorecard', () => {

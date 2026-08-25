@@ -467,6 +467,22 @@ describe('chat pipeline termination', () => {
     expect(result.text).toContain('LIGHT_MARKET_TOOL_NOT_ALLOWED');
   });
 
+  it('rejects a market decision write tool at runtime with a dedicated fail-closed reason', async () => {
+    const adapter = createAdapter([toolResponse('write-todo'), finalResponse('保留完整条件式分析。')]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: 'manage_plan_todo', args: { manageType: 'add' } }]
+      : [];
+    const ctx = { ...createCtx(2), requestMode: 'MARKET_DECISION_ANALYSIS' };
+    ctx.toolRegistry.executeAll = vi.fn();
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(ctx.toolRegistry.executeAll).not.toHaveBeenCalled();
+    expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
+    expect(result.text).toContain('保留完整条件式分析');
+    expect(result.text).toContain('MARKET_DECISION_WRITE_TOOL_NOT_ALLOWED');
+  });
+
   it('only exposes the light-market allowlist to the provider', async () => {
     const adapter = createAdapter([finalResponse('近期市场维持区间震荡。')]);
     adapter.buildRequest = vi.fn(requestCtx => ({
@@ -492,6 +508,84 @@ describe('chat pipeline termination', () => {
       'get_index_valuation',
       'get_recent_scores',
     ]);
+  });
+
+  it('only exposes read tools to the market decision analysis provider', async () => {
+    const adapter = createAdapter([finalResponse('完整的市场决策分析。')]);
+    adapter.buildRequest = vi.fn(requestCtx => ({
+      body: { messages: [], tools: requestCtx.toolRegistry.getDefinitions() },
+    }));
+    const ctx = { ...createCtx(2), requestMode: 'MARKET_DECISION_ANALYSIS' };
+    ctx.toolRegistry.getDefinitions = () => [
+      'get_market_historical_intraday',
+      'get_index_valuation',
+      'get_recent_scores',
+      'get_archive_market_history',
+      'get_macro_data',
+      'get_cross_asset_data',
+      'get_bond_market_data',
+      'get_financial_news',
+      'get_batch_fund_data',
+      'get_fund_history_data',
+      'get_market_opportunities',
+      'update_ledger',
+      'manage_plan_todo',
+      'update_decision_memo',
+      'store_scoring_snapshot',
+      'upsert_market_opportunities',
+    ].map(name => ({ function: { name } }));
+
+    await runChatPipeline(adapter, ctx);
+
+    const exposedNames = adapter.buildRequest.mock.calls[0][0]
+      .toolRegistry.getDefinitions()
+      .map(tool => tool.function.name);
+    expect(exposedNames).toEqual([
+      'get_market_historical_intraday',
+      'get_index_valuation',
+      'get_recent_scores',
+      'get_archive_market_history',
+      'get_macro_data',
+      'get_cross_asset_data',
+      'get_bond_market_data',
+      'get_financial_news',
+      'get_batch_fund_data',
+      'get_fund_history_data',
+      'get_market_opportunities',
+    ]);
+  });
+
+  it('does not persist telemetry or pending write actions in market decision analysis', async () => {
+    const adapter = createAdapter([toolResponse('call-read'), finalResponse('只读条件式分析。')]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: 'get_macro_data', args: {} }]
+      : [];
+    const telemetryWriter = vi.fn().mockResolvedValue({ persisted: true });
+    const ctx = {
+      ...createCtx(2),
+      requestMode: 'MARKET_DECISION_ANALYSIS',
+      telemetryWriter,
+    };
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      channel.record(calls[0].id, 'macro read', [{
+        toolType: 'todo',
+        manageType: 'add',
+        tradeDirection: 'observe',
+        evidenceMode: 'READY_BACKED',
+        evidenceRefs: ['call-read'],
+      }], calls[0].function.name, {
+        evidence: [createStructuredEvidence({
+          status: 'READY', source: 'fixture macro', provenance: 'TEST',
+          fetchedAt: '2026-08-25T07:00:00.000Z', rawOrDerived: 'RAW',
+          reason: null, data: { value: 1 }, evidenceType: 'TEXT', qualityFlags: [],
+        })],
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.pendingActions).toEqual([]);
+    expect(telemetryWriter).not.toHaveBeenCalled();
   });
 
   it('preserves provider trade amounts and permission conclusions when evidence is incomplete', async () => {

@@ -94,8 +94,10 @@ export class ToolRegistry {
     return this.exposure;
   }
 
-  getPromptCapabilityNotice() {
-    const names = this.getDefinitions().map(tool => tool.function.name);
+  getPromptCapabilityNotice(allowedToolNames = null) {
+    const names = this.getDefinitions()
+      .filter(tool => !allowedToolNames || allowedToolNames.has(tool.function.name))
+      .map(tool => tool.function.name);
     const builtIn = this.exposure.builtInSearch ? ['googleSearch(built-in)'] : [];
     const searchReason = this.exposure.searchReason ? `\n搜索降级原因=${this.exposure.searchReason}` : '';
     return `【本轮实际可用工具】${[...names, ...builtIn].join(' / ') || 'NONE'}\n未列出的工具本轮不可调用；联网开关关闭时不得引用搜索能力。${searchReason}`;

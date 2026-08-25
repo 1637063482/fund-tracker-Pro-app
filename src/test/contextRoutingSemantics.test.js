@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // ---
 import { orchestratorChat } from '../utils/ai/orchestrator';
 import { downsampleHistory } from '../utils/ai/context/history';
-import { isLightMarketOutlook } from '../utils/ai/context-router';
+import {
+  isLightMarketOutlook,
+  isMarketDecisionAnalysis,
+  resolveContextMode,
+} from '../utils/ai/context-router';
 import { buildFullSystemPrompt } from '../utils/ai/prompts/system';
 import { buildLatestStateWrapper } from '../utils/ai/prompts/wrapper';
 
@@ -278,5 +282,98 @@ describe('context routing semantics', () => {
     '现在市场和我的持仓怎么操作',
   ])('keeps an explicit personal market request out of the generic light route: %s', (message) => {
     expect(isLightMarketOutlook(message)).toBe(false);
+  });
+
+  it.each([
+    '评价分析一下最近的行情，后续如何操作',
+    '请分析近期市场走势，接下来怎么应对',
+    '研判当前大盘，给出后续策略',
+  ])('routes personalized market decision analysis to its dedicated mode: %s', (message) => {
+    expect(isMarketDecisionAnalysis(message)).toBe(true);
+    expect(resolveContextMode(message)).toBe('MARKET_DECISION_ANALYSIS');
+  });
+
+  it('keeps a generic recent-market question in the light route', () => {
+    expect(resolveContextMode('近期行情怎么看')).toBe('LIGHT_MARKET_OUTLOOK');
+    expect(isMarketDecisionAnalysis('近期行情怎么看')).toBe(false);
+  });
+
+  it.each([
+    '正式复核最近的行情',
+    '收盘复核并保存快照',
+    '根据行情生成待办并更新备忘录',
+    '备忘录',
+    '请把这笔交易记账',
+  ])('keeps explicit formal review or write requests in FULL_REVIEW: %s', (message) => {
+    expect(resolveContextMode(message)).toBe('FULL_REVIEW');
+  });
+
+  it('does not treat a negated trade phrase in a generic question as a write request', () => {
+    expect(resolveContextMode('近期行情怎么看？不建议买入，应该如何应对')).toBe('LIGHT_MARKET_OUTLOOK');
+  });
+
+  it('injects full personal context for decision analysis without formal snapshot persistence', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ choices: [{ message: {
+        content: [
+          '## 结论与当前姿态',
+          '## 核心证据看板',
+          '## 未来 7 / 20 个交易日情景',
+          '## 对当前组合的含义与条件式行动',
+          '## 反证、盲区与下一次复核触发',
+        ].join('\\n\\n'),
+      } }] }),
+    });
+    const runtimeDeps = {
+      fetchQuantitativeSnapshot: vi.fn().mockResolvedValue({
+        text: 'DECISION_MARKET_SNAPSHOT',
+        marketText: 'DECISION_MARKET_SNAPSHOT',
+        datasets: { market: { status: 'READY' } },
+        evidence: [{ status: 'READY', data: { dataset: 'marketAvailability' } }],
+      }),
+      persistQuantitativeSnapshot: vi.fn().mockResolvedValue(undefined),
+      fetchOvernightMarketEvidence: vi.fn().mockResolvedValue({ lines: [], evidence: [] }),
+    };
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await orchestratorChat({
+      settings: { aiProvider: 'openai', openaiApiKey: 'test-key', openaiModel: 'gpt-test' },
+      portfolioStats: {
+        ...stats,
+        computedFundsWithMetrics: [{ fundCode: '000001', name: 'DECISION_FUND_MARKER', currentValue: 10 }],
+      },
+      chatHistory: [],
+      newMessage: '评价分析一下最近的行情，后续如何操作',
+      marketData: 'FETCH_NOW',
+      todos: [{ type: 'ai_plan', condition: 'DECISION_TODO_MARKER', fundName: 'Decision fund', fundCode: '000001' }],
+      memos: [{ target: 'GLOBAL_MARKET', coreLogic: 'DECISION_MEMO_MARKER' }],
+      useWebSearch: true,
+      testRuntimeDeps: runtimeDeps,
+    });
+
+    const requestBody = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    const providerToolNames = requestBody.tools.map(tool => tool.function.name);
+    const promptText = JSON.stringify(requestBody.messages);
+
+    expect(providerToolNames).toContain('get_market_historical_intraday');
+    expect(providerToolNames).toContain('get_index_valuation');
+    expect(providerToolNames).toContain('get_recent_scores');
+    expect(providerToolNames).toContain('get_archive_market_history');
+    expect(providerToolNames).toContain('get_cross_asset_data');
+    expect(providerToolNames).toContain('get_bond_market_data');
+    expect(providerToolNames).toContain('get_financial_news');
+    expect(providerToolNames).toContain('get_batch_fund_data');
+    expect(providerToolNames).not.toContain('update_ledger');
+    expect(providerToolNames).not.toContain('manage_plan_todo');
+    expect(providerToolNames).not.toContain('update_decision_memo');
+    expect(providerToolNames).not.toContain('store_scoring_snapshot');
+    expect(providerToolNames).not.toContain('upsert_market_opportunities');
+    expect(promptText).toContain('MARKET_DECISION_ANALYSIS');
+    expect(promptText).toContain('DECISION_F│000001');
+    expect(promptText).toContain('DECISION_TODO_MARKER');
+    expect(promptText).toContain('DECISION_MEMO_MARKER');
+    expect(runtimeDeps.persistQuantitativeSnapshot).not.toHaveBeenCalled();
   });
 });

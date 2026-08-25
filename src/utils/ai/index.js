@@ -13,7 +13,14 @@ export { buildChatSystemPrompt, buildFundAnalysisPrompt, buildPortfolioAnalysisP
 export { analyzeFundWithAI, analyzePortfolioWithAI, chatWithPortfolioAI } from './core';
 
 // === 新架构导出 ===
-export { analyzeContext, fastPath } from './context-router';
+export {
+  analyzeContext,
+  fastPath,
+  isFormalMarketRequest,
+  isLightMarketOutlook,
+  isMarketDecisionAnalysis,
+  resolveContextMode,
+} from './context-router';
 export { ContextManager } from './context-manager';
 export { getDataCache, clearDataCache } from './precompute';
 export {

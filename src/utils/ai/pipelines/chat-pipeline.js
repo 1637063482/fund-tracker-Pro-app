@@ -6,6 +6,13 @@ import { createToolBudget, getEffectiveToolLoopLimit } from '../tool-budget';
 import { createSystemEvidence } from '../evidence/tool-result';
 import { emitEvidenceTelemetry, sanitizeTelemetryReason } from '../evidence/telemetry';
 import { parseAnswerContract, repairAnswerContractOnce } from '../answer-contract';
+import {
+  MARKET_DECISION_ALLOWED_TOOL_NAMES,
+  MARKET_DECISION_ANALYSIS,
+  MARKET_DECISION_TOOL_NOT_ALLOWED,
+  MARKET_DECISION_WRITE_TOOL_NAMES,
+  MARKET_DECISION_WRITE_TOOL_NOT_ALLOWED,
+} from '../market-decision-mode';
 
 const TOOL_LABELS_MAP = {
   'get_archive_market_history': '🗂️ 读取只读归档历史',
@@ -83,7 +90,9 @@ const buildToolTelemetryEvent = (toolCall, record, ctx) => {
   const evidence = Array.isArray(record?.evidence) ? record.evidence[0] : null;
   const recovery = record?.recovery || {};
   return {
-    route: ctx.requestMode === 'LIGHT_MARKET_OUTLOOK' ? 'light_market_outlook' : 'full_review',
+    route: ctx.requestMode === 'LIGHT_MARKET_OUTLOOK'
+      ? 'light_market_outlook'
+      : ctx.requestMode === MARKET_DECISION_ANALYSIS ? 'market_decision_analysis' : 'full_review',
     toolName: record?.toolName || toolCall?.name || 'unknown_tool',
     domain: OPTIONAL_CONTEXT_TOOL_NAMES.has(record?.toolName || toolCall?.name) ? 'optional' : 'core',
     finalStatus: record?.status || 'ERROR',
@@ -119,6 +128,7 @@ const buildCancelledToolRecord = (toolCall, completedAt) => ({
 
 const queueToolTelemetry = (toolCall, record, ctx) => {
   if (!record) return;
+  if (ctx.requestMode === MARKET_DECISION_ANALYSIS) return;
   const writer = ctx.telemetryWriter || emitEvidenceTelemetry;
   try {
     Promise.resolve(writer({
@@ -146,9 +156,14 @@ const queueCancelledToolTelemetry = (toolCalls, channel, ctx) => {
 };
 
 const createProviderRequestContext = ctx => {
-  if (ctx.requestMode !== 'LIGHT_MARKET_OUTLOOK') return ctx;
+  const allowedToolNames = ctx.requestMode === 'LIGHT_MARKET_OUTLOOK'
+    ? LIGHT_MARKET_ALLOWED_TOOL_NAMES
+    : ctx.requestMode === MARKET_DECISION_ANALYSIS
+      ? MARKET_DECISION_ALLOWED_TOOL_NAMES
+      : null;
+  if (!allowedToolNames) return ctx;
   const definitions = ctx.toolRegistry.getDefinitions()
-    .filter(tool => LIGHT_MARKET_ALLOWED_TOOL_NAMES.has(tool.function.name));
+    .filter(tool => allowedToolNames.has(tool.function.name));
   return {
     ...ctx,
     toolRegistry: {
@@ -498,13 +513,27 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
       debugLog('  ' + label + ' | ' + tc.name + '(' + argsPreview + ')');
     }
 
-    const modeBlocked = ctx.requestMode === 'LIGHT_MARKET_OUTLOOK'
+    const isLightMarketMode = ctx.requestMode === 'LIGHT_MARKET_OUTLOOK';
+    const isMarketDecisionMode = ctx.requestMode === MARKET_DECISION_ANALYSIS;
+    const modeAllowedToolNames = isLightMarketMode
+      ? LIGHT_MARKET_ALLOWED_TOOL_NAMES
+      : isMarketDecisionMode ? MARKET_DECISION_ALLOWED_TOOL_NAMES : null;
+    const modeBlocked = modeAllowedToolNames
       ? rawToolCalls
-        .filter(toolCall => !LIGHT_MARKET_ALLOWED_TOOL_NAMES.has(toolCall.name))
-        .map(toolCall => ({ ...toolCall, reason: 'LIGHT_MARKET_TOOL_NOT_ALLOWED', policyBlocked: true }))
+        .filter(toolCall => !modeAllowedToolNames.has(toolCall.name))
+        .map(toolCall => {
+          const isWriteTool = isMarketDecisionMode && MARKET_DECISION_WRITE_TOOL_NAMES.has(toolCall.name);
+          return {
+            ...toolCall,
+            reason: isLightMarketMode
+              ? 'LIGHT_MARKET_TOOL_NOT_ALLOWED'
+              : isWriteTool ? MARKET_DECISION_WRITE_TOOL_NOT_ALLOWED : MARKET_DECISION_TOOL_NOT_ALLOWED,
+            policyBlocked: true,
+          };
+        })
       : [];
-    const modeAllowed = ctx.requestMode === 'LIGHT_MARKET_OUTLOOK'
-      ? rawToolCalls.filter(toolCall => LIGHT_MARKET_ALLOWED_TOOL_NAMES.has(toolCall.name))
+    const modeAllowed = modeAllowedToolNames
+      ? rawToolCalls.filter(toolCall => modeAllowedToolNames.has(toolCall.name))
       : rawToolCalls;
     const budgetResult = toolBudget.filter(modeAllowed);
     const blockedCalls = [...budgetResult.blocked, ...modeBlocked];
@@ -534,13 +563,15 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     for (const blockedCall of blockedCalls) {
       throwIfCancelled();
       const completedAt = new Date().toISOString();
-      const blockedLabel = blockedCall.policyBlocked ? '轻量行情模式拦截' : '工具预算拦截';
+      const blockedLabel = blockedCall.policyBlocked
+        ? (isMarketDecisionMode ? '市场决策分析模式拦截' : '轻量行情模式拦截')
+        : '工具预算拦截';
       channel.record(blockedCall.id, `【${blockedLabel}】${blockedCall.reason}`, [], blockedCall.name, {
         status: 'DISABLED', completedAt,
-        safeError: blockedCall.policyBlocked ? 'LIGHT_MARKET_TOOL_NOT_ALLOWED' : 'TOOL_BUDGET_BLOCKED',
-        evidence: [createSystemEvidence({
-          status: 'DISABLED',
-          reason: blockedCall.policyBlocked ? 'LIGHT_MARKET_TOOL_NOT_ALLOWED' : 'TOOL_BUDGET_BLOCKED',
+          safeError: blockedCall.policyBlocked ? blockedCall.reason : 'TOOL_BUDGET_BLOCKED',
+          evidence: [createSystemEvidence({
+            status: 'DISABLED',
+            reason: blockedCall.policyBlocked ? blockedCall.reason : 'TOOL_BUDGET_BLOCKED',
           fetchedAt: completedAt,
           data: { reason: blockedCall.reason },
         })],
@@ -548,7 +579,9 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     }
     // 预算拦截是在初次 executeAll 之后记录的，必须重新聚合状态，避免
     // DISABLED 结果被误报为正常完成。
-    if (budgetResult.blocked.length > 0) forcedEvidenceIncompleteSeen = true;
+    if (budgetResult.blocked.length > 0 || (isMarketDecisionMode && modeBlocked.length > 0)) {
+      forcedEvidenceIncompleteSeen = true;
+    }
     for (const toolCall of rawToolCalls) {
       const record = channel.getRecord(toolCall.id);
       if (!record) continue;
@@ -677,11 +710,13 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     evidenceIssues: consolidatedEvidenceIssues,
   });
 
-  const safePendingActions = resolvePendingActions(
-    allPendingActions,
-    terminationReason,
-    evidenceRecords,
-  );
+  const safePendingActions = ctx.requestMode === MARKET_DECISION_ANALYSIS
+    ? []
+    : resolvePendingActions(
+      allPendingActions,
+      terminationReason,
+      evidenceRecords,
+    );
 
   if (finalReasoning) {
     console.groupCollapsed('%c🧠 [最终] 思考过程 ' + finalReasoning.length + ' chars', 'color: #a78bfa; font-weight: bold;');
