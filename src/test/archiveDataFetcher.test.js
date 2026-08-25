@@ -38,6 +38,7 @@ describe('archive data pipeline boundary', () => {
 
     const snapshot = await fetchArchiveSnapshot({}, {
       fetchImpl,
+      currentTime: '2026-08-25T06:59:59.999Z',
       capturePhase: 'POST_CLOSE_OFFICIAL',
       loadPriorTurnover: async () => [],
     });
@@ -48,12 +49,67 @@ describe('archive data pipeline boundary', () => {
       capturePhase: 'POST_CLOSE_OFFICIAL',
       values: {
         raw: { f136: 100, f137: 3, f138: 60, f139: 40, f140: -2 },
+        amountUnit: 'EASTMONEY_RAW_UNVERIFIED',
+        mainInflow: null,
+        mainOutflow: 100,
+        mainNetInflow: 3,
+        superLargeInflow: 60,
+        superLargeOutflow: 40,
+        superLargeNetInflow: -2,
         mainNetDirection: 'INFLOW',
         superLargeNetDirection: 'OUTFLOW',
       },
     });
     expect(snapshot.datasets.mainFundFlow.effectiveAvailableAt).toBeTruthy();
     expect(snapshot.datasets).not.toHaveProperty('northbound');
+  });
+
+  it('defaults to post-close capture at 15:00 Asia/Shanghai and requests the main fund flow endpoint', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      const target = String(url);
+      if (target.includes('qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => quoteLine(), arrayBuffer: async () => new TextEncoder().encode(quoteLine()).buffer };
+      }
+      if (target.includes('stock/get?secid=1.000001')) {
+        return { ok: true, text: async () => JSON.stringify({ data: { f136: 100, f137: 3, f138: 60, f139: 40, f140: -2 } }) };
+      }
+      throw new Error('test source unavailable');
+    });
+
+    const snapshot = await fetchArchiveSnapshot({}, {
+      fetchImpl,
+      currentTime: '2026-08-25T07:00:00.000Z',
+      loadPriorTurnover: async () => [],
+    });
+
+    expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('stock/get?secid=1.000001'))).toBe(true);
+    expect(snapshot.datasets.mainFundFlow).toMatchObject({
+      status: 'READY',
+      capturePhase: 'POST_CLOSE_OFFICIAL',
+    });
+    expect(snapshot.datasets.mainFundFlow.reason).not.toBe('MAIN_FUND_FLOW_POST_CLOSE_REQUIRED');
+  });
+
+  it('keeps main fund flow missing and does not request it before 15:00 Asia/Shanghai', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      if (String(url).includes('qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => quoteLine(), arrayBuffer: async () => new TextEncoder().encode(quoteLine()).buffer };
+      }
+      throw new Error('test source unavailable');
+    });
+
+    const snapshot = await fetchArchiveSnapshot({}, {
+      fetchImpl,
+      currentTime: '2026-08-25T06:59:59.999Z',
+      loadPriorTurnover: async () => [],
+    });
+
+    expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('stock/get?secid=1.000001'))).toBe(false);
+    expect(snapshot.datasets.mainFundFlow).toMatchObject({
+      status: 'MISSING',
+      capturePhase: 'INTRADAY',
+      reason: 'MAIN_FUND_FLOW_POST_CLOSE_REQUIRED',
+    });
   });
 
   it('uses the archive index list and does not depend on LLM modules', () => {

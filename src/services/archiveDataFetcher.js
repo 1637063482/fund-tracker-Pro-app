@@ -33,6 +33,16 @@ const round = (value, digits = 4) => {
 
 const getShanghaiDay = (value) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date(value));
 
+const deriveDefaultCapturePhase = (value) => {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Shanghai',
+    hour: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(value));
+  const hour = Number(parts.find(part => part.type === 'hour')?.value);
+  return hour >= 15 ? 'POST_CLOSE_OFFICIAL' : 'INTRADAY';
+};
+
 const TONGHUASHUN_BREADTH_FIELDS = Object.freeze([
   'date', 'deuce', 'limit_up_count', 'limit_down_count',
   'down_lv1', 'down_lv2', 'down_lv3', 'down_lv4',
@@ -558,6 +568,16 @@ const directionFromSignedValue = value => {
   return 'FLAT';
 };
 
+const mapMainFundFlowAmounts = (data) => ({
+  // Eastmoney f136-f140 exposes five raw amounts; main inflow is not provided by this contract.
+  mainInflow: null,
+  mainOutflow: finiteNumber(data.f136),
+  mainNetInflow: finiteNumber(data.f137),
+  superLargeInflow: finiteNumber(data.f138),
+  superLargeOutflow: finiteNumber(data.f139),
+  superLargeNetInflow: finiteNumber(data.f140),
+});
+
 const fetchMainFundFlow = async (settings, fetchedAt, fetchImpl, capturePhase = 'INTRADAY') => {
   if (capturePhase !== 'POST_CLOSE_OFFICIAL') {
     return createDataset('MISSING', {
@@ -585,6 +605,8 @@ const fetchMainFundFlow = async (settings, fetchedAt, fetchImpl, capturePhase = 
         rawFieldRefs: ['f137', 'f140'],
         mainNetDirection: directionFromSignedValue(data.f137),
         superLargeNetDirection: directionFromSignedValue(data.f140),
+        amountUnit: 'EASTMONEY_RAW_UNVERIFIED',
+        ...mapMainFundFlowAmounts(data),
         raw: { f136: data.f136, f137: data.f137, f138: data.f138, f139: data.f139, f140: data.f140 },
       },
     });
@@ -816,7 +838,11 @@ const defaultLoadPriorTurnover = async ({ db, appId, userId, excludeDay }) => {
 };
 
 export const fetchArchiveSnapshot = async (settings = {}, options = {}) => {
-  const fetchedAt = new Date().toISOString();
+  const currentTime = options.currentTime ?? options.now ?? new Date();
+  const fetchedAt = new Date(currentTime).toISOString();
+  const capturePhase = options.capturePhase === undefined
+    ? deriveDefaultCapturePhase(currentTime)
+    : options.capturePhase;
   const assets = Array.isArray(options.assets) && options.assets.length > 0 ? options.assets : ARCHIVE_MARKET_ASSETS;
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   if (typeof fetchImpl !== 'function') throw new Error('当前环境没有可用的网络请求能力');
@@ -824,7 +850,7 @@ export const fetchArchiveSnapshot = async (settings = {}, options = {}) => {
   const [market, breadth, mainFundFlow, sectorFlow, macro] = await Promise.all([
     fetchMarket(settings, assets, fetchedAt, fetchImpl),
     fetchBreadth(settings, fetchedAt, fetchImpl),
-    fetchMainFundFlow(settings, fetchedAt, fetchImpl, options.capturePhase),
+    fetchMainFundFlow(settings, fetchedAt, fetchImpl, capturePhase),
     fetchSectorFlow(settings, fetchedAt, fetchImpl),
     fetchMacro(settings, fetchedAt, fetchImpl),
   ]);
