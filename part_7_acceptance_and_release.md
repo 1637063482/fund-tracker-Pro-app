@@ -262,7 +262,17 @@ DEPLOYED                 实际部署 SHA 和路由已确认
 本节只新增本地 Firestore Rules emulator 证据，不覆盖 Part 7A 的历史失败记录、candidate business SHA `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`、Part 7B browser `PARTIAL`、Provider/Worker `BLOCKED` 或 deployment=`NOT_DEPLOYED`。
 
 - 工具与环境：`@firebase/rules-unit-testing@3.0.1`（兼容项目 `firebase ^10.0.0`）、`firebase-tools@15.28.1`、Node `v24.14.0`、Java `21.0.11`；demo project=`demo-fund-tracker-pro`，Firestore emulator=`127.0.0.1:8088`。
-- 命令：`npm run test:firestore:rules:emulator`，脚本使用 `firebase emulators:exec --only firestore`，结束时自动停止 emulator；未连接生产 Firebase、未部署 Rules、未使用真实账号、未写入用户数据。
+- 命令：`npm run test:firestore:rules:emulator`，脚本使用 `scripts/test/run-firestore-rules-emulator.mjs` 启动本地 firebase-tools 的 `emulators:exec --only firestore`，结束时自动停止 emulator；未连接生产 Firebase、未部署 Rules、未使用真实账号、未写入用户数据。
 - TDD RED：临时将 `isOwner` 放宽为任意已认证用户后，专用 emulator 文件 `7 tests` 中 `4 failed`，跨用户断言出现预期“Expected request to fail, but it succeeded”；恢复原规则后 GREEN。
 - GREEN：`1 file / 7 passed / 0 failed / 0 skipped`。覆盖 `chat_convs` content/reasoning/claims 隔离，todos/ai_memos/实际 funds ledger seam，evidence events 30 日与白名单，daily 180 日/dayKey 与白名单，Archive V2 active/eligible 及 legacy `archive-northbound` 读取/删除边界，以及未声明集合默认拒绝。
-- 恢复校验：Rules 未作业务修改，开始与恢复后 SHA-256 均为 `6FDC0E646D4F9C19BBDD5EF1BF5C2DC2E2469B7BEA88F075E1A667BD19406232`；证据状态为 `EMULATOR_ACCEPTED / BLOCKED_EXTERNAL_ACCEPTANCE`，不是 `EXTERNAL_ACCEPTED`。Rules 无法区分 LLM reader 与普通 owner writer，Archive 工具只读边界仍由既有 `archiveHistoryTool` 测试证明。
+- 恢复校验：Rules 未作业务修改，开始与恢复后 SHA-256 均为 `6FDC0E646D4F9C19BBDD5EF1BF5C2DC2E2469B7BEA88F075E1A667BD19406232`；纠正后证据状态为 `EMULATOR_ACCEPTED_LOG_SAFE / BLOCKED_EXTERNAL_ACCEPTANCE`，不是 `EXTERNAL_ACCEPTED`。Rules 无法区分 LLM reader 与普通 owner writer，Archive 工具只读边界仍由既有 `archiveHistoryTool` 测试证明。
+
+## 13. Part 7.7 emulator 日志安全纠正（2026-08-25）
+
+本节记录基线 `b3bfdeeaca0a99365749414a64a9e7337ebd67e3` 之后的单元纠正。该 SHA 的 Rules `7/7` 业务结果仍有效；首次带父进程 debug 开关复跑时发现 firebase-tools 会枚举继承环境，因此原 `EMULATOR_ACCEPTED / BLOCKED_EXTERNAL_ACCEPTANCE` 证据不能直接作为日志安全出口门。
+
+- package script 现在只调用 `scripts/test/run-firestore-rules-emulator.mjs`。wrapper 通过当前 Node 启动固定本地 firebase-tools CLI，参数固定为 demo project、Firestore-only 和专用 `firestoreRules.emulator.test.js`；`shell=false`，不拼接环境值，并转发退出码/中断信号。
+- 子进程环境来自显式 allowlist：Windows/Node 的 `PATH`/`SystemRoot`/`ComSpec`/`PATHEXT`、临时目录、用户/应用目录、`JAVA_HOME`、locale 和 `NO_COLOR`；不复制 `process.env`，不传递 `DEBUG`、代理、session/agent 或 secret-like 键，不输出 env 对象。
+- TDD harness 公开边界先 RED（wrapper 不存在），后 GREEN：`1 file / 2 passed / 0 failed`。实际父进程 debug+sentinel wrapper 复跑 exit `0`，Rules `7/7`；捕获 stdout/stderr 与明确生成的 debug log 中 `UNRELATED_SECRET_LIKE_ENV_VALUE` 匹配数均为 `0`。未回显日志内容、未使用真实凭据；已知生成日志在确认仓库根绝对路径后删除。
+- 纠正后 Task 7.7 标记为 `EMULATOR_ACCEPTED_LOG_SAFE / BLOCKED_EXTERNAL_ACCEPTANCE`。Rules SHA-256 仍为 `6FDC0E646D4F9C19BBDD5EF1BF5C2DC2E2469B7BEA88F075E1A667BD19406232`；candidate business SHA 保持 `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`，browser=`PARTIAL`、Provider/Worker=`BLOCKED_EXTERNAL_ACCEPTANCE`、deployment=`NOT_DEPLOYED`。
+- 本纠正的 evidence self-reference 保留为待交接字段；不代表真实 Firebase Rules、Provider、Worker、代理或部署外部验收已经完成。

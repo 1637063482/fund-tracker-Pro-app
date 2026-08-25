@@ -1,6 +1,6 @@
 {
   "artifactSet": "investment-assistant-remediation-2026-08-24",
-  "scope": "Part 7A Tasks 7.1-7.4 automated/static plus Part 7B Task 7.5 local browser partial evidence and Task 7.7 local Firestore Rules emulator evidence",
+  "scope": "Part 7A Tasks 7.1-7.4 automated/static plus Part 7B Task 7.5 local browser partial evidence and Task 7.7 local Firestore Rules emulator log-safe evidence",
   "generatedDate": "2026-08-25",
   "status": "AUTOMATED_ACCEPTED",
   "part7OverallStatus": "IN_PROGRESS",
@@ -21,7 +21,9 @@
     "firebase.json",
     "package.json",
     "package-lock.json",
-    "src/test/firestoreRules.emulator.test.js"
+    "src/test/firestoreRules.emulator.test.js",
+    "src/test/firestoreRulesEmulatorHarness.test.js",
+    "scripts/test/run-firestore-rules-emulator.mjs"
   ],
   "previousAudit": {
     "candidateHead": "640b0a887d7cc07a9ea5b560fb194d54c5d7d46d",
@@ -46,6 +48,24 @@
     "untrackedBeforeArtifacts": "EMPTY",
     "mainDotHeadCommitCount": 184,
     "generatedVerificationPathsExcludedFromStage": [".worker-build/**"]
+  },
+  "firestoreEnvironmentCorrection": {
+    "baselineHead": "b3bfdeeaca0a99365749414a64a9e7337ebd67e3",
+    "status": "EMULATOR_ACCEPTED_LOG_SAFE / BLOCKED_EXTERNAL_ACCEPTANCE",
+    "wrapper": "scripts/test/run-firestore-rules-emulator.mjs",
+    "harnessTest": "src/test/firestoreRulesEmulatorHarness.test.js",
+    "allowlist": ["PATH", "SystemRoot", "ComSpec", "PATHEXT", "TEMP", "TMP", "TMPDIR", "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "WINDIR", "JAVA_HOME", "locale", "NO_COLOR"],
+    "debugForwarded": false,
+    "sentinelMatches": {
+      "capturedStdoutStderr": 0,
+      "knownDebugLogs": 0
+    },
+    "unrelatedSecretLikeEnvValueMatches": 0,
+    "realCredentialsUsed": false,
+    "rulesSha256Unchanged": true,
+    "previousRulesEvidenceStillValid": true,
+    "evidenceInfrastructureCommit": "b3bfdeeaca0a99365749414a64a9e7337ebd67e3",
+    "correctionCommit": "SELF_REFERENCE_PENDING_HANDOFF"
   },
   "protectedBackup": {
     "path": ".local-backups/fundtracker-draft-backup-2026-08-18.json",
@@ -158,6 +178,37 @@
       "files": 70,
       "findings": [],
       "command": "rg -n -e f136 -e f137 -e f138 -e f139 -e f140 -e northbound -e 北向 -e MAIN_FUND_FLOW -e sanitizeDependentUnsafeConclusions -e reasoning -e MISSING_HISTORY_CONTRACT src docs scripts"
+    },
+    {
+      "id": "7.7-firestore-env-correction",
+      "result": "PASS",
+      "exit": 0,
+      "rulesPassed": 7,
+      "rulesFailed": 0,
+      "capturedStdoutStderrSentinelMatches": 0,
+      "knownDebugLogSentinelMatches": 0,
+      "realCredentialsUsed": false,
+      "command": "npm run test:firestore:rules:emulator (parent debug and sentinel values captured without echo)"
+    },
+    {
+      "id": "7.7-harness-boundary",
+      "result": "PASS",
+      "exit": 0,
+      "files": 1,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "command": "npx vitest run src/test/firestoreRulesEmulatorHarness.test.js --no-file-parallelism --maxWorkers=1"
+    },
+    {
+      "id": "7.7-full-vitest-after-wrapper",
+      "result": "PASS",
+      "exit": 0,
+      "files": 117,
+      "passed": 838,
+      "failed": 0,
+      "skipped": 1,
+      "command": "npx vitest run src/test --exclude src/test/firestoreRules.emulator.test.js --no-file-parallelism --maxWorkers=1"
     }
   ],
   "gates": {
@@ -167,7 +218,7 @@
     "task7_4": "PASS",
     "task7_5_browser": "PARTIAL",
     "task7_6_providers": "BLOCKED_EXTERNAL_ACCEPTANCE",
-    "task7_7_firestore": "EMULATOR_ACCEPTED / BLOCKED_EXTERNAL_ACCEPTANCE",
+    "task7_7_firestore": "EMULATOR_ACCEPTED_LOG_SAFE / BLOCKED_EXTERNAL_ACCEPTANCE",
     "task7_8_worker_proxy": "BLOCKED_EXTERNAL_ACCEPTANCE",
     "deployment": "NOT_DEPLOYED"
   },
@@ -245,9 +296,9 @@
     "restriction": "No real Provider call, no credentials/API keys, no payload inspection, and no memo/todo/ledger write or delete"
   },
   "firestoreRulesEmulator": {
-    "status": "EMULATOR_ACCEPTED / BLOCKED_EXTERNAL_ACCEPTANCE",
+    "status": "EMULATOR_ACCEPTED_LOG_SAFE / BLOCKED_EXTERNAL_ACCEPTANCE",
     "date": "2026-08-25",
-    "executionBaseHead": "6a50424fcc6465435e3ded33432aa33e12ade723",
+    "executionBaseHead": "b3bfdeeaca0a99365749414a64a9e7337ebd67e3",
     "projectId": "demo-fund-tracker-pro",
     "firestoreHost": "127.0.0.1",
     "firestorePort": 8088,
@@ -258,6 +309,12 @@
     "node": "v24.14.0",
     "java": "21.0.11",
     "command": "npm run test:firestore:rules:emulator",
+    "wrapper": "scripts/test/run-firestore-rules-emulator.mjs",
+    "sentinelMatches": {
+      "capturedStdoutStderr": 0,
+      "knownDebugLogs": 0
+    },
+    "realCredentialsUsed": false,
     "testFileCount": 1,
     "tests": {
       "passed": 7,
@@ -268,12 +325,12 @@
     "fullVitest": {
       "result": "PASS",
       "command": "npx vitest run src/test --exclude src/test/firestoreRules.emulator.test.js --no-file-parallelism --maxWorkers=1",
-      "testFileCount": 116,
-      "passed": 836,
+      "testFileCount": 117,
+      "passed": 838,
       "failed": 0,
       "skipped": 1,
       "exit": 0,
-      "note": "The emulator file is intentionally excluded from the direct scan because it requires firebase emulators:exec; the dedicated npm script is the authoritative emulator harness."
+      "note": "The emulator file is intentionally excluded from the direct scan because it requires the wrapper to start firebase emulators:exec; the dedicated npm script is the authoritative emulator harness."
     },
     "redMutant": {
       "mutant": "isOwner allowed any authenticated user",
@@ -297,7 +354,8 @@
       "real accounts, real user data, provider, Worker, proxy or deployment acceptance",
       "distinguishing LLM reader from ordinary owner writer"
     ],
-    "evidenceInfrastructureCommit": "SELF_REFERENCE_PENDING_HANDOFF",
+    "evidenceInfrastructureCommit": "b3bfdeeaca0a99365749414a64a9e7337ebd67e3",
+    "correctionCommit": "SELF_REFERENCE_PENDING_HANDOFF",
     "externalAcceptance": "BLOCKED_EXTERNAL_ACCEPTANCE",
     "productionWrites": false
   },
@@ -305,7 +363,7 @@
     "automated.md": "ACDDA50EBF799EA8840C753C18B9D0E6937CA62ACAFFD6B54E04F107088A011C",
     "browser.md": "6366110098C61BE47CDC763EA195EFAD5E439E541D4D5B4476C73E674142458F",
     "providers.md": "9A01FAA4F49EFBB5FC2FEF47AE437D17B9F2E441E5D843C29E32C38C39A4D9DC",
-    "firestore.md": "FE585F085555694A0BA7E09EF222E624EB27638B7852D8B67C75DB1FE83230C4",
+    "firestore.md": "018FCEE68C25835D103ECD5FC8CE21E3E89DBA01DF01E70966222363F3DC22C2",
     "worker-proxy.md": "B35EAEBEB336FCA8D4FB35FDF5227949FD3074FE323C17F9145020225CA99CF1",
     "manifest.json": "OMITTED_TO_AVOID_SELF_HASH_CYCLE"
   },

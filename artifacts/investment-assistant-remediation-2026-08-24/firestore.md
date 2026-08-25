@@ -1,15 +1,24 @@
 # Part 7B Firestore / Rules 验收
 
-状态：`EMULATOR_ACCEPTED / BLOCKED_EXTERNAL_ACCEPTANCE`
+状态：`EMULATOR_ACCEPTED_LOG_SAFE / BLOCKED_EXTERNAL_ACCEPTANCE`
+
+## 基线与首次复跑
+
+- `b3bfdeeaca0a99365749414a64a9e7337ebd67e3` 的 Rules emulator 结果仍有效：专用测试 `1 file / 7 passed / 0 failed / 0 skipped`，Rules SHA-256 未变。
+- 首次在父进程带 debug 开关的复跑暴露了启动日志风险：firebase-tools 会继承 debug 开关，并在 debug 日志中枚举子进程环境。报告、日志和测试 fixture 不记录实际值，统一称为 `UNRELATED_SECRET_LIKE_ENV_VALUE`。
+- 本纠正只收口 emulator 测试启动边界，不改变 Rules 业务语义，不连接生产 Firebase，不使用真实账号、真实凭据或用户数据。
 
 ## 本地 Rules emulator 验收（2026-08-25）
 
 - 本地 demo project：`demo-fund-tracker-pro`；Firestore emulator：`127.0.0.1:8088`；规则来源：`src/firestore.rules`。
 - 固定工具：`@firebase/rules-unit-testing@3.0.1`（peer `firebase ^10.0.0`）、`firebase-tools@15.28.1`；运行环境 Node `v24.14.0`、Java `21.0.11`。
-- 命令：`npm run test:firestore:rules:emulator`；`firebase emulators:exec --only firestore` 会在脚本结束时清理 emulator。
+- 命令：`npm run test:firestore:rules:emulator`；package script 只调用 `scripts/test/run-firestore-rules-emulator.mjs`，由 wrapper 使用当前 Node 启动本地 firebase-tools CLI、固定 demo project、Firestore-only 和专用 Vitest 命令。
+- wrapper 使用显式 allowlist：`PATH`（兼容 Windows `Path`）、`SystemRoot`、`ComSpec`、`PATHEXT`、`TEMP`、`TMP`、`TMPDIR`、`USERPROFILE`、`HOME`、`APPDATA`、`LOCALAPPDATA`、`PROGRAMDATA`、`WINDIR`、`JAVA_HOME`、locale 键和 `NO_COLOR`。未复制 `process.env`，不传递 `DEBUG`、代理变量、session/agent 变量或任何 secret-like 键；不输出环境对象。
+- TDD harness：先以缺失 wrapper 证明 RED；实现后公开边界测试 `1 file / 2 passed / 0 failed`，覆盖必要环境保留、debug/sentinel/secret-like/代理键排除、固定本地 CLI 参数和非生产 project。
+- 父进程带 debug 开关和无害 sentinel 的实际 wrapper 复跑：exit `0`、Rules `7/7`；捕获 stdout/stderr 中 `UNRELATED_SECRET_LIKE_ENV_VALUE` 匹配 `0`，明确生成的已知 debug log 中匹配 `0`。生成的已知 `firestore-debug.log` 已在确认绝对路径位于仓库根后删除；未回显日志内容。
 - GREEN：`1 file / 7 passed / 0 failed / 0 skipped`；规则文件未修改，开始与恢复后的 SHA-256 均为 `6FDC0E646D4F9C19BBDD5EF1BF5C2DC2E2469B7BEA88F075E1A667BD19406232`。
 - TDD RED：临时把 `isOwner` 放宽为已认证即通过，emulator 运行 `7 tests`，其中 `4 failed` 的跨用户断言均以“Expected request to fail, but it succeeded”失败；随后恢复原规则并 GREEN。mutant 未保留。
-- 分层全量自动化：直接扫描 `src/test` 时将 emulator 文件排除（该文件必须由 `firebase emulators:exec` 提供服务），专用脚本之外不把连接失败算作 Rules 业务结果；其余串行 Vitest 为 `116 files / 836 passed / 0 failed / 1 skipped`，exit 0。
+- 分层全量自动化：直接扫描 `src/test` 时将 emulator 文件排除（该文件必须由 wrapper 提供服务），专用脚本之外不把连接失败算作 Rules 业务结果；其余串行 Vitest 为 `117 files / 838 passed / 0 failed / 1 skipped`，exit 0。
 
 覆盖的 public boundary：
 
