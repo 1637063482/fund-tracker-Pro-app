@@ -180,7 +180,7 @@ export const ArchiveHistoryWorkspace = ({
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-200">{domain.label}</span>
                     <span className={`h-1.5 w-1.5 rounded-full ${domain.status === 'READY' ? 'bg-emerald-500' : domain.status === 'LEGACY' ? 'bg-violet-500' : domain.status === 'DEGRADED' ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-600'}`} />
                   </div>
-                  {domain.id === 'mainFundFlow' && <div className="mt-2 text-[10px] leading-4 text-slate-500">仅供上下文参考；金额口径未验证；非关键域</div>}
+                  {domain.id === 'mainFundFlow' && <div className="mt-2 text-[10px] leading-4 text-slate-500">展示东方财富原始金额；单位待核验；缺失状态保留为 MISSING</div>}
                   {!domain.record && <div className="mt-2 text-[10px] text-slate-400">{selectedDay?.schemaVersion === 'data_archive.v1' ? '旧版无字段级结论' : '未保存'}</div>}
                 </DomainCard>
               );

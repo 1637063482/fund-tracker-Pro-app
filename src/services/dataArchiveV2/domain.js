@@ -8,7 +8,8 @@ export const ARCHIVE_DOMAINS = Object.freeze([
   { id: 'market', label: '市场行情', critical: true },
   { id: 'breadth', label: '市场宽度', critical: true },
   { id: 'turnover', label: '成交额与 VR', critical: true },
-  { id: 'mainFundFlow', label: '主力资金流（上下文）', critical: false },
+  // 领域元数据仍用于下游补充分析，但 quality.js 将收盘后证据字段纳入正式发布门禁。
+  { id: 'mainFundFlow', label: '上证指数主力资金流（东方财富口径）', critical: false },
   { id: 'sectorFlow', label: '行业资金流', critical: true },
   { id: 'macro', label: '宏观数据', critical: true },
 ]);

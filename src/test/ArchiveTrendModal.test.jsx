@@ -9,22 +9,23 @@ vi.mock('../components/UI/AnimatedModal', () => ({
 import { ArchiveTrendModal } from '../components/DataArchive/ArchiveTrendModal';
 
 describe('ArchiveTrendModal', () => {
-  it('只展示独立主力资金流方向上下文，不展示北向或金额趋势', () => {
+  it('展示独立主力资金流原始金额趋势，不展示北向语义', () => {
     render(<ArchiveTrendModal
       trendState={{
         dataset: 'mainFundFlow',
-        entries: [{ dayKey: '2026-08-04', records: [{ kind: 'archive-main-fund-flow', status: 'READY', data: { mainNetDirection: 'INFLOW', superLargeNetDirection: 'OUTFLOW' } }] }],
+        entries: [{ dayKey: '2026-08-04', records: [{ kind: 'archive-main-fund-flow', status: 'READY', data: { amountUnit: 'EASTMONEY_RAW_UNVERIFIED', mainInflow: null, mainOutflow: 100, mainNetInflow: 3, superLargeInflow: 60, superLargeOutflow: 40, superLargeNetInflow: -2, mainNetDirection: 'INFLOW', superLargeNetDirection: 'OUTFLOW' } }] }],
       }}
       onClose={vi.fn()}
       onRefresh={vi.fn()}
       onDatasetChange={vi.fn()}
     />);
 
-    expect(screen.getByText('上证指数主力资金流（东方财富口径）')).toBeInTheDocument();
-    expect(screen.getByText('仅供上下文参考；金额口径未验证；非关键域。旧语义记录不进入趋势。')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /展开主力资金流方向明细/ }));
-    expect(screen.getByText('主力净流向方向')).toBeInTheDocument();
-    expect(screen.getByText('超大单净流向方向')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '上证指数主力资金流（东方财富口径）' })).toBeInTheDocument();
+    expect(screen.getByText('展示东方财富原始金额；单位待核验；旧语义记录不进入趋势。')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /展开主力资金流金额明细/ }));
+    expect(screen.getByText('主力净流入金额（原始值）')).toBeInTheDocument();
+    expect(screen.getByText('MISSING')).toBeInTheDocument();
+    expect(screen.getByText('100')).toBeInTheDocument();
     expect(screen.queryByText('沪股通净流入')).not.toBeInTheDocument();
     expect(screen.queryByText('深股通净流入')).not.toBeInTheDocument();
   });
@@ -154,6 +155,7 @@ describe('ArchiveTrendModal', () => {
         entries: ['2026-08-03', '2026-08-04', '2026-08-05', '2026-08-06', '2026-08-07'].map((dayKey, index) => ({
           dayKey,
           records: [{ kind: 'archive-main-fund-flow', status: 'READY', data: {
+            mainInflow: null, mainOutflow: index % 2 ? 110 : 100, mainNetInflow: index % 2 ? -3 : 3, superLargeInflow: 60, superLargeOutflow: 40, superLargeNetInflow: index % 2 ? 2 : -2,
             mainNetDirection: index % 2 ? 'OUTFLOW' : 'INFLOW',
             superLargeNetDirection: index % 2 ? 'INFLOW' : 'OUTFLOW',
           } }],
@@ -164,8 +166,8 @@ describe('ArchiveTrendModal', () => {
       onDatasetChange={vi.fn()}
     />);
 
-    fireEvent.click(screen.getByRole('button', { name: /展开主力资金流方向明细/ }));
-    expect(screen.getByText('主力净流向方向')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /展开主力资金流金额明细/ }));
+    expect(screen.getByText('主力净流入金额（原始值）')).toBeInTheDocument();
     expect(screen.getAllByText('2026-08-03').length).toBeGreaterThan(0);
     expect(screen.getAllByText('2026-08-07').length).toBeGreaterThan(0);
   });
@@ -263,7 +265,7 @@ describe('ArchiveTrendModal', () => {
     assertResponsiveLineCharts();
 
     rerender(<ArchiveTrendModal trendState={{ dataset: 'mainFundFlow', entries }} onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);
-    expect(screen.getByText('上证指数主力资金流（东方财富口径）')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '上证指数主力资金流（东方财富口径）' })).toBeInTheDocument();
     rerender(<ArchiveTrendModal trendState={{ dataset: 'breadth', entries }} onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);
     assertResponsiveLineCharts();
     rerender(<ArchiveTrendModal trendState={{ dataset: 'sectorFlow', entries }} onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);

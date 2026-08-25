@@ -96,6 +96,8 @@ describe('DataArchiveModal V2', () => {
   it('enables formal publication only for a reviewed saveable preview', () => {
     const { rerender } = render(<DataArchiveModal {...baseProps} />);
     expect(screen.getByRole('button', { name: '发布正式版本' })).toBeDisabled();
+    rerender(<DataArchiveModal {...baseProps} archiveState={{ ...baseState, archiveViewMode: 'preview', previewRecords: [marketRecord], qualitySummary: { canSaveDegraded: true, issues: [] } }} />);
+    expect(screen.getByRole('button', { name: '发布正式版本' })).toBeDisabled();
     rerender(<DataArchiveModal {...baseProps} archiveState={{ ...baseState, archiveViewMode: 'preview', previewRecords: [marketRecord], qualitySummary: { canSaveOfficial: true, issues: [] } }} />);
     fireEvent.click(screen.getByRole('button', { name: '发布正式版本' }));
     expect(baseProps.onSave).toHaveBeenCalledTimes(1);

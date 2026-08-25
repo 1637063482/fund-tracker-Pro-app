@@ -11,7 +11,7 @@
 | ARC-005 | VR 采用 5 日、20 日资格，不足时不降级 | 成交额校验器 | `dataArchiveV2Validators.test.js` 和领域资格测试 | VERIFIED |
 | ARC-006 | 1 分钟数据覆盖率、时间、价格、收盘一致性校验 | 市场质量校验器 | 完整午休曲线、重复时间、98% 覆盖率和关键资产缺失测试 | VERIFIED |
 | ARC-007 | 宽度、行业流、宏观按各自口径校验 | 分域质量校验器 | 宽度、行业完整性、宏观缺失不置零测试 | VERIFIED |
-| ARC-008 | 上证指数主力资金流（东方财富口径）仅提供方向上下文，金额口径未验证，且为非关键域 | `MAIN_FUND_FLOW` 证据模型、归档验证工作区 | `mainFundFlowEvidence.test.js`、`dataArchiveV2Certification.test.js`、`DataArchiveExperienceV2.test.jsx`；金额不进入 VR/评分，旧 `northbound` 仅作 `LEGACY_SEMANTICALLY_INVALID` 只读审计记录 | VERIFIED |
+| ARC-008 | 上证指数主力资金流（东方财富口径）展示五个东方财富原始金额与方向；单位待核验，`mainInflow` 按合同显示 MISSING；收盘后缺失/错误/不完整阻断普通正式发布 | `MAIN_FUND_FLOW` 证据模型、质量门禁、归档详情与历史工作区 | `dataArchiveV2Quality.test.js`、`dataArchiveV2Repository.test.js`、`marketDataDetail.test.js`、`ArchiveTrendModal.test.jsx`；金额不进入 VR/评分，旧 `northbound` 仅作 `LEGACY_SEMANTICALLY_INVALID` 只读审计记录 | VERIFIED |
 | ARC-009 | 两阶段保存，不再误报部分成功 | V2 持久化服务 | 全记录回读后发布、部分写入 `SAVE_FAILED`、幂等重试测试 | VERIFIED |
 | ARC-010 | 同日多版本、活动指针、SUPERSEDED、VOIDED | 版本仓储 | 同日后版本替代、活动指针、原因必填作废测试 | VERIFIED |
 | ARC-011 | V1 五日只读兼容且不伪造证据 | 兼容读取器 | V1 fixture 部分核验测试；真实五日浏览器检查 | VERIFIED |

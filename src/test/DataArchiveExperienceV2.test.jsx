@@ -160,7 +160,7 @@ describe('数据归档中心 V2 完整界面', () => {
     fireEvent.click(screen.getByRole('button', { name: '刷新证据' }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: '北向资金' })).not.toBeInTheDocument();
-    for (const label of ['历史分时', '成交额与VR', '上证指数主力资金流', '涨跌家数与市场宽度', '行业资金流', '宏观数据']) fireEvent.click(screen.getByRole('button', { name: label }));
+    for (const label of ['历史分时', '成交额与VR', '上证指数主力资金流（东方财富口径）', '涨跌家数与市场宽度', '行业资金流', '宏观数据']) fireEvent.click(screen.getByRole('button', { name: label }));
     expect(onDatasetChange.mock.calls.map(call => call[0])).toEqual(['intraday', 'turnover', 'mainFundFlow', 'breadth', 'sectorFlow', 'macro']);
   });
 

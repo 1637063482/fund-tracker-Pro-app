@@ -312,18 +312,43 @@ describe('market data detail model', () => {
     expect(screen.queryByText('日期：2026-08-03')).not.toBeInTheDocument();
   });
 
-  it('主力资金流仅显示方向上下文，不把方向渲染为金额颜色', () => {
+  it('主力资金流详情展示东方财富原始金额并使用 A 股资金流颜色语义', () => {
     render(React.createElement(MarketDataDetail, { records: [{
       kind: 'quant-main-fund-flow',
       capturedAt: '2026-08-03T07:00:00.000Z',
       data: {
+        amountUnit: 'EASTMONEY_RAW_UNVERIFIED',
+        mainInflow: null,
+        mainOutflow: 100,
+        mainNetInflow: 3,
+        superLargeInflow: 60,
+        superLargeOutflow: 40,
+        superLargeNetInflow: -2,
         mainNetDirection: 'OUTFLOW',
         superLargeNetDirection: 'INFLOW',
       },
     }] }));
 
+    expect(screen.getByText('主力流入金额').parentElement).toHaveTextContent('MISSING');
+    expect(screen.getByText('主力流出金额').parentElement).toHaveTextContent('100');
+    expect(screen.getByText('主力净流入金额').parentElement).toHaveTextContent('+3');
+    expect(screen.getByText('超大单净流入金额').parentElement).toHaveTextContent('-2');
+    expect(screen.getByText('主力流出金额').parentElement.querySelector('.negative-text')).toBeInTheDocument();
+    expect(screen.getByText('主力净流入金额').parentElement.querySelector('.positive-text')).toBeInTheDocument();
+    expect(screen.getByText('超大单净流入金额').parentElement.querySelector('.negative-text')).toBeInTheDocument();
     expect(screen.getByText('主力净流向方向').parentElement).toHaveTextContent('OUTFLOW');
-    expect(screen.getByText('超大单净流向方向').parentElement).toHaveTextContent('INFLOW');
-    expect(screen.getByText(/金额口径未验证/)).toBeInTheDocument();
+    expect(screen.getByText(/东方财富原始金额；单位待核验/)).toBeInTheDocument();
+  });
+
+  it('主力资金流记录整体缺失时保留 MISSING 证据状态', () => {
+    render(React.createElement(MarketDataDetail, { records: [{
+      kind: 'archive-main-fund-flow',
+      status: 'MISSING',
+      missingReason: '收盘后接口未返回完整字段',
+      data: null,
+    }] }));
+
+    expect(screen.getByText('主力流入金额').parentElement).toHaveTextContent('MISSING');
+    expect(screen.getByText('超大单净流入金额').parentElement).toHaveTextContent('MISSING');
   });
 });

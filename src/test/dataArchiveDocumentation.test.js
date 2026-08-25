@@ -8,12 +8,14 @@ const repositoryRoot = process.cwd();
 const readDoc = relativePath => readFileSync(resolve(repositoryRoot, relativePath), 'utf8');
 
 describe('data archive documentation contracts', () => {
-  it('describes MAIN_FUND_FLOW as direction-only, unverified-amount, non-critical context', () => {
+  it('describes MAIN_FUND_FLOW raw amounts, the known missing sixth field, and its publication gate', () => {
     const spec = readDoc('docs/data-archive/DATA_ARCHIVE_V2_SPEC.md');
 
     expect(spec).toContain('4. 上证指数主力资金流（东方财富口径）');
-    expect(spec).toContain('金额口径未验证');
-    expect(spec).toContain('不进入关键集合、VR 或评分');
+    expect(spec).toContain('保存东方财富原始金额与方向证据');
+    expect(spec).toContain('`mainInflow` 在当前 f136-f140 合同中保持 `null`');
+    expect(spec).toContain('禁止普通正式发布');
+    expect(spec).toContain('不进入 VR 或评分');
     expect(spec).toContain('只有 20 条逐条合格输入时才返回 `average20Status=READY` 且带值');
     expect(spec).toContain('不足 20 日返回 `average20Status=WARMING` 且均值为 `null`');
     expect(spec).toContain('旧 `northbound` / `archive-northbound` 记录仅作为 `LEGACY_SEMANTICALLY_INVALID` 的只读审计记录');
@@ -24,7 +26,7 @@ describe('data archive documentation contracts', () => {
     const traceability = readDoc('docs/data-archive/TRACEABILITY_MATRIX.md');
     const uiAcceptance = readDoc('docs/data-archive/UI_ACCEPTANCE_MATRIX.md');
 
-    expect(traceability).toContain('上证指数主力资金流（东方财富口径）仅提供方向上下文');
+    expect(traceability).toContain('上证指数主力资金流（东方财富口径）展示五个东方财富原始金额与方向');
     expect(traceability).toContain('旧 `northbound` 仅作 `LEGACY_SEMANTICALLY_INVALID` 只读审计记录');
     expect(traceability).not.toContain('| ARC-008 | 北向资金');
     expect(uiAcceptance).toContain('上证指数主力资金流（东方财富口径）');

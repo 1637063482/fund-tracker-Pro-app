@@ -18,6 +18,7 @@ const completeRecords = () => {
     { kind: 'archive-market', capturedAt: '2026-08-07T07:10:00.000Z', data: { assets, intraday, klines: { day } } },
     { kind: 'archive-breadth', data: { upCount: 3000, downCount: 2000, flatCount: 100, limitUpCount: 80, limitDownCount: 5, breadthScope: '沪深京A股（含ST）' } },
     { kind: 'archive-turnover', data: { todayTurnoverYi: 20000, prior20TurnoverYi: [18000, 18100, 18200, 18300, 18400] } },
+    { kind: 'archive-main-fund-flow', status: 'READY', capturePhase: 'POST_CLOSE_OFFICIAL', data: { amountUnit: 'EASTMONEY_RAW_UNVERIFIED', mainInflow: null, mainOutflow: 100, mainNetInflow: 3, superLargeInflow: 60, superLargeOutflow: 40, superLargeNetInflow: -2, mainNetDirection: 'INFLOW', superLargeNetDirection: 'OUTFLOW', raw: { f136: 100, f137: 3, f138: 60, f139: 40, f140: -2 } } },
     { kind: 'archive-sectorflow', data: { totalSectors: 2, sectorSnapshotComplete: true, sectors: [{ name: '电子' }, { name: '银行' }] } },
     { kind: 'archive-macro', capturedAt: '2026-08-07T07:10:00.000Z', data: { macroIndicators } },
   ];
@@ -29,6 +30,7 @@ describe('数据归档 V2 质量编排', () => {
     expect(result.canSaveOfficial).toBe(true);
     expect(result.profileStatuses.intraday).toBe('READY');
     expect(result.fields.find(item => item.fieldId === 'average20')).toMatchObject({ status: 'NOT_YET_ELIGIBLE' });
+    expect(result.fields.find(item => item.fieldId === 'mainInflow')).toMatchObject({ critical: false, status: 'MISSING' });
   });
 
   it('任一关键指数的一分钟分时缺失会阻断普通正式发布', () => {
@@ -41,30 +43,61 @@ describe('数据归档 V2 质量编排', () => {
     expect(result.blockingIssues).toEqual(expect.arrayContaining([expect.objectContaining({ fieldId: `intraday:${CRITICAL_MARKET_ASSET_CODES[0]}` })]));
   });
 
-  it('keeps official archive eligible when optional main fund flow is degraded', () => {
+  it('blocks official archive when post-close main fund flow is degraded', () => {
     const result = evaluateArchiveRecords({
       dayKey: '2026-08-07',
       records: [
-        ...completeRecords(),
-        { kind: 'archive-main-fund-flow', status: 'DEGRADED', data: { mainNetDirection: 'MISSING', superLargeNetDirection: 'MISSING' } },
+        ...completeRecords().filter(record => record.kind !== 'archive-main-fund-flow'),
+        { kind: 'archive-main-fund-flow', status: 'DEGRADED', capturePhase: 'POST_CLOSE_OFFICIAL', data: { mainNetDirection: 'MISSING', superLargeNetDirection: 'MISSING' } },
       ],
     });
 
-    expect(result.canSaveOfficial).toBe(true);
+    expect(result.canSaveOfficial).toBe(false);
+    expect(result.canSaveDegraded).toBe(true);
     expect(result.profileStatuses.mainFundFlow).toBe('DEGRADED');
+    expect(result.blockingIssues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ domainId: 'mainFundFlow' }),
+    ]));
   });
 
-  it('keeps official archive eligible when main fund flow is missing without retired northbound data', () => {
+  it('blocks official archive when post-close main fund flow is missing without retired northbound data', () => {
     const result = evaluateArchiveRecords({
       dayKey: '2026-08-07',
       records: [
-        ...completeRecords(),
-        { kind: 'archive-main-fund-flow', status: 'MISSING', data: null },
+        ...completeRecords().filter(record => record.kind !== 'archive-main-fund-flow'),
+        { kind: 'archive-main-fund-flow', status: 'MISSING', capturePhase: 'POST_CLOSE_OFFICIAL', data: null },
       ],
     });
 
-    expect(result.canSaveOfficial).toBe(true);
+    expect(result.canSaveOfficial).toBe(false);
+    expect(result.canSaveDegraded).toBe(true);
     expect(result.profileStatuses.mainFundFlow).toBe('DEGRADED');
     expect(result.fields.some(field => field.domainId === 'northbound')).toBe(false);
+  });
+
+  it('blocks post-close main fund flow when a required raw amount is incomplete', () => {
+    const records = completeRecords().map(record => record.kind === 'archive-main-fund-flow'
+      ? { ...record, data: { ...record.data, mainNetInflow: null } }
+      : record);
+    const result = evaluateArchiveRecords({ dayKey: '2026-08-07', records });
+
+    expect(result.canSaveOfficial).toBe(false);
+    expect(result.canSaveDegraded).toBe(true);
+    expect(result.blockingIssues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ domainId: 'mainFundFlow', fieldId: 'mainNetInflow', status: 'MISSING' }),
+    ]));
+  });
+
+  it('blocks post-close main fund flow errors as a main-fund issue', () => {
+    const records = completeRecords().map(record => record.kind === 'archive-main-fund-flow'
+      ? { ...record, status: 'ERROR', data: null }
+      : record);
+    const result = evaluateArchiveRecords({ dayKey: '2026-08-07', records });
+
+    expect(result.canSaveOfficial).toBe(false);
+    expect(result.canSaveDegraded).toBe(true);
+    expect(result.blockingIssues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ domainId: 'mainFundFlow' }),
+    ]));
   });
 });
