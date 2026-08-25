@@ -51,6 +51,7 @@ const mainFundFlowTone = (value, flowType) => {
   if (value === null || value === undefined || value === '') return 'text-slate-500';
   const number = Number(value);
   if (!Number.isFinite(number) || number === 0) return 'text-slate-700 dark:text-slate-300';
+  if (flowType === 'inflow') return 'positive-text font-semibold';
   if (flowType === 'outflow') return 'negative-text font-semibold';
   return number > 0 ? 'positive-text font-semibold' : 'negative-text font-semibold';
 };
@@ -443,7 +444,7 @@ const EvidenceOverview = ({ records = [], selectedCode = '' }) => {
         </div>
       </Section>}
 
-      {mainFundFlowRows.length > 0 && <Section title={MAIN_FUND_FLOW_LABEL} icon={TrendingUp}><p className="mb-3 text-xs text-slate-500">展示东方财富原始金额；单位待核验；主力流入金额合同不提供时显示 MISSING，缺失不视为 0。</p><DataTable columns={[{ key: 'label', label: '指标' }, { key: 'value', label: '数值/方向', render: row => row.flowType === 'direction' ? <MainFundFlowDirection value={row.value} /> : <MainFundFlowValue value={row.value} flowType={row.flowType} /> }]} rows={mainFundFlowRows} rowKey={row => row.key} /></Section>}
+      {mainFundFlowRows.length > 0 && <Section title={MAIN_FUND_FLOW_LABEL} icon={TrendingUp}><p className="mb-3 text-xs text-slate-500">展示东方财富原始金额；单位待核验；旧归档缺少 f135 时显示 MISSING，缺失不视为 0。</p><DataTable columns={[{ key: 'label', label: '指标' }, { key: 'value', label: '数值/方向', render: row => row.flowType === 'direction' ? <MainFundFlowDirection value={row.value} /> : <MainFundFlowValue value={row.value} flowType={row.flowType} /> }]} rows={mainFundFlowRows} rowKey={row => row.key} /></Section>}
 
       {sectorRows.length > 0 && <Section title="行业资金流" icon={TrendingDown}><DataTable columns={[{ key: 'direction', label: '方向' }, { key: 'name', label: '行业' }, { key: 'mainNetInflowYi', label: '主力净流入（亿元）', render: row => <TrendValue value={row.mainNetInflowYi} digits={4} /> }, { key: 'mainNetInflowPct', label: '净流入占比', render: row => <TrendValue value={row.mainNetInflowPct} percent rawPercent /> }, { key: 'changePct', label: '行业涨跌幅', render: row => <TrendValue value={row.changePct} percent rawPercent /> }, { key: 'leaderName', label: '领涨股' }, { key: 'leaderCode', label: '领涨股代码' }]} rows={sectorRows} rowKey={(row, index) => `${row.direction}-${row.code || index}`} /></Section>}
 

@@ -282,14 +282,14 @@ describe('data archive contract', () => {
           mainFundFlow: {
             status: 'READY', source: '东方财富主力资金流', fetchedAt: '2026-08-03T07:00:00.000Z',
             observedAt: null, effectiveAvailableAt: '2026-08-03T07:00:00.000Z',
-            values: { mainNetDirection: 'INFLOW', superLargeNetDirection: 'OUTFLOW', raw: { f137: 1, f140: -1 } },
+            values: { mainInflow: 150, mainNetDirection: 'INFLOW', superLargeNetDirection: 'OUTFLOW', raw: { f135: 150, f137: 1, f140: -1 } },
           },
         },
       },
     });
     const record = records.find(item => item.kind === 'archive-main-fund-flow');
-    expect(record).toMatchObject({ domainId: 'mainFundFlow', status: 'READY', data: { mainNetDirection: 'INFLOW' } });
-    expect(record.rawPayload.values.raw).toEqual({ f137: 1, f140: -1 });
+    expect(record).toMatchObject({ domainId: 'mainFundFlow', status: 'READY', data: { mainInflow: 150, mainNetDirection: 'INFLOW' } });
+    expect(record.rawPayload.values.raw).toEqual({ f135: 150, f137: 1, f140: -1 });
   });
 
   it('exports a readable sectioned Markdown archive for VSCode', () => {

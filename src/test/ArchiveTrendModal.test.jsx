@@ -13,7 +13,7 @@ describe('ArchiveTrendModal', () => {
     render(<ArchiveTrendModal
       trendState={{
         dataset: 'mainFundFlow',
-        entries: [{ dayKey: '2026-08-04', records: [{ kind: 'archive-main-fund-flow', status: 'READY', data: { amountUnit: 'EASTMONEY_RAW_UNVERIFIED', mainInflow: null, mainOutflow: 100, mainNetInflow: 3, superLargeInflow: 60, superLargeOutflow: 40, superLargeNetInflow: -2, mainNetDirection: 'INFLOW', superLargeNetDirection: 'OUTFLOW' } }] }],
+        entries: [{ dayKey: '2026-08-04', records: [{ kind: 'archive-main-fund-flow', status: 'READY', data: { amountUnit: 'EASTMONEY_RAW_UNVERIFIED', mainInflow: 150, mainOutflow: 100, mainNetInflow: 3, superLargeInflow: 60, superLargeOutflow: 40, superLargeNetInflow: -2, mainNetDirection: 'INFLOW', superLargeNetDirection: 'OUTFLOW' } }] }],
       }}
       onClose={vi.fn()}
       onRefresh={vi.fn()}
@@ -24,7 +24,8 @@ describe('ArchiveTrendModal', () => {
     expect(screen.getByText('展示东方财富原始金额；单位待核验；旧语义记录不进入趋势。')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /展开主力资金流金额明细/ }));
     expect(screen.getByText('主力净流入金额（原始值）')).toBeInTheDocument();
-    expect(screen.getByText('MISSING')).toBeInTheDocument();
+    expect(screen.getByText('150')).toHaveClass('positive-text');
+    expect(screen.queryByText('MISSING')).not.toBeInTheDocument();
     expect(screen.getByText('100')).toBeInTheDocument();
     expect(screen.queryByText('沪股通净流入')).not.toBeInTheDocument();
     expect(screen.queryByText('深股通净流入')).not.toBeInTheDocument();
@@ -155,7 +156,7 @@ describe('ArchiveTrendModal', () => {
         entries: ['2026-08-03', '2026-08-04', '2026-08-05', '2026-08-06', '2026-08-07'].map((dayKey, index) => ({
           dayKey,
           records: [{ kind: 'archive-main-fund-flow', status: 'READY', data: {
-            mainInflow: null, mainOutflow: index % 2 ? 110 : 100, mainNetInflow: index % 2 ? -3 : 3, superLargeInflow: 60, superLargeOutflow: 40, superLargeNetInflow: index % 2 ? 2 : -2,
+            mainInflow: index % 2 ? 110 : 100, mainOutflow: index % 2 ? 110 : 100, mainNetInflow: index % 2 ? -3 : 3, superLargeInflow: 60, superLargeOutflow: 40, superLargeNetInflow: index % 2 ? 2 : -2,
             mainNetDirection: index % 2 ? 'OUTFLOW' : 'INFLOW',
             superLargeNetDirection: index % 2 ? 'INFLOW' : 'OUTFLOW',
           } }],

@@ -318,7 +318,7 @@ describe('market data detail model', () => {
       capturedAt: '2026-08-03T07:00:00.000Z',
       data: {
         amountUnit: 'EASTMONEY_RAW_UNVERIFIED',
-        mainInflow: null,
+        mainInflow: 150,
         mainOutflow: 100,
         mainNetInflow: 3,
         superLargeInflow: 60,
@@ -329,11 +329,12 @@ describe('market data detail model', () => {
       },
     }] }));
 
-    expect(screen.getByText('主力流入金额').parentElement).toHaveTextContent('MISSING');
+    expect(screen.getByText('主力流入金额').parentElement).toHaveTextContent('150');
     expect(screen.getByText('主力流出金额').parentElement).toHaveTextContent('100');
     expect(screen.getByText('主力净流入金额').parentElement).toHaveTextContent('+3');
     expect(screen.getByText('超大单净流入金额').parentElement).toHaveTextContent('-2');
     expect(screen.getByText('主力流出金额').parentElement.querySelector('.negative-text')).toBeInTheDocument();
+    expect(screen.getByText('主力流入金额').parentElement.querySelector('.positive-text')).toBeInTheDocument();
     expect(screen.getByText('主力净流入金额').parentElement.querySelector('.positive-text')).toBeInTheDocument();
     expect(screen.getByText('超大单净流入金额').parentElement.querySelector('.negative-text')).toBeInTheDocument();
     expect(screen.getByText('主力净流向方向').parentElement).toHaveTextContent('OUTFLOW');
@@ -350,5 +351,23 @@ describe('market data detail model', () => {
 
     expect(screen.getByText('主力流入金额').parentElement).toHaveTextContent('MISSING');
     expect(screen.getByText('超大单净流入金额').parentElement).toHaveTextContent('MISSING');
+  });
+
+  it('旧归档缺少 f135 时安全显示 MISSING 而不把缺失当作零', () => {
+    render(React.createElement(MarketDataDetail, { records: [{
+      kind: 'archive-main-fund-flow',
+      status: 'READY',
+      data: {
+        amountUnit: 'EASTMONEY_RAW_UNVERIFIED',
+        mainOutflow: 100,
+        mainNetInflow: 3,
+        superLargeInflow: 60,
+        superLargeOutflow: 40,
+        superLargeNetInflow: -2,
+      },
+    }] }));
+
+    expect(screen.getByText('主力流入金额').parentElement).toHaveTextContent('MISSING');
+    expect(screen.getByText('主力流出金额').parentElement).toHaveTextContent('100');
   });
 });

@@ -76,6 +76,7 @@ const validateTurnover = record => {
 
 const MAIN_FUND_FLOW_LABEL = '上证指数主力资金流（东方财富口径）';
 const MAIN_FUND_FLOW_AMOUNT_FIELDS = [
+  ['mainInflow', '主力流入金额'],
   ['mainOutflow', '主力流出金额'],
   ['mainNetInflow', '主力净流入金额'],
   ['superLargeInflow', '超大单流入金额'],
@@ -111,12 +112,7 @@ const validateMainFundFlow = (record) => {
     failureStatus || (MAIN_FUND_FLOW_DIRECTIONS.has(data[fieldId]) ? 'AVAILABLE' : 'MISSING'),
     { reason: failureStatus || !MAIN_FUND_FLOW_DIRECTIONS.has(data[fieldId]) ? reason : null },
   ));
-  // Eastmoney f136-f140 does not provide mainInflow. Keep that known gap visible,
-  // but do not turn the intentionally unavailable sixth amount into a blocker.
-  const optionalMainInflow = field('mainFundFlow', 'mainInflow', false, finite(data.mainInflow) ? 'AVAILABLE' : 'MISSING', {
-    reason: finite(data.mainInflow) ? null : `${MAIN_FUND_FLOW_LABEL}合同不提供主力流入金额；详情显示 MISSING`,
-  });
-  return [...amountFields, ...directionFields, optionalMainInflow];
+  return [...amountFields, ...directionFields];
 };
 
 const validateSector = record => {

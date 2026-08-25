@@ -31,7 +31,7 @@ describe('archive data pipeline boundary', () => {
         return { ok: true, text: async () => quoteLine(), arrayBuffer: async () => new TextEncoder().encode(quoteLine()).buffer };
       }
       if (target.includes('stock/get?secid=1.000001')) {
-        return { ok: true, text: async () => JSON.stringify({ data: { f136: 100, f137: 3, f138: 60, f139: 40, f140: -2 } }) };
+        return { ok: true, text: async () => JSON.stringify({ data: { f135: 150, f136: 100, f137: 3, f138: 60, f139: 40, f140: -2 } }) };
       }
       throw new Error('test source unavailable');
     });
@@ -48,9 +48,10 @@ describe('archive data pipeline boundary', () => {
       observedAt: null,
       capturePhase: 'POST_CLOSE_OFFICIAL',
       values: {
-        raw: { f136: 100, f137: 3, f138: 60, f139: 40, f140: -2 },
+        raw: { f135: 150, f136: 100, f137: 3, f138: 60, f139: 40, f140: -2 },
+        rawFieldRefs: ['f135', 'f136', 'f137', 'f138', 'f139', 'f140'],
         amountUnit: 'EASTMONEY_RAW_UNVERIFIED',
-        mainInflow: null,
+        mainInflow: 150,
         mainOutflow: 100,
         mainNetInflow: 3,
         superLargeInflow: 60,
@@ -71,7 +72,7 @@ describe('archive data pipeline boundary', () => {
         return { ok: true, text: async () => quoteLine(), arrayBuffer: async () => new TextEncoder().encode(quoteLine()).buffer };
       }
       if (target.includes('stock/get?secid=1.000001')) {
-        return { ok: true, text: async () => JSON.stringify({ data: { f136: 100, f137: 3, f138: 60, f139: 40, f140: -2 } }) };
+        return { ok: true, text: async () => JSON.stringify({ data: { f135: 150, f136: 100, f137: 3, f138: 60, f139: 40, f140: -2 } }) };
       }
       throw new Error('test source unavailable');
     });
@@ -82,7 +83,7 @@ describe('archive data pipeline boundary', () => {
       loadPriorTurnover: async () => [],
     });
 
-    expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('stock/get?secid=1.000001'))).toBe(true);
+    expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('fields=f135,f136,f137,f138,f139,f140'))).toBe(true);
     expect(snapshot.datasets.mainFundFlow).toMatchObject({
       status: 'READY',
       capturePhase: 'POST_CLOSE_OFFICIAL',

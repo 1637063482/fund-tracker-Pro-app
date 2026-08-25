@@ -7,7 +7,7 @@ const EASTMONEY_BREADTH_URL = 'https://push2delay.eastmoney.com/api/qt/ulist.np/
 const EASTMONEY_STOCK_COUNT_CHANGES_URL = 'https://push2ex.eastmoney.com/getStockCountChanges?type=4,8,16,32,64,128,8193,8194,8201,8202,8203,8204,8207,8208,8209,8210,8211,8212,8213,8214,8215,8216&ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wzchanges';
 const EASTMONEY_CPI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_CPI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
 const EASTMONEY_PMI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
-const MAIN_FUND_FLOW_URL = 'https://push2delay.eastmoney.com/api/qt/stock/get?secid=1.000001&fields=f136,f137,f138,f139,f140';
+const MAIN_FUND_FLOW_URL = 'https://push2delay.eastmoney.com/api/qt/stock/get?secid=1.000001&fields=f135,f136,f137,f138,f139,f140';
 const SECTOR_FLOW_URL = 'https://push2delay.eastmoney.com/api/qt/clist/get?pn={page}&pz={pageSize}&po=1&np=1&ut=b2884a393a59ad64002292a3e90d46a5&fltt=2&invt=2&fid0=f62&fs=m%3A90%2Bt%3A2&stat=1&fields=f12%2Cf14%2Cf2%2Cf3%2Cf62%2Cf184%2Cf204%2Cf205%2Cf206';
 const PBC_DATA_INDEX_URL = 'https://www.pbc.gov.cn/diaochatongjisi/116219/116225/index.html';
 const PBC_LPR_INDEX_URL = 'https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125440/3876551/index.html';
@@ -569,8 +569,7 @@ const directionFromSignedValue = value => {
 };
 
 const mapMainFundFlowAmounts = (data) => ({
-  // Eastmoney f136-f140 exposes five raw amounts; main inflow is not provided by this contract.
-  mainInflow: null,
+  mainInflow: finiteNumber(data.f135),
   mainOutflow: finiteNumber(data.f136),
   mainNetInflow: finiteNumber(data.f137),
   superLargeInflow: finiteNumber(data.f138),
@@ -586,14 +585,14 @@ const fetchMainFundFlow = async (settings, fetchedAt, fetchImpl, capturePhase = 
       fetchedAt,
       capturePhase,
       reason: 'MAIN_FUND_FLOW_POST_CLOSE_REQUIRED',
-      values: { mainNetDirection: 'MISSING', superLargeNetDirection: 'MISSING', rawFieldRefs: ['f137', 'f140'] },
+      values: { mainNetDirection: 'MISSING', superLargeNetDirection: 'MISSING', rawFieldRefs: ['f135', 'f136', 'f137', 'f138', 'f139', 'f140'] },
     });
   }
   try {
     const result = await fetchJson(settings, MAIN_FUND_FLOW_URL, fetchImpl);
     const data = result.data?.data || result.data;
-    const fields = ['f136', 'f137', 'f138', 'f139', 'f140'];
-    if (!data || fields.some(field => finiteNumber(data[field]) === null)) throw new Error('主力资金流接口缺少 f136-f140 完整字段');
+    const fields = ['f135', 'f136', 'f137', 'f138', 'f139', 'f140'];
+    if (!data || fields.some(field => finiteNumber(data[field]) === null)) throw new Error('主力资金流接口缺少 f135-f140 完整字段');
     return createDataset('READY', {
       source: `东方财富主力资金流 (${result.source})`,
       sourceUrl: MAIN_FUND_FLOW_URL,
@@ -602,12 +601,12 @@ const fetchMainFundFlow = async (settings, fetchedAt, fetchImpl, capturePhase = 
       capturePhase,
       values: {
         provider: 'EASTMONEY', methodLabel: '东方财富口径', entityId: '1.000001', entityName: '上证指数',
-        rawFieldRefs: ['f137', 'f140'],
+        rawFieldRefs: fields,
         mainNetDirection: directionFromSignedValue(data.f137),
         superLargeNetDirection: directionFromSignedValue(data.f140),
         amountUnit: 'EASTMONEY_RAW_UNVERIFIED',
         ...mapMainFundFlowAmounts(data),
-        raw: { f136: data.f136, f137: data.f137, f138: data.f138, f139: data.f139, f140: data.f140 },
+        raw: { f135: data.f135, f136: data.f136, f137: data.f137, f138: data.f138, f139: data.f139, f140: data.f140 },
       },
     });
   } catch (error) {

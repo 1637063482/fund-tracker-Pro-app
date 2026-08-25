@@ -63,6 +63,7 @@ const mainFundFlowAmountClass = (value, flowType) => {
   if (value === null || value === undefined || value === '') return 'text-slate-500';
   const number = Number(value);
   if (!Number.isFinite(number) || number === 0) return 'text-slate-500';
+  if (flowType === 'inflow') return 'positive-text font-semibold';
   if (flowType === 'outflow') return 'negative-text font-semibold';
   return number > 0 ? 'positive-text font-semibold' : 'negative-text font-semibold';
 };
