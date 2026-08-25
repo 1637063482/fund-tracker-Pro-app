@@ -66,6 +66,16 @@ import { buildJsonEvidencePack, buildMarkdownSummary, buildRawPayloadFiles, writ
 import { buildPromotionContract } from './services/dataArchiveV2/promotionContract';
 import { mergeCaptureRetry } from './services/dataArchiveV2/captureSession';
 
+const ARCHIVE_SNAPSHOT_FETCH_MISSING_REASON = 'ARCHIVE_SNAPSHOT_FETCH_FAILED';
+const ARCHIVE_CURRENT_RECORD_KINDS = Object.freeze([
+  'archive-market',
+  'archive-breadth',
+  'archive-turnover',
+  'archive-main-fund-flow',
+  'archive-sectorflow',
+  'archive-macro',
+]);
+
 // 金额隐私开关按钮
 const PrivacyEyeButton = () => {
   const { showAmounts, togglePrivacy } = useContext(PrivacyModeContext);
@@ -637,7 +647,7 @@ export default function App() {
         const retrievalObservedDays = days.map(day => day.id || day.dayKey).filter(Boolean);
         const certificationProfiles = [
           ['market', '市场收盘行情', true], ['intraday', '1 分钟分时', true], ['breadth', '市场宽度', true],
-          ['turnover', '成交额与 VR', true], ['northbound', '北向资金', true], ['sectorFlow', '行业资金流', true], ['macro', '宏观数据', false],
+          ['turnover', '成交额与 VR', true], ['mainFundFlow', '上证指数主力资金流（东方财富口径）', false], ['sectorFlow', '行业资金流', true], ['macro', '宏观数据', false],
         ].map(([profileId, label, critical]) => {
           const validObservedDays = days.filter(day => day.schemaVersion === 'data_archive.v2'
             && ['OFFICIAL_READY', 'OFFICIAL_DEGRADED'].includes(day.activeLifecycleStatus)
@@ -751,17 +761,17 @@ export default function App() {
       archiveSnapshot = await fetchArchiveSnapshot(settings, { assets: ARCHIVE_MARKET_ASSETS, db, appId, userId: user?.uid });
       const archiveRecords = mapArchiveSnapshotToRecords({ dayKey, capturedAt, snapshot: archiveSnapshot });
       currentRecords.push(...archiveRecords);
-    } catch (error) {
-      const errorReason = `量化快照获取失败：${error.message}`;
-      ['market', 'breadth', 'turnover', 'northbound', 'macro', 'sectorflow'].forEach(kind => {
+    } catch {
+      debugLog('归档量化快照获取失败', { code: ARCHIVE_SNAPSHOT_FETCH_MISSING_REASON });
+      ARCHIVE_CURRENT_RECORD_KINDS.forEach(kind => {
         currentRecords.push(normalizeArchiveRecord({
           dayKey,
-          kind: `archive-${kind}`,
+          kind,
           source: 'Fund Tracker Pro 手动市场数据采集',
           capturedAt,
           status: 'ERROR',
           data: null,
-          missingReason: errorReason,
+          missingReason: ARCHIVE_SNAPSHOT_FETCH_MISSING_REASON,
         }));
       });
     }
