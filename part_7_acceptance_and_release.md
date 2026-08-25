@@ -256,3 +256,13 @@ DEPLOYED                 实际部署 SHA 和路由已确认
 - UI 检查：默认桌面视口约 `2560x1215` 与 `390x844` 窄屏均无文档横向溢出；投资对话入口、窄屏关闭/输入控件可见；亮暗色切换成功并恢复；Archive 仅打开/关闭只读界面；隐私模式下可见的未脱敏货币文本检查为 0。
 - Task 7.5 矩阵：1 `BLOCKED`、2 `BLOCKED`、3 `BLOCKED`、4 `BLOCKED`、5 `BLOCKED`、6 `BLOCKED`、7 `BLOCKED`、8 `BLOCKED`、9 `BLOCKED`、10 `BLOCKED`、11 `PASS`。具体限制和逐项证据见 `artifacts/investment-assistant-remediation-2026-08-24/browser.md`。
 - 最高可声明状态仍为 `AUTOMATED_ACCEPTED`（仅 Part 7A）；browser=`PARTIAL`，`part7OverallStatus=IN_PROGRESS`；`providers.md`、`firestore.md`、`worker-proxy.md` 仍 `BLOCKED_EXTERNAL_ACCEPTANCE`，deployment=`NOT_DEPLOYED`。不得标记 `LOCAL_BROWSER_ACCEPTED`、`EXTERNAL_ACCEPTED`、`READY_FOR_DEPLOY` 或 `DEPLOYED`。
+
+## 12. Part 7C Firestore Rules 本地 emulator 记录（2026-08-25）
+
+本节只新增本地 Firestore Rules emulator 证据，不覆盖 Part 7A 的历史失败记录、candidate business SHA `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`、Part 7B browser `PARTIAL`、Provider/Worker `BLOCKED` 或 deployment=`NOT_DEPLOYED`。
+
+- 工具与环境：`@firebase/rules-unit-testing@3.0.1`（兼容项目 `firebase ^10.0.0`）、`firebase-tools@15.28.1`、Node `v24.14.0`、Java `21.0.11`；demo project=`demo-fund-tracker-pro`，Firestore emulator=`127.0.0.1:8088`。
+- 命令：`npm run test:firestore:rules:emulator`，脚本使用 `firebase emulators:exec --only firestore`，结束时自动停止 emulator；未连接生产 Firebase、未部署 Rules、未使用真实账号、未写入用户数据。
+- TDD RED：临时将 `isOwner` 放宽为任意已认证用户后，专用 emulator 文件 `7 tests` 中 `4 failed`，跨用户断言出现预期“Expected request to fail, but it succeeded”；恢复原规则后 GREEN。
+- GREEN：`1 file / 7 passed / 0 failed / 0 skipped`。覆盖 `chat_convs` content/reasoning/claims 隔离，todos/ai_memos/实际 funds ledger seam，evidence events 30 日与白名单，daily 180 日/dayKey 与白名单，Archive V2 active/eligible 及 legacy `archive-northbound` 读取/删除边界，以及未声明集合默认拒绝。
+- 恢复校验：Rules 未作业务修改，开始与恢复后 SHA-256 均为 `6FDC0E646D4F9C19BBDD5EF1BF5C2DC2E2469B7BEA88F075E1A667BD19406232`；证据状态为 `EMULATOR_ACCEPTED / BLOCKED_EXTERNAL_ACCEPTANCE`，不是 `EXTERNAL_ACCEPTED`。Rules 无法区分 LLM reader 与普通 owner writer，Archive 工具只读边界仍由既有 `archiveHistoryTool` 测试证明。

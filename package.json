@@ -14,7 +14,8 @@
         "lint:llm:diff": "node scripts/quality/check-eslint-diff.mjs --base d321069f120c320bdef7c41acc45d5513b2b74e7 --scope config/quality/llm-eslint-scope.txt",
         "preview": "vite preview",
         "test": "vitest run",
-        "test:watch": "vitest"
+        "test:watch": "vitest",
+        "test:firestore:rules:emulator": "firebase emulators:exec --project demo-fund-tracker-pro --only firestore \"vitest run src/test/firestoreRules.emulator.test.js --no-file-parallelism --maxWorkers=1\""
     },
     "dependencies": {
         "@capacitor/android": "^8.2.0",
@@ -32,6 +33,7 @@
         "@capacitor/assets": "^3.0.5",
         "@capacitor/cli": "^8.2.0",
         "@eslint/js": "^9.39.4",
+        "@firebase/rules-unit-testing": "3.0.1",
         "@testing-library/jest-dom": "^6.9.1",
         "@testing-library/react": "^16.3.2",
         "@types/react": "^19.2.14",
@@ -41,6 +43,7 @@
         "eslint": "^9.39.4",
         "eslint-plugin-react-hooks": "^7.0.1",
         "eslint-plugin-react-refresh": "^0.5.2",
+        "firebase-tools": "15.28.1",
         "globals": "^17.4.0",
         "jsdom": "^29.1.1",
         "postcss": "^8.5.8",

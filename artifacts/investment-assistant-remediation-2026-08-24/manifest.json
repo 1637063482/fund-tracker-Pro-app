@@ -1,6 +1,6 @@
 {
   "artifactSet": "investment-assistant-remediation-2026-08-24",
-  "scope": "Part 7A Tasks 7.1-7.4 automated/static plus Part 7B Task 7.5 local browser partial evidence",
+  "scope": "Part 7A Tasks 7.1-7.4 automated/static plus Part 7B Task 7.5 local browser partial evidence and Task 7.7 local Firestore Rules emulator evidence",
   "generatedDate": "2026-08-25",
   "status": "AUTOMATED_ACCEPTED",
   "part7OverallStatus": "IN_PROGRESS",
@@ -17,7 +17,11 @@
     "artifacts/investment-assistant-remediation-2026-08-24/firestore.md",
     "artifacts/investment-assistant-remediation-2026-08-24/worker-proxy.md",
     "artifacts/investment-assistant-remediation-2026-08-24/manifest.json",
-    "part_7_acceptance_and_release.md"
+    "part_7_acceptance_and_release.md",
+    "firebase.json",
+    "package.json",
+    "package-lock.json",
+    "src/test/firestoreRules.emulator.test.js"
   ],
   "previousAudit": {
     "candidateHead": "640b0a887d7cc07a9ea5b560fb194d54c5d7d46d",
@@ -163,7 +167,7 @@
     "task7_4": "PASS",
     "task7_5_browser": "PARTIAL",
     "task7_6_providers": "BLOCKED_EXTERNAL_ACCEPTANCE",
-    "task7_7_firestore": "BLOCKED_EXTERNAL_ACCEPTANCE",
+    "task7_7_firestore": "EMULATOR_ACCEPTED / BLOCKED_EXTERNAL_ACCEPTANCE",
     "task7_8_worker_proxy": "BLOCKED_EXTERNAL_ACCEPTANCE",
     "deployment": "NOT_DEPLOYED"
   },
@@ -240,11 +244,68 @@
     },
     "restriction": "No real Provider call, no credentials/API keys, no payload inspection, and no memo/todo/ledger write or delete"
   },
+  "firestoreRulesEmulator": {
+    "status": "EMULATOR_ACCEPTED / BLOCKED_EXTERNAL_ACCEPTANCE",
+    "date": "2026-08-25",
+    "executionBaseHead": "6a50424fcc6465435e3ded33432aa33e12ade723",
+    "projectId": "demo-fund-tracker-pro",
+    "firestoreHost": "127.0.0.1",
+    "firestorePort": 8088,
+    "rulesFile": "src/firestore.rules",
+    "firebaseTools": "15.28.1",
+    "rulesUnitTesting": "3.0.1",
+    "firebasePeerCompatibility": "firebase ^10.0.0",
+    "node": "v24.14.0",
+    "java": "21.0.11",
+    "command": "npm run test:firestore:rules:emulator",
+    "testFileCount": 1,
+    "tests": {
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0,
+      "exit": 0
+    },
+    "fullVitest": {
+      "result": "PASS",
+      "command": "npx vitest run src/test --exclude src/test/firestoreRules.emulator.test.js --no-file-parallelism --maxWorkers=1",
+      "testFileCount": 116,
+      "passed": 836,
+      "failed": 0,
+      "skipped": 1,
+      "exit": 0,
+      "note": "The emulator file is intentionally excluded from the direct scan because it requires firebase emulators:exec; the dedicated npm script is the authoritative emulator harness."
+    },
+    "redMutant": {
+      "mutant": "isOwner allowed any authenticated user",
+      "tests": 7,
+      "failed": 4,
+      "expectedCrossUserAssertionFailures": true,
+      "restored": true
+    },
+    "rulesSha256BeforeAfter": "6FDC0E646D4F9C19BBDD5EF1BF5C2DC2E2469B7BEA88F075E1A667BD19406232",
+    "rulesChanged": false,
+    "coverage": [
+      "chat_convs owner content/reasoning/claims isolation",
+      "todos, ai_memos and funds ledger seam owner writes",
+      "ai_evidence_events allowlist and 30-day retention",
+      "ai_evidence_daily dayKey allowlist and 180-day retention",
+      "Archive V2 active/eligible and legacy archive-northbound read/delete boundary",
+      "undeclared collection default deny"
+    ],
+    "notCovered": [
+      "production Firebase project or deployed Rules",
+      "real accounts, real user data, provider, Worker, proxy or deployment acceptance",
+      "distinguishing LLM reader from ordinary owner writer"
+    ],
+    "evidenceInfrastructureCommit": "SELF_REFERENCE_PENDING_HANDOFF",
+    "externalAcceptance": "BLOCKED_EXTERNAL_ACCEPTANCE",
+    "productionWrites": false
+  },
   "artifactHashes": {
     "automated.md": "ACDDA50EBF799EA8840C753C18B9D0E6937CA62ACAFFD6B54E04F107088A011C",
     "browser.md": "6366110098C61BE47CDC763EA195EFAD5E439E541D4D5B4476C73E674142458F",
     "providers.md": "9A01FAA4F49EFBB5FC2FEF47AE437D17B9F2E441E5D843C29E32C38C39A4D9DC",
-    "firestore.md": "A1495F1C8A30B325EB31FF4FE48556FFF40ACAD2901517D107B29A396B5D05A7",
+    "firestore.md": "FE585F085555694A0BA7E09EF222E624EB27638B7852D8B67C75DB1FE83230C4",
     "worker-proxy.md": "B35EAEBEB336FCA8D4FB35FDF5227949FD3074FE323C17F9145020225CA99CF1",
     "manifest.json": "OMITTED_TO_AVOID_SELF_HASH_CYCLE"
   },
