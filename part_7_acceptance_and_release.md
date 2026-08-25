@@ -1,6 +1,6 @@
 # Part 7 — 全链路验收、证据封装与发布门
 
-状态：`IN_PROGRESS`（Part 7A 自动化/静态证据已记录；Part 7B 浏览器与外部验收仍未执行）  
+状态：`IN_PROGRESS`（Part 7A 自动化/静态证据已记录；Part 7B 浏览器已完成部分本地 UI 检查，外部验收仍阻塞）  
 依赖：Part 1–Part 6 分别达到 `GREEN_FOCUSED`  
 后继：仅在额外授权后提交、推送或部署  
 对应目标：把右下角投资对话组件交付为可信的投资决策分析助手
@@ -246,3 +246,13 @@ DEPLOYED                 实际部署 SHA 和路由已确认
 - 完整 lint：`477 errors / 7 warnings`；排除本轮生成 `.worker-build` 后 `465 errors / 7 warnings`，属于既有基线；生成目录已安全删除。
 - 语义门：`PASS`。当前 production archive 使用 `mainFundFlow`/`archive-main-fund-flow`；reasoning 与正文分离；证据缺口按 claim/action 降级；MAIN_FUND_FLOW、legacy Northbound 和独立 `NORTHBOUND_DAILY_TURNOVER` 语义保持隔离；market-snapshot 退役 Northbound MISSING 槽不进入当前 READY/action gate。
 - 本轮最高自动化分类为 `AUTOMATED_ACCEPTED`；浏览器、真实 Provider、Firestore/Rules、Worker/代理仍 `NOT_RUN`/`BLOCKED_EXTERNAL_ACCEPTANCE`，deployment=`NOT_DEPLOYED`。
+
+## 11. Part 7B 本地浏览器记录（2026-08-25，candidate business 7d905d30）
+
+本节追加记录登录态本地浏览器 UI 检查，不覆盖第 9、10 节的 Part 7A 历史。候选业务代码仍为 `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`；当前 HEAD `bb2ff870943572b3a40c5f13dce6de64cac3a057` 仅为证据提交。
+
+- 环境：`http://localhost:5173/`；复用已确认指向本仓库的 Vite（PID 15396），未启动或停止不明进程。浏览器为 Chrome 扩展连接，版本未由浏览器控制接口暴露；登录类别为 `EXISTING_VISIBLE_LOGIN_STATE`。未输入或读取账号、密码、密钥。
+- 安全边界：页面进入后启用隐私模式，硬刷新后再次启用；未发送 AI 问题、未调用真实 Provider、未读取网络 payload、未确认会写 Firestore 的 memo/todo/ledger。未截图，记录 `SCREENSHOT_WITHHELD_PRIVACY`。
+- UI 检查：默认桌面视口约 `2560x1215` 与 `390x844` 窄屏均无文档横向溢出；投资对话入口、窄屏关闭/输入控件可见；亮暗色切换成功并恢复；Archive 仅打开/关闭只读界面；隐私模式下可见的未脱敏货币文本检查为 0。
+- Task 7.5 矩阵：1 `BLOCKED`、2 `BLOCKED`、3 `BLOCKED`、4 `BLOCKED`、5 `BLOCKED`、6 `BLOCKED`、7 `BLOCKED`、8 `BLOCKED`、9 `BLOCKED`、10 `BLOCKED`、11 `PASS`。具体限制和逐项证据见 `artifacts/investment-assistant-remediation-2026-08-24/browser.md`。
+- 最高可声明状态仍为 `AUTOMATED_ACCEPTED`（仅 Part 7A）；browser=`PARTIAL`，`part7OverallStatus=IN_PROGRESS`；`providers.md`、`firestore.md`、`worker-proxy.md` 仍 `BLOCKED_EXTERNAL_ACCEPTANCE`，deployment=`NOT_DEPLOYED`。不得标记 `LOCAL_BROWSER_ACCEPTED`、`EXTERNAL_ACCEPTED`、`READY_FOR_DEPLOY` 或 `DEPLOYED`。
