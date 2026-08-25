@@ -1,6 +1,7 @@
 # 右下角投资决策助手实施计划
 
-> 状态：`PART_1_GREEN_FOCUSED / PART_2_NOT_STARTED`  
+> 状态（2026-08-25 交接）：`PART_0_PLAN_VERIFIED / PART_1_GREEN_FOCUSED / PART_2_COMPLETED_REVIEW_AUTOMATION_BLOCKED_EXTERNAL_ACCEPTANCE / PART_3_GREEN_FOCUSED / PART_4_GREEN_FOCUSED / PART_5_GREEN_FOCUSED / PART_6_GREEN_FOCUSED / PART_7A_AUTOMATED_ACCEPTED / PART_7B_BROWSER_PARTIAL / PART_7_IN_PROGRESS / PROVIDER_FIRESTORE_WORKER_PROXY_BLOCKED_EXTERNAL_ACCEPTANCE / DEPLOYMENT_NOT_DEPLOYED`  
+> Part 2 当前代码与自动化已完成但外部验收阻塞；Part 7 总体仍为 `IN_PROGRESS`，不得据此宣称浏览器、外部验收或发布完成。  
 > 记录日期：2026-08-24（Asia/Tokyo）  
 > 目标组件：`src/components/Chat/PortfolioChat.jsx` 及其 AI、证据、归档与持久化链路  
 > 产品边界：投资决策支持，不连接券商，不自动交易，不以模型文本替代事实证据
@@ -11,6 +12,8 @@
 - `main` 分叉基点：`d321069f120c320bdef7c41acc45d5513b2b74e7`
 - 计划编写时 HEAD：`e8780e354a0b`
 - 基点到 HEAD：164 个提交
+- 本次交接审计 HEAD：`1c69cca104a6b3a879db3f19977da8194e87a6d5`
+- 本次交接审计 `main..HEAD`：186 个提交
 - 当前工作树是混合工作树，已有 LLM 源码、测试和研究文档修改；不得 reset、checkout、stash、覆盖或把无关路径混入提交。
 - 用户数据备份已按用户授权原样迁移到仓库内、Git 忽略的 `.local-backups/fundtracker-draft-backup-2026-08-18.json`；不得修改、删除、提交或用于自动测试。
 - Q1–Q48 的 owner 决策已经关闭；用户已授权审计、整理工作区并提交，仍未授权推送或部署。
@@ -27,6 +30,25 @@
 | 5 | [part_5_evidence_recovery_and_telemetry.md](part_5_evidence_recovery_and_telemetry.md) | Part 4 出口门 | 有界恢复、Abort、SLO、遥测 |
 | 6 | [part_6_archive_v2_and_vr.md](part_6_archive_v2_and_vr.md) | Part 5 出口门 | Archive 只读工具、as-of、严格 VR |
 | 7 | [part_7_acceptance_and_release.md](part_7_acceptance_and_release.md) | Part 1–6 GREEN_FOCUSED | 自动化、浏览器、外部服务、发布门 |
+
+## 实际执行/交接快照（2026-08-25）
+
+以下状态来自各 Part 执行记录、Part 7 artifacts/manifest 与当前 `git log`；核心 SHA 均为仓库实际提交，不把候选业务 SHA 与证据封装 SHA 混同。
+
+| Part | 实际状态 | 核心提交（按实际序列） | 本地证据 | 外部/人工阻塞 |
+|---|---|---|---|---|
+| 0 | `PLAN_VERIFIED` | `09a914db8fe53ee831f129cfe8c48f4bb2f49b3a`（计划与分册） | `part_0_execution_baseline.md`：基线、边界、证据等级核验 | 浏览器、Provider、Firestore、Worker/代理与部署不由本 Part 代替验收 |
+| 1 | `GREEN_FOCUSED` | `287bad82e8b14ec7f67c93f1109184fa87276448`（财富目标接线） | `part_1_wealth_goal.md`：定向测试、构建与串行回归记录 | 登录态浏览器和外部服务仍待 Part 7 验收 |
+| 2 | `COMPLETED_REVIEW_AUTOMATION_BLOCKED_EXTERNAL_ACCEPTANCE` | `c21f9b21a7c6c50558a57a5d9e1bc647e8847a99` → `82f8e2b268dea8f5edfe5b51bccf384c8df37a8a` → `470b52bd9a3f19963a2520e37fa56ea71f8ee904` | `part_2_main_fund_flow.md`：16 文件/163 测试、定向 15 文件/151 测试、smoke 5/5、构建 | Eastmoney/官方源实际 proxy、Provider、Firestore、Worker/代理、条款与部署验收阻塞 |
+| 3 | `GREEN_FOCUSED` | `98da992835a28797dad3ea9138bcef471234b780` → `d120d2eb9b91baa9199477c810b2e0a03bf62190` | `part_3_answer_evidence_and_actions.md`：Provider 合同接线、8 文件 121/121、串行全量回归 | 真实 Provider、浏览器、Firebase/Firestore、Worker 与部署未验收 |
+| 4 | `GREEN_FOCUSED` | `4f2311bde37640170bdf2ebf24f607003339b2a5` | `part_4_reasoning_persistence.md`：定向 4 文件/50、串行全量回归 | 真实 Provider、浏览器、Firebase/Firestore、Worker 与部署未验收 |
+| 5 | `GREEN_FOCUSED`（仅本地） | `f270b5b9aaed763a6030232d7e7aa7685188d13f` → `243ab1e5c73b513faab55b09a358bd12dee76bfe` → `75707acd5143ce8169171ce027c3d733aa0929ea` → `bb6b03bb88e278b8dac9f9089d21245fea569ec7` | `part_5_evidence_recovery_and_telemetry.md`：Unit 5A/5B recovery、Abort、telemetry、Rules 文本合同与串行测试 | 真实 Firestore Rules/emulator、Provider、Worker/代理与部署仍阻塞 |
+| 6 | `GREEN_FOCUSED`（仅本地） | `d040d6bf19a4f1a79d4449f61e1dae52fded48ca` → `c1035589fc7ecf9f26fea96a634934b18f294777` → `f335a60f0d9c9373300817a3293f25e195d12a37` → `0b25b5cd2de0e9bf31d7723a0958f6d2c2a146eb` → `640b0a887d7cc07a9ea5b560fb194d54c5d7d46d` | `part_6_archive_v2_and_vr.md`：只读历史/as-of/严格 VR，Part 6B 定向 26/26、相关 10 文件/106 | V2 writer 完整 metadata wiring、真实 Firestore、Provider、Worker 与部署未验收 |
+| 7A | `AUTOMATED_ACCEPTED` | `fc0affbe58bf204477d1bb8938a0002c1ae67686d` → `ce10673ea4f7daa22cbc5ea8574cfe2dcecca4cb` → `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee` → `bb2ff870943572b3a40c5f13dce6de64cac3a057` | `automated.md`/manifest：定向 16 文件/200、全量 116 文件/836、构建/LLM gates/语义门通过；完整 lint 保留既有 baseline | 浏览器、Provider、Firestore/Rules、Worker/代理仍未外部验收 |
+| 7B browser | `PARTIAL` | `1c69cca104a6b3a879db3f19977da8194e87a6d5`（浏览器证据封装；candidate business SHA 仍为 `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`） | `browser.md`/manifest：11 场景 1 项 `PASS`、10 项 `BLOCKED`，仅完成脱敏本地 UI 检查 | 专用脱敏 fixture/测试账号、真实 Provider 调用、Firestore 写入/Rules、payload 观察及 Worker/代理部署授权缺失 |
+| Part 7 总体 | `IN_PROGRESS` | 以上 Part 7A/7B 序列 | 自动化到 `AUTOMATED_ACCEPTED`；browser 仅 `PARTIAL` | Provider/Firestore/Worker-proxy=`BLOCKED_EXTERNAL_ACCEPTANCE`；deployment=`NOT_DEPLOYED` |
+
+Part 2–7 每个已完成 Implementation Unit 均有对应的中文提交；Part 7B 的 `1c69cca104a6b3a879db3f19977da8194e87a6d5` 仅封装浏览器证据，不得改写 candidate business SHA `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`。
 
 当前是混合工作树，多个 Part 会依次修改 Prompt、pipeline、handler 和测试，因此默认实施顺序固定为 `Part 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7`。只有前一 Part 达到出口门并完成 diff 复核，才进入下一 Part；不在同一 checkout 并行修改重叠路径。
 

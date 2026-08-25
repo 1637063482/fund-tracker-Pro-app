@@ -249,7 +249,7 @@ DEPLOYED                 实际部署 SHA 和路由已确认
 
 ## 11. Part 7B 本地浏览器记录（2026-08-25，candidate business 7d905d30）
 
-本节追加记录登录态本地浏览器 UI 检查，不覆盖第 9、10 节的 Part 7A 历史。候选业务代码仍为 `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`；当前 HEAD `bb2ff870943572b3a40c5f13dce6de64cac3a057` 仅为证据提交。
+本节追加记录登录态本地浏览器 UI 检查，不覆盖第 9、10 节的 Part 7A 历史。候选业务代码仍为 `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`；Part 7A 证据提交 HEAD 为 `bb2ff870943572b3a40c5f13dce6de64cac3a057`，本次 Part 7B browser evidence commit=`1c69cca104a6b3a879db3f19977da8194e87a6d5`，仅封装证据文档/manifest，不改变候选业务 SHA。
 
 - 环境：`http://localhost:5173/`；复用已确认指向本仓库的 Vite（PID 15396），未启动或停止不明进程。浏览器为 Chrome 扩展连接，版本未由浏览器控制接口暴露；登录类别为 `EXISTING_VISIBLE_LOGIN_STATE`。未输入或读取账号、密码、密钥。
 - 安全边界：页面进入后启用隐私模式，硬刷新后再次启用；未发送 AI 问题、未调用真实 Provider、未读取网络 payload、未确认会写 Firestore 的 memo/todo/ledger。未截图，记录 `SCREENSHOT_WITHHELD_PRIVACY`。

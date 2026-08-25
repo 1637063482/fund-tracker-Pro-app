@@ -5,7 +5,7 @@
 阻塞状态：`BLOCKED_EXTERNAL_ACCEPTANCE`
 
 - candidate/testedCodeHead：`7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`
-- 证据提交 HEAD：`bb2ff870943572b3a40c5f13dce6de64cac3a057`；该提交仅封装证据，不改变候选业务代码。
+- Part 7A 证据提交 HEAD：`bb2ff870943572b3a40c5f13dce6de64cac3a057`；本次 Part 7B browser evidence commit=`1c69cca104a6b3a879db3f19977da8194e87a6d5`；两次提交均仅封装证据，不改变候选业务代码。
 - 本次使用本地目标 `http://localhost:5173/`。5173 已有明确指向本仓库 `node_modules/vite/vite.js` 的 Vite 进程（PID 15396），仅复用，未启动或停止不明进程。
 - 浏览器：Chrome 扩展连接；版本未由浏览器控制接口暴露（`VERSION_NOT_EXPOSED_BY_BROWSER_API`）。登录方式类别：`EXISTING_VISIBLE_LOGIN_STATE`；未输入、读取或请求账号、密码、密钥。
 - 进入主界面后立即启用隐私模式；硬刷新后再次启用。未截图：`SCREENSHOT_WITHHELD_PRIVACY`。未发送 AI 问题，未调用真实 Provider，未确认会写 Firestore 的 memo/todo/ledger。
