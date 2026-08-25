@@ -1,6 +1,6 @@
 # Part 7 — 全链路验收、证据封装与发布门
 
-状态：`IN_PROGRESS`（Part 7A 自动化/静态证据已记录；Part 7B 浏览器已完成部分本地 UI 检查，外部验收仍阻塞）  
+状态：`IN_PROGRESS`（Part 7A 自动化/静态证据已记录；Part 7B browser=`PARTIAL`；Part 7B Firestore 本地=`EMULATOR_ACCEPTED_LOG_SAFE / BLOCKED_EXTERNAL_ACCEPTANCE`；生产/真实外部验收仍阻塞）  
 依赖：Part 1–Part 6 分别达到 `GREEN_FOCUSED`  
 后继：仅在额外授权后提交、推送或部署  
 对应目标：把右下角投资对话组件交付为可信的投资决策分析助手
@@ -257,7 +257,7 @@ DEPLOYED                 实际部署 SHA 和路由已确认
 - Task 7.5 矩阵：1 `BLOCKED`、2 `BLOCKED`、3 `BLOCKED`、4 `BLOCKED`、5 `BLOCKED`、6 `BLOCKED`、7 `BLOCKED`、8 `BLOCKED`、9 `BLOCKED`、10 `BLOCKED`、11 `PASS`。具体限制和逐项证据见 `artifacts/investment-assistant-remediation-2026-08-24/browser.md`。
 - 最高可声明状态仍为 `AUTOMATED_ACCEPTED`（仅 Part 7A）；browser=`PARTIAL`，`part7OverallStatus=IN_PROGRESS`；`providers.md`、`firestore.md`、`worker-proxy.md` 仍 `BLOCKED_EXTERNAL_ACCEPTANCE`，deployment=`NOT_DEPLOYED`。不得标记 `LOCAL_BROWSER_ACCEPTED`、`EXTERNAL_ACCEPTED`、`READY_FOR_DEPLOY` 或 `DEPLOYED`。
 
-## 12. Part 7C Firestore Rules 本地 emulator 记录（2026-08-25）
+## 12. Part 7B Firestore Rules 本地 emulator 记录（2026-08-25）
 
 本节只新增本地 Firestore Rules emulator 证据，不覆盖 Part 7A 的历史失败记录、candidate business SHA `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`、Part 7B browser `PARTIAL`、Provider/Worker `BLOCKED` 或 deployment=`NOT_DEPLOYED`。
 
@@ -275,4 +275,5 @@ DEPLOYED                 实际部署 SHA 和路由已确认
 - 子进程环境来自显式 allowlist：Windows/Node 的 `PATH`/`SystemRoot`/`ComSpec`/`PATHEXT`、临时目录、用户/应用目录、`JAVA_HOME`、locale 和 `NO_COLOR`；不复制 `process.env`，不传递 `DEBUG`、代理、session/agent 或 secret-like 键，不输出 env 对象。
 - TDD harness 公开边界先 RED（wrapper 不存在），后 GREEN：`1 file / 2 passed / 0 failed`。实际父进程 debug+sentinel wrapper 复跑 exit `0`，Rules `7/7`；捕获 stdout/stderr 与明确生成的 debug log 中 `UNRELATED_SECRET_LIKE_ENV_VALUE` 匹配数均为 `0`。未回显日志内容、未使用真实凭据；已知生成日志在确认仓库根绝对路径后删除。
 - 纠正后 Task 7.7 标记为 `EMULATOR_ACCEPTED_LOG_SAFE / BLOCKED_EXTERNAL_ACCEPTANCE`。Rules SHA-256 仍为 `6FDC0E646D4F9C19BBDD5EF1BF5C2DC2E2469B7BEA88F075E1A667BD19406232`；candidate business SHA 保持 `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`，browser=`PARTIAL`、Provider/Worker=`BLOCKED_EXTERNAL_ACCEPTANCE`、deployment=`NOT_DEPLOYED`。
-- 本纠正的 evidence self-reference 保留为待交接字段；不代表真实 Firebase Rules、Provider、Worker、代理或部署外部验收已经完成。
+- Sol 复核安全摘要：公开 package 入口 exit `0`；Rules `7/7`；捕获输出 sentinel 匹配 `0`；已知 debug logs sentinel 匹配 `0`；已知日志发现 `1`，按精确仓库路径删除后 remaining `0`；wrapper harness `2/2`。仅记录计数与状态，不记录环境变量名、值、日志内容或凭据。
+- 交接证明：上述日志安全纠正已由仓库提交 `6301ef8879fe64cfbb828ff0c6037af174b33982` 证明，提交链为 `b3bfdeeaca0a99365749414a64a9e7337ebd67e3` → `6301ef8879fe64cfbb828ff0c6037af174b33982`；不再保留 evidence self-reference 待交接状态。该提交是证据/纠正提交，不改变 candidate business SHA `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`，也不代表生产/真实 Firestore Rules、Provider、Worker、代理或 deployment 外部验收已完成。

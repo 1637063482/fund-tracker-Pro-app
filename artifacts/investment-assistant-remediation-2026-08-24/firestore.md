@@ -35,3 +35,5 @@
 - 本轮未连接真实 Firebase 项目，未部署 Rules，未运行真实用户隔离读写，未写入、修改或删除 Firestore 数据。
 - 全量本地测试/Rules 文本合同不替代 Rules emulator 或生产项目验收；没有把 conversation、reasoning、claims、memo/todo/ledger、telemetry、Archive reader 的外部权限写成 PASS。
 - 受保护备份未被读取内容、复制、作为 fixture 或写入 Firestore；其 hash 只在 `manifest.json` 记录。
+- Sol 复核安全摘要：公开 package 入口 exit `0`；Rules `7/7`；捕获输出 sentinel 匹配 `0`；已知 debug logs sentinel 匹配 `0`；已知日志发现 `1`，按精确仓库路径删除后 remaining `0`；wrapper harness `2/2`。仅记录计数与状态，不记录环境变量名、值、日志内容或凭据。
+- 交接证明：日志安全纠正已由仓库提交 `6301ef8879fe64cfbb828ff0c6037af174b33982` 证明，提交链为 `b3bfdeeaca0a99365749414a64a9e7337ebd67e3` → `6301ef8879fe64cfbb828ff0c6037af174b33982`；candidate business SHA 继续为 `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`，不将证据/纠正提交冒充业务候选。
