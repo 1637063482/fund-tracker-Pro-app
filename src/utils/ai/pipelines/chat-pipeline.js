@@ -157,22 +157,75 @@ const createProviderRequestContext = ctx => {
   };
 };
 
-const collectEvidenceEntityRefs = data => {
+const ENTITY_REF_KEYS = new Set(['fundCode', 'code', 'instrument', 'entityRef', 'entityId', 'entityRefs']);
+
+const collectEvidenceEntityDetails = data => {
   const refs = new Set();
+  const labels = new Map();
   const visit = (value, key = '') => {
     if (value == null) return;
     if (Array.isArray(value)) {
-      value.forEach(item => visit(item));
+      value.forEach(item => visit(item, key));
       return;
     }
     if (typeof value !== 'object') {
-      if (['fundCode', 'code', 'instrument'].includes(key)) refs.add(String(value).trim());
+      if (ENTITY_REF_KEYS.has(key)) refs.add(String(value).trim());
       return;
+    }
+    const refEntry = Object.entries(value).find(([childKey, childValue]) => (
+      ENTITY_REF_KEYS.has(childKey) && typeof childValue !== 'object' && childValue != null
+    ));
+    const nameEntry = Object.entries(value).find(([childKey, childValue]) => (
+      ['name', 'fundName', 'instrumentName', 'entityName'].includes(childKey)
+      && typeof childValue === 'string'
+      && childValue.trim()
+    ));
+    if (refEntry) {
+      const ref = String(refEntry[1]).trim();
+      refs.add(ref);
+      if (nameEntry) labels.set(ref, `${nameEntry[1].trim()} (${ref})`);
     }
     Object.entries(value).forEach(([childKey, childValue]) => visit(childValue, childKey));
   };
   visit(data);
-  return [...refs].filter(Boolean);
+  return {
+    refs: [...refs].filter(Boolean),
+    labels: [...labels.values()],
+  };
+};
+
+const aggregateEvidenceIssues = issues => {
+  const grouped = new Map();
+  for (const issue of issues || []) {
+    const canonicalKey = JSON.stringify([
+      issue.toolName || '',
+      issue.callId || '',
+      issue.status || '',
+      issue.reason || '',
+      issue.source || '',
+      issue.observedAt || issue.fetchedAt || '',
+    ]);
+    const entityRefs = Array.isArray(issue.entityRefs)
+      ? issue.entityRefs.map(value => String(value).trim()).filter(Boolean)
+      : [];
+    const entityLabels = Array.isArray(issue.entityLabels)
+      ? issue.entityLabels.map(value => String(value).trim()).filter(Boolean)
+      : [];
+    const existing = grouped.get(canonicalKey);
+    if (!existing) {
+      grouped.set(canonicalKey, {
+        ...issue,
+        entityRefs: [...new Set(entityRefs)],
+        entityLabels: [...new Set(entityLabels)],
+        requiredFor: Array.isArray(issue.requiredFor) ? [...new Set(issue.requiredFor)] : [],
+      });
+      continue;
+    }
+    existing.entityRefs = [...new Set([...(existing.entityRefs || []), ...entityRefs])];
+    existing.entityLabels = [...new Set([...(existing.entityLabels || []), ...entityLabels])];
+    existing.requiredFor = [...new Set([...(existing.requiredFor || []), ...(issue.requiredFor || [])])];
+  }
+  return [...grouped.values()];
 };
 
 const hasBlockingEvidence = (toolCall, record) => {
@@ -197,30 +250,47 @@ const collectEvidenceIssues = (toolCalls, channel) => toolCalls.flatMap(toolCall
     source: 'TOOL_RUNTIME',
     fetchedAt: record.completedAt,
   }];
-  return evidence.map(item => ({
-    callId: record.callIdentity,
-    toolName: record.toolName || toolCall.name,
-    toolStatus: record.status,
-    status: item.status || record.status,
-    reason: item.reason || record.safeError || 'NON_READY_TOOL_RESULT',
-    source: item.source || 'UNKNOWN_SOURCE',
-    observedAt: item.observedAt || null,
-    fetchedAt: item.fetchedAt || record.completedAt || null,
-    requiredFor: Array.isArray(item.requiredFor) ? item.requiredFor : [],
-    entityRefs: collectEvidenceEntityRefs(item.data),
-  }));
+  return evidence.map(item => {
+    const entityDetails = collectEvidenceEntityDetails(item.data);
+    return {
+      callId: record.callIdentity,
+      toolName: record.toolName || toolCall.name,
+      toolStatus: record.status,
+      status: item.status || record.status,
+      reason: item.reason || record.safeError || 'NON_READY_TOOL_RESULT',
+      source: item.source || 'UNKNOWN_SOURCE',
+      observedAt: item.observedAt || null,
+      fetchedAt: item.fetchedAt || record.completedAt || null,
+      requiredFor: Array.isArray(item.requiredFor) ? item.requiredFor : [],
+      entityRefs: entityDetails.refs,
+      entityLabels: entityDetails.labels,
+    };
+  });
 });
 
 const formatEvidenceIssues = issues => {
-  if (issues.length === 0) return '';
-  const rows = issues.map(issue => {
+  const consolidatedIssues = aggregateEvidenceIssues(issues);
+  if (consolidatedIssues.length === 0) return '';
+  const rows = consolidatedIssues.map(issue => {
     const time = issue.observedAt || issue.fetchedAt || '未知时间';
     return `- \`${issue.toolName}\` · ${issue.status} · ${issue.reason} · ${issue.source} · ${time} · call=${issue.callId}`;
   });
+  const rowsWithEntities = rows.map((row, index) => {
+    const issue = consolidatedIssues[index];
+    const entityRefs = issue.entityRefs || [];
+    const entityLabels = issue.entityLabels || [];
+    const displayedEntities = [
+      ...entityLabels,
+      ...entityRefs.filter(ref => !entityLabels.some(label => label.endsWith(`(${ref})`))),
+    ];
+    return displayedEntities.length > 0
+      ? `${row} · 影响 ${entityRefs.length || displayedEntities.length} 个实体（${displayedEntities.join('、')}）`
+      : row;
+  });
   return [
-    `### ⚠️ 证据缺口（${issues.length}）`,
+    `### ⚠️ 证据缺口（${consolidatedIssues.length}）`,
     '以下工具未达到 READY；相关结论已降级，详情默认折叠显示：',
-    ...rows,
+    ...rowsWithEntities,
   ].join('\n');
 };
 
@@ -585,14 +655,16 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     accumulatedContent = '【EMPTY_RESPONSE】Provider 未返回正文、推理或工具调用。';
   }
 
+  const consolidatedEvidenceIssues = aggregateEvidenceIssues(evidenceIssues);
+
   if (['TOOL_ERROR', 'EVIDENCE_INCOMPLETE'].includes(terminationReason)) {
     accumulatedContent = [
       accumulatedContent.trim(),
       `${terminationReason}: dependent evidence is not READY; original content remains visible and affected claims/actions are audited separately.`,
-      formatEvidenceIssues(evidenceIssues),
+      formatEvidenceIssues(consolidatedEvidenceIssues),
     ].filter(Boolean).join('\n\n');
-  } else if (evidenceIssues.length > 0) {
-    accumulatedContent = [accumulatedContent.trim(), formatEvidenceIssues(evidenceIssues)]
+  } else if (consolidatedEvidenceIssues.length > 0) {
+    accumulatedContent = [accumulatedContent.trim(), formatEvidenceIssues(consolidatedEvidenceIssues)]
       .filter(Boolean)
       .join('\n\n');
   }
@@ -602,7 +674,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     reason: terminationReason,
     round: roundNum,
     maxRounds: maxLoops,
-    evidenceIssues,
+    evidenceIssues: consolidatedEvidenceIssues,
   });
 
   const safePendingActions = resolvePendingActions(
@@ -639,7 +711,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     reasoning: accumulatedReasoning,
     pendingActions: safePendingActions,
     answerContract,
-    evidenceIssues,
+    evidenceIssues: consolidatedEvidenceIssues,
     roundNum,
     terminationReason,
     request,

@@ -105,6 +105,31 @@ describe('provider answer-contract adapter boundary', () => {
     });
   });
 
+  it('recovers a bounded contract whose content contains raw JSON control characters', () => {
+    const adapter = new OpenAIAdapter('deepseek');
+    const raw = ['{"content":"## 结论', '市场处于震荡。","claims":[],"proposedActions":[]}'].join('\n');
+    const data = openAiData(raw);
+
+    expect(adapter.parseText(data)).toBe('## 结论\n市场处于震荡。');
+    expect(adapter.parseText(data)).not.toMatch(/^\s*\{\s*"content"/);
+    expect(adapter.parseAnswerContract(data)).toMatchObject({
+      content: '## 结论\n市场处于震荡。',
+      claims: [],
+      proposedActions: [],
+    });
+  });
+
+  it('does not repair controls outside strings or admit actions from an untrusted payload', () => {
+    const adapter = new OpenAIAdapter('deepseek');
+    const raw = `{"content":"正文","claims":[]${String.fromCharCode(1)},"proposedActions":[{"type":"LEDGER","sourceClaimIds":["claim-1"]}]}`;
+    const parsed = adapter.parseAnswerContract(openAiData(raw));
+
+    expect(adapter.parseText(openAiData(raw))).toBe(raw);
+    expect(parsed.content).toBe(raw);
+    expect(parsed.proposedActions).toEqual([]);
+    expect(parsed.evidenceStatus).toBe('UNSUPPORTED');
+  });
+
   it.each([
     ['openai', new OpenAIAdapter('openai'), openAiData],
     ['gemini', new GeminiAdapter(), geminiData],

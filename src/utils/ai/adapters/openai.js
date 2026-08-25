@@ -25,13 +25,62 @@ const textFromContent = content => {
     .map(part => part.text).join('\n');
 };
 
+const MAX_CONTRACT_REPAIR_LENGTH = 256 * 1024;
+
+const escapeRawJsonControlsInStrings = text => {
+  if (text.length > MAX_CONTRACT_REPAIR_LENGTH) return null;
+
+  let inString = false;
+  let escaped = false;
+  let repaired = '';
+  for (const char of text) {
+    if (!inString) {
+      repaired += char;
+      if (char === '"') inString = true;
+      continue;
+    }
+    if (escaped) {
+      repaired += char;
+      escaped = false;
+      continue;
+    }
+    if (char === '\\') {
+      repaired += char;
+      escaped = true;
+      continue;
+    }
+    if (char === '"') {
+      repaired += char;
+      inString = false;
+      continue;
+    }
+    const code = char.charCodeAt(0);
+    if (code <= 0x1f) {
+      if (char === '\n') repaired += '\\n';
+      else if (char === '\r') repaired += '\\r';
+      else if (char === '\t') repaired += '\\t';
+      else repaired += `\\u${code.toString(16).padStart(4, '0')}`;
+      continue;
+    }
+    repaired += char;
+  }
+  return repaired;
+};
+
 const parseContractText = text => {
   if (!text || typeof text !== 'string') return null;
   try {
     const parsed = JSON.parse(text);
     return isContractPayload(parsed) ? parsed : null;
   } catch {
-    return null;
+    const repairedText = escapeRawJsonControlsInStrings(text);
+    if (!repairedText) return null;
+    try {
+      const parsed = JSON.parse(repairedText);
+      return isContractPayload(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
   }
 };
 

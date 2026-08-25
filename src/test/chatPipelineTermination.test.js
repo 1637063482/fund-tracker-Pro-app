@@ -91,6 +91,62 @@ describe('chat pipeline termination', () => {
     expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'NORMAL_COMPLETION' });
   });
 
+  it('aggregates equivalent non-ready evidence and retains distinct reasons', async () => {
+    const adapter = createAdapter([toolResponse('valuation-call'), finalResponse('正文继续显示')]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: 'get_index_valuation', args: {} }]
+      : [];
+    const entityRefs = ['000001', '399001', '399006', '000300'];
+    const entityNames = ['上证指数', '深证成指', '创业板指', '沪深300'];
+    const ctx = createCtx(2);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      channel.record(calls[0].id, 'valuation unavailable', [], calls[0].function.name, {
+        evidence: [
+          ...entityRefs.map((fundCode, index) => createStructuredEvidence({
+            status: 'DEGRADED',
+            source: 'valuation source',
+            provenance: 'TEST',
+            observedAt: '2026-08-25T07:00:00.000Z',
+            fetchedAt: '2026-08-25T07:00:00.000Z',
+            rawOrDerived: 'RAW',
+            reason: 'MISSING_VALUATION_OBSERVED_AT',
+            data: { fundCode, name: entityNames[index] },
+            evidenceType: 'TEXT',
+            qualityFlags: ['MISSING_VALUATION_OBSERVED_AT'],
+          })),
+          createStructuredEvidence({
+            status: 'DEGRADED',
+            source: 'valuation source',
+            provenance: 'TEST',
+            observedAt: '2026-08-25T07:00:00.000Z',
+            fetchedAt: '2026-08-25T07:00:00.000Z',
+            rawOrDerived: 'RAW',
+            reason: 'PARTIAL_INDICATOR_WINDOWS',
+            data: { fundCode: '000001' },
+            evidenceType: 'TEXT',
+            qualityFlags: ['PARTIAL_INDICATOR_WINDOWS'],
+          }),
+        ],
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.text).toContain('正文继续显示');
+    expect(result.evidenceIssues).toHaveLength(2);
+    expect(result.evidenceIssues).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        callId: 'valuation-call',
+        reason: 'MISSING_VALUATION_OBSERVED_AT',
+        entityRefs: expect.arrayContaining(entityRefs),
+      }),
+      expect.objectContaining({ reason: 'PARTIAL_INDICATOR_WINDOWS' }),
+    ]));
+    expect(result.text).toContain('影响 4 个实体');
+    expect(result.text).toContain(entityNames.map((name, index) => `${name} (${entityRefs[index]})`).join('、'));
+    expect(result.text.match(/MISSING_VALUATION_OBSERVED_AT/g)).toHaveLength(1);
+  });
+
   it('emits metadata-only telemetry at the tool-result boundary without passing args or output text', async () => {
     const adapter = createAdapter([toolResponse('call-telemetry'), finalResponse('done')]);
     const telemetryWriter = vi.fn().mockResolvedValue({ persisted: true });
