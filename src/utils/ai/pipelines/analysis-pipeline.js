@@ -10,7 +10,6 @@ export async function runAnalysisPipeline(adapter, ctx) {
     const data = await adapter.executeOnce(request, { signal: ctx.signal });
     stage = 'parse';
     const text = adapter.parseText(data);
-    const reasoning = adapter.parseReasoning(data);
 
     if (!text) {
       throw createAIRequestError({
@@ -22,10 +21,6 @@ export async function runAnalysisPipeline(adapter, ctx) {
       });
     }
 
-    if (reasoning) {
-      const thinkProcess = reasoning.replace(/\n/g, '<br/>');
-      return `### 🧠 AI 深度思考过程\n<div class="text-slate-400 dark:text-slate-500 text-xs opacity-90 border-l-4 border-slate-300 dark:border-slate-600 pl-3 py-2 mb-4 bg-slate-50 dark:bg-slate-900/50 rounded-r-lg">${thinkProcess}</div>\n\n` + text;
-    }
     return text;
   } catch (error) {
     if (error instanceof AIRequestError) throw error;

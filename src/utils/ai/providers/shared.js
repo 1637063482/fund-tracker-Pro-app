@@ -133,12 +133,7 @@ export const executeAIRequest = async (settings, provider, apiKey, modelName, pr
         throw new Error(`API 返回空数据: ${JSON.stringify(data)}`);
       }
       const msg = data.choices[0].message;
-      let finalContent = msg.content || '';
-      if (msg.reasoning_content) {
-        const thinkProcess = msg.reasoning_content.replace(/\n/g, '<br/>');
-        finalContent = `### 🧠 AI 深度思考过程\n<div class="text-slate-400 dark:text-slate-500 text-xs opacity-90 border-l-4 border-slate-300 dark:border-slate-600 pl-3 py-2 mb-4 bg-slate-50 dark:bg-slate-900/50 rounded-r-lg">${thinkProcess}</div>\n\n` + finalContent;
-      }
-      return finalContent;
+      return msg.content || '';
     }
   } catch (error) {
     console.error("AI API Error:", error);

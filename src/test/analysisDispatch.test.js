@@ -1,6 +1,7 @@
 // 单次分析 dispatch 回归测试
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { orchestratorChat } from '../utils/ai/orchestrator';
+import { executeAIRequest } from '../utils/ai/providers/shared';
 
 vi.mock('../config/featureFlags', () => ({
   ENABLE_AI_ANALYSIS_REGENERATION: true,
@@ -155,9 +156,10 @@ describe('analysis single-shot dispatch', () => {
     expect(JSON.parse(fetchSpy.mock.calls[0][1].body).tools).toEqual([]);
   });
 
-  it('returns parsed reasoning together with provider text', async () => {
+  it('drops provider reasoning from the legacy single-shot answer while preserving visible text', async () => {
+    const reasoning = '<img src=x onerror=alert(1)>\n<script>alert("x")</script>\nline two';
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({
-      choices: [{ message: { reasoning_content: 'reasoning response', content: 'final response' } }],
+      choices: [{ message: { reasoning_content: reasoning, content: 'final response' } }],
     })));
 
     const result = await runAnalysis({
@@ -166,8 +168,13 @@ describe('analysis single-shot dispatch', () => {
       deepseekModel: 'deep-test',
     });
 
-    expect(result).toContain('reasoning response');
-    expect(result).toContain('final response');
+    expect(result).toBe('final response');
+    expect(result).not.toContain(reasoning);
+    expect(result).not.toContain('<img');
+    expect(result).not.toContain('<script>');
+    expect(result).not.toContain('<div>');
+    expect(result).not.toContain('<br/>');
+    expect(result).not.toContain('### 🧠');
   });
 
   it('normalizes provider API errors without exposing an API key', async () => {
@@ -246,5 +253,36 @@ describe('analysis single-shot dispatch', () => {
       openaiModel: 'gpt-test',
     }, { signal: new AbortController().signal }).catch(value => value);
     expect(cancelledError).toMatchObject({ provider: 'openai', stage: 'execute', code: 'AI_REQUEST_CANCELLED' });
+  });
+});
+
+describe('legacy shared single-shot helper', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('returns only provider content when reasoning_content contains markup or newlines', async () => {
+    const reasoning = '<img src=x onerror=alert(1)>\n<script>alert("x")</script>\nline two';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({
+      choices: [{ message: { reasoning_content: reasoning, content: 'shared visible answer' } }],
+    })));
+
+    const result = await executeAIRequest(
+      { reasoningEffort: 'high', maxOutputTokens: 256 },
+      'deepseek',
+      'deep-key',
+      'deep-model',
+      'prompt',
+      0.2,
+      0.3,
+    );
+
+    expect(result).toBe('shared visible answer');
+    expect(result).not.toContain(reasoning);
+    expect(result).not.toContain('<img');
+    expect(result).not.toContain('<script>');
+    expect(result).not.toContain('<div>');
+    expect(result).not.toContain('<br/>');
+    expect(result).not.toContain('### 🧠');
   });
 });

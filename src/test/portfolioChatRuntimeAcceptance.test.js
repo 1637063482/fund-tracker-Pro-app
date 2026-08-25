@@ -305,13 +305,14 @@ describe('PortfolioChat runtime acceptance', () => {
 
   it('returns reasoning separately from the persisted answer content', async () => {
     const runtimeDeps = createRuntimeDeps();
+    const reasoning = '<img src=x onerror=alert(1)>\n<script>alert("x")</script>\nPRIVATE_REASONING_FROM_PROVIDER';
     vi.stubGlobal('fetch', vi.fn(async (url) => {
       if (String(url).includes('/chat/completions')) {
         return providerResponse({
           choices: [{ message: {
             role: 'assistant',
             content: 'Public answer from provider',
-            reasoning_content: 'PRIVATE_REASONING_FROM_PROVIDER',
+            reasoning_content: reasoning,
           } }],
         });
       }
@@ -336,10 +337,15 @@ describe('PortfolioChat runtime acceptance', () => {
       type: 'ANSWER',
       text: 'Public answer from provider',
       content: 'Public answer from provider',
-      reasoning: 'PRIVATE_REASONING_FROM_PROVIDER',
+      reasoning,
     });
-    expect(result.text).not.toContain('PRIVATE_REASONING_FROM_PROVIDER');
-    expect(result.text).not.toContain('<div');
+    expect(result.text).not.toContain(reasoning);
+    expect(result.content).not.toContain(reasoning);
+    expect(result.text).not.toContain('<img');
+    expect(result.text).not.toContain('<script>');
+    expect(result.text).not.toContain('<div>');
+    expect(result.text).not.toContain('<br/>');
+    expect(result.text).not.toContain('### 🧠');
   });
 
   it('returns an ANSWER envelope when a provider contract has no claims or actions', async () => {
