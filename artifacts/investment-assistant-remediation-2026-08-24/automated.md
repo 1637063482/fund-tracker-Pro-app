@@ -88,3 +88,67 @@ rtk rg -n "f136|f137|f138|f139|f140|northbound|北向|MAIN_FUND_FLOW|sanitizeDep
 - Task 7.4：`FAIL_FINDINGS`（`P7A-SEM-001`、`P7A-SEM-002`）。
 - Task 7.5–7.8：`NOT_RUN / BLOCKED_EXTERNAL_ACCEPTANCE`，详见同目录 browser/providers/firestore/worker-proxy。
 - deployment：`NOT_DEPLOYED`。
+
+---
+
+## Part 7A rerun（2026-08-25，candidate 7d905d30）
+
+状态：`AUTOMATED_ACCEPTED`（仅本轮自动化/静态门；Part 7 总体仍 `IN_PROGRESS`）。
+
+本节追加记录候选业务代码 `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee` 的自动化复核；上方首次针对 `640b0a887d7cc07a9ea5b560fb194d54c5d7d46d` 的 `FAIL_FINDINGS` 历史记录原样保留，不覆盖、不伪装。本轮只执行自动化和静态语义门；没有浏览器登录、真实 Provider、Firestore 写入、Worker/代理部署或推送。
+
+### 基线与纠正提交
+
+- branch：`feat/llm-data-audit-remediation`；candidate/testedCodeHead：`7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`。
+- `git merge-base main HEAD`：`d321069f120c320bdef7c41acc45d5513b2b74e7`；冻结前工作树、暂存区、tracked diff 和 untracked paths 均为空；本轮未修改业务代码。
+- 纠正提交：`ce10673ea4f7daa22cbc5ea8574cfe2dcecca4cb`（App 当前归档 Northbound 残留改为 `mainFundFlow`，受控 fallback）；`7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`（移除 legacy reasoning HTML 回灌）。
+- 受保护备份只读取元数据并计算 SHA-256：`.local-backups/fundtracker-draft-backup-2026-08-18.json`，长度 `5,875,641` bytes，SHA-256 `6EA12005DC4E7261940251804A5FC4C28BBC24774E33D5BD0D3AC641E9D8BD4A`；未读取/解析业务内容，未复制、未作 fixture、未暂存、未修改。
+
+### 自动化结果
+
+| 命令 | 结果 |
+|---|---|
+| `rtk npx vitest run ...16 targeted files... --no-file-parallelism --maxWorkers=1` | exit `0`；`16 files passed`；`200 passed`；`0 failed`；`0 skipped`；duration `51.06s`。覆盖 wealth goal、MAIN_FUND_FLOW、answer/reasoning/action/evidence、Archive V2、recovery/telemetry、PortfolioChat，以及 `appArchiveSemantics`、`analysisDispatch`。 |
+| `rtk npx vitest run src/test --no-file-parallelism --maxWorkers=1` | exit `0`；`116 files passed`；`836 passed`；`1 skipped`；`0 failed`（共 `837` tests）；duration `377.30s`。仅有既有 jsdom `Window.scrollTo()` 提示，未出现 EBADF。 |
+| `rtk npm run build` | exit `0`；Vite `8.0.0`；`1878 modules transformed`；应用构建成功。 |
+| `rtk npm run build:worker` | exit `0`；`4 modules transformed`；`.worker-build/worker.js` `87.00 kB`（gzip `26.04 kB`）；只证明本地可构建。 |
+| `rtk npm run lint:llm:regression` | exit `0`；baseline `d321069f...`；`files=4`、既有 `errors=6`、`warnings=0`、`newFiles=15`。 |
+| `rtk npm run lint:llm:diff` | exit `0`；`changedFiles=45`；`addedLineErrors=0`。 |
+| `rtk git diff --check` | exit `0`。 |
+
+完整 lint 分层：
+
+- `rtk npm run lint` exit `1`，`477 errors / 7 warnings = 484 problems`；本轮生成的 `.worker-build/worker.js` 贡献 `12` 个生成文件错误。
+- 已先确认 `.worker-build` 的解析绝对路径为仓库内 `C:\Users\王豪6207.KEYLIGHTS\fund-tracker-pro\.worker-build` 且由本轮 `build:worker` 生成；`rtk npx eslint . --ignore-pattern .worker-build` exit `1`，`465 errors / 7 warnings = 472 problems / 33 files`，与既有基线一致。
+- 随后只删除该明确仓库内生成目录，未使用 broad recursive target；删除后 `Test-Path .worker-build = False`。业务源码未修改，LLM changed-line gate 新增行错误为 `0`。
+
+### 语义扫描与逐项 gate
+
+扫描命令：
+
+```powershell
+rtk rg -n -e "f136|f137|f138|f139|f140|northbound|北向|MAIN_FUND_FLOW|sanitizeDependentUnsafeConclusions|reasoning|MISSING_HISTORY_CONTRACT" src docs scripts
+```
+
+结果：exit `0`；`418 matches in 70 files`。各项均已定位并分类如下：
+
+| 语义门 | 结果 | 定位与结论 |
+|---|---|---|
+| 当前 production archive 不再用 northbound | `PASS` | `src/App.jsx` 当前 profile 为 `mainFundFlow`、东方财富口径、非关键；当前 record kind 为 `archive-main-fund-flow`；fallback 使用受控 `ARCHIVE_SNAPSHOT_FETCH_FAILED`，不持久化 raw `error.message`；`src/test/appArchiveSemantics.test.js` 通过。 |
+| reasoning 与正文/action/evidence 边界 | `PASS` | `analysis-pipeline.js` 与 `providers/shared.js` 不再把 reasoning 拼入 content/answer HTML；主聊天保持独立 reasoning 折叠/持久化；`analysisDispatch`、PortfolioChat runtime/reasoning/action/evidence、render/history tests 通过。 |
+| 证据不足的 claim/action 精确降级 | `PASS` | `chat-pipeline.js` 按 required/optional evidence 分层；memo/todo/market-review 可在可选缺证据下生成 degraded/observe-only 结果，真实写动作仍需门禁；recovery/telemetry/action-cancellation/answer-contract tests 通过。 |
+| MAIN_FUND_FLOW 与 legacy Northbound 隔离 | `PASS` | current `MAIN_FUND_FLOW` 仅主力资金流方向上下文；legacy f136–f140/Northbound 由 Archive V2 只读适配标记 semantic invalid，不回灌 current flow。 |
+| Q44 `NORTHBOUND_DAILY_TURNOVER` | `PASS` | 仅为 SSE/SZSE 互联互通成交活跃度背景（成交总额/笔数）；不表达北向净流、不与 `MAIN_FUND_FLOW` 合并、不作为交易许可；`northboundDailyTurnover`/market snapshot tests 通过。 |
+| market-snapshot 退役 Northbound MISSING slot | `PASS` | `market-snapshot.js` 显式 `MISSING`/`NORTHBOUND_SEMANTIC_MISMATCH` 兼容槽；当前 readiness 只接受 market dataset，action gate 按当前证据引用，不升级 READY、不产生 action、不污染 `MAIN_FUND_FLOW`。 |
+
+文档、测试、研究脚本和 legacy-only 适配命中均属于已分类的历史/兼容语义，不构成当前生产失败；首次 `P7A-SEM-001`、`P7A-SEM-002` 的失败记录仍保留在本文件上方及 manifest `previousAudit`。
+
+### Part 7A rerun 门结果
+
+- Task 7.1：`PASS`；candidate SHA、branch、merge-base、clean freeze 和受保护备份元数据/hash 均记录。
+- Task 7.2：`PASS`；定向 `16 files / 200 passed / 0 failed / 0 skipped`。
+- Task 7.3：自动化 tests/build/Worker build/LLM regression/diff/diff-check `PASS`；完整 lint 为既有 baseline 阻塞，准确记录为 `PASS_WITH_EXISTING_FULL_LINT_BASELINE`，不写成完整 lint PASS。
+- Task 7.4：`PASS`；六项语义门逐项通过。
+- Task 7.5 browser：`NOT_RUN`。
+- Task 7.6 providers、Task 7.7 Firestore/Rules、Task 7.8 Worker/proxy：`BLOCKED_EXTERNAL_ACCEPTANCE`；没有用自动化替代 live 验收。
+- deployment：`NOT_DEPLOYED`；Part 7 总体仍 `IN_PROGRESS`，不得标记 `LOCAL_BROWSER_ACCEPTED`、`EXTERNAL_ACCEPTED`、`READY_FOR_DEPLOY` 或 `DEPLOYED`。

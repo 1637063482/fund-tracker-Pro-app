@@ -236,3 +236,13 @@ DEPLOYED                 实际部署 SHA 和路由已确认
 - Task 7.4：`FAIL_FINDINGS`；`413 matches in 71 files` 中发现 `src/App.jsx` 退役 Northbound profile/回退仍为当前关键路径，以及 analysis pipeline/shared helper 的 reasoning HTML 回灌。未修改业务代码，详见脱敏 artifact `automated.md`。
 - Task 7.5–7.8：`NOT_RUN / BLOCKED_EXTERNAL_ACCEPTANCE`；browser、真实四 Provider、Firestore/Rules、Worker/代理生产验收均不得以本地自动化替代。
 - deployment：`NOT_DEPLOYED`；Part 7 仍为 `IN_PROGRESS`，不得标记 `AUTOMATED_ACCEPTED`、`LOCAL_BROWSER_ACCEPTED`、`EXTERNAL_ACCEPTED`、`READY_FOR_DEPLOY` 或 `DEPLOYED`。
+
+## 10. Part 7A rerun（2026-08-25，candidate 7d905d30）
+
+本节追加记录候选业务代码 `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee` 的自动化复核；首次针对 `640b0a887d7cc07a9ea5b560fb194d54c5d7d46d` 的 `FAIL_FINDINGS` 历史记录保留，不覆盖。纠正提交为 `ce10673ea4f7daa22cbc5ea8574cfe2dcecca4cb`（归档当前 Northbound 残留改为 `mainFundFlow` 和受控 fallback）及 `7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`（移除 legacy reasoning HTML 回灌）。
+
+- 定向串行验收：`16 files / 200 passed / 0 failed / 0 skipped`。
+- 全量串行 Vitest：`116 files / 836 passed / 1 skipped / 0 failed`；应用构建、Worker 构建、LLM regression/diff 和 diff check 通过。
+- 完整 lint：`477 errors / 7 warnings`；排除本轮生成 `.worker-build` 后 `465 errors / 7 warnings`，属于既有基线；生成目录已安全删除。
+- 语义门：`PASS`。当前 production archive 使用 `mainFundFlow`/`archive-main-fund-flow`；reasoning 与正文分离；证据缺口按 claim/action 降级；MAIN_FUND_FLOW、legacy Northbound 和独立 `NORTHBOUND_DAILY_TURNOVER` 语义保持隔离；market-snapshot 退役 Northbound MISSING 槽不进入当前 READY/action gate。
+- 本轮最高自动化分类为 `AUTOMATED_ACCEPTED`；浏览器、真实 Provider、Firestore/Rules、Worker/代理仍 `NOT_RUN`/`BLOCKED_EXTERNAL_ACCEPTANCE`，deployment=`NOT_DEPLOYED`。

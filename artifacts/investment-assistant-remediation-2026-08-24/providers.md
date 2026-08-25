@@ -2,7 +2,7 @@
 
 状态：`BLOCKED_EXTERNAL_ACCEPTANCE`
 
-- candidate/testedCodeHead：`640b0a887d7cc07a9ea5b560fb194d54c5d7d46d`
+- candidate/testedCodeHead：`7d905d30bc714aab6f7076bfb9b1a9cac93e1fee`
 - 未使用任何 API key、密码、真实账号或真实 Provider 请求；未记录模型名、请求耗时、raw response、tool payload 或 reasoning 内容。
 
 | Provider 配置 | 本轮状态 | 说明 |
