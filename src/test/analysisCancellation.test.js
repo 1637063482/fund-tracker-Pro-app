@@ -83,6 +83,21 @@ describe('analysis market prefetch cancellation', () => {
       status: 'MISSING',
       values: { historyContractStatus: 'MISSING_HISTORY_CONTRACT', vr: null },
     });
+    expect(Object.keys(result.datasets)).toEqual(['market', 'turnover', 'mainFundFlow', 'macro', 'sectorFlow']);
+    expect(result.datasets).not.toHaveProperty('northbound');
+    expect(result.datasets).not.toHaveProperty('northboundDailyTurnover');
+    expect(result.evidence.some(item => item.data?.dataset === 'northbound')).toBe(false);
+    expect(result.evidence.some(item => item.data?.dataset === 'northboundDailyTurnover')).toBe(false);
+    expect(result.datasets.mainFundFlow.values).toMatchObject({
+      mainInflow: null,
+      mainOutflow: null,
+      mainNetInflow: null,
+      superLargeInflow: null,
+      superLargeOutflow: null,
+      superLargeNetInflow: null,
+      amountUnit: 'EASTMONEY_RAW_UNVERIFIED',
+      amountContextUsable: false,
+    });
     expect(result.status).toBe('DEGRADED');
     expect(firestoreSpies.getDocsFromCache).not.toHaveBeenCalled();
     expect(firestoreSpies.getDocs).not.toHaveBeenCalled();

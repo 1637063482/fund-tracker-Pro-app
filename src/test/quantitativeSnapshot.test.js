@@ -17,14 +17,24 @@ import { createMainFundFlowDataset } from '../utils/ai/main-fund-flow';
 import { HANDLER_MAP } from '../utils/ai/tools/handlers';
 
 describe('quantitative market snapshot', () => {
-  it('excludes main fund flow from scores and trade permission', () => {
-    const dataset = createMainFundFlowDataset({ data: { f137: 2, f140: -1 } }, 'proxy-a', '2026-08-20T08:00:00.000Z');
+  it('keeps six raw main-flow amounts available for bounded context but excludes scores and actions', () => {
+    const dataset = createMainFundFlowDataset({ data: {
+      f135: 150, f136: 100, f137: 2, f138: 60, f139: 40, f140: -1,
+    } }, 'proxy-a', '2026-08-20T08:00:00.000Z');
     expect(dataset).toMatchObject({
-      domain: 'MAIN_FUND_FLOW', amountsUsable: false, scoreUsable: false, actionUsable: false,
+      domain: 'MAIN_FUND_FLOW', amountUnit: 'EASTMONEY_RAW_UNVERIFIED', amountContextUsable: true,
+      scoreUsable: false, actionUsable: false,
     });
     const output = formatQuantitativeSnapshot({ datasets: { mainFundFlow: dataset } });
     expect(output).toContain('mainFundFlow: DEGRADED_CONTEXT_ONLY');
     expect(output).toContain('MAIN_FUND_FLOW_LIMITED_CONTEXT_ONLY');
+    expect(output).toContain('mainInflow=150');
+    expect(output).toContain('mainOutflow=100');
+    expect(output).toContain('mainNetInflow=2');
+    expect(output).toContain('superLargeInflow=60');
+    expect(output).toContain('superLargeOutflow=40');
+    expect(output).toContain('superLargeNetInflow=-1');
+    expect(output).toContain('MAIN_FUND_FLOW_CONTEXT_ONLY');
     expect(output).not.toMatch(/mainNetAmount|superLargeNetAmount/);
   });
 
@@ -94,7 +104,9 @@ describe('quantitative market snapshot', () => {
           source: 'Tencent',
           values: { todayTurnoverYi: 1200, average5TurnoverYi: 1000, vr: 1.2 },
         }),
-        northbound: createDatasetStatus('MISSING', { reason: 'browser CORS or anti-bot rejection' }),
+        mainFundFlow: createMainFundFlowDataset({ data: {
+          f135: 150, f136: 100, f137: 2, f138: 60, f139: 40, f140: -1,
+        } }, 'proxy-a', '2026-08-03T15:00:03+08:00'),
         macro: createDatasetStatus('DEGRADED', { reason: 'M2 and social financing unavailable' }),
       },
     };
@@ -102,8 +114,9 @@ describe('quantitative market snapshot', () => {
     const output = formatQuantitativeSnapshot(snapshot);
 
     expect(output).toContain('quantitative_snapshot.v1');
-    expect(output).toContain('northbound: MISSING');
-    expect(output).toContain('browser CORS or anti-bot rejection');
+    expect(output).toContain('mainFundFlow: DEGRADED_CONTEXT_ONLY');
+    expect(output).toContain('MAIN_FUND_FLOW_CONTEXT_ONLY');
+    expect(output).not.toContain('northbound:');
     expect(output).toContain('macro: DEGRADED');
     expect(output).toContain('M2 and social financing unavailable');
     expect(output).toContain('【程序预计算】turnover');
@@ -187,7 +200,9 @@ describe('quantitative market snapshot', () => {
   it('labels every quantitative domain when the user disables the radar', () => {
     const snapshot = createDisabledQuantitativeSnapshot();
     expect(snapshot.text).toContain('market: DISABLED');
-    expect(snapshot.text).toContain('northbound: DISABLED');
+    expect(snapshot.text).toContain('mainFundFlow: DISABLED');
+    expect(snapshot.text).not.toContain('northbound:');
+    expect(snapshot.text).not.toContain('northboundDailyTurnover:');
     expect(snapshot.text).toContain('sectorFlow: DISABLED');
   });
 

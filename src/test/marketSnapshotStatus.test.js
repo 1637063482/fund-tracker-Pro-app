@@ -548,13 +548,14 @@ describe('market snapshot status and time contracts', () => {
   it('prints missing observation and freshness fields instead of silently omitting them', () => {
     const output = formatQuantitativeSnapshot({
       datasets: {
-        northbound: createDatasetStatus('MISSING', { fetchedAt: '2026-08-13T07:00:00.000Z' }),
+        mainFundFlow: createDatasetStatus('DEGRADED_CONTEXT_ONLY', { fetchedAt: '2026-08-13T07:00:00.000Z' }),
       },
     });
 
     expect(output).toContain('observedAt=MISSING');
     expect(output).toContain('fetchedAt=2026-08-13T07:00:00.000Z');
     expect(output).toContain('staleAfter=MISSING');
+    expect(output).not.toContain('northbound:');
   });
 
   it('labels each macro field with unit, frequency, source, period, and unknown publication time', async () => {

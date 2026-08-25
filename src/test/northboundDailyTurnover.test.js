@@ -2,8 +2,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // ---
-import { buildFullSystemPrompt } from '../utils/ai/prompts/system';
 import { HANDLER_MAP } from '../utils/ai/tools/handlers';
+import { buildFullSystemPrompt } from '../utils/ai/prompts/system';
 import { fetchOvernightMarketEvidence } from '../utils/ai/orchestrator';
 import {
   SSE_NORTHBOUND_DAILY_URL,
@@ -172,17 +172,17 @@ describe('NORTHBOUND_DAILY_TURNOVER official evidence', () => {
     expect(fetchImpl.mock.calls.every(([url]) => !String(url).startsWith(SZSE_NORTHBOUND_DAILY_URL))).toBe(true);
   });
 
-  it('labels the handler handoff and system prompt as activity-only, not net flow or permission evidence', () => {
-    expect(buildFullSystemPrompt()).toContain('NORTHBOUND_DAILY_TURNOVER');
-    expect(buildFullSystemPrompt()).toContain('不得产生净流入方向');
-    const source = HANDLER_MAP.get('get_cross_asset_data').toString();
-    expect(source).toContain('NORTHBOUND_DAILY_TURNOVER');
-    expect(source).toContain('活动度背景');
-    expect(buildFullSystemPrompt()).toContain('只表达成交总额与成交笔数');
-    expect(buildFullSystemPrompt()).not.toContain('MAIN_FUND_FLOW 可以替代');
+  it('removes Northbound activity from the current prompt and keeps main-flow context bounded', () => {
+    const prompt = buildFullSystemPrompt();
+    expect(prompt).not.toContain('NORTHBOUND_DAILY_TURNOVER');
+    expect(prompt).toContain('MAIN_FUND_FLOW');
+    expect(prompt).toContain('EASTMONEY_RAW_UNVERIFIED');
+    expect(prompt).toContain('不可用于评分');
+    expect(prompt).toContain('不可用于交易动作');
+    expect(HANDLER_MAP.get('get_cross_asset_data').toString()).not.toContain('NORTHBOUND_DAILY_TURNOVER');
   });
 
-  it('injects official Northbound activity evidence into the ordinary overnight radar', async () => {
+  it('does not fetch or inject official Northbound activity into the ordinary overnight radar', async () => {
     const quoteFields = Array(33).fill('');
     quoteFields[1] = 'NASDAQ';
     quoteFields[2] = 'IXIC';
@@ -224,11 +224,9 @@ describe('NORTHBOUND_DAILY_TURNOVER official evidence', () => {
       new Date('2026-08-20T08:00:00.000Z'),
     );
 
-    expect(result.evidence).toEqual(expect.arrayContaining([
-      expect.objectContaining({ data: expect.objectContaining({ metric: 'NORTHBOUND_DAILY_TURNOVER' }) }),
-    ]));
-    expect(result.evidence.find(item => item.data?.metric === 'NORTHBOUND_DAILY_TURNOVER')).toMatchObject({
-      status: 'DEGRADED', observedAt: null, data: { licenseReview: 'PENDING' },
-    });
+    expect(result.evidence.some(item => item.data?.metric === 'NORTHBOUND_DAILY_TURNOVER')).toBe(false);
+    expect(result.evidence.some(item => item.data?.dataset === 'northbound')).toBe(false);
+    expect(fetchImpl.mock.calls.every(([url]) => !decodeURIComponent(String(url)).includes('query.sse.com.cn'))).toBe(true);
+    expect(fetchImpl.mock.calls.every(([url]) => !decodeURIComponent(String(url)).includes('www.szse.cn'))).toBe(true);
   });
 });

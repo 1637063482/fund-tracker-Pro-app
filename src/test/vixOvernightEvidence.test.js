@@ -127,14 +127,6 @@ describe('Cboe VIX daily-close overnight evidence', () => {
   });
 
   it('keeps existing US index evidence and rotates the Cboe request through the next proxy', async () => {
-    const northboundSse = '?({"result":[{"TOTAL_VOLUME":"689.38","TOTAL_AMOUNT":"1,551.63","TRADE_DATE":"2026-08-13"}]})';
-    const northboundSzse = [{
-      metadata: { catalogid: 'SGT_SGTJYRB', subname: '2026-08-13', tabkey: 'tab1' },
-      data: [
-        { label: '当日交易总额（亿元人民币）', total: '1,733.02' },
-        { label: '当日交易总笔数（万笔）', total: '785.61' },
-      ],
-    }];
     const fetchImpl = vi.fn(async url => {
       const rawUrl = String(url);
       const decodedUrl = decodeURIComponent(rawUrl);
@@ -143,16 +135,6 @@ describe('Cboe VIX daily-close overnight evidence', () => {
       if (decodedUrl.includes('cdn.cboe.com')) {
         return throughFallback
           ? { ok: true, text: async () => JSON.stringify({ contents: VALID_CSV }) }
-          : { ok: false, status: 502 };
-      }
-      if (decodedUrl.includes('query.sse.com.cn')) {
-        return throughFallback
-          ? { ok: true, text: async () => JSON.stringify({ contents: northboundSse }) }
-          : { ok: false, status: 502 };
-      }
-      if (decodedUrl.includes('www.szse.cn/api/report/ShowReport/data')) {
-        return throughFallback
-          ? { ok: true, json: async () => ({ contents: JSON.stringify(northboundSzse) }) }
           : { ok: false, status: 502 };
       }
       return { ok: false, status: 404 };
@@ -168,9 +150,11 @@ describe('Cboe VIX daily-close overnight evidence', () => {
     expect(result.lines.some(line => line.includes('NASDAQ'))).toBe(true);
     expect(result.lines.some(line => line.includes('VIX_DAILY_CLOSE'))).toBe(true);
     expect(result.evidence.some(item => item.data?.metric === 'VIX_DAILY_CLOSE')).toBe(true);
-    expect(result.evidence.some(item => item.data?.metric === 'NORTHBOUND_DAILY_TURNOVER')).toBe(true);
-    expect(fetchImpl).toHaveBeenCalledTimes(8);
+    expect(result.evidence.some(item => item.data?.metric === 'NORTHBOUND_DAILY_TURNOVER')).toBe(false);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
     expect(fetchImpl.mock.calls.every(([url]) => !url.startsWith(CBOE_VIX_HISTORY_URL))).toBe(true);
     expect(fetchImpl.mock.calls.some(([url]) => url.includes('allorigins.win'))).toBe(true);
+    expect(fetchImpl.mock.calls.every(([url]) => !decodeURIComponent(String(url)).includes('query.sse.com.cn'))).toBe(true);
+    expect(fetchImpl.mock.calls.every(([url]) => !decodeURIComponent(String(url)).includes('www.szse.cn'))).toBe(true);
   });
 });

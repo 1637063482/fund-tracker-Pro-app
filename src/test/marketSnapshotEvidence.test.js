@@ -9,61 +9,49 @@ import {
 } from '../utils/ai/market-snapshot';
 import { createMainFundFlowDataset } from '../utils/ai/main-fund-flow';
 import { validateEvidenceEnvelope } from '../utils/ai/evidence/normalize';
-import { SSE_NORTHBOUND_DAILY_URL } from '../utils/ai/northbound-evidence';
 
 describe('market snapshot evidence', () => {
-  it('exposes mainFundFlow without populating the northbound dataset', () => {
-    const mainFundFlow = createMainFundFlowDataset({ data: { f137: 1, f140: -1 } }, 'proxy-a', '2026-08-20T08:00:00.000Z');
+  it('exposes six raw mainFundFlow amounts without any Northbound dataset', () => {
+    const mainFundFlow = createMainFundFlowDataset({ data: {
+      f135: 150, f136: 100, f137: 1, f138: 60, f139: 40, f140: -1,
+    } }, 'proxy-a', '2026-08-20T08:00:00.000Z');
     const snapshot = {
       fetchStartedAt: '2026-08-20T08:00:00.000Z',
-      datasets: {
-        mainFundFlow,
-        northbound: createDatasetStatus('MISSING', {
-          source: 'retired Eastmoney field mapping', reason: 'NORTHBOUND_SEMANTIC_MISMATCH',
-        }),
-      },
+      datasets: { mainFundFlow },
     };
 
     const evidence = buildQuantitativeEvidenceEnvelopes(snapshot);
     const flow = evidence.find(item => item.data?.dataset === 'mainFundFlow');
-    const northbound = evidence.find(item => item.data?.dataset === 'northbound');
 
     expect(flow).toMatchObject({
-      status: 'DEGRADED', unit: 'DIRECTION_ONLY', grain: 'main_fund_flow_direction',
-      data: { values: expect.objectContaining({ mainNetDirection: 'INFLOW', superLargeNetDirection: 'OUTFLOW' }) },
+      status: 'DEGRADED', unit: 'EASTMONEY_RAW_UNVERIFIED', grain: 'main_fund_flow_raw_amounts_and_direction',
+      data: { values: expect.objectContaining({
+        mainInflow: 150, mainOutflow: 100, mainNetInflow: 1,
+        superLargeInflow: 60, superLargeOutflow: 40, superLargeNetInflow: -1,
+        mainNetDirection: 'INFLOW', superLargeNetDirection: 'OUTFLOW',
+      }) },
     });
-    expect(flow.data.values).not.toHaveProperty('mainNetAmount');
-    expect(northbound).toMatchObject({ status: 'MISSING', grain: 'northbound_daily_flow' });
+    expect(evidence.some(item => item.data?.dataset === 'northbound')).toBe(false);
+    expect(evidence.some(item => item.data?.dataset === 'northboundDailyTurnover')).toBe(false);
   });
 
-  it('keeps official Northbound turnover as an activity dataset separate from net-flow evidence', () => {
+  it('does not create retired Northbound slots when serializing a current main-flow snapshot', () => {
     const snapshot = {
       fetchStartedAt: '2026-08-20T08:00:00.000Z',
       datasets: {
-        northbound: createDatasetStatus('MISSING', {
-          source: 'Eastmoney', sourceUrl: 'https://push2delay.eastmoney.com/',
-          fetchedAt: '2026-08-20T08:00:00.000Z', reason: 'MISSING_UNVERIFIED_FIELD_SEMANTICS',
-        }),
-        northboundDailyTurnover: createDatasetStatus('DEGRADED', {
-          source: 'SSE/SZSE official daily reports',
-          sourceUrl: SSE_NORTHBOUND_DAILY_URL,
-          fetchedAt: '2026-08-20T08:00:00.000Z', effectiveAvailableAt: '2026-08-20T08:00:00.000Z',
-          staleAfter: '2026-08-21T20:00:00.000Z',
-          values: { metric: 'NORTHBOUND_DAILY_TURNOVER', buyAmount: null, sellAmount: null, netFlow: null },
-        }),
+        mainFundFlow: createMainFundFlowDataset({ data: {
+          f135: 150, f136: 100, f137: 1, f138: 60, f139: 40, f140: -1,
+        } }, 'proxy-a', '2026-08-20T08:00:00.000Z'),
       },
     };
 
-    const activity = buildQuantitativeEvidenceEnvelopes(snapshot)
-      .find(item => item.data?.dataset === 'northboundDailyTurnover');
-    const flow = buildQuantitativeEvidenceEnvelopes(snapshot)
-      .find(item => item.data?.dataset === 'northbound');
-
-    expect(activity).toMatchObject({
-      status: 'DEGRADED', unit: 'CNY_YI_AND_WAN_TRADES', grain: 'northbound_daily_turnover',
-      data: { values: { metric: 'NORTHBOUND_DAILY_TURNOVER', netFlow: null } },
+    const evidence = buildQuantitativeEvidenceEnvelopes(snapshot);
+    expect(evidence).toHaveLength(1);
+    expect(evidence[0]).toMatchObject({
+      status: 'DEGRADED', unit: 'EASTMONEY_RAW_UNVERIFIED',
+      grain: 'main_fund_flow_raw_amounts_and_direction',
     });
-    expect(flow).toMatchObject({ unit: 'CNY_YI', grain: 'northbound_daily_flow', status: 'MISSING' });
+    expect(evidence.some(item => JSON.stringify(item).includes('NORTHBOUND_DAILY_TURNOVER'))).toBe(false);
   });
 
   it('builds and serializes one valid envelope per injected dataset', () => {
@@ -93,10 +81,9 @@ describe('market snapshot evidence', () => {
             }],
           },
         }),
-        northbound: createDatasetStatus('MISSING', {
-          source: 'Eastmoney', sourceUrl: 'https://push2delay.eastmoney.com/',
-          fetchedAt: '2026-08-13T07:00:00.000Z', reason: 'MISSING_UNVERIFIED_FIELD_SEMANTICS',
-        }),
+        mainFundFlow: createMainFundFlowDataset({ data: {
+          f135: 150, f136: 100, f137: 1, f138: 60, f139: 40, f140: -1,
+        } }, 'proxy-a', '2026-08-13T07:00:00.000Z'),
       },
     };
     snapshot.evidence = buildQuantitativeEvidenceEnvelopes(snapshot);
@@ -114,10 +101,10 @@ describe('market snapshot evidence', () => {
       evidenceType: 'NUMERIC', rawOrDerived: 'RAW', grain: 'market_limit_counts', status: 'MISSING',
     });
     expect(snapshot.evidence[3]).toMatchObject({
-      evidenceType: 'NUMERIC', unit: 'CNY_YI', grain: 'northbound_daily_flow',
+      evidenceType: 'NUMERIC', unit: 'EASTMONEY_RAW_UNVERIFIED', grain: 'main_fund_flow_raw_amounts_and_direction',
     });
     expect(text).toContain('STRUCTURED_EVIDENCE_ENVELOPES');
-    expect(text).toContain('MISSING_UNVERIFIED_FIELD_SEMANTICS');
+    expect(text).toContain('EASTMONEY_RAW_UNVERIFIED');
   });
 
   it('keeps each market asset and subdomain status independent from the degraded aggregate', () => {

@@ -151,8 +151,11 @@ describe('evidence provenance', () => {
 
     expect(result.evidence.some(item => item.data?.code === 'IXIC')).toBe(true);
     expect(result.lines.some(line => line.includes('VIX_DAILY_CLOSE'))).toBe(true);
-    expect(result.evidence.some(item => item.data?.metric === 'NORTHBOUND_DAILY_TURNOVER')).toBe(true);
-    expect(fetchImpl).toHaveBeenCalledTimes(9);
+    expect(result.evidence.some(item => item.data?.metric === 'NORTHBOUND_DAILY_TURNOVER')).toBe(false);
+    expect(result.evidence.some(item => item.data?.dataset === 'northbound')).toBe(false);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
     expect(fetchImpl.mock.calls.every(([url]) => !url.startsWith('https://qt.gtimg.cn/'))).toBe(true);
+    expect(fetchImpl.mock.calls.every(([url]) => !decodeURIComponent(String(url)).includes('query.sse.com.cn'))).toBe(true);
+    expect(fetchImpl.mock.calls.every(([url]) => !decodeURIComponent(String(url)).includes('www.szse.cn'))).toBe(true);
   });
 });

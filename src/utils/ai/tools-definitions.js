@@ -558,7 +558,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_archive_market_history",
-      description: "按需读取当前用户的 Archive V2 官方历史记录。仅返回 OFFICIAL_READY、POST_CLOSE、COMPLETE 且在 asOf 前已发布并可用的活动版本；DEGRADED、SUPERSEDED、VOIDED、LEGACY 记录只计入排除摘要，不进入数值结果。MAIN_FUND_FLOW 仅作历史方向上下文，不用于 VR、评分或交易许可。",
+      description: "按需读取当前用户的 Archive V2 官方历史记录。仅返回 OFFICIAL_READY、POST_CLOSE、COMPLETE 且在 asOf 前已发布并可用的活动版本；DEGRADED、SUPERSEDED、VOIDED、LEGACY 记录只计入排除摘要，不进入数值结果。MAIN_FUND_FLOW 可提供 f135、f136、f137、f138、f139、f140 六个东方财富原始金额与两个净流向方向作为上下文；原始单位待核验，仅作带盲区的上下文，不用于 VR、评分、交易动作、单因子许可或精确交易金额。",
       parameters: {
         type: "object",
         properties: {

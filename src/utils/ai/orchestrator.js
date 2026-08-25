@@ -24,7 +24,6 @@ import { assertAiAnalysisEnabled } from '../../config/featureFlags';
 import { createStructuredEvidence } from './evidence/tool-result';
 import { fetchTextWithProxyFallback } from './proxy';
 import { parseStrictMarketNumber } from './market-data';
-import { buildNorthboundDailyTurnoverEvidence, fetchNorthboundDailyTurnoverEvidence } from './northbound-evidence';
 
 const OVERNIGHT_SOURCE_URL = 'https://qt.gtimg.cn/q=us.IXIC,us.INX,us.DJI';
 export const CBOE_VIX_HISTORY_URL = 'https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv';
@@ -276,26 +275,12 @@ export const fetchOvernightMarketEvidence = async (settings, signal, fetchImpl =
     }
   };
 
-  const fetchNorthboundEvidence = async () => {
-    try {
-      return await fetchNorthboundDailyTurnoverEvidence(settings, signal, fetchImpl, now);
-    } catch (error) {
-      if (signal?.aborted || error?.name === 'AbortError') throw error;
-      console.warn('[北向成交背景] 获取失败:', error.message);
-      return buildNorthboundDailyTurnoverEvidence({
-        fetchedAt,
-        sourceRecords: [],
-        sourceErrors: ['NORTHBOUND_SOURCE_FETCH_ERROR'],
-      });
-    }
-  };
-
-  const [tencent, vix, northbound] = await Promise.all([
-    fetchTencentEvidence(), fetchVixEvidence(), fetchNorthboundEvidence(),
+  const [tencent, vix] = await Promise.all([
+    fetchTencentEvidence(), fetchVixEvidence(),
   ]);
   return {
-    lines: [...tencent.lines, ...vix.lines, ...northbound.lines],
-    evidence: [...tencent.evidence, ...vix.evidence, ...northbound.evidence],
+    lines: [...tencent.lines, ...vix.lines],
+    evidence: [...tencent.evidence, ...vix.evidence],
   };
 };
 

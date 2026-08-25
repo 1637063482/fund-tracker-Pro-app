@@ -1064,7 +1064,11 @@ export const formatQuantitativeSnapshot = (snapshot) => {
     }
     if (dataset?.reason) lines.push(`  ${provenanceLabel}DATA_GAP=${dataset.reason}`);
     if (['MISSING', 'STALE', 'DEGRADED', 'DEGRADED_CONTEXT_ONLY', 'DISABLED'].includes(status)) {
-      lines.push(`  LLM_ACTION=${status === 'DISABLED' ? '不要读取该数据域' : '明确声明缺失或降级，不得猜测或补齐'}`);
+      if (name === 'mainFundFlow' && status !== 'DISABLED') {
+        lines.push('  LLM_CONTEXT=MAIN_FUND_FLOW_CONTEXT_ONLY | 可用于带盲区的上下文分析；不可用于评分、交易动作、单因子许可或精确交易金额。');
+      } else {
+        lines.push(`  LLM_ACTION=${status === 'DISABLED' ? '不要读取该数据域' : '明确声明缺失或降级，不得猜测或补齐'}`);
+      }
     }
   }
 
@@ -1107,14 +1111,13 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
   };
   const evidenceType = isMarketObservation ? 'MARKET_OBSERVATION' : 'NUMERIC';
   const unitByDataset = {
-    market: 'declared_per_field', turnover: 'declared_per_field', northbound: 'CNY_YI',
-    mainFundFlow: 'DIRECTION_ONLY',
-    northboundDailyTurnover: 'CNY_YI_AND_WAN_TRADES',
+    market: 'declared_per_field', turnover: 'declared_per_field',
+    mainFundFlow: 'EASTMONEY_RAW_UNVERIFIED',
     macro: 'declared_per_indicator', sectorFlow: 'CNY_YI_AND_PERCENT',
   };
   const grainByDataset = {
     market: 'multi_asset_quote_snapshot', turnover: 'market_daily_turnover',
-    northbound: 'northbound_daily_flow', mainFundFlow: 'main_fund_flow_direction', northboundDailyTurnover: 'northbound_daily_turnover',
+    mainFundFlow: 'main_fund_flow_raw_amounts_and_direction',
     macro: 'monthly_macro_indicator', sectorFlow: 'intraday_sector_flow',
   };
   const missingObservedAt = !observedAt && dataset.status === 'READY';
@@ -1368,7 +1371,7 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
 export const createDisabledQuantitativeSnapshot = (reason = '本轮未开启大盘雷达') => {
   const now = new Date().toISOString();
   const datasets = Object.fromEntries(
-    ['market', 'turnover', 'northbound', 'mainFundFlow', 'macro', 'sectorFlow'].map(name => [name, createDatasetStatus('DISABLED', {
+    ['market', 'turnover', 'mainFundFlow', 'macro', 'sectorFlow'].map(name => [name, createDatasetStatus('DISABLED', {
       source: 'user-controlled radar switch',
       fetchedAt: now,
       reason,
@@ -1502,32 +1505,13 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
     mainFundFlow = createMainFundFlowDataset(result.data, result.source, fetchedAt);
   } catch {
     if (signal?.aborted) throw createAbortError(signal.reason);
-    mainFundFlow = createDatasetStatus('DEGRADED_CONTEXT_ONLY', {
-      domain: 'MAIN_FUND_FLOW',
+    mainFundFlow = {
+      ...createMainFundFlowDataset({}, 'Eastmoney source unavailable', fetchedAt),
       source: 'Eastmoney push2delay + custom proxy + AllOrigins',
       sourceUrl: MAIN_FUND_FLOW_ENDPOINT,
-      fetchedAt,
-      effectiveAvailableAt: fetchedAt,
       reason: 'MAIN_FUND_FLOW_SOURCE_FETCH_ERROR',
-      values: {
-        domain: 'MAIN_FUND_FLOW',
-        entityId: '1.000001',
-        entityName: '上证指数',
-        mainNetDirection: 'MISSING',
-        superLargeNetDirection: 'MISSING',
-        amountsUsable: false,
-        scoreUsable: false,
-        actionUsable: false,
-      },
-    });
+    };
   }
-
-  const northbound = createDatasetStatus('MISSING', {
-    source: 'Retired Northbound mapping',
-    sourceUrl: MAIN_FUND_FLOW_ENDPOINT,
-    fetchedAt,
-    reason: 'NORTHBOUND_SEMANTIC_MISMATCH',
-  });
 
   const macro = await fetchMacroSnapshot(settings, fetchedAt, signal);
   const sectorFlow = await fetchSectorFlowSnapshot(settings, fetchedAt, signal);
@@ -1563,11 +1547,10 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
   const requestCompletedAt = new Date().toISOString();
   const tradingDate = market?.tradingDate || null;
   const observedAt = market?.observedAt || market?.asOf || null;
-  const rawDatasets = { market: marketDataset, turnover, northbound, mainFundFlow, macro, sectorFlow };
+  const rawDatasets = { market: marketDataset, turnover, mainFundFlow, macro, sectorFlow };
   const freshnessTtlByDataset = {
     market: 15 * 60 * 1000,
     turnover: 15 * 60 * 1000,
-    northbound: 15 * 60 * 1000,
     mainFundFlow: 15 * 60 * 1000,
     macro: 36 * 60 * 60 * 1000,
     sectorFlow: 15 * 60 * 1000,

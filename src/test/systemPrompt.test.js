@@ -122,14 +122,36 @@ describe('market review system prompt', () => {
     expect(prompt).toContain('RADAR_EVIDENCE_STATUS=MISSING');
   });
 
-  it('separates main fund flow direction context from official Northbound activity', () => {
+  it('describes six raw main-flow amounts as bounded context and removes Northbound runtime evidence', () => {
     const prompt = buildFullSystemPrompt();
     expect(prompt).toContain('MAIN_FUND_FLOW');
-    expect(prompt).toContain('主力资金流方向');
+    expect(prompt).toContain('f135');
+    expect(prompt).toContain('f136');
+    expect(prompt).toContain('f137');
+    expect(prompt).toContain('f138');
+    expect(prompt).toContain('f139');
+    expect(prompt).toContain('f140');
+    expect(prompt).toContain('EASTMONEY_RAW_UNVERIFIED');
+    expect(prompt).toContain('amountContextUsable');
+    expect(prompt).toContain('可用于带盲区的上下文分析');
+    expect(prompt).toContain('不可用于评分');
+    expect(prompt).toContain('不可用于交易动作');
     expect(prompt).toContain('DEGRADED_CONTEXT_ONLY');
-    expect(prompt).toContain('NORTHBOUND_DAILY_TURNOVER');
-    expect(prompt).toContain('只表达成交总额与成交笔数');
+    expect(prompt).not.toContain('NORTHBOUND_DAILY_TURNOVER');
+    expect(prompt).not.toContain('北向');
     expect(prompt).not.toMatch(/f136[-–]f140.*北向|北向.*f136[-–]f140/i);
+  });
+
+  it('describes Archive MAIN_FUND_FLOW as six raw fields with context-only limits', () => {
+    const tool = defineTools({}).find(item => item.function.name === 'get_archive_market_history');
+    expect(tool.function.description).toContain('f135');
+    expect(tool.function.description).toContain('f136');
+    expect(tool.function.description).toContain('f137');
+    expect(tool.function.description).toContain('f138');
+    expect(tool.function.description).toContain('f139');
+    expect(tool.function.description).toContain('f140');
+    expect(tool.function.description).toContain('上下文');
+    expect(tool.function.description).not.toContain('NORTHBOUND_DAILY_TURNOVER');
   });
 
   it('requires a future entry playbook and a no-chase rule instead of a bare wait recommendation', () => {

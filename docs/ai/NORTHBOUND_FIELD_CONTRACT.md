@@ -1,12 +1,14 @@
 # DEC-02 Northbound Field Contract
 
-Decision status: DECIDED — retire Northbound data from the product and adopt the Shanghai Composite `f136`–`f140` feed only as `MAIN_FUND_FLOW`; Part 2 implementation is complete, with external acceptance still pending
+Decision status: DECIDED — retire Northbound data from the product and adopt the Shanghai Composite `f135`–`f140` feed only as `MAIN_FUND_FLOW`; Part 2 implementation is complete, with external acceptance still pending
 
 External evidence status: `MAIN_FUND_FLOW` labels VERIFIED; Northbound mapping CONTRADICTED
 
-Runtime state (current code): `MAIN_FUND_FLOW=DEGRADED_CONTEXT_ONLY`; the retired Northbound slot is `MISSING` with `NORTHBOUND_SEMANTIC_MISMATCH`, and `NORTHBOUND_DAILY_TURNOVER` remains a separate activity-only dataset
+Runtime state (current code): `MAIN_FUND_FLOW=DEGRADED_CONTEXT_ONLY` with six raw amounts (`f135`–`f140`) and signed directions available for context only; no `northbound` or `northboundDailyTurnover` dataset is constructed by the current LLM snapshot/overnight path. Legacy Northbound records remain isolated and certified as `LEGACY_SEMANTICALLY_INVALID`.
 
-Desired contract state: `NORTHBOUND_SEMANTIC_MISMATCH` / separate `MAIN_FUND_FLOW` contract, with direction-only use pending its own evidence gates
+Retired legacy Northbound slot is `MISSING` with `NORTHBOUND_SEMANTIC_MISMATCH` only as an archive/test compatibility label; it is not a current runtime dataset and must not be populated from the new main-flow values.
+
+Desired contract state: separate `MAIN_FUND_FLOW` raw-amount-plus-direction contract with `amountUnit=EASTMONEY_RAW_UNVERIFIED`; score/action/permission use remains disabled pending observedAt, unit, method, revision and licence gates
 
 Research date: 2026-08-20
 
@@ -18,9 +20,9 @@ Verification windows: 2026-08-24 13:29–13:30 and 14:11 +08:00. Direct upstream
 
 | Runtime path | Actual request and parser | Current behavior | Boundary |
 |---|---|---|---|
-| LLM quantitative radar | `src/utils/ai/market-snapshot.js`: the same `push2delay` endpoint is fetched through `fetchJsonWithProxyFallback` (`src/utils/ai/proxy.js:17-26,77-103`) and parsed by `src/utils/ai/main-fund-flow.js` | The runtime now exposes `mainFundFlow` as `MAIN_FUND_FLOW` with `DEGRADED_CONTEXT_ONLY`, signed direction from `f137`/`f140` only, and `amountsUsable/scoreUsable/actionUsable=false`. The retired `northbound` slot is `MISSING` with `NORTHBOUND_SEMANTIC_MISMATCH`; raw amounts are not injected into the LLM. | `src/utils/ai/orchestrator.js` filters radar readiness to `market*` evidence, so main-flow context cannot upgrade the market gate. |
+| LLM quantitative radar | `src/utils/ai/market-snapshot.js`: the same `push2delay` endpoint is fetched through `fetchJsonWithProxyFallback` (`src/utils/ai/proxy.js:17-26,77-103`) and parsed by `src/utils/ai/main-fund-flow.js` | The runtime exposes `mainFundFlow` as `MAIN_FUND_FLOW` with `DEGRADED_CONTEXT_ONLY`, direct `f135`–`f140` raw mappings, signed directions from `f137`/`f140`, and `amountUnit=EASTMONEY_RAW_UNVERIFIED`. All six values are injected for bounded context when finite; score/action/permission use remains disabled. No Northbound dataset is constructed in the current snapshot or overnight path. | `src/utils/ai/orchestrator.js` filters radar readiness to `market*` evidence, so main-flow context cannot upgrade the market gate. |
 | Manual archive capture | `src/services/archiveDataFetcher.js:10,551-571` requests the same URL. Its local candidate order is custom proxy, direct upstream, then AllOrigins (`archiveDataFetcher.js:92-177`). | It checks only finiteness and marks the dataset `READY`; it divides by `1e8` and application-labels `f136` as `totalCumulativeYi`, `f137`/`f140` as `shNetFlowYi`/`szNetFlowYi`, and `f138`/`f139` as cumulative values. | `src/App.jsx:743-752` invokes this only for manual archive capture. `src/services/archiveDataFetcher.js:1` states the archive fetcher does not participate in LLM injection, but the archive UI and quality layer still expose the labels: `src/services/dataArchiveV2/quality.js:77-78`, `src/components/DataArchive/ArchiveTrendModal.jsx:384`. |
-| Official activity-only evidence | `src/utils/ai/northbound-evidence.js:6-7,73-105,184-243` requests the official SSE/SZSE daily reports and parses exchange trading date, total turnover, and trade count. | It deliberately produces `NORTHBOUND_DAILY_TURNOVER`; it does not map those fields to `f136`–`f140` or produce net flow. | This is a separate activity dataset, with `observedAt=null` and bounded availability semantics until the source publication clock is proven. |
+| Retained legacy/test isolation | `src/utils/ai/northbound-evidence.js:6-7,73-105,184-243` still parses official SSE/SZSE daily reports when directly exercised by its focused tests. | It is not imported by the current overnight orchestrator and does not populate a current snapshot dataset. It remains available only to preserve historical parser coverage and semantic isolation. | Direct parser output retains `NORTHBOUND_DAILY_TURNOVER` with `observedAt=null`; this is not a current LLM evidence path. |
 
 The former archive mapping was an application assertion, not an Eastmoney field contract. The live payload below also does not contain a trading date, market identifier, unit, sign definition, publication time, or license metadata. `fetchedAt` therefore cannot be used as `observedAt` or `effectiveAvailableAt` for a Northbound flow observation.
 
@@ -46,11 +48,11 @@ For reproducibility, the same first-party report endpoint used by that page retu
 
 `https://datacenter-web.eastmoney.com/web/api/data/v1/get?reportName=RPT_MUTUAL_DEALAMT&columns=TRADE_DATE,NF_DEAL_AMT,NF_QUOTA_BALANCE,SSC_DEAL_AMT,SSC_QUOTA_BALANCE,ST_DEAL_AMT,ST_QUOTA_BALANCE&filter=(TRADE_DATE%3E%3D'2026-08-20')&quoteColumns=&pageNumber=1&pageSize=600&sortTypes=-1&sortColumns=TRADE_DATE&source=WEB&client=WEB`
 
-This confirms that Eastmoney publishes related Northbound data with semantic field names, but it does not establish any correspondence to the five abbreviated stock-quote fields. It is not valid to infer the correspondence from similar magnitude or from the URL's use of `secid=1.000001`.
+This confirms that Eastmoney publishes related Northbound data with semantic field names, but it does not establish any correspondence to the six abbreviated stock-quote fields. It is not valid to infer the correspondence from similar magnitude or from the URL's use of `secid=1.000001`.
 
 ### 2A. Official WAP quote mapping: main/order-size flow, not Northbound
 
-The exact five-field assertion is partly verifiable from a first-party Eastmoney client asset, but the verified product is a quote-level main-fund/order-size flow series rather than Stock Connect flow. The official [Eastmoney WAP quote page](https://wap.eastmoney.com/quote/stock/1.000001.html) loads [its `zs.js` client bundle](https://wap.eastmoney.com/newstatic/build/zs.js). In that bundle, the A-share quote store requests `f135` through `f149` with `getStockDetailDataSSE(window.quotedata.quotecode, ...)`, and the `single_quote` map binds the fields as follows:
+The exact six-field assertion is partly verifiable from a first-party Eastmoney client asset, but the verified product is a quote-level main-fund/order-size flow series rather than Stock Connect flow. The official [Eastmoney WAP quote page](https://wap.eastmoney.com/quote/stock/1.000001.html) loads [its `zs.js` client bundle](https://wap.eastmoney.com/newstatic/build/zs.js). In that bundle, the A-share quote store requests `f135` through `f149` with `getStockDetailDataSSE(window.quotedata.quotecode, ...)`, and the `single_quote` map binds the fields as follows:
 
 ```text
 主力流入       -> e.f135
@@ -65,10 +67,11 @@ The same bundle renders a table headed `主力流入 / 主力流出 / 主力净�
 
 The source also exposes the presentation scale. It calls `formatUnitSpe(e.f136,1e4,"",true)`, `formatUnitSpe(e.f137,1e4,"",true)`, and `formatUnitSpe(e.f140,1e4,"",true)`; the formatter is `Math.round(parseFloat(e)/t)` when the final argument is true. `f138` and `f139` use `formatUnitPk(e)`, whose implementation is `Math.round(Number(e)/1e4)`. This verifies a UI divisor of `10,000`, but the raw response has no unit metadata; a raw-CNY contract, decimal policy, and license are still `NOT_VERIFIED`.
 
-All five rows below refer to the same direct `push2delay` sample fetched at `2026-08-24T14:11:55.4996453+08:00`; the source supplied no `observedAt` or `effectiveAvailableAt` for any field, and `rt`/`svr` were not documented as timestamps.
+All six rows below refer to the same direct `push2delay` sample fetched at `2026-08-24T14:11:55.4996453+08:00`; the source supplied no `observedAt` or `effectiveAvailableAt` for any field, and `rt`/`svr` were not documented as timestamps.
 
 | Field | First-party canonical label | Assertion verdict | Raw unit / UI scale | Sign and grain | Scope, time, method, licence |
 |---|---|---|---|---|---|
+| `f135` | `主力流入` | `VERIFIED` | Raw unit `NOT_VERIFIED`; WAP display scale is not separately documented in the inspected binding | Positive inflow amount in the UI; no negative-value rule documented; intraday quote update | Single A-share quote; source has no field observation timestamp; threshold/algorithm and licence `NOT_VERIFIED` |
 | `f136` | `主力流出` | `VERIFIED` | Raw unit `NOT_VERIFIED`; WAP display divisor `/10,000` is `VERIFIED` | Positive outflow amount in the UI; no negative-value rule documented; intraday quote update | Single A-share quote; source has no field observation timestamp; threshold/algorithm and licence `NOT_VERIFIED` |
 | `f137` | `主力净流向`, rendered by the table as `主力净流入` | `VERIFIED` with the canonical signed-name caveat | Raw unit `NOT_VERIFIED`; WAP display divisor `/10,000` is `VERIFIED` | Signed net field; the source colors/labels the direction from the signed value; not an investor-identity flow | Same scope; `fetchedAt=2026-08-24T14:11:55.4996453+08:00` is only the request time; no `observedAt`/`effectiveAvailableAt`; method/licence `NOT_VERIFIED` |
 | `f138` | `超大单流入` | `VERIFIED` | Raw unit `NOT_VERIFIED`; `formatUnitPk` display divisor `/10,000` is `VERIFIED` | Positive inflow amount; no source rule that a negative value means outflow | Same scope and missing source clock; order-size method/threshold and licence `NOT_VERIFIED` |
@@ -83,21 +86,21 @@ and returned `rc=0` with `f57="000001"`, `f58="上证指数"`, `f136=33179623424
 
 The WAP bundle's production request helper uses the quote family `api/qt/stock/sse` on `push2.eastmoney.com`/a numbered `push2` host, while this project uses the `push2delay.eastmoney.com/api/qt/stock/get` variant. The client mapping establishes the field family, but host/revision/latency equivalence and live project-proxy acceptance remain separate evidence. Also, the official [desktop funds-flow page](https://data.eastmoney.com/zjlx/) and [its script](https://data.eastmoney.com/newstatic/js/zjlx/default.js) use a different `ulist` field set (`f62`, `f66`, `f72`, `f78`, `f84`, etc.); Eastmoney field IDs are endpoint/context-specific and must not be copied across products without a source mapping.
 
-This WAP asset is a UI field binding and formatter, not a methodology specification. It does not state order-size thresholds, whether “主力” is active-order inferred, investor identity, revision/stale rules, or a derivative-use licence. Accordingly, the five field-name verdicts above do not upgrade the Northbound contract.
+This WAP asset is a UI field binding and formatter, not a methodology specification. It does not state order-size thresholds, whether “主力” is active-order inferred, investor identity, revision/stale rules, or a derivative-use licence. Accordingly, the six field-name verdicts above do not upgrade the Northbound contract.
 
 ### 3. Verification matrix
 
 | Claim | Result | Evidence and interpretation |
 |---|---|---|
-| The configured Eastmoney endpoint can return all five numeric fields. | `VERIFIED` | Direct first-party response above; this proves transport and numeric presence only. |
+| The configured Eastmoney endpoint can return all six numeric fields. | `VERIFIED` | Direct first-party response above; this proves transport and numeric presence only. |
 | The official WAP quote bundle maps `f136`–`f140` to main/order-size flow. | `VERIFIED` for the source mapping, with `f137`/`f140` signed-name caveats | The first-party `zs.js` asset binds `f136` to `主力流出`, `f137` to canonical `主力净流向` (the table renders `主力净流入`), `f138`/`f139` to super-large inflow/outflow, and `f140` to signed `净超大流入`/`净超大流出`. This is not a Northbound identity mapping. |
 | `secid=1.000001` is the whole Northbound market or all Shanghai stocks. | `CONTRADICTED` | The same first-party response returns `f57="000001"`, `f58="上证指数"`; the official quote pages identify one Shanghai index quote. The entity is not a Stock Connect aggregate. |
 | `f136=totalCumulative`, `f137=SH net flow`, `f138=SH cumulative`, `f139=SZ cumulative`, `f140=SZ net flow`. | `CONTRADICTED` as a source mapping | Those Northbound names exist only in `archiveDataFetcher.js`. The first-party WAP mapping assigns the fields to main/order-size flow, so the archive labels are an evidence-integrity defect and must not be treated as Northbound. |
 | The values are an observed, current-day **main-flow quote** signal. | `PARTIAL` | The WAP UI labels the fields as quote-level main/order-size inflow/outflow and gives signed semantics for `f137`/`f140`. The raw response still has no observation/trading date or publication time, so “current-day” is not an auditable timestamped contract. |
 | The values are an observed, current-day **Northbound** net inflow/outflow signal. | `CONTRADICTED` as the official public real-time contract | The field mapping is to main/order-size flow, not Stock Connect. Separately, the official 2024 Stock Connect disclosure rule below says real-time Northbound buy, sell, and total turnover are not available; the remaining public daily disclosure is activity totals, not a documented real-time net-flow contract. |
-| A negative number means net outflow for the signed fields. | `VERIFIED` only for `f137` and `f140` in the WAP UI; `NOT_VERIFIED` as a generic rule for all five fields | The source uses `f137` as signed main net flow and chooses `净超大流入` versus `净超大流出` from the sign of `f140`. `f136` and `f139` are positive outflow amount fields, not signed outflow values. |
+| A negative number means net outflow for the signed fields. | `VERIFIED` only for `f137` and `f140` in the WAP UI; `NOT_VERIFIED` as a generic rule for all six fields | The source uses `f137` as signed main net flow and chooses `净超大流入` versus `净超大流出` from the sign of `f140`. `f136` and `f139` are positive outflow amount fields, not signed outflow values. |
 | `fetchedAt` can stand in for `observedAt` or `effectiveAvailableAt`. | `CONTRADICTED` | It is the application request time. The source response has no observation/publication clock, and the archive adapter does not record a field-specific trading date. |
-| The data can support LLM market-direction judgment or trading advice. | `CONTRADICTED / NOT_ALLOWED` | The current LLM radar path exposes only direction-only `MAIN_FUND_FLOW=DEGRADED_CONTEXT_ONLY`; it cannot supply amounts, scores, action language or trading permission. The retired Northbound slot is a semantic mismatch, and the archive/UI path keeps raw provenance without making the data a Northbound contract. |
+| The data can support LLM market-direction judgment or trading advice. | `CONTRADICTED / NOT_ALLOWED` | The current LLM radar path exposes six raw `f135`–`f140` values and two directions as `MAIN_FUND_FLOW=DEGRADED_CONTEXT_ONLY` bounded context; it cannot supply scores, action language, single-factor permission or exact trading amounts. The retired Northbound slot is a semantic mismatch, and the archive/UI path keeps raw provenance without making the data a Northbound contract. |
 
 ### 3A. Why main-fund flow cannot substitute for Northbound flow
 
@@ -128,7 +131,7 @@ The manual archive path now uses a separately named `mainFundFlow` / `archive-ma
 4. A license/terms review authorizing this product's storage, display, LLM injection, and any derived net-flow calculation. A public page or successful HTTP response is not a derivative-use license.
 5. A live acceptance check of the exact configured project proxy/Worker and the browser bundle/cache path. Local direct upstream success does not prove the deployed proxy or app can retrieve the same payload.
 
-The current LLM path has adopted the corrected separation: `MAIN_FUND_FLOW` is direction-only `DEGRADED_CONTEXT_ONLY`, while the retired Northbound path is `MISSING` with `NORTHBOUND_SEMANTIC_MISMATCH`. Treat the manual archive's main-flow record as raw-provenance context rather than a Northbound record, limit Northbound context to the separate official activity-only dataset, and do not use `f136`–`f140` for precise trade language, scoring or trading recommendations.
+The current LLM path has adopted the corrected separation: `MAIN_FUND_FLOW` is six raw-amount-plus-direction `DEGRADED_CONTEXT_ONLY` context, while the retired Northbound path is `MISSING` with `NORTHBOUND_SEMANTIC_MISMATCH`. Treat the manual archive's main-flow record as raw-provenance context rather than a Northbound record, keep legacy Northbound evidence isolated, and do not use the six fields for precise trade language, scoring, trading actions or permission.
 
 ## 2026-08-20 verified public daily-turnover candidate
 
