@@ -603,7 +603,7 @@ describe('PortfolioChat runtime acceptance', () => {
 
     expect(result.type).toBe('ANSWER');
     expect(result.text).toContain(`${providerCase.id}-missing final answer`);
-    expect(result.text).toContain('证据缺口');
+    expect(result.text).toContain('数据边界');
     expect(result.text).toContain('MISSING_FUND_LEDGER');
     expect(result.text).not.toMatch(/ACTION_REQUIRED/);
     expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'NORMAL_COMPLETION' });
@@ -640,7 +640,7 @@ describe('PortfolioChat runtime acceptance', () => {
 
     expect(result.type).toBe('ANSWER');
     expect(result.text).toContain(`${providerCase.id}-degraded final answer`);
-    expect(result.text).toContain('证据缺口');
+    expect(result.text).toContain('数据边界');
     expect(result.text).toContain('MISSING_SOURCE_OBSERVED_AT_AND_REPLAY_CONTRACT');
     expect(result.text).not.toMatch(/ACTION_REQUIRED/);
     expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'NORMAL_COMPLETION' });

@@ -79,6 +79,11 @@ const LIGHT_MARKET_ALLOWED_TOOL_NAMES = new Set([
   'get_recent_scores',
 ]);
 
+const EXPECTED_NON_BLOCKING_EVIDENCE_REASONS = new Set([
+  'DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE',
+  'NEWS_CONTEXT_ONLY',
+]);
+
 const getTelemetryDurationMs = record => {
   const started = record?.startedAt ? new Date(record.startedAt).getTime() : NaN;
   const completed = record?.completedAt ? new Date(record.completedAt).getTime() : NaN;
@@ -273,7 +278,17 @@ const aggregateEvidenceIssues = issues => {
 
 const summarizeEvidenceIssues = issues => {
   const consolidatedIssues = aggregateEvidenceIssues(issues);
-  const issueSummaries = consolidatedIssues.map(issue => ({
+  const actionableIssues = consolidatedIssues.filter(issue => (
+    !EXPECTED_NON_BLOCKING_EVIDENCE_REASONS.has(issue.reason)
+  ));
+  const expectedBoundaryReasons = consolidatedIssues
+    .filter(issue => EXPECTED_NON_BLOCKING_EVIDENCE_REASONS.has(issue.reason))
+    .reduce((counts, issue) => {
+      const reason = issue.reason || 'UNKNOWN_REASON';
+      counts[reason] = (counts[reason] || 0) + 1;
+      return counts;
+    }, {});
+  const issueSummaries = actionableIssues.map(issue => ({
     toolName: issue.toolName || 'unknown_tool',
     status: issue.status || 'UNKNOWN',
     reason: issue.reason || 'UNKNOWN_REASON',
@@ -282,9 +297,12 @@ const summarizeEvidenceIssues = issues => {
     entityCount: Array.isArray(issue.entityRefs) ? issue.entityRefs.length : 0,
   }));
   return {
-    semanticIssueCount: issueSummaries.length,
-    errorCount: issueSummaries.filter(issue => issue.status === 'ERROR').length,
-    dataBoundaryCount: issueSummaries.filter(issue => ['DEGRADED', 'DISABLED'].includes(issue.status)).length,
+    semanticIssueCount: consolidatedIssues.length,
+    expectedBoundaryCount: consolidatedIssues.length - actionableIssues.length,
+    actionableIssueCount: actionableIssues.length,
+    expectedBoundaryReasons,
+    errorCount: consolidatedIssues.filter(issue => issue.status === 'ERROR').length,
+    dataBoundaryCount: consolidatedIssues.filter(issue => ['DEGRADED', 'DISABLED'].includes(issue.status)).length,
     issueSummaries,
   };
 };
@@ -293,6 +311,10 @@ const EVIDENCE_REASON_LABELS = {
   DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE: '日线 OHLCV 无法还原价量分布',
   PARTIAL_INDICATOR_WINDOWS: '指标计算窗口不完整',
   MISSING_VALUATION_OBSERVED_AT: '估值缺少观测时间',
+  MISSING_PREVIOUS_CLOSE: '缺少前收盘价',
+  QUOTE_STALE: '行情已过期',
+  MISSING_SOURCE_OBSERVED_AT: '数据源缺少观测时间',
+  NEWS_CONTEXT_ONLY: '新闻仅作背景参考',
 };
 
 const hasBlockingEvidence = (toolCall, record) => {
@@ -337,13 +359,16 @@ const collectEvidenceIssues = (toolCalls, channel) => toolCalls.flatMap(toolCall
 
 const formatEvidenceIssues = issues => {
   const consolidatedIssues = aggregateEvidenceIssues(issues);
-  if (consolidatedIssues.length === 0) return '';
-  const rows = consolidatedIssues.map(issue => {
+  const actionableIssues = consolidatedIssues.filter(issue => (
+    !EXPECTED_NON_BLOCKING_EVIDENCE_REASONS.has(issue.reason)
+  ));
+  if (actionableIssues.length === 0) return '';
+  const rows = actionableIssues.map(issue => {
     const reason = EVIDENCE_REASON_LABELS[issue.reason] || issue.reason || '未知原因';
     return `- \`${issue.toolName}\` · ${issue.status} · ${reason} · ${issue.source}`;
   });
   const rowsWithEntities = rows.map((row, index) => {
-    const issue = consolidatedIssues[index];
+    const issue = actionableIssues[index];
     const entityRefs = issue.entityRefs || [];
     const entityLabels = issue.entityLabels || [];
     const displayedEntities = [
@@ -355,8 +380,8 @@ const formatEvidenceIssues = issues => {
       : row;
   });
   return [
-    `### ⚠️ 证据缺口（${consolidatedIssues.length}）`,
-    '以下工具未达到 READY；相关结论已降级，详情默认折叠显示：',
+    `### ℹ️ 数据边界（${actionableIssues.length}）`,
+    '以下数据尚未达到 READY；正文保留，列表仅展示需要补齐的可行动证据：',
     ...rowsWithEntities,
   ].join('\n');
 };

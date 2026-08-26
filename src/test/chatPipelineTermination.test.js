@@ -324,10 +324,93 @@ describe('chat pipeline termination', () => {
         '2026-08-25T07:00:03.000Z',
       ]),
     });
-    expect(result.text).toContain('日线 OHLCV 无法还原价量分布');
+    expect(result.text).not.toContain('日线 OHLCV 无法还原价量分布');
+    expect(result.text).not.toContain('数据边界');
     expect(result.text).not.toContain('DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE');
     expect(result.text).not.toContain('call=ohlcv-call-1');
     expect(result.text).not.toContain('2026-08-25T07:00:00.000Z');
+  });
+
+  it('keeps expected evidence boundaries out of the user gap summary while retaining every audit reason', async () => {
+    const adapter = createAdapter([
+      toolResponse('evidence-boundaries'),
+      finalResponse('正文保留，证据状态单独审计'),
+    ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: 'get_market_historical_intraday', args: {} }]
+      : [];
+    const reasons = [
+      ['DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE', 'POC/VA unavailable', '000001', 'DISABLED'],
+      ['NEWS_CONTEXT_ONLY', 'news source 1', 'news-1', 'DEGRADED'],
+      ['NEWS_CONTEXT_ONLY', 'news source 2', 'news-2', 'DEGRADED'],
+      ['NEWS_CONTEXT_ONLY', 'news source 3', 'news-3', 'DEGRADED'],
+      ['PARTIAL_INDICATOR_WINDOWS', 'indicator source', '000001', 'DEGRADED'],
+      ['MISSING_VALUATION_OBSERVED_AT', 'valuation source', '000001', 'DEGRADED'],
+      ['MISSING_PREVIOUS_CLOSE', 'cross-asset source', 'USD/CNY', 'DEGRADED'],
+      ['QUOTE_STALE', 'cross-asset source', 'WTI', 'STALE'],
+      ['MISSING_SOURCE_OBSERVED_AT', 'macro source', 'CPI', 'DEGRADED'],
+    ];
+    const ctx = createCtx(2);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      channel.record(calls[0].id, 'partial evidence', [], calls[0].function.name, {
+        evidence: reasons.map(([reason, source, code, status]) => createStructuredEvidence({
+          status,
+          source,
+          provenance: 'TEST',
+          fetchedAt: '2026-08-26T07:00:00.000Z',
+          observedAt: '2026-08-26T06:59:00.000Z',
+          rawOrDerived: 'RAW',
+          reason,
+          data: { code },
+          evidenceType: 'TEXT',
+          qualityFlags: [reason],
+        })),
+      });
+    };
+
+    vi.clearAllMocks();
+    const result = await runChatPipeline(adapter, ctx);
+    const evidenceLog = debugLog.mock.calls
+      .map(([message]) => String(message))
+      .find(message => message.includes('[Evidence][R1]'));
+    const evidenceSummary = JSON.parse(evidenceLog.slice(evidenceLog.indexOf('{')));
+
+    expect(result.evidenceIssues).toHaveLength(reasons.length);
+    expect(result.evidenceIssues.map(issue => issue.reason)).toEqual(expect.arrayContaining(
+      reasons.map(([reason]) => reason),
+    ));
+    expect(result.text).toContain('正文保留，证据状态单独审计');
+    expect(result.text).toContain('数据边界');
+    expect(result.text).toContain('指标计算窗口不完整');
+    expect(result.text).toContain('估值缺少观测时间');
+    expect(result.text).toContain('缺少前收盘价');
+    expect(result.text).toContain('行情已过期');
+    expect(result.text).toContain('数据源缺少观测时间');
+    expect(result.text).not.toContain('日线 OHLCV 无法还原价量分布');
+    expect(result.text).not.toContain('新闻仅作背景参考');
+    expect(result.text).not.toContain('DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE');
+    expect(result.text).not.toContain('NEWS_CONTEXT_ONLY');
+    expect(evidenceSummary).toMatchObject({
+      semanticIssueCount: reasons.length,
+      expectedBoundaryCount: 4,
+      actionableIssueCount: 5,
+      expectedBoundaryReasons: {
+        DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE: 1,
+        NEWS_CONTEXT_ONLY: 3,
+      },
+      issueSummaries: expect.arrayContaining([
+        expect.objectContaining({ reason: 'PARTIAL_INDICATOR_WINDOWS' }),
+        expect.objectContaining({ reason: 'MISSING_VALUATION_OBSERVED_AT' }),
+        expect.objectContaining({ reason: 'MISSING_PREVIOUS_CLOSE' }),
+        expect.objectContaining({ reason: 'QUOTE_STALE' }),
+        expect.objectContaining({ reason: 'MISSING_SOURCE_OBSERVED_AT' }),
+      ]),
+    });
+    expect(evidenceSummary.issueSummaries).toHaveLength(5);
+    expect(evidenceSummary.issueSummaries).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ reason: 'DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE' }),
+      expect.objectContaining({ reason: 'NEWS_CONTEXT_ONLY' }),
+    ]));
   });
 
   it('logs a compact aggregate for equivalent evidence gaps in one round', async () => {
@@ -571,7 +654,7 @@ describe('chat pipeline termination', () => {
 
     expect(result.terminationReason).toBe('NORMAL_COMPLETION');
     expect(result.text).toContain('近期行情仍可作条件式观察');
-    expect(result.text).toContain('证据缺口');
+    expect(result.text).toContain('数据边界');
     expect(result.text).toContain('MISSING_CPI');
     expect(result.reasoning).toContain('先区分已确认行情');
     expect(statuses.at(-1)).toMatchObject({
@@ -674,7 +757,7 @@ describe('chat pipeline termination', () => {
 
     expect(result.text).toContain(providerText);
     expect(result.pendingActions).toEqual([]);
-    expect(result.answerContract.content).toBe(result.text.split('\n\n### ⚠️ 证据缺口')[0]);
+    expect(result.answerContract.content).toBe(result.text.split('\n\n### ℹ️ 数据边界')[0]);
   });
 
   it('falls back to the original content after a schema repair would change it', async () => {
@@ -886,7 +969,7 @@ describe('chat pipeline termination', () => {
     expect(result.terminationReason).toBe('NORMAL_COMPLETION');
     expect(result.text).toContain('OPPORTUNISTIC');
     expect(result.text).toContain('10%');
-    expect(result.text).toContain('证据缺口');
+    expect(result.text).toContain('数据边界');
     expect(result.text).toContain('VALUATION_UNAVAILABLE');
   });
 
