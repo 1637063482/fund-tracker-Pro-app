@@ -185,6 +185,13 @@ const parseMarketBarObservedAt = value => {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 };
 
+const parseSinaFuturesObservedAt = (dateValue, timeValue) => {
+  const date = String(dateValue || '').trim();
+  const time = String(timeValue || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{6}$/.test(time)) return null;
+  return parseTencentQuoteTimestamp(`${date.replace(/-/g, '')}${time}`)?.observedAt || null;
+};
+
 const parseStrictMarketNumber = value => {
   const raw = String(value ?? '').trim();
   if (!raw || !/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw)) return null;
@@ -1539,12 +1546,24 @@ const handleGetCrossAssetData = async (ctx) => {
       if (dataArr.length<5) return;
       const name = dataArr[1];
       const price = parseStrictMarketNumber(dataArr[3]);
-      const prevClose = parseStrictMarketNumber(dataArr[4]);
-      const pct = price != null && prevClose > 0 ? (price - prevClose) / prevClose * 100 : null;
+      const isFx = variableCode.toLowerCase().startsWith('fx');
+      const sourceChangeAmount = isFx ? parseStrictMarketNumber(dataArr[11]) : null;
+      const sourceChangePct = isFx ? parseStrictMarketNumber(dataArr[12]) : null;
+      const legacyPrevClose = parseStrictMarketNumber(dataArr[4]);
+      const derivedPrevClose = price != null && sourceChangeAmount != null
+        ? price - sourceChangeAmount
+        : null;
+      const prevClose = isFx
+        ? (derivedPrevClose != null && derivedPrevClose > 0
+          ? derivedPrevClose
+          : (sourceChangePct == null && legacyPrevClose != null && legacyPrevClose > 0 ? legacyPrevClose : null))
+        : legacyPrevClose;
+      const pct = isFx && sourceChangePct != null
+        ? sourceChangePct
+        : (price != null && prevClose > 0 ? (price - prevClose) / prevClose * 100 : null);
       if (name && price != null) {
         const changeText = pct == null ? 'MISSING' : `${pct > 0 ? '+' : ''}${pct.toFixed(2)}%`;
         parts.push(`${name}: ${(name.includes('黄金') ? price.toFixed(2) : price.toFixed(4))} (${changeText})`);
-        const isFx = variableCode.toLowerCase().startsWith('fx');
         const timestamp = parseTencentQuoteTimestamp(isFx ? dataArr[5] : dataArr[30])
           || (isFx ? parseTencentQuoteTimestamp(dataArr[30]) : null);
         observations.push({
@@ -1552,7 +1571,7 @@ const handleGetCrossAssetData = async (ctx) => {
             instrument: variableCode || name, assetClass: 'UNKNOWN', unit: 'SOURCE_NATIVE_UNIT',
             currency: null, quoteCurrency: null, tradingCalendar: 'UNKNOWN', timeZone: 'Asia/Shanghai',
           }),
-          name, value: price, changePct: pct,
+          name, value: price, previousClose: prevClose, changePct: pct,
           qualityFlags: pct == null ? ['MISSING_PREVIOUS_CLOSE'] : [],
           observedAt: timestamp?.observedAt || null, fetchedAt,
           source: 'Tencent quote', sourceUrl: fxUrl,
@@ -1575,11 +1594,12 @@ const handleGetCrossAssetData = async (ctx) => {
           const changeText = pct == null ? 'MISSING' : `${pct > 0 ? '+' : ''}${pct.toFixed(2)}%`;
           parts.push(`${name}: ${price.toFixed(2)} (${changeText})`);
           const isCopper = contractCode.toUpperCase().includes('CU');
+          const observedAt = parseSinaFuturesObservedAt(arr[17], arr[1]);
           observations.push({
             instrument: contractCode || name, name, assetClass: 'COMMODITY_FUTURE',
             value: price, changePct: pct, unit: isCopper ? 'CNY_PER_TONNE' : 'CNY_PER_BARREL',
             currency: 'CNY', quoteCurrency: 'CNY', tradingCalendar: 'SHFE_OR_INE',
-            timeZone: 'Asia/Shanghai', observedAt: null, fetchedAt,
+            timeZone: 'Asia/Shanghai', observedAt, fetchedAt,
             qualityFlags: pct == null ? ['MISSING_PREVIOUS_CLOSE'] : [],
             source: 'Sina futures', sourceUrl: futUrl,
           });

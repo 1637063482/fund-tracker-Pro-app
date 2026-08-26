@@ -318,6 +318,61 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
     expect(result.evidence[0].data.changePct).toBeNull();
   });
 
+  it('uses Tencent FX change fields instead of the zero placeholder previous-close field', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-26T11:05:00.000Z'));
+    const fxFields = Array(13).fill('');
+    fxFields[1] = '美元人民币';
+    fxFields[2] = 'USDCNY';
+    fxFields[3] = '6.7205';
+    fxFields[4] = '0';
+    fxFields[5] = '20260826190139';
+    fxFields[11] = '0.0002';
+    fxFields[12] = '0.00';
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(allOriginsTextResponse(`v_fxUSDCNY="${fxFields.join('~')}";`))
+      .mockResolvedValueOnce(allOriginsTextResponse('')));
+
+    const result = await HANDLER_MAP.get('get_cross_asset_data')({
+      args: {}, settings: { proxyMode: 'allorigins' },
+    });
+
+    expect(result.output).toContain('美元人民币: 6.7205 (0.00%)');
+    expect(result.evidence[0]).toMatchObject({
+      status: 'READY',
+      reason: null,
+      observedAt: '2026-08-26T11:01:39.000Z',
+      data: { changePct: 0, previousClose: 6.7203 },
+    });
+    expect(result.evidence[0].qualityFlags).toEqual([]);
+  });
+
+  it('derives Sina futures observedAt from its HHmmss and trading-date fields', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-26T07:05:00.000Z'));
+    const futuresFields = Array(18).fill('');
+    futuresFields[0] = '沪铜连续';
+    futuresFields[1] = '150000';
+    futuresFields[5] = '80000';
+    futuresFields[6] = '79000';
+    futuresFields[17] = '2026-08-26';
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(allOriginsTextResponse('v_fxUSDCNY="";'))
+      .mockResolvedValueOnce(allOriginsTextResponse(`var hq_str_nf_CU0="${futuresFields.join(',')}";`)));
+
+    const result = await HANDLER_MAP.get('get_cross_asset_data')({
+      args: {}, settings: { proxyMode: 'allorigins' },
+    });
+
+    expect(result.evidence[0]).toMatchObject({
+      status: 'READY',
+      reason: null,
+      observedAt: '2026-08-26T07:00:00.000Z',
+      data: { changePct: (80000 - 79000) / 79000 * 100 },
+    });
+    expect(result.evidence[0].qualityFlags).toEqual([]);
+  });
+
   it('does not render polluted index valuation fields as numeric evidence', async () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(allOriginsJsonResponse({
