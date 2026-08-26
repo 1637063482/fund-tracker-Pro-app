@@ -79,6 +79,41 @@ describe('Markdown tables', () => {
     expect(container.querySelector('p')).toHaveTextContent('A | B');
     expect(container.querySelector('p')).toHaveTextContent('C | D');
   });
+
+  it('keeps long Chinese evidence tables readable in chat and print output', () => {
+    const markdown = [
+      '## 核心证据看板',
+      '',
+      '| 证据项 | 当前结论 | 关键证据 | 风险提示 |',
+      '| --- | --- | --- | --- |',
+      '| 宏观环境 | 维持观察 | 市场宽度与成交额尚未同步改善，仍需等待后续交易日确认 | 数据完整性不足时不要将观察结果写成确定性结论',
+      '| 估值水平 | 暂不追高 | 估值分位仍处于历史中枢附近，缺少趋势反转的独立确认 | 证据不足时保留观察状态并记录待补数据',
+    ].join('\n');
+
+    const { container } = render(<>{renderMarkdown(markdown)}</>);
+    const table = container.querySelector('table');
+    const header = table?.querySelector('th');
+    const cell = table?.querySelector('tbody td');
+
+    expect(table).not.toBeNull();
+    expect(table).toHaveClass('table-fixed');
+    expect(table?.className).toContain('min-w-[36rem]');
+    expect(header).toHaveClass('whitespace-normal', 'break-words', '[overflow-wrap:anywhere]');
+    expect(header).not.toHaveClass('whitespace-nowrap');
+    expect(cell).toHaveClass('whitespace-normal', 'break-words', '[overflow-wrap:anywhere]');
+    expect(table?.closest('div')).toHaveClass('overflow-x-auto');
+
+    const printDocument = new DOMParser().parseFromString(renderMarkdownForPrint(markdown), 'text/html');
+    const printTable = printDocument.querySelector('table');
+    const printHeaderStyle = printTable?.querySelector('th')?.getAttribute('style') || '';
+    const printCellStyle = printTable?.querySelector('td')?.getAttribute('style') || '';
+
+    expect(printTable?.getAttribute('style')).toContain('min-width:36rem');
+    expect(printTable?.getAttribute('style')).toContain('table-layout:fixed');
+    expect(printHeaderStyle).toContain('white-space:normal');
+    expect(printHeaderStyle).toContain('overflow-wrap:anywhere');
+    expect(printCellStyle).toContain('overflow-wrap:anywhere');
+  });
 });
 
 describe('Markdown reasoning compatibility', () => {

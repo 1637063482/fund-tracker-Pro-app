@@ -146,18 +146,18 @@ const parseTable = (lines, startIdx) => {
 
 const renderTable = (table) => {
   const headerHtml = '<tr class="bg-indigo-50 dark:bg-indigo-900/30 border-b-2 border-indigo-200 dark:border-indigo-800">' +
-    table.headers.map(h => '<th class="px-3 py-2 text-left text-[12px] sm:text-sm font-bold text-indigo-700 dark:text-indigo-300 whitespace-nowrap">' + applyInline(h) + '</th>').join('') +
+    table.headers.map(h => '<th class="px-3 py-2 text-left text-[12px] sm:text-sm font-bold text-indigo-700 dark:text-indigo-300 whitespace-normal break-words [overflow-wrap:anywhere]">' + applyInline(h) + '</th>').join('') +
     '</tr>';
 
   const bodyHtml = table.rows.map((row, ri) =>
     '<tr class="border-b border-slate-100 dark:border-slate-800 ' + (ri % 2 === 0 ? 'bg-white dark:bg-slate-800' : 'bg-slate-50 dark:bg-slate-800/50') + ' hover:bg-indigo-50/30 dark:hover:bg-indigo-900/20 transition-colors">' +
-    row.map(cell => '<td class="px-3 py-2 text-[12px] sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">' + applyInline(cell) + '</td>').join('') +
+    row.map(cell => '<td class="px-3 py-2 text-[12px] sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-normal break-words [overflow-wrap:anywhere]">' + applyInline(cell) + '</td>').join('') +
     '</tr>'
   ).join('');
 
   return sanitizeHtml(
     '<div class="overflow-x-auto custom-scrollbar my-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">' +
-    '<table class="w-full text-sm">' +
+    '<table class="w-full min-w-[36rem] table-fixed text-sm">' +
     '<thead>' + headerHtml + '</thead>' +
     '<tbody>' + bodyHtml + '</tbody>' +
     '</table></div>'
@@ -338,16 +338,16 @@ const headingStyle = {
 
 const renderTableForPrint = (table) => {
   const thead = '<thead><tr style="background:#eef2ff;border-bottom:2px solid #a5b4fc;">' +
-    table.headers.map(h => '<th style="padding:5px 8px;text-align:left;font-size:10px;font-weight:700;color:#4338ca;white-space:nowrap;">' + applyInlineForPrint(h) + '</th>').join('') +
+    table.headers.map(h => '<th style="padding:5px 8px;text-align:left;font-size:10px;font-weight:700;color:#4338ca;white-space:normal;overflow-wrap:anywhere;word-break:normal;">' + applyInlineForPrint(h) + '</th>').join('') +
     '</tr></thead>';
   const tbody = '<tbody>' + table.rows.map((row, ri) =>
     '<tr style="border-bottom:1px solid #f1f5f9;' + (ri % 2 === 0 ? 'background:#fff;' : 'background:#f8fafc;') + '">' +
-    row.map(cell => '<td style="padding:5px 8px;font-size:10px;color:#334155;line-height:1.45;">' + applyInlineForPrint(cell) + '</td>').join('') +
+    row.map(cell => '<td style="padding:5px 8px;font-size:10px;color:#334155;line-height:1.45;white-space:normal;overflow-wrap:anywhere;word-break:normal;">' + applyInlineForPrint(cell) + '</td>').join('') +
     '</tr>'
   ).join('') + '</tbody>';
   return sanitizeHtml(
     '<div style="overflow-x:auto;margin:8px 0;border-radius:8px;border:1px solid #e2e8f0;">' +
-    '<table style="width:100%;border-collapse:collapse;font-size:10px;">' + thead + tbody + '</table></div>'
+    '<table style="width:100%;min-width:36rem;table-layout:fixed;border-collapse:collapse;font-size:10px;">' + thead + tbody + '</table></div>'
   );
 };
 
