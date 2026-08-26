@@ -9,6 +9,25 @@ import { createStructuredEvidence } from '../utils/ai/evidence/tool-result';
 const toolResponse = id => ({ kind: 'tool', id });
 const finalResponse = text => ({ kind: 'final', text });
 
+const completeMarketDecision = `## 结论与当前姿态
+当前姿态：等待触发，暂不扩大风险。
+
+## 核心证据看板
+| 维度 | 数据 | 解读 | 证据状态 |
+| --- | --- | --- | --- |
+| 趋势 | 震荡 | 暂不追高 | READY |
+
+## 未来 7 / 20 个交易日情景
+| 情景 | 触发条件 | 应对 | 失效条件 | 置信度 |
+| --- | --- | --- | --- | --- |
+| 基准 | 区间延续 | 继续观察 | 趋势突破 | 中 |
+
+## 对当前组合的含义与条件式行动
+若回撤后重新确认，再考虑分批；否则维持当前组合。
+
+## 反证、盲区与下一次复核触发
+反证是放量破位；盲区是宏观数据缺口；下次复核在下一交易日收盘。`;
+
 const createAdapter = responses => ({
   provider: 'test',
   buildRequest: () => ({ body: { messages: [] } }),
@@ -89,6 +108,91 @@ describe('chat pipeline termination', () => {
 
     expect(result).toMatchObject({ terminationReason: 'NORMAL_COMPLETION', text: 'done', roundNum: 1 });
     expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'NORMAL_COMPLETION' });
+  });
+
+  it('requests one controlled completion when a market decision final is structurally shallow', async () => {
+    const shallow = '近期市场维持震荡，建议继续观察。';
+    const adapter = createAdapter([
+      toolResponse('market-call'),
+      finalResponse(shallow),
+      finalResponse(completeMarketDecision),
+    ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: 'get_market_historical_intraday', args: {} }]
+      : [];
+    adapter.appendCompletionRequest = vi.fn((body, previousData, instruction) => {
+      body.messages.push({ role: 'assistant', content: previousData.text });
+      body.messages.push({ role: 'user', content: instruction });
+    });
+    const ctx = { ...createCtx(2), requestMode: 'MARKET_DECISION_ANALYSIS' };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(adapter.executeOnce).toHaveBeenCalledTimes(3);
+    expect(adapter.appendCompletionRequest).toHaveBeenCalledOnce();
+    expect(adapter.appendCompletionRequest.mock.calls[0][2]).toContain('核心证据看板');
+    expect(result.text).toBe(completeMarketDecision);
+    expect(result.text).not.toContain(shallow);
+    expect(result.roundNum).toBe(1);
+    expect(result.pendingActions).toEqual([]);
+  });
+
+  it('does not request completion for a complete market decision final', async () => {
+    const adapter = createAdapter([finalResponse(completeMarketDecision)]);
+    adapter.appendCompletionRequest = vi.fn();
+    const ctx = { ...createCtx(2), requestMode: 'MARKET_DECISION_ANALYSIS' };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(adapter.executeOnce).toHaveBeenCalledOnce();
+    expect(adapter.appendCompletionRequest).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      terminationReason: 'NORMAL_COMPLETION',
+      text: completeMarketDecision,
+      roundNum: 0,
+      pendingActions: [],
+    });
+  });
+
+  it('marks a market decision incomplete after one unsuccessful completion without retrying', async () => {
+    const adapter = createAdapter([
+      finalResponse('只有结论。'),
+      finalResponse('仍然只有结论。'),
+    ]);
+    const ctx = { ...createCtx(2), requestMode: 'MARKET_DECISION_ANALYSIS' };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(adapter.executeOnce).toHaveBeenCalledTimes(2);
+    expect(result.terminationReason).toBe('MARKET_DECISION_INCOMPLETE');
+    expect(result.text).toContain('仍然只有结论。');
+    expect(result.text).toContain('MARKET_DECISION_INCOMPLETE');
+    expect(result.text).not.toContain('claims');
+    expect(result.pendingActions).toEqual([]);
+  });
+
+  it('continues the existing read-only tool loop when the controlled completion calls a tool', async () => {
+    const adapter = createAdapter([
+      finalResponse('只有结论。'),
+      toolResponse('completion-market-call'),
+      finalResponse(completeMarketDecision),
+    ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: 'get_market_historical_intraday', args: {} }]
+      : [];
+    adapter.appendCompletionRequest = vi.fn((body, previousData, instruction) => {
+      body.messages.push({ role: 'assistant', content: previousData.text });
+      body.messages.push({ role: 'user', content: instruction });
+    });
+    const ctx = { ...createCtx(2), requestMode: 'MARKET_DECISION_ANALYSIS' };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(adapter.executeOnce).toHaveBeenCalledTimes(3);
+    expect(adapter.appendCompletionRequest).toHaveBeenCalledOnce();
+    expect(result.roundNum).toBe(1);
+    expect(result.terminationReason).toBe('NORMAL_COMPLETION');
+    expect(result.text).toBe(completeMarketDecision);
   });
 
   it('aggregates equivalent non-ready evidence and retains distinct reasons', async () => {

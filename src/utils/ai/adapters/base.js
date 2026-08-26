@@ -40,6 +40,11 @@ export class AIAdapter {
     // subclass implements
   }
 
+  // 将一次不完整的最终回答和补全指令追加到同一个 Provider 上下文
+  appendCompletionRequest() {
+    // subclass implements
+  }
+
   // 执行一次 HTTP 请求
   async executeOnce(request, { signal } = {}) {
     try {

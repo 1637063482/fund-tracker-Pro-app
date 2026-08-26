@@ -278,4 +278,11 @@ export class OpenAIAdapter extends AIAdapter {
       }
     }
   }
+
+  appendCompletionRequest(body, prevData, instruction) {
+    const responseMsg = prevData?.choices?.[0]?.message;
+    if (!responseMsg || !Array.isArray(body?.messages)) return;
+    body.messages.push(responseMsg);
+    body.messages.push({ role: 'user', content: instruction });
+  }
 }

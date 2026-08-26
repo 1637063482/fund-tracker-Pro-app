@@ -170,4 +170,14 @@ export class GeminiAdapter extends AIAdapter {
       body.contents.push({ role: 'user', parts: functionResponseParts });
     }
   }
+
+  appendCompletionRequest(body, prevData, instruction) {
+    const responseContent = prevData?.candidates?.[0]?.content;
+    if (!responseContent || !Array.isArray(body?.contents)) return;
+    body.contents.push({
+      role: 'model',
+      parts: responseContent.parts || [],
+    });
+    body.contents.push({ role: 'user', parts: [{ text: instruction }] });
+  }
 }

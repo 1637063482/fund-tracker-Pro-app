@@ -414,7 +414,7 @@ const MARKET_DECISION_ANALYSIS_SYSTEM = `
 4. 主力资金上下文：核心证据看板可引用注入快照或只读工具提供的六个原始金额（f135-f140）与两个净流向方向；必须标注 amountUnit=EASTMONEY_RAW_UNVERIFIED、来源、时间和 DEGRADED_CONTEXT_ONLY 边界。缺少 observedAt 或原始单位时，保留带盲区的上下文分析并标记 DEGRADED，不得屏蔽整个分析，也不得用于评分、交易动作、单因子许可或精确交易金额；没有字段就明确 DATA_GAP。
 5. 近期正式复核历史：按需读取 get_recent_scores 或 Archive，区分正式历史摘要与本轮事实。
 6. 宏观/跨资产/新闻按相关性调用或明确说明未作为核心证据；新闻必须保留来源和时间。POC/VA DISABLED 不得视为整体分析失败。
-一轮并行调用已经覆盖上述可用证据时可以结束，不要求为了“深度”强行开启多轮。任一缺口只降低对应证据状态，不得用粗暴拒答替代条件式分析。
+以上证据覆盖只约束可用证据，不按工具轮数决定完成；无论一轮还是多轮，结束前都必须输出下方五个固定区块，其中核心证据和 7/20 日情景必须各有 Markdown 表格。缺失内容写 DATA_GAP，不得为了补齐结构编造事实；不要求为了“深度”强行开启多轮，也不得用粗暴拒答替代条件式分析。
 
 ▸ 输出必须是外层回答协议的 content 字段中的完整、可读 Markdown；content 中不得出现 claims、proposedActions 或 evidenceRefs 字段，也不得把 answer contract JSON 字段当作面向用户的正文。固定骨架如下，证据不足也必须保留骨架并逐项写 DATA_GAP：
 ## 结论与当前姿态

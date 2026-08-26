@@ -69,6 +69,8 @@ describe('market review system prompt', () => {
     expect(prompt).toContain('情景|触发条件|应对|失效条件|置信度');
     expect(prompt).toContain('## 对当前组合的含义与条件式行动');
     expect(prompt).toContain('## 反证、盲区与下一次复核触发');
+    expect(prompt).toContain('不按工具轮数决定完成');
+    expect(prompt).not.toContain('一轮并行调用已经覆盖上述可用证据时可以结束');
     expect(prompt).toContain('不得调用 store_scoring_snapshot');
     expect(prompt).toContain('不得调用 update_ledger');
     expect(prompt).toContain('不得生成精确扣款/记账');

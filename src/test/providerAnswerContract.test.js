@@ -240,4 +240,32 @@ describe('provider answer-contract adapter boundary', () => {
     });
     expect(requestBodies[0].generationConfig.responseMimeType).toBe('application/json');
   });
+
+  it('appends the previous assistant response and completion instruction for OpenAI-compatible requests', () => {
+    const adapter = new OpenAIAdapter('deepseek');
+    const request = adapter.buildRequest(context());
+    const previous = openAiData('浅正文');
+
+    adapter.appendCompletionRequest(request.body, previous, '请补全现有分析。');
+
+    expect(request.body.messages.at(-2)).toMatchObject({ role: 'assistant', content: '浅正文' });
+    expect(request.body.messages.at(-1)).toEqual({ role: 'user', content: '请补全现有分析。' });
+  });
+
+  it('appends the previous model response and completion instruction for Gemini requests', () => {
+    const adapter = new GeminiAdapter();
+    const request = adapter.buildRequest(context({ provider: { targetModel: 'gemini-2.5-pro' } }));
+    const previous = geminiData('浅正文');
+
+    adapter.appendCompletionRequest(request.body, previous, '请补全现有分析。');
+
+    expect(request.body.contents.at(-2)).toEqual({
+      role: 'model',
+      parts: [{ text: '浅正文' }],
+    });
+    expect(request.body.contents.at(-1)).toEqual({
+      role: 'user',
+      parts: [{ text: '请补全现有分析。' }],
+    });
+  });
 });
