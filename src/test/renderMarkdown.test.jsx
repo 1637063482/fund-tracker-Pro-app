@@ -28,6 +28,59 @@ describe('Markdown chart images', () => {
   });
 });
 
+describe('Markdown tables', () => {
+  it('keeps body rows in the table when trailing pipes are omitted', () => {
+    const markdown = [
+      '## Core evidence board',
+      '',
+      '| Metric | Trend |',
+      '| --- | --- |',
+      '| NAV | Up',
+      '| Risk | Down',
+    ].join('\n');
+
+    const { container } = render(<>{renderMarkdown(markdown)}</>);
+    const table = container.querySelector('table');
+
+    expect(table).not.toBeNull();
+    expect(table.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(table.querySelector('tbody')).toHaveTextContent('NAV');
+    expect(table.querySelector('tbody')).toHaveTextContent('Up');
+    expect([...container.querySelectorAll('p')].some((paragraph) =>
+      paragraph.textContent?.includes('| NAV | Up'),
+    )).toBe(false);
+
+    const printDocument = new DOMParser().parseFromString(renderMarkdownForPrint(markdown), 'text/html');
+    expect(printDocument.querySelectorAll('table tbody tr')).toHaveLength(2);
+    expect(printDocument.querySelector('tbody')?.textContent).toContain('NAV');
+  });
+
+  it('accepts tables without either outer pipe', () => {
+    const markdown = [
+      'Metric | Trend',
+      '--- | ---',
+      'NAV | Up',
+      'Risk | Down',
+    ].join('\n');
+
+    const { container } = render(<>{renderMarkdown(markdown)}</>);
+    const table = container.querySelector('table');
+
+    expect(table).not.toBeNull();
+    expect(table.querySelectorAll('thead th')).toHaveLength(2);
+    expect(table.querySelectorAll('tbody td')).toHaveLength(4);
+    expect(table.querySelector('tbody')).toHaveTextContent('Risk');
+  });
+
+  it('keeps pipe prose as a paragraph when no separator follows it', () => {
+    const { container } = render(<>{renderMarkdown('A | B\nC | D')}</>);
+
+    expect(container.querySelector('table')).toBeNull();
+    expect(container.querySelector('p')).toHaveTextContent('A | B');
+    expect(container.querySelector('p')).toHaveTextContent('C | D');
+  });
+});
+
 describe('Markdown reasoning compatibility', () => {
   it('renders explicit reasoning in collapsed panel without parsing content', () => {
     render(<>{renderMarkdown('Visible answer text remains available.', null, 'Private reasoning marker')}</>);

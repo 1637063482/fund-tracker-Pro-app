@@ -82,8 +82,21 @@ const matchHeading = (line) => {
 // ========================
 // 表格解析 — 支持 | 分隔和 Tab 分隔两种格式
 // ========================
-const isTableRow = (line) => /^\|.+\|$/.test(line.trim()) || /\t.*\t/.test(line.trim());
-const isTableSep = (line) => /^\|[\s\-:|]+\|$/.test(line.trim()) || /^([\t ]*-{2,}[\t ]*)+$/.test(line.trim());
+const stripOptionalOuterPipes = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '');
+const isTableRow = (line) => {
+  const trimmed = line.trim();
+  return (trimmed.includes('|') && stripOptionalOuterPipes(trimmed).trim().length > 0) || trimmed.includes('\t');
+};
+const isTableSep = (line) => {
+  if (typeof line !== 'string') return false;
+  const trimmed = line.trim();
+  if (/^([\t ]*-{2,}[\t ]*)+$/.test(trimmed)) return true;
+  if (!trimmed.includes('|')) return false;
+  return stripOptionalOuterPipes(trimmed)
+    .split('|')
+    .every(cell => /^:?-{2,}:?$/.test(cell.trim()));
+};
+const isTableStart = (lines, index) => isTableRow(lines[index]) && isTableSep(lines[index + 1]);
 
 // Tab 分隔表格 → 统一转为 | 分隔
 const normalizeTable = (lines) => {
@@ -102,6 +115,8 @@ const normalizeTable = (lines) => {
 };
 
 const parseTable = (lines, startIdx) => {
+  if (!isTableStart(lines, startIdx)) return null;
+
   const rawRows = [];
   let i = startIdx;
   while (i < lines.length && isTableRow(lines[i])) {
@@ -117,7 +132,7 @@ const parseTable = (lines, startIdx) => {
   // Tab → Pipe 归一化（仅对数据行，分隔行丢弃）
   const rows = normalizeTable(rawRows);
 
-  const parseCols = (row) => row.replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+  const parseCols = (row) => stripOptionalOuterPipes(row).split('|').map(c => c.trim());
 
   const headers = parseCols(rows[0]);
 
@@ -195,7 +210,7 @@ const parseBlocks = (text) => {
     }
 
     // 表格
-    if (isTableRow(line)) {
+    if (isTableStart(lines, i)) {
       const table = parseTable(lines, i);
       if (table) {
         blocks.push({ type: 'table', table });
@@ -245,7 +260,7 @@ const parseBlocks = (text) => {
       !/^[\-\*]\s+/.test(lines[i]) &&
       !/^\d+\.\s+/.test(lines[i]) &&
       !/^(---|\*\*\*|___)\s*$/.test(lines[i].trim()) &&
-      !/^\|.+\|$/.test(lines[i].trim()) &&
+      !isTableStart(lines, i) &&
       !matchHeading(lines[i])) {
       paraLines.push(lines[i]);
       i++;
