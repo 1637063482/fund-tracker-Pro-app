@@ -105,6 +105,21 @@ describe('provider answer-contract adapter boundary', () => {
     });
   });
 
+  it('normalizes string evidence references before auditing claims', () => {
+    const adapter = new OpenAIAdapter('openai');
+    const data = openAiData(JSON.stringify({
+      ...contract,
+      claims: [{ ...contract.claims[0], evidenceRefs: ['call_00_x'] }],
+    }));
+
+    const parsed = adapter.parseAnswerContract(data);
+
+    expect(parsed.claims[0]).toMatchObject({
+      supportStatus: 'SUPPORTED',
+      evidenceRefs: [{ callId: 'call_00_x', status: 'READY', requiredFor: [] }],
+    });
+  });
+
   it('recovers a bounded contract whose content contains raw JSON control characters', () => {
     const adapter = new OpenAIAdapter('deepseek');
     const raw = ['{"content":"## 结论', '市场处于震荡。","claims":[],"proposedActions":[]}'].join('\n');

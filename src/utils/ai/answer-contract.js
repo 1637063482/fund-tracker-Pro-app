@@ -21,10 +21,28 @@ const asString = value => (typeof value === 'string' ? value : '');
 
 const normalizeEvidenceRef = input => {
   if (typeof input === 'string') {
-    return { callId: input, domain: 'unknown', status: 'READY', required: true };
+    return {
+      callId: input,
+      domain: 'unknown',
+      status: 'READY',
+      required: true,
+      requiredFor: [],
+      source: null,
+      observedAt: null,
+      reason: null,
+    };
   }
   if (!input || typeof input !== 'object') {
-    return { callId: '', domain: 'unknown', status: 'MISSING', required: true };
+    return {
+      callId: '',
+      domain: 'unknown',
+      status: 'MISSING',
+      required: true,
+      requiredFor: [],
+      source: null,
+      observedAt: null,
+      reason: null,
+    };
   }
   return {
     callId: asString(input.callId).trim(),

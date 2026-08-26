@@ -1,10 +1,13 @@
 // 聊天工具轮次和终止原因合同测试
 import { describe, expect, it, vi } from 'vitest';
 
+vi.mock('../utils/debugLog', () => ({ debugLog: vi.fn() }));
+
 // ---
 import { runChatPipeline } from '../utils/ai/pipelines/chat-pipeline';
 import { getEffectiveToolLoopLimit } from '../utils/ai/tool-budget';
 import { createStructuredEvidence } from '../utils/ai/evidence/tool-result';
+import { debugLog } from '../utils/debugLog';
 
 const toolResponse = id => ({ kind: 'tool', id });
 const finalResponse = text => ({ kind: 'final', text });
@@ -325,6 +328,69 @@ describe('chat pipeline termination', () => {
     expect(result.text).not.toContain('DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE');
     expect(result.text).not.toContain('call=ohlcv-call-1');
     expect(result.text).not.toContain('2026-08-25T07:00:00.000Z');
+  });
+
+  it('logs a compact aggregate for equivalent evidence gaps in one round', async () => {
+    vi.clearAllMocks();
+    const adapter = createAdapter([toolResponse('evidence-round'), finalResponse('done')]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [
+        { id: 'call-00-a', name: 'get_market_historical_intraday', args: { code: '000001' } },
+        { id: 'call-00-b', name: 'get_market_historical_intraday', args: { code: '399001' } },
+      ]
+      : [];
+    const ctx = createCtx(2);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      calls.forEach((call, index) => {
+        channel.record(call.id, 'daily OHLCV unavailable', [], call.function.name, {
+          completedAt: `2026-08-26T07:00:0${index}.000Z`,
+          evidence: [createStructuredEvidence({
+            status: 'DEGRADED',
+            source: 'same valuation source',
+            provenance: 'TEST',
+            observedAt: `2026-08-26T07:00:1${index}.000Z`,
+            fetchedAt: `2026-08-26T07:00:2${index}.000Z`,
+            rawOrDerived: 'RAW',
+            reason: 'SHARED_DATA_BOUNDARY',
+            data: { code: index === 0 ? '000001' : '399001', name: index === 0 ? 'SSE' : 'SZSE' },
+            evidenceType: 'TEXT',
+            qualityFlags: ['SHARED_DATA_BOUNDARY'],
+          })],
+        });
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+    const evidenceLog = debugLog.mock.calls
+      .map(([message]) => String(message))
+      .find(message => message.includes('[Evidence][R1]'));
+    const evidenceSummary = JSON.parse(evidenceLog.slice(evidenceLog.indexOf('{')));
+
+    expect(evidenceSummary).toMatchObject({
+      semanticIssueCount: 1,
+      errorCount: 0,
+      dataBoundaryCount: 1,
+      issueSummaries: [{
+        status: 'DEGRADED',
+        reason: 'SHARED_DATA_BOUNDARY',
+        source: 'same valuation source',
+        callCount: 2,
+        entityCount: 2,
+      }],
+    });
+    expect(evidenceLog).not.toContain('call-00-a');
+    expect(evidenceLog).not.toContain('call-00-b');
+    expect(evidenceLog).not.toContain('2026-08-26T07:00:00.000Z');
+    expect(evidenceLog).not.toContain('000001');
+    expect(evidenceLog).not.toContain('"data"');
+    expect(result.evidenceIssues[0]).toMatchObject({
+      callIds: ['call-00-a', 'call-00-b'],
+      entityRefs: ['000001', '399001'],
+      timestamps: expect.arrayContaining([
+        '2026-08-26T07:00:10.000Z',
+        '2026-08-26T07:00:11.000Z',
+      ]),
+    });
   });
 
   it('emits metadata-only telemetry at the tool-result boundary without passing args or output text', async () => {

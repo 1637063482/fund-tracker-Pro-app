@@ -271,6 +271,24 @@ const aggregateEvidenceIssues = issues => {
   return [...grouped.values()];
 };
 
+const summarizeEvidenceIssues = issues => {
+  const consolidatedIssues = aggregateEvidenceIssues(issues);
+  const issueSummaries = consolidatedIssues.map(issue => ({
+    toolName: issue.toolName || 'unknown_tool',
+    status: issue.status || 'UNKNOWN',
+    reason: issue.reason || 'UNKNOWN_REASON',
+    source: issue.source || 'UNKNOWN_SOURCE',
+    callCount: Array.isArray(issue.callIds) ? issue.callIds.length : 0,
+    entityCount: Array.isArray(issue.entityRefs) ? issue.entityRefs.length : 0,
+  }));
+  return {
+    semanticIssueCount: issueSummaries.length,
+    errorCount: issueSummaries.filter(issue => issue.status === 'ERROR').length,
+    dataBoundaryCount: issueSummaries.filter(issue => ['DEGRADED', 'DISABLED'].includes(issue.status)).length,
+    issueSummaries,
+  };
+};
+
 const EVIDENCE_REASON_LABELS = {
   DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE: '日线 OHLCV 无法还原价量分布',
   PARTIAL_INDICATOR_WINDOWS: '指标计算窗口不完整',
@@ -632,7 +650,8 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     const roundEvidenceIssues = collectEvidenceIssues(rawToolCalls, channel);
     evidenceIssues.push(...roundEvidenceIssues);
     if (roundEvidenceIssues.length > 0) {
-      debugLog(`⚠️ [Evidence][R${roundNum}] ${JSON.stringify(roundEvidenceIssues)}`);
+      const evidenceSummary = summarizeEvidenceIssues(roundEvidenceIssues);
+      debugLog(`⚠️ [Evidence][R${roundNum}] ${JSON.stringify(evidenceSummary)}`);
     }
     for (const toolCall of rawToolCalls) {
       const record = channel.getRecord(toolCall.id);
