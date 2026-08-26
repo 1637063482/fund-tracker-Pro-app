@@ -84,13 +84,93 @@ const parseContractText = text => {
   }
 };
 
+const RECOVERED_CONTENT = Symbol('recoveredContent');
+
+const hasRecoverableContractTail = tail => {
+  if (!/"(?:claims|proposedActions)"\s*:/.test(tail)) return false;
+
+  let objectDepth = 1;
+  let arrayDepth = 0;
+  let inString = false;
+  let escaped = false;
+  for (const char of tail) {
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+      continue;
+    }
+    if (char === '{') objectDepth += 1;
+    else if (char === '}') objectDepth -= 1;
+    else if (char === '[') arrayDepth += 1;
+    else if (char === ']') arrayDepth -= 1;
+    else if (char.charCodeAt(0) <= 0x1f && !['\n', '\r', '\t'].includes(char)) return false;
+  }
+
+  return inString || objectDepth !== 0 || arrayDepth !== 0 || /[,:]\s*$/.test(tail);
+};
+
+const recoverContractContent = text => {
+  if (!text || typeof text !== 'string' || text.length > MAX_CONTRACT_REPAIR_LENGTH) return null;
+
+  const prefix = text.match(/^\s*\{\s*"content"\s*:\s*/);
+  if (!prefix || text[prefix[0].length] !== '"') return null;
+
+  const valueStart = prefix[0].length;
+  let escaped = false;
+  let valueEnd = -1;
+  for (let index = valueStart + 1; index < text.length; index += 1) {
+    const char = text[index];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (char === '\\') {
+      escaped = true;
+      continue;
+    }
+    if (char === '"') {
+      valueEnd = index;
+      break;
+    }
+  }
+  if (valueEnd < 0) return null;
+  if (!hasRecoverableContractTail(text.slice(valueEnd + 1))) return null;
+
+  const rawValue = text.slice(valueStart, valueEnd + 1);
+  const repairedValue = escapeRawJsonControlsInStrings(rawValue);
+  if (!repairedValue) return null;
+  try {
+    const content = JSON.parse(repairedValue);
+    return typeof content === 'string' ? content : null;
+  } catch {
+    return null;
+  }
+};
+
+const createRecoveredContract = content => ({
+  content,
+  claims: [],
+  proposedActions: [],
+  evidenceStatus: 'UNSUPPORTED',
+  [RECOVERED_CONTENT]: true,
+});
+
 const extractProviderPayload = data => {
   const message = data?.choices?.[0]?.message;
   const direct = [message?.answerContract, message?.contract, message?.parsed]
     .find(isContractPayload);
   if (direct) return direct;
   if (isContractPayload(message?.content)) return message.content;
-  return parseContractText(textFromContent(message?.content));
+  const text = textFromContent(message?.content);
+  const parsed = parseContractText(text);
+  if (parsed) return parsed;
+  const content = recoverContractContent(text);
+  return content === null ? null : createRecoveredContract(content);
 };
 
 const extractProviderText = data => textFromContent(data?.choices?.[0]?.message?.content);
@@ -156,6 +236,7 @@ export class OpenAIAdapter extends AIAdapter {
   parseAnswerContract(data) {
     const content = extractProviderText(data);
     const contract = extractProviderPayload(data);
+    if (contract?.[RECOVERED_CONTENT]) return createUnsupportedFallback(contract.content);
     return contract
       ? normalizeAnswerContract(contract, content)
       : createUnsupportedFallback(content);

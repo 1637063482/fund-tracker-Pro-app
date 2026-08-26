@@ -119,6 +119,37 @@ describe('provider answer-contract adapter boundary', () => {
     });
   });
 
+  it('recovers complete Markdown content when the answer-contract tail is truncated', () => {
+    const adapter = new OpenAIAdapter('deepseek');
+    const content = '## Market view\n\n| Signal | Value |\n| --- | --- |\n| Trend | Observe |';
+    const raw = `{"content":"${content}","claims":[{"id":"claim-1","text":"truncated`;
+    const data = openAiData(raw);
+
+    expect(adapter.parseText(data)).toBe(content);
+    expect(adapter.parseText(data)).not.toContain('{"content"');
+    expect(adapter.parseText(data)).not.toContain('claims');
+    expect(adapter.parseText(data)).not.toContain('proposedActions');
+    expect(adapter.parseAnswerContract(data)).toMatchObject({
+      content,
+      claims: [],
+      proposedActions: [],
+      evidenceStatus: 'UNSUPPORTED',
+    });
+  });
+
+  it('does not mistake ordinary text mentioning contract fields for recovered content', () => {
+    const adapter = new OpenAIAdapter('deepseek');
+    const text = 'Ordinary Markdown mentions content, claims, and proposedActions without being a JSON contract.';
+    const data = openAiData(text);
+
+    expect(adapter.parseText(data)).toBe(text);
+    expect(adapter.parseAnswerContract(data)).toMatchObject({
+      content: text,
+      evidenceStatus: 'UNSUPPORTED',
+      proposedActions: [],
+    });
+  });
+
   it('does not repair controls outside strings or admit actions from an untrusted payload', () => {
     const adapter = new OpenAIAdapter('deepseek');
     const raw = `{"content":"正文","claims":[]${String.fromCharCode(1)},"proposedActions":[{"type":"LEDGER","sourceClaimIds":["claim-1"]}]}`;
