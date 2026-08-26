@@ -114,6 +114,48 @@ describe('Markdown tables', () => {
     expect(printHeaderStyle).toContain('overflow-wrap:anywhere');
     expect(printCellStyle).toContain('overflow-wrap:anywhere');
   });
+
+  it('formats pipe-delimited operation details inside list items for chat and print', () => {
+    const markdown = [
+      '- 长城短债A(007194)|持有|0元|T+1流动性基石，债牛延续',
+      '- 条件式新增（需用户确认，不自动执行）：① 等待证据确认后再评估',
+    ].join('\n');
+
+    const { container } = render(<>{renderMarkdown(markdown)}</>);
+    const item = container.querySelector('li');
+
+    expect(item).not.toBeNull();
+    expect(item?.textContent).toContain('长城短债A(007194)');
+    expect(item?.textContent).toContain('持有');
+    expect(item?.textContent).toContain('·');
+    expect(item?.textContent).not.toContain('|');
+
+    const printDocument = new DOMParser().parseFromString(renderMarkdownForPrint(markdown), 'text/html');
+    const printItem = printDocument.querySelector('li');
+    expect(printItem?.textContent).toContain('·');
+    expect(printItem?.textContent).not.toContain('|');
+  });
+
+  it('preserves pipe syntax in ordinary lists, tables, code, and math', () => {
+    const markdown = [
+      '- 普通列表：A | B',
+      '- 数学表达式：$a | b | c | d$',
+      '- 代码：`a | b | c | d`',
+      '',
+      '| 表头 | 内容 |',
+      '| --- | --- |',
+      '| 行 | 值 |',
+    ].join('\n');
+
+    const { container } = render(<>{renderMarkdown(markdown)}</>);
+    const items = container.querySelectorAll('li');
+
+    expect(items[0]).toHaveTextContent('A | B');
+    expect(items[1]).toHaveTextContent('$a | b | c | d$');
+    expect(items[2]).toHaveTextContent('a | b | c | d');
+    expect(container.querySelector('table')).not.toBeNull();
+    expect(container.querySelector('tbody')).toHaveTextContent('值');
+  });
 });
 
 describe('Markdown reasoning compatibility', () => {

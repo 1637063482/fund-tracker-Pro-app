@@ -24,6 +24,79 @@ const escapeHtml = value => String(value || '')
   .replace(/'/g, '&#39;');
 const reasoningToHtml = value => escapeHtml(value).replace(/\r?\n/g, '<br/>');
 
+const isEscapedCharacter = (value, index) => {
+  let backslashCount = 0;
+  for (let i = index - 1; i >= 0 && value[i] === '\\'; i--) backslashCount++;
+  return backslashCount % 2 === 1;
+};
+
+const findListPipeIndexes = (value) => {
+  const indexes = [];
+  let inCode = false;
+  let mathDelimiter = '';
+  let bracketMathClose = '';
+
+  for (let i = 0; i < value.length; i++) {
+    const char = value[i];
+    if (isEscapedCharacter(value, i)) continue;
+
+    if (char === '`') {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) continue;
+
+    if (mathDelimiter) {
+      if (value.startsWith(mathDelimiter, i)) {
+        i += mathDelimiter.length - 1;
+        mathDelimiter = '';
+      }
+      continue;
+    }
+    if (bracketMathClose) {
+      if (char === '\\' && value[i + 1] === bracketMathClose) {
+        i++;
+        bracketMathClose = '';
+      }
+      continue;
+    }
+
+    if (char === '$') {
+      mathDelimiter = value[i + 1] === '$' ? '$$' : '$';
+      if (mathDelimiter === '$$') i++;
+      continue;
+    }
+    if (char === '\\' && (value[i + 1] === '(' || value[i + 1] === '[')) {
+      bracketMathClose = value[i + 1] === '(' ? ')' : ']';
+      i++;
+      continue;
+    }
+    if (char === '|') indexes.push(i);
+  }
+
+  return indexes;
+};
+
+const formatPipeDelimitedListItem = (item) => {
+  const value = String(item || '');
+  const trimmed = value.trim();
+  if (!trimmed || (trimmed.startsWith('|') && trimmed.endsWith('|'))) return value;
+
+  const pipeIndexes = findListPipeIndexes(value);
+  if (pipeIndexes.length < 2) return value;
+
+  let segmentStart = 0;
+  for (const pipeIndex of pipeIndexes) {
+    if (!value.slice(segmentStart, pipeIndex).trim()) return value;
+    segmentStart = pipeIndex + 1;
+  }
+  if (!value.slice(segmentStart).trim()) return value;
+
+  const chars = value.split('');
+  pipeIndexes.forEach(pipeIndex => { chars[pipeIndex] = '·'; });
+  return chars.join('');
+};
+
 // ========================
 // Inline 格式化
 // ========================
@@ -366,13 +439,13 @@ const renderBlockForPrint = (block, key) => {
     }
     case 'ul': {
       const items = block.items.map(item =>
-        '<li style="color:#334155;line-height:1.65;margin-left:20px;margin-bottom:3px;list-style-type:disc;">' + applyInlineForPrint(item) + '</li>'
+        '<li style="color:#334155;line-height:1.65;margin-left:20px;margin-bottom:3px;list-style-type:disc;">' + applyInlineForPrint(formatPipeDelimitedListItem(item)) + '</li>'
       ).join('');
       return '<ul style="margin:6px 0;padding-left:0;">' + items + '</ul>';
     }
     case 'ol': {
       const items = block.items.map((item, ii) =>
-        '<li style="color:#334155;line-height:1.65;margin-left:20px;margin-bottom:3px;list-style-type:decimal;">' + applyInlineForPrint(item) + '</li>'
+        '<li style="color:#334155;line-height:1.65;margin-left:20px;margin-bottom:3px;list-style-type:decimal;">' + applyInlineForPrint(formatPipeDelimitedListItem(item)) + '</li>'
       ).join('');
       return '<ol style="margin:8px 0;padding-left:0;">' + items + '</ol>';
     }
@@ -567,13 +640,13 @@ export function renderMarkdown(text, answerContract = null, reasoning = null) {
       }
       case 'ul': {
         const itemsHtml = block.items.map(item =>
-          '<li class="text-slate-700 dark:text-slate-300 leading-7 ml-5 mb-1 list-disc marker:text-indigo-400">' + applyInline(item) + '</li>'
+          '<li class="text-slate-700 dark:text-slate-300 leading-7 ml-5 mb-1 list-disc marker:text-indigo-400">' + applyInline(formatPipeDelimitedListItem(item)) + '</li>'
         ).join('');
         return <div key={key} dangerouslySetInnerHTML={{ __html: sanitizeHtml('<ul class="my-2">' + itemsHtml + '</ul>') }} />;
       }
       case 'ol': {
         const itemsHtml = block.items.map((item, ii) =>
-          '<li class="text-slate-700 dark:text-slate-300 leading-7 ml-5 mb-1 list-decimal marker:text-indigo-400 marker:font-bold">' + applyInline(item) + '</li>'
+          '<li class="text-slate-700 dark:text-slate-300 leading-7 ml-5 mb-1 list-decimal marker:text-indigo-400 marker:font-bold">' + applyInline(formatPipeDelimitedListItem(item)) + '</li>'
         ).join('');
         return <div key={key} dangerouslySetInnerHTML={{ __html: sanitizeHtml('<ol class="my-2">' + itemsHtml + '</ol>') }} />;
       }
