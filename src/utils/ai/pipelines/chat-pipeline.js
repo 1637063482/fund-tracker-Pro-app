@@ -214,11 +214,29 @@ const aggregateEvidenceIssues = issues => {
   for (const issue of issues || []) {
     const canonicalKey = JSON.stringify([
       issue.toolName || '',
-      issue.callId || '',
       issue.status || '',
       issue.reason || '',
       issue.source || '',
-      issue.observedAt || issue.fetchedAt || '',
+    ]);
+    const collectUniqueStrings = values => [...new Set(values
+      .filter(value => value != null && String(value).trim())
+      .map(value => String(value).trim()))];
+    const callIds = collectUniqueStrings([
+      ...(Array.isArray(issue.callIds) ? issue.callIds : []),
+      issue.callId,
+    ]);
+    const observedAts = collectUniqueStrings([
+      ...(Array.isArray(issue.observedAts) ? issue.observedAts : []),
+      issue.observedAt,
+    ]);
+    const fetchedAts = collectUniqueStrings([
+      ...(Array.isArray(issue.fetchedAts) ? issue.fetchedAts : []),
+      issue.fetchedAt,
+    ]);
+    const timestamps = collectUniqueStrings([
+      ...(Array.isArray(issue.timestamps) ? issue.timestamps : []),
+      ...observedAts,
+      ...fetchedAts,
     ]);
     const entityRefs = Array.isArray(issue.entityRefs)
       ? issue.entityRefs.map(value => String(value).trim()).filter(Boolean)
@@ -230,17 +248,31 @@ const aggregateEvidenceIssues = issues => {
     if (!existing) {
       grouped.set(canonicalKey, {
         ...issue,
+        callIds,
+        observedAts,
+        fetchedAts,
+        timestamps,
         entityRefs: [...new Set(entityRefs)],
         entityLabels: [...new Set(entityLabels)],
         requiredFor: Array.isArray(issue.requiredFor) ? [...new Set(issue.requiredFor)] : [],
       });
       continue;
     }
+    existing.callIds = [...new Set([...(existing.callIds || []), ...callIds])];
+    existing.observedAts = [...new Set([...(existing.observedAts || []), ...observedAts])];
+    existing.fetchedAts = [...new Set([...(existing.fetchedAts || []), ...fetchedAts])];
+    existing.timestamps = [...new Set([...(existing.timestamps || []), ...timestamps])];
     existing.entityRefs = [...new Set([...(existing.entityRefs || []), ...entityRefs])];
     existing.entityLabels = [...new Set([...(existing.entityLabels || []), ...entityLabels])];
     existing.requiredFor = [...new Set([...(existing.requiredFor || []), ...(issue.requiredFor || [])])];
   }
   return [...grouped.values()];
+};
+
+const EVIDENCE_REASON_LABELS = {
+  DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE: '日线 OHLCV 无法还原价量分布',
+  PARTIAL_INDICATOR_WINDOWS: '指标计算窗口不完整',
+  MISSING_VALUATION_OBSERVED_AT: '估值缺少观测时间',
 };
 
 const hasBlockingEvidence = (toolCall, record) => {
@@ -287,8 +319,8 @@ const formatEvidenceIssues = issues => {
   const consolidatedIssues = aggregateEvidenceIssues(issues);
   if (consolidatedIssues.length === 0) return '';
   const rows = consolidatedIssues.map(issue => {
-    const time = issue.observedAt || issue.fetchedAt || '未知时间';
-    return `- \`${issue.toolName}\` · ${issue.status} · ${issue.reason} · ${issue.source} · ${time} · call=${issue.callId}`;
+    const reason = EVIDENCE_REASON_LABELS[issue.reason] || issue.reason || '未知原因';
+    return `- \`${issue.toolName}\` · ${issue.status} · ${reason} · ${issue.source}`;
   });
   const rowsWithEntities = rows.map((row, index) => {
     const issue = consolidatedIssues[index];

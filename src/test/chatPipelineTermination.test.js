@@ -144,7 +144,83 @@ describe('chat pipeline termination', () => {
     ]));
     expect(result.text).toContain('影响 4 个实体');
     expect(result.text).toContain(entityNames.map((name, index) => `${name} (${entityRefs[index]})`).join('、'));
-    expect(result.text.match(/MISSING_VALUATION_OBSERVED_AT/g)).toHaveLength(1);
+    expect(result.text).toContain('估值缺少观测时间');
+    expect(result.text).not.toContain('MISSING_VALUATION_OBSERVED_AT');
+  });
+
+  it('merges equivalent evidence gaps across tool calls while retaining audit traces', async () => {
+    const adapter = createAdapter([
+      toolResponse('ohlcv-call-1'),
+      toolResponse('ohlcv-call-2'),
+      finalResponse('正文继续显示'),
+    ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{
+        id: data.id,
+        name: 'get_market_historical_intraday',
+        args: { code: data.id === 'ohlcv-call-1' ? '000001' : '399001' },
+      }]
+      : [];
+    const fixtures = [
+      {
+        entity: { code: '000001', name: '上证指数' },
+        observedAt: '2026-08-25T07:00:00.000Z',
+        fetchedAt: '2026-08-25T07:00:01.000Z',
+      },
+      {
+        entity: { code: '399001', name: '深证成指' },
+        observedAt: '2026-08-25T07:00:02.000Z',
+        fetchedAt: '2026-08-25T07:00:03.000Z',
+      },
+    ];
+    const ctx = createCtx(3);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      const fixture = fixtures.shift();
+      channel.record(calls[0].id, '日线价量分布不可用', [], calls[0].function.name, {
+        evidence: [createStructuredEvidence({
+          status: 'DISABLED',
+          source: 'POC/VA unavailable',
+          provenance: 'TEST',
+          observedAt: fixture.observedAt,
+          fetchedAt: fixture.fetchedAt,
+          rawOrDerived: 'RAW',
+          reason: 'DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE',
+          data: fixture.entity,
+          evidenceType: 'TEXT',
+          qualityFlags: ['DISABLED'],
+        })],
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.evidenceIssues).toHaveLength(1);
+    expect(result.evidenceIssues[0]).toMatchObject({
+      toolName: 'get_market_historical_intraday',
+      status: 'DISABLED',
+      reason: 'DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE',
+      source: 'POC/VA unavailable',
+      entityRefs: expect.arrayContaining(['000001', '399001']),
+      callIds: expect.arrayContaining(['ohlcv-call-1', 'ohlcv-call-2']),
+      observedAts: expect.arrayContaining([
+        '2026-08-25T07:00:00.000Z',
+        '2026-08-25T07:00:02.000Z',
+      ]),
+      fetchedAts: expect.arrayContaining([
+        '2026-08-25T07:00:01.000Z',
+        '2026-08-25T07:00:03.000Z',
+      ]),
+      timestamps: expect.arrayContaining([
+        '2026-08-25T07:00:00.000Z',
+        '2026-08-25T07:00:01.000Z',
+        '2026-08-25T07:00:02.000Z',
+        '2026-08-25T07:00:03.000Z',
+      ]),
+    });
+    expect(result.text).toContain('日线 OHLCV 无法还原价量分布');
+    expect(result.text).not.toContain('DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE');
+    expect(result.text).not.toContain('call=ohlcv-call-1');
+    expect(result.text).not.toContain('2026-08-25T07:00:00.000Z');
   });
 
   it('emits metadata-only telemetry at the tool-result boundary without passing args or output text', async () => {
