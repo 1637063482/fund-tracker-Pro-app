@@ -1587,8 +1587,11 @@ const handleGetCrossAssetData = async (ctx) => {
         const arr = line.substring(line.indexOf('="')+2,line.length-1).split(',');
         if (arr.length<7) return;
         const name = (arr[0]||'').replace('连续','主力');
-        let price = parseStrictMarketNumber(arr[5]); if (price == null) price = parseStrictMarketNumber(arr[2]); if (price == null) price = parseStrictMarketNumber(arr[6]);
-        const prevClose = parseStrictMarketNumber(arr[6]);
+        let price = parseStrictMarketNumber(arr[8]);
+        if (price == null) price = parseStrictMarketNumber(arr[5]);
+        if (price == null) price = parseStrictMarketNumber(arr[2]);
+        if (price == null) price = parseStrictMarketNumber(arr[6]);
+        const prevClose = parseStrictMarketNumber(arr[10]);
         const pct = price != null && prevClose > 0 ? (price - prevClose) / prevClose * 100 : null;
         if (name && price != null && price > 0) {
           const changeText = pct == null ? 'MISSING' : `${pct > 0 ? '+' : ''}${pct.toFixed(2)}%`;
@@ -1597,7 +1600,8 @@ const handleGetCrossAssetData = async (ctx) => {
           const observedAt = parseSinaFuturesObservedAt(arr[17], arr[1]);
           observations.push({
             instrument: contractCode || name, name, assetClass: 'COMMODITY_FUTURE',
-            value: price, changePct: pct, unit: isCopper ? 'CNY_PER_TONNE' : 'CNY_PER_BARREL',
+            value: price, previousClose: prevClose, changePct: pct,
+            unit: isCopper ? 'CNY_PER_TONNE' : 'CNY_PER_BARREL',
             currency: 'CNY', quoteCurrency: 'CNY', tradingCalendar: 'SHFE_OR_INE',
             timeZone: 'Asia/Shanghai', observedAt, fetchedAt,
             qualityFlags: pct == null ? ['MISSING_PREVIOUS_CLOSE'] : [],

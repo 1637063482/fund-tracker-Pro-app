@@ -353,8 +353,11 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
     const futuresFields = Array(18).fill('');
     futuresFields[0] = '沪铜连续';
     futuresFields[1] = '150000';
-    futuresFields[5] = '80000';
-    futuresFields[6] = '79000';
+    futuresFields[5] = '108750.000';
+    futuresFields[6] = '108740.000';
+    futuresFields[7] = '108760.000';
+    futuresFields[8] = '108750.000';
+    futuresFields[10] = '108160.000';
     futuresFields[17] = '2026-08-26';
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(allOriginsTextResponse('v_fxUSDCNY="";'))
@@ -368,7 +371,11 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
       status: 'READY',
       reason: null,
       observedAt: '2026-08-26T07:00:00.000Z',
-      data: { changePct: (80000 - 79000) / 79000 * 100 },
+      data: {
+        value: 108750,
+        previousClose: 108160,
+        changePct: (108750 - 108160) / 108160 * 100,
+      },
     });
     expect(result.evidence[0].qualityFlags).toEqual([]);
   });
