@@ -137,7 +137,8 @@ describe('context routing semantics', () => {
 
     expect(history[1].role).toBe('assistant');
     expect(history[1].content).toContain('MODEL_HISTORY_NOT_CURRENT_FACT');
-    expect(history[1].content).toContain('不得作为当前行情、许可、净值或已执行操作的证据');
+    expect(history[1].content).toContain('可继承策略框架、用户偏好、条件与未完成决策');
+    expect(history[1].content).toContain('当前行情、许可、净值、金额与执行状态必须重新核验');
   });
 
   it('distinguishes ledger, market observations, user input and model history in the wrapper', () => {

@@ -21,6 +21,7 @@ import { doc, setDoc, getDoc, getDocs, onSnapshot, collection, query, orderBy, l
 import { db, appId } from '../../config/firebase';
 import { buildConversationPatch, formatNewConversationTitle, getConversationTitle, isConversationTitleLocked, selectLastActiveConversation, sortConversationEntries, splitLegacyThinking } from '../../utils/conversationMeta';
 import { buildMarketReviewDigest, selectLatestMarketReviews } from '../../utils/ai/market-policy';
+import { selectPriorChatHistory } from '../../utils/ai/context/history';
 import { marketOpportunitiesDao } from '../../services/firestoreDao';
 import { buildInspectionPrompt } from '../../utils/ai/prompts/inspection';
 
@@ -918,7 +919,7 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
     }
 
     try {
-      const chatHistory = newMessages.filter((_, idx) => idx > 0 && idx < newMessages.length - 1);
+      const chatHistory = selectPriorChatHistory(newMessages);
 
       // 当前架构：所有非问候消息全量注入（system prompt 缓存命中 10× 折扣，路由省不了多少 token，不如直接全量保质量）
       const activeMarketData = enableMacroRadar
