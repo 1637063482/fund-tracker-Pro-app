@@ -12,6 +12,16 @@ const RADAR_PATTERNS = [
 ];
 
 const THINKING_PATTERN = /### 🧠 AI (?:深度多轮)?思考过程\n<div[^>]*>[\s\S]*?<\/div>\n\n/g;
+const CURRENT_HISTORY_LABEL = '[MODEL_HISTORY_CONTEXT | REVALIDATE_CURRENT_DATA]';
+const HISTORICAL_STRATEGY_LABEL = 'HISTORICAL_STRATEGY_CONTEXT | REVALIDATE_CURRENT_DATA';
+const LEGACY_HISTORY_LABEL_PATTERN = /\[?HISTORICAL_MODEL_INFERENCE\s*\|\s*NOT_CURRENT_FACT\s*\|/g;
+const LEGACY_CURRENT_LABEL_PATTERN = /\[MODEL_HISTORY_NOT_CURRENT_FACT\]/g;
+const normalizeLegacyHistoryLabels = content => content
+  .replace(LEGACY_HISTORY_LABEL_PATTERN, `[${HISTORICAL_STRATEGY_LABEL} |`)
+  .replace(LEGACY_CURRENT_LABEL_PATTERN, CURRENT_HISTORY_LABEL)
+  .replace(/\bHISTORICAL_MODEL_INFERENCE\b/g, 'HISTORICAL_STRATEGY_CONTEXT')
+  .replace(/\bMODEL_HISTORY_NOT_CURRENT_FACT\b/g, 'MODEL_HISTORY_CONTEXT')
+  .replace(/\bNOT_CURRENT_FACT\b/g, 'REVALIDATE_CURRENT_DATA');
 const toProviderHistoryMessage = (role, content) => ({ role, content });
 
 // 发送给编排器的历史只排除本轮刚追加的用户消息，欢迎语等旧消息交由配对逻辑处理。
@@ -106,7 +116,7 @@ export const downsampleHistory = (msgs, settings) => {
 
     olderCompressed.push({
       role: 'user',
-      content: `[HISTORICAL_MODEL_INFERENCE | NOT_CURRENT_FACT | ${dateLabel}] 历史策略上下文（可继承策略框架、用户偏好、条件与未完成决策；当前行情、许可、净值、金额与执行状态必须重新核验） | 用户旧指令: ${userText}${summaryText ? ` | 模型当时推断: ${summaryText}` : ''}`
+      content: `[${HISTORICAL_STRATEGY_LABEL} | ${dateLabel}] 历史策略上下文（可继承策略框架、用户偏好、条件与未完成决策；当前行情、许可、净值、金额与执行状态必须重新核验） | 用户旧指令: ${userText}${summaryText ? ` | 模型当时推断: ${summaryText}` : ''}`
     });
   }
 
@@ -117,9 +127,9 @@ export const downsampleHistory = (msgs, settings) => {
     let content = msg.content || '';
     // 清洗 assistant 消息，但保留可延续的策略上下文；当前事实必须由本轮证据重新确认。
     if (msg.role === 'assistant') {
-      content = splitLegacyThinking(content).content.replace(THINKING_PATTERN, '');
-      if (!content.includes('MODEL_HISTORY_NOT_CURRENT_FACT')) {
-        content = `[MODEL_HISTORY_NOT_CURRENT_FACT] 这是模型先前回复，可继承策略框架、用户偏好、条件与未完成决策；当前行情、许可、净值、金额与执行状态必须重新核验，不能把旧文本当作已执行事实。\n${content}`;
+      content = normalizeLegacyHistoryLabels(splitLegacyThinking(content).content.replace(THINKING_PATTERN, ''));
+      if (!content.includes('MODEL_HISTORY_CONTEXT')) {
+        content = `${CURRENT_HISTORY_LABEL} 这是模型先前回复，可继承策略框架、用户偏好、条件与未完成决策；当前行情、许可、净值、金额与执行状态必须重新核验，不能把旧文本当作已执行事实。\n${content}`;
       }
     }
     // 清洗雷达相关噪音

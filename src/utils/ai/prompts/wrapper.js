@@ -39,7 +39,7 @@ export const buildLatestStateWrapper = (
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 🚨 ▸▸▸ 最高优先级：系统强制注入最新状态 ◂◂◂ 🚨
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-⚠️ 致命纪律：上方模型历史均为 MODEL_HISTORY_NOT_CURRENT_FACT；可继承其中的策略框架、用户偏好、条件与未完成决策，但当前行情、许可、净值、金额与执行状态必须重新核验，不能把旧文本当作已执行事实；当前判断只能按下列证据类别和时效状态进行。
+⚠️ 历史策略连续性纪律：上方模型历史标记为 MODEL_HISTORY_CONTEXT | REVALIDATE_CURRENT_DATA（当日）或 HISTORICAL_STRATEGY_CONTEXT | REVALIDATE_CURRENT_DATA（跨日）；可继承其中的策略框架、用户偏好、条件与未完成决策，但当前行情、许可、净值、金额与执行状态必须重新核验，不能把旧文本当作已执行事实；当前判断只能按下列证据类别和时效状态进行。
 现在真实物理时间：${fullDateTimeStr()}
 
 ▸▸▸ ANSWER_CONTRACT：本轮回答的动态结构化状态 ▸▸▸

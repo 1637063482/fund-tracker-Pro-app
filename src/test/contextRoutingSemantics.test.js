@@ -116,19 +116,21 @@ describe('context routing semantics', () => {
     expect(JSON.stringify(requestBody.messages)).not.toContain('SENSITIVE_HISTORICAL_PORTFOLIO_MARKER');
   });
 
-  it('labels old assistant content as historical model inference instead of current fact', () => {
+  it('labels old assistant content as historical strategy context that requires current-data revalidation', () => {
     const history = downsampleHistory([
       { role: 'user', content: '昨天怎么看市场？', timestamp: '2026-08-11T01:00:00.000Z' },
       { role: 'assistant', content: '核心结论：应该加仓。', timestamp: '2026-08-11T01:01:00.000Z' },
     ], { maxHistoryMessages: 6 });
 
-    expect(history[0].content).toContain('HISTORICAL_MODEL_INFERENCE');
-    expect(history[0].content).toContain('NOT_CURRENT_FACT');
+    expect(history[0].content).toContain('HISTORICAL_STRATEGY_CONTEXT');
+    expect(history[0].content).toContain('REVALIDATE_CURRENT_DATA');
+    expect(history[0].content).not.toContain('HISTORICAL_MODEL_INFERENCE');
+    expect(history[0].content).not.toContain('NOT_CURRENT_FACT');
     expect(history[0].content).not.toContain('AI摘要:');
     expect(buildFullSystemPrompt()).not.toContain('[跨日]标记/AI摘要');
   });
 
-  it('labels same-day assistant analysis as model history instead of current evidence', () => {
+  it('labels same-day assistant analysis as neutral model history that requires current-data revalidation', () => {
     const now = new Date().toISOString();
     const history = downsampleHistory([
       { role: 'user', content: '刚才怎么看？', timestamp: now },
@@ -136,7 +138,9 @@ describe('context routing semantics', () => {
     ], { maxHistoryMessages: 6 });
 
     expect(history[1].role).toBe('assistant');
-    expect(history[1].content).toContain('MODEL_HISTORY_NOT_CURRENT_FACT');
+    expect(history[1].content).toContain('MODEL_HISTORY_CONTEXT');
+    expect(history[1].content).toContain('REVALIDATE_CURRENT_DATA');
+    expect(history[1].content).not.toContain('MODEL_HISTORY_NOT_CURRENT_FACT');
     expect(history[1].content).toContain('可继承策略框架、用户偏好、条件与未完成决策');
     expect(history[1].content).toContain('当前行情、许可、净值、金额与执行状态必须重新核验');
   });
@@ -150,7 +154,8 @@ describe('context routing semantics', () => {
     expect(wrapper).toContain('MARKET_OBSERVATION');
     expect(wrapper).toContain('PORTFOLIO_LEDGER');
     expect(wrapper).toContain('USER_INPUT');
-    expect(wrapper).toContain('MODEL_HISTORY_NOT_CURRENT_FACT');
+    expect(wrapper).toContain('MODEL_HISTORY_CONTEXT');
+    expect(wrapper).not.toContain('MODEL_HISTORY_NOT_CURRENT_FACT');
   });
 
   it('uses the normalized target rate that the portfolio derivation used', () => {

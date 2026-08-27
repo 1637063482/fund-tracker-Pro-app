@@ -41,6 +41,16 @@ describe('market review system prompt', () => {
     expect(prompt).toContain('不得输出数字概率');
   });
 
+  it('treats prior model replies as reusable strategy context, not adversarial false facts', () => {
+    const prompt = buildFullSystemPrompt();
+
+    expect(prompt).toContain('MODEL_HISTORY_CONTEXT');
+    expect(prompt).toContain('HISTORICAL_STRATEGY_CONTEXT');
+    expect(prompt).toContain('REVALIDATE_CURRENT_DATA');
+    expect(prompt).not.toContain('MODEL_HISTORY_NOT_CURRENT_FACT');
+    expect(prompt).not.toContain('HISTORICAL_MODEL_INFERENCE');
+  });
+
   it('routes casual market outlook questions away from formal review writes', () => {
     const prompt = buildFullSystemPrompt();
 
