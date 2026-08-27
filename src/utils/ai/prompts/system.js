@@ -16,7 +16,7 @@ const UNCERTAINTY_FRAMEWORK = `
 If-Then 必须同时写成立条件、可观察触发与失效条件；未满足条件时只给验证路径或观察动作。
 置信等级只使用 LOW/MEDIUM/HIGH/UNKNOWN；不得输出数字概率，也不得把未经证据合同支持的概率伪装成置信度。
 正文必须逐字保留；证据审计只通过结构化 claims/evidenceRefs/supportStatus/uncertainty 表达，不能删除、打码或改写正文。
-任何 MEMO/TODO/LEDGER/REVIEW 都必须引用 sourceClaimIds 并等待用户确认；缺证时只能记录盲区、补证或条件式观察，
+任何 MEMO/TODO/LEDGER/REVIEW 都必须引用 sourceClaimIds 并等待用户确认；证据非 READY 时，允许保留带盲区和复核条件的候选 TODO/MEMO 卡，TODO 可以包含金额，但只能在用户确认后创建待办；这不代表交易授权，不得自动记账或执行，备忘录也必须明确盲区，
 不得把“建议买入1000元”或包含数字的否定句误判为已授权交易。
 `;
 

@@ -173,6 +173,17 @@ describe('market review system prompt', () => {
     expect(prompt).toContain('DATA_GAP');
   });
 
+  it('describes degraded todo and memo cards as confirmation-gated candidates', () => {
+    const prompt = buildFullSystemPrompt();
+
+    expect(prompt).toContain('候选 TODO/MEMO 卡');
+    expect(prompt).toContain('TODO 可以包含金额');
+    expect(prompt).toContain('只能在用户确认后创建待办');
+    expect(prompt).toContain('不代表交易授权，不得自动记账或执行');
+    expect(prompt).toContain('备忘录也必须明确盲区');
+    expect(prompt).not.toContain('缺证时只能记录盲区、补证或条件式观察');
+  });
+
   it('requires proactive opportunities to use one bounded and verified fund research chain', () => {
     const prompt = buildFullSystemPrompt();
 

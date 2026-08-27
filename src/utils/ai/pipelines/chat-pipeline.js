@@ -489,18 +489,35 @@ const resolvePendingActions = (actions, terminationReason, evidenceRecords) => a
       }];
     }
     if (refsAreReadEvidence && isSafeDataGapAction(action)) {
+      const evidenceStatus = refsAreReady ? 'READY' : 'DEGRADED';
       return [{
         ...action,
         evidenceRefs,
-        evidenceStatus: refsAreReady ? 'READY' : 'DEGRADED',
+        evidenceStatus,
         evidenceTrace: collectReferencedEvidenceTrace(evidenceRefs, evidenceRecords),
+        ...(evidenceStatus === 'DEGRADED' ? {
+          evidenceIssues: collectReferencedEvidenceIssues(evidenceRefs, evidenceRecords),
+          requiresConfirmation: true,
+        } : {}),
+      }];
+    }
+    if (refsAreReadEvidence && !refsAreReady) {
+      return [{
+        ...action,
+        evidenceRefs,
+        evidenceMode: 'DATA_GAP',
+        evidenceStatus: 'DEGRADED',
+        evidenceIssues: collectReferencedEvidenceIssues(evidenceRefs, evidenceRecords),
+        evidenceTrace: collectReferencedEvidenceTrace(evidenceRefs, evidenceRecords),
+        requiresConfirmation: true,
       }];
     }
     return [];
   }
 
   const requiresDeclaredEvidence = ['ledger', 'score_record'].includes(action?.toolType);
-  return terminationReason === 'NORMAL_COMPLETION' && (!requiresDeclaredEvidence || refsAreKnown)
+  const ledgerEvidenceIsReady = action?.toolType !== 'ledger' || refsAreReady;
+  return terminationReason === 'NORMAL_COMPLETION' && (!requiresDeclaredEvidence || (refsAreKnown && ledgerEvidenceIsReady))
     ? [action]
     : [];
 });

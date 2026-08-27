@@ -146,8 +146,11 @@ describe('equity market risk policy', () => {
 
     expect(todoSchema.required).toEqual(expect.arrayContaining(['evidenceMode', 'evidenceRefs']));
     expect(todoSchema.properties.evidenceMode.enum).toEqual(['READY_BACKED', 'DATA_GAP']);
+    expect(todoSchema.properties.evidenceMode.description).toContain('候选待办卡');
+    expect(todoSchema.properties.evidenceMode.description).toContain('不代表交易授权');
     expect(todoSchema.properties.evidenceRefs.items).toEqual({ type: 'string' });
     expect(memoSchema.required).toEqual(expect.arrayContaining(['evidenceMode', 'evidenceRefs']));
+    expect(memoSchema.properties.evidenceMode.description).toContain('备忘录候选卡');
     expect(snapshotSchema.required).toContain('evidenceRefs');
   });
 

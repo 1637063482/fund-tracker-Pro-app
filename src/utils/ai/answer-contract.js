@@ -281,7 +281,7 @@ const actionTypeOf = action => {
 };
 const containsTradeAmount = value => /(?:买入|卖出|申购|赎回|加仓|减仓)\s*[\d,.]+\s*(?:元|%)/i.test(String(value || ''));
 
-// 持久化前的确定性动作门：DATA_GAP 只能落观察、补证或用户已陈述的既成事实。
+// 持久化前的确定性动作门：DATA_GAP 的金额待办只能作为明确需要用户确认的候选计划落地，不能放宽账本写入边界。
 export const evaluateActionGate = action => {
   const evidenceMode = action?.evidenceMode;
   const evidenceStatus = action?.evidenceStatus;
@@ -301,14 +301,20 @@ export const evaluateActionGate = action => {
     return { allowed: true, reason: null };
   }
   if (type === 'TODO') {
+    const hasTradeAmount = action.amount != null
+      || action.tradeAmount != null
+      || action.targetAmount != null;
+    if (hasTradeAmount && action.requiresConfirmation === true) {
+      return { allowed: true, reason: null };
+    }
     const isObserveOnly = action.tradeDirection === 'observe'
-      && action.amount == null
-      && action.tradeAmount == null
-      && action.targetAmount == null
+      && !hasTradeAmount
       && String(action.condition || '').trim().length > 0;
     return isObserveOnly
       ? { allowed: true, reason: null }
-      : { allowed: false, reason: 'DATA_GAP_TODO_OBSERVE_ONLY' };
+      : { allowed: false, reason: hasTradeAmount
+        ? 'DATA_GAP_TODO_CONFIRMATION_REQUIRED'
+        : 'DATA_GAP_TODO_OBSERVE_ONLY' };
   }
   if (type === 'LEDGER') {
     const isUserFact = action.userStatedFact === true

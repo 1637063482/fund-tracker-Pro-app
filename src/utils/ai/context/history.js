@@ -15,9 +15,10 @@ const THINKING_PATTERN = /### 🧠 AI (?:深度多轮)?思考过程\n<div[^>]*>[
 const toProviderHistoryMessage = (role, content) => ({ role, content });
 
 // 发送给编排器的历史只排除本轮刚追加的用户消息，欢迎语等旧消息交由配对逻辑处理。
-export const selectPriorChatHistory = (messages) => (
-  Array.isArray(messages) && messages.length > 1 ? messages.slice(0, -1) : []
-);
+export const selectPriorChatHistory = (messages) => {
+  if (!Array.isArray(messages) || messages.length === 0) return [];
+  return messages[messages.length - 1]?.role === 'user' ? messages.slice(0, -1) : messages;
+};
 
 const pairConversationTurns = (messages) => {
   const turns = [];

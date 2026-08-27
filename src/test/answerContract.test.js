@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   auditAnswerContract,
   buildAnswerContractSchema,
+  evaluateActionGate,
   repairAnswerContractOnce,
 } from '../utils/ai/answer-contract';
 
@@ -16,6 +17,36 @@ const supportedEvidence = {
 };
 
 describe('answer contract', () => {
+  it('allows a degraded amount todo only when it is explicitly confirmation-gated', () => {
+    expect(evaluateActionGate({
+      toolType: 'todo',
+      tradeDirection: 'buy',
+      amount: 3000,
+      evidenceMode: 'DATA_GAP',
+      evidenceStatus: 'DEGRADED',
+      requiresConfirmation: true,
+    })).toEqual({ allowed: true, reason: null });
+
+    expect(evaluateActionGate({
+      toolType: 'todo',
+      tradeDirection: 'buy',
+      amount: 3000,
+      evidenceMode: 'DATA_GAP',
+      evidenceStatus: 'DEGRADED',
+    })).toEqual({ allowed: false, reason: 'DATA_GAP_TODO_CONFIRMATION_REQUIRED' });
+  });
+
+  it('never extends the degraded confirmation exception to ledger actions', () => {
+    expect(evaluateActionGate({
+      toolType: 'ledger',
+      actionType: 'buy',
+      amount: 3000,
+      evidenceMode: 'DATA_GAP',
+      evidenceStatus: 'DEGRADED',
+      requiresConfirmation: true,
+    })).toEqual({ allowed: false, reason: 'DATA_GAP_LEDGER_REQUIRES_USER_FACT' });
+  });
+
   it('accepts supported factual claim', () => {
     const result = auditAnswerContract({
       content: '市场处于可观察区间。',

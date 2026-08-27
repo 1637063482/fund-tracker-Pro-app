@@ -1011,7 +1011,7 @@ describe('chat pipeline termination', () => {
     ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
       const call = calls[0];
       const isWrite = call.function.name === 'update_ledger';
-      channel.record(call.id, isWrite ? 'ready write' : 'missing market', isWrite ? [{ toolType: 'ledger' }] : [], call.function.name, {
+      channel.record(call.id, isWrite ? 'ready write' : 'missing market', isWrite ? [{ toolType: 'ledger', evidenceRefs: ['missing-market'] }] : [], call.function.name, {
         evidence: [createStructuredEvidence({
           status: isWrite ? 'READY' : 'MISSING',
           source: 'test source', provenance: 'TEST', fetchedAt: '2026-08-13T07:00:00.000Z',
@@ -1114,11 +1114,53 @@ describe('chat pipeline termination', () => {
     ]);
   });
 
-  it.each([
-    [{
+  it('keeps a known-read-evidence DATA_GAP buy todo as a degraded confirmation card', async () => {
+    const result = await runTodoDependencyScenario({
       toolType: 'todo', manageType: 'add', tradeDirection: 'buy', amount: 1000,
+      condition: '达到条件后由用户确认', evidenceMode: 'DATA_GAP', evidenceRefs: ['missing-evidence'],
+    });
+
+    expect(result.pendingActions).toEqual([
+      expect.objectContaining({
+        toolType: 'todo',
+        tradeDirection: 'buy',
+        amount: 1000,
+        evidenceMode: 'DATA_GAP',
+        evidenceStatus: 'DEGRADED',
+        requiresConfirmation: true,
+        evidenceRefs: ['missing-evidence'],
+        evidenceIssues: [expect.objectContaining({
+          status: 'MISSING',
+          reason: 'SOURCE_UNAVAILABLE',
+        })],
+        evidenceTrace: [expect.objectContaining({
+          callId: 'missing-evidence',
+          toolName: 'get_financial_news',
+          status: 'MISSING',
+        })],
+      }),
+    ]);
+  });
+
+  it('keeps a known-read-evidence DATA_GAP memo as a degraded confirmation card', async () => {
+    const result = await runTodoDependencyScenario({
+      toolType: 'memo', target: 'GLOBAL_MARKET', coreLogic: '等待数据恢复后再复核',
       evidenceMode: 'DATA_GAP', evidenceRefs: ['missing-evidence'],
-    }],
+    });
+
+    expect(result.pendingActions).toEqual([
+      expect.objectContaining({
+        toolType: 'memo',
+        evidenceMode: 'DATA_GAP',
+        evidenceStatus: 'DEGRADED',
+        requiresConfirmation: true,
+        evidenceIssues: [expect.objectContaining({ reason: 'SOURCE_UNAVAILABLE' })],
+        evidenceTrace: [expect.objectContaining({ callId: 'missing-evidence', status: 'MISSING' })],
+      }),
+    ]);
+  });
+
+  it.each([
     [{
       toolType: 'todo', manageType: 'add', tradeDirection: 'observe',
       evidenceMode: 'READY_BACKED', evidenceRefs: ['unknown-call'],

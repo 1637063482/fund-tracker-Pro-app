@@ -218,6 +218,25 @@ describe('action cancellation', () => {
       onDeleteTodo: vi.fn(),
     })).rejects.toMatchObject({ code: 'ACTION_EVIDENCE_BLOCKED' });
     expect(onAddTodo).toHaveBeenCalledOnce();
+
+    await handleTodoCRUD({
+      action: {
+        manageType: 'add',
+        fundCode: '000001',
+        fundName: '测试基金',
+        tradeDirection: 'buy',
+        amount: 1000,
+        condition: '等待行情源恢复后再确认',
+        evidenceMode: 'DATA_GAP',
+        evidenceStatus: 'DEGRADED',
+        requiresConfirmation: true,
+        sourceClaimIds: ['claim-market'],
+      },
+      onAddTodo,
+      onUpdateTodo: vi.fn(),
+      onDeleteTodo: vi.fn(),
+    });
+    expect(onAddTodo).toHaveBeenCalledTimes(2);
   });
 
   it('blocks inferred DATA_GAP ledger writes but permits a user-stated fact after confirmation', async () => {

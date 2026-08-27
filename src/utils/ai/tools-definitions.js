@@ -246,7 +246,7 @@ export const defineTools = (settings) => {
                 condition: { type: "string", description: "触发条件。绝对日期(5/28)或价格锚点(跌破1.5)。禁相对词。" },
                 priority: { type: "string", enum: ["high", "medium", "low"] },
                 marketOpportunity: { type: "boolean" },
-                evidenceMode: { type: "string", enum: ["READY_BACKED", "DATA_GAP"], description: "READY_BACKED=由完整证据支持；DATA_GAP=仅允许生成观察型待办，不得包含买卖金额" },
+                evidenceMode: { type: "string", enum: ["READY_BACKED", "DATA_GAP"], description: "READY_BACKED=由完整证据支持；DATA_GAP=可生成带条件/金额的候选待办卡，但必须人工确认，仅创建待办，不代表交易授权、不得自动记账或执行" },
                 evidenceRefs: { type: "array", minItems: 1, items: { type: "string" }, description: "本轮实际依赖的读取类工具 call.id 列表；不得填写写入工具自身ID或臆造ID" }
               },
               required: ["manageType", "evidenceMode", "evidenceRefs"]
@@ -270,7 +270,7 @@ export const defineTools = (settings) => {
           targetName: { type: "string" },
           decisionType: { type: "string", enum: ["BUY_STRATEGY", "HOLD_STRATEGY", "BLACK_LIST", "WATCH_GRID", "GLOBAL_MACRO"] },
           coreLogic: { type: "string", description: "核心逻辑。日期用绝对格式(5/28),价格锚点用数字。支持Markdown。" },
-          evidenceMode: { type: "string", enum: ["READY_BACKED", "DATA_GAP"], description: "DATA_GAP 只能记录缺口、条件和复核路径，不能写精确交易许可" },
+          evidenceMode: { type: "string", enum: ["READY_BACKED", "DATA_GAP"], description: "DATA_GAP 记录盲区、条件和复核路径，可生成备忘录候选卡供人工确认，但不代表证据已验证或交易许可" },
           evidenceRefs: { type: "array", minItems: 1, items: { type: "string" }, description: "本轮实际依赖的读取类工具 call.id 列表" }
         },
         required: ["target", "targetName", "decisionType", "coreLogic", "evidenceMode", "evidenceRefs"]

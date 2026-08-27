@@ -37,6 +37,15 @@ describe('conversation history continuity', () => {
       ]);
   });
 
+  it('only removes a tail user message from the history selection', () => {
+    const completedMessages = [
+      { role: 'user', content: '问题', timestamp: now() },
+      { role: 'assistant', content: '回答', timestamp: now() },
+    ];
+
+    expect(selectPriorChatHistory(completedMessages)).toEqual(completedMessages);
+  });
+
   it('does not treat leading, deleted, or consecutive assistant messages as user turns', () => {
     const messages = [
       { role: 'assistant', content: '欢迎使用投资助手', timestamp: now() },
