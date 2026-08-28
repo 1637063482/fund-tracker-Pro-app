@@ -14,6 +14,7 @@ import {
   MARKET_DECISION_TOOL_NOT_ALLOWED,
   MARKET_DECISION_WRITE_TOOL_NAMES,
   MARKET_DECISION_WRITE_TOOL_NOT_ALLOWED,
+  buildMarketReviewSnapshotCompletionPrompt,
 } from '../market-decision-mode';
 
 const TOOL_LABELS_MAP = {
@@ -526,6 +527,12 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
   const isMarketDecisionMode = ctx.requestMode === MARKET_DECISION_ANALYSIS;
   let completionAttempted = false;
   let contentBeforeCompletion = '';
+  let marketReviewCompletionAttempted = false;
+  let contentBeforeMarketReviewCompletion = '';
+  let reasoningBeforeMarketReviewCompletion = '';
+  let contractBeforeMarketReviewCompletion = null;
+  let marketReviewSnapshotRoundActive = false;
+  let marketReviewFinalResponseRequestedAtToolLimit = false;
   let stoppedOnToolCall = false;
   let finalText = '';
   let finalReasoning = '';
@@ -574,7 +581,9 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
 
   // 主工具循环；市场决策正文不完整时，允许一次受控补全请求。
   while (true) {
-    while (adapter.hasToolCalls(data) && roundNum < maxLoops) {
+    while (adapter.hasToolCalls(data) && (roundNum < maxLoops || marketReviewSnapshotRoundActive)) {
+    const dedicatedMarketReviewRound = marketReviewSnapshotRoundActive;
+    marketReviewSnapshotRoundActive = false;
     roundNum++;
 
     // 提取本轮文本和推理
@@ -605,9 +614,21 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
       debugLog('  ' + label + ' | ' + tc.name + '(' + argsPreview + ')');
     }
 
+    const dedicatedRoundBlocked = dedicatedMarketReviewRound
+      ? rawToolCalls
+        .filter(toolCall => toolCall.name !== 'store_scoring_snapshot')
+        .map(toolCall => ({
+          ...toolCall,
+          reason: 'MARKET_REVIEW_SNAPSHOT_ONLY',
+          snapshotOnlyBlocked: true,
+        }))
+      : [];
+    const roundToolCalls = dedicatedMarketReviewRound
+      ? rawToolCalls.filter(toolCall => toolCall.name === 'store_scoring_snapshot')
+      : rawToolCalls;
     const modeAllowedToolNames = isMarketDecisionMode ? MARKET_DECISION_ALLOWED_TOOL_NAMES : null;
     const modeBlocked = modeAllowedToolNames
-      ? rawToolCalls
+      ? roundToolCalls
         .filter(toolCall => !modeAllowedToolNames.has(toolCall.name))
         .map(toolCall => {
           const isWriteTool = isMarketDecisionMode && MARKET_DECISION_WRITE_TOOL_NAMES.has(toolCall.name);
@@ -619,10 +640,10 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
         })
       : [];
     const modeAllowed = modeAllowedToolNames
-      ? rawToolCalls.filter(toolCall => modeAllowedToolNames.has(toolCall.name))
-      : rawToolCalls;
+      ? roundToolCalls.filter(toolCall => modeAllowedToolNames.has(toolCall.name))
+      : roundToolCalls;
     const budgetResult = toolBudget.filter(modeAllowed);
-    const blockedCalls = [...budgetResult.blocked, ...modeBlocked];
+    const blockedCalls = [...budgetResult.blocked, ...modeBlocked, ...dedicatedRoundBlocked];
     const toolCalls = budgetResult.allowed.map(tc => ({
       id: tc.id,
       function: { name: tc.name, arguments: JSON.stringify(tc.args) }
@@ -649,13 +670,19 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     for (const blockedCall of blockedCalls) {
       throwIfCancelled();
       const completedAt = new Date().toISOString();
-      const blockedLabel = blockedCall.policyBlocked ? '市场决策分析模式拦截' : '工具预算拦截';
+      const blockedLabel = blockedCall.snapshotOnlyBlocked
+        ? '市场复核快照补存轮次拦截'
+        : (blockedCall.policyBlocked ? '市场决策分析模式拦截' : '工具预算拦截');
       channel.record(blockedCall.id, `【${blockedLabel}】${blockedCall.reason}`, [], blockedCall.name, {
         status: 'DISABLED', completedAt,
-          safeError: blockedCall.policyBlocked ? blockedCall.reason : 'TOOL_BUDGET_BLOCKED',
+          safeError: blockedCall.policyBlocked || blockedCall.snapshotOnlyBlocked
+            ? blockedCall.reason
+            : 'TOOL_BUDGET_BLOCKED',
           evidence: [createSystemEvidence({
             status: 'DISABLED',
-            reason: blockedCall.policyBlocked ? blockedCall.reason : 'TOOL_BUDGET_BLOCKED',
+            reason: blockedCall.policyBlocked || blockedCall.snapshotOnlyBlocked
+              ? blockedCall.reason
+              : 'TOOL_BUDGET_BLOCKED',
           fetchedAt: completedAt,
           data: { reason: blockedCall.reason },
         })],
@@ -663,7 +690,9 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     }
     // 预算拦截是在初次 executeAll 之后记录的，必须重新聚合状态，避免
     // DISABLED 结果被误报为正常完成。
-    if (budgetResult.blocked.length > 0 || (isMarketDecisionMode && modeBlocked.length > 0)) {
+    if (budgetResult.blocked.length > 0
+      || (isMarketDecisionMode && modeBlocked.length > 0)
+      || dedicatedRoundBlocked.length > 0) {
       forcedEvidenceIncompleteSeen = true;
     }
     for (const toolCall of rawToolCalls) {
@@ -686,7 +715,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
       queueToolTelemetry(toolCall, channel.getRecord(toolCall.id), ctx);
     }
 
-    if (roundNum >= maxLoops) {
+    if (roundNum >= maxLoops && !dedicatedMarketReviewRound) {
       for (const toolCall of rawToolCalls) {
         channel.append(
           toolCall.id,
@@ -719,17 +748,42 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     debugLog('%c📊 [R' + roundNum + '] Token ≈' + estTokens + ' | 累积文本=' + accumulatedContent.length + ' chars | 累积推理=' + accumulatedReasoning.length + ' chars', 'color: #10b981; font-weight: bold;');
 
     // 下一轮
-    if (roundNum < maxLoops) {
+    if (roundNum < maxLoops || dedicatedMarketReviewRound) {
       onStatus && onStatus({ type: 'thinking', label: `🧠 综合研判 · R${roundNum + 1}…`, round: roundNum + 1 });
       data = await executeProvider();
     }
     }
     // 工具轮循环结束
 
+    const reachedNormalToolLimitWithCall = adapter.hasToolCalls(data) && roundNum >= maxLoops;
+    const shouldRequestFinalResponseAtToolLimit = reachedNormalToolLimitWithCall
+      && ctx.requestMode === 'FULL_REVIEW'
+      && ctx.requiresMarketReviewSnapshot
+      && !isMarketDecisionMode
+      && !marketReviewFinalResponseRequestedAtToolLimit;
+    if (shouldRequestFinalResponseAtToolLimit) {
+      marketReviewFinalResponseRequestedAtToolLimit = true;
+      onStatus && onStatus({ type: 'thinking', label: '🧠 综合研判 · 最终正文…', round: roundNum });
+      data = await executeProvider();
+      continue;
+    }
+
     // 只有无工具的 provider 终局才再累计；达上限时 data 已在循环中记录过。
-    stoppedOnToolCall = adapter.hasToolCalls(data) && roundNum >= maxLoops;
-    finalText = stoppedOnToolCall ? '' : adapter.parseText(data);
-    finalReasoning = stoppedOnToolCall ? '' : adapter.parseReasoning(data);
+    const finalResponseAfterToolLimit = marketReviewFinalResponseRequestedAtToolLimit
+      && !adapter.hasToolCalls(data);
+    const hasUsableScoreRecord = resolvePendingActions(
+      allPendingActions,
+      'NORMAL_COMPLETION',
+      evidenceRecords,
+    ).some(action => action?.toolType === 'score_record');
+    const canRequestMarketReviewSnapshot = ctx.requiresMarketReviewSnapshot
+      && !isMarketDecisionMode
+      && !marketReviewCompletionAttempted
+      && !hasUsableScoreRecord
+      && (roundNum < maxLoops || finalResponseAfterToolLimit);
+    stoppedOnToolCall = reachedNormalToolLimitWithCall && !canRequestMarketReviewSnapshot;
+    finalText = stoppedOnToolCall || reachedNormalToolLimitWithCall ? '' : adapter.parseText(data);
+    finalReasoning = stoppedOnToolCall || reachedNormalToolLimitWithCall ? '' : adapter.parseReasoning(data);
     const candidateContent = isMarketDecisionMode
       ? finalText
       : [accumulatedContent, finalText].filter(Boolean).join('\n\n');
@@ -767,6 +821,50 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
       continue;
     }
 
+    if (canRequestMarketReviewSnapshot
+      && !stoppedOnToolCall
+      && (reachedNormalToolLimitWithCall || finalText?.trim())) {
+      marketReviewCompletionAttempted = true;
+      contentBeforeMarketReviewCompletion = [accumulatedContent, finalText]
+        .filter(Boolean)
+        .join('\n\n');
+      reasoningBeforeMarketReviewCompletion = [accumulatedReasoning, finalReasoning]
+        .filter(Boolean)
+        .join('\n\n');
+      if (typeof adapter.parseAnswerContract === 'function') {
+        contractBeforeMarketReviewCompletion = adapter.parseAnswerContract(data);
+      }
+      accumulatedContent = '';
+      accumulatedReasoning = '';
+      const readableEvidence = [...evidenceRecords.entries()]
+        .filter(([, record]) => record && !WRITE_ACTION_TOOL_NAMES.has(record.toolName))
+        .map(([callId, record]) => ({
+          callId,
+          toolName: record.toolName,
+          status: record.status,
+        }));
+      const completionPrompt = buildMarketReviewSnapshotCompletionPrompt(readableEvidence);
+      if (typeof adapter.appendCompletionRequest === 'function') {
+        adapter.appendCompletionRequest(request.body, data, completionPrompt);
+      } else if (Array.isArray(request.body?.messages)) {
+        const responseMsg = data?.choices?.[0]?.message
+          || { role: 'assistant', content: finalText };
+        if (responseMsg) request.body.messages.push(responseMsg);
+        request.body.messages.push({ role: 'user', content: completionPrompt });
+      } else if (Array.isArray(request.body?.contents)) {
+        const responseContent = data?.candidates?.[0]?.content
+          || { parts: [{ text: finalText }] };
+        if (responseContent) {
+          request.body.contents.push({ role: 'model', parts: responseContent.parts || [] });
+        }
+        request.body.contents.push({ role: 'user', parts: [{ text: completionPrompt }] });
+      }
+      onStatus && onStatus({ type: 'thinking', label: '🧩 补存市场复核快照…' });
+      marketReviewSnapshotRoundActive = true;
+      data = await executeProvider();
+      continue;
+    }
+
     if (finalText) {
       accumulatedContent = completionAttempted ? finalText : accumulatedContent + finalText;
     }
@@ -781,6 +879,14 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
       .filter(Boolean)
       .join('\n\n');
   }
+  if (marketReviewCompletionAttempted && contentBeforeMarketReviewCompletion) {
+    accumulatedContent = contentBeforeMarketReviewCompletion;
+  }
+  if (marketReviewCompletionAttempted) {
+    accumulatedReasoning = [reasoningBeforeMarketReviewCompletion, accumulatedReasoning]
+      .filter(Boolean)
+      .join('\n\n');
+  }
 
   // Provider 正文是不可变用户输出；证据审计只能写入结构化合同，不能后置删除或打码。
   const providerContract = typeof adapter.parseAnswerContract === 'function'
@@ -790,7 +896,12 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
       || data?.choices?.[0]?.message?.answerContract
       || data?.candidates?.[0]?.content?.answerContract
       || null;
-  const answerContract = providerContract && typeof providerContract === 'object'
+  const answerContract = marketReviewCompletionAttempted
+    ? (contractBeforeMarketReviewCompletion || parseAnswerContract(
+      contentBeforeMarketReviewCompletion,
+      contentBeforeMarketReviewCompletion,
+    ))
+    : providerContract && typeof providerContract === 'object'
     ? repairAnswerContractOnce({
       candidate: providerContract,
       originalContract: providerContract,

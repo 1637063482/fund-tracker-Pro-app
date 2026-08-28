@@ -4,7 +4,7 @@ import { resolveProvider } from './providers';
 import { createDisabledQuantitativeSnapshot, fetchQuantitativeSnapshot, persistQuantitativeSnapshot } from './market-snapshot';
 import { getDataCache } from './precompute';
 import { getAdapter } from './adapters/index';
-import { resolveContextMode } from './context-router';
+import { isSubstantiveMarketRequest, resolveContextMode } from './context-router';
 import { MARKET_DECISION_ALLOWED_TOOL_NAMES, MARKET_DECISION_ANALYSIS } from './market-decision-mode';
 import { ContextManager } from './context-manager';
 import { downsampleHistory } from './context/history';
@@ -328,6 +328,8 @@ export async function orchestratorChat(input) {
   });
   const requestMode = resolveContextMode(newMessage);
   const isMarketDecision = requestMode === MARKET_DECISION_ANALYSIS;
+  const requiresMarketReviewSnapshot = requestMode === 'FULL_REVIEW'
+    && isSubstantiveMarketRequest(newMessage);
   const capabilityNotice = isMarketDecision
     ? toolRegistry.getPromptCapabilityNotice(MARKET_DECISION_ALLOWED_TOOL_NAMES)
     : toolRegistry.getPromptCapabilityNotice();
@@ -407,6 +409,7 @@ export async function orchestratorChat(input) {
     fullDateTimeStr: fullDateTimeStr(),
     signal: input.signal,
     requestMode,
+    requiresMarketReviewSnapshot,
   };
 
   const adapter = getAdapter(provider.provider);

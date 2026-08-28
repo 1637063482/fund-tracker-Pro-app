@@ -6,8 +6,12 @@ const NEGATED_WRITE_REQUEST = /(?:不|不要|无需|暂不|不需要|勿).{0,8}(
 const EXPLICIT_READ_ONLY_INTENT = /只读|仅(?:做|作|供)?(?:分析|研判|评估|解读)|(?:不|不要|无需|暂不|不需要|勿).{0,8}(?:保存|持久化|写入|记录|生成|创建|更新|修改|删除).{0,12}(?:待办|备忘录|卡片|记账|快照|机会池)?/i;
 
 const DECISION_ANALYSIS_VERBS = /分析|评价|研判|判断|评估|解读|推演|展望/i;
-const DECISION_MARKET_CONTEXT = /(?:近期|最近|当前|现在|近来|这段时间).{0,5}(?:市场|行情|大盘|指数|走势)/i;
+const DECISION_MARKET_CONTEXT = /(?:近期|最近|当前|现在|近来|这段时间|本周|这周|本月).{0,8}(?:市场|行情|大盘|指数|走势)/i;
 const DECISION_ACTION_CONTEXT = /(?:后续|接下来|下一步|应对|策略|操作|怎么做|怎么办|如何安排|行动)/i;
+
+const MARKET_REVIEW_CONTEXT = /市场|行情|大盘|指数|走势|估值|广度|成交额|A股|上证|深证|创业板|科创板|沪深300/i;
+const MARKET_REVIEW_INTENT = /分析|评价|研判|判断|评估|解读|推演|展望|怎么看|怎么样|看法|观点|后续|策略|操作|应对|复核|风险许可|保存快照/i;
+const EXPLICIT_MARKET_REVIEW = /正式复核|收盘复核|更新市场历史|市场复核|保存快照|风险许可|允许新增风险/i;
 
 export const isFormalMarketRequest = (message) => {
   const msg = String(message || '').trim();
@@ -24,6 +28,13 @@ export const isMarketDecisionAnalysis = (message) => {
     && DECISION_ANALYSIS_VERBS.test(msg)
     && DECISION_MARKET_CONTEXT.test(msg)
     && DECISION_ACTION_CONTEXT.test(msg);
+};
+
+export const isSubstantiveMarketRequest = (message) => {
+  const msg = String(message || '').trim();
+  if (!msg || isMarketDecisionAnalysis(msg)) return false;
+  if (!MARKET_REVIEW_CONTEXT.test(msg) && !EXPLICIT_MARKET_REVIEW.test(msg)) return false;
+  return EXPLICIT_MARKET_REVIEW.test(msg) || MARKET_REVIEW_INTENT.test(msg);
 };
 
 export const resolveContextMode = (message) => {

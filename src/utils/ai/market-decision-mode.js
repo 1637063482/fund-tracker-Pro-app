@@ -130,3 +130,25 @@ export const buildMarketDecisionCompletionPrompt = missingSections => {
     '只返回完整、可读的 Markdown 正文，不执行任何写动作；确有必要时只能继续调用现有只读工具。核心证据看板和未来 7 / 20 个交易日情景必须保留 Markdown 表格。',
   ].join('\n');
 };
+
+export const buildMarketReviewSnapshotCompletionPrompt = (evidenceRecords = []) => {
+  const refs = (Array.isArray(evidenceRecords) ? evidenceRecords : [])
+    .map(item => {
+      if (typeof item === 'string') return item;
+      const callId = String(item?.callId || '').trim();
+      if (!callId) return '';
+      const status = String(item?.status || 'UNKNOWN').trim().toUpperCase();
+      const toolName = String(item?.toolName || '').trim();
+      return `${callId} (${toolName || 'read_tool'}; ${status})`;
+    })
+    .filter(Boolean);
+  return [
+    '本轮已返回市场分析正文，但尚未形成市场复核记录。请在保留原正文和回答协议的前提下，基于本轮真实读取工具结果调用 store_scoring_snapshot。',
+    refs.length > 0
+      ? `本轮可引用的真实读取证据 call.id 及状态：${refs.join('、')}`
+      : '本轮没有可确认的真实读取证据。此时不得伪造 evidenceRefs、评分、风险许可、金额或任何市场事实；不要创建市场复核记录。',
+    '只可把上面列出的本轮读取工具 call.id 放入 evidenceRefs；READY 证据可形成正式记录，非 READY 证据由运行时降级为 DEGRADED_ATTEMPT。marketAssessment 与许可、金额字段必须由模型基于真实证据填写，代码不会代填。',
+    '本次只补存 market review snapshot，不要为了补全强制新增待办或备忘录；待办/备忘录仍仅在实际计划或跨轮判断需要时由模型自行调用。不要再次调用已经产生 score_record 的快照。',
+    '补全调用后，如需返回最终文本，保留原有面向用户正文，不要把工具字段、claims、proposedActions 或 evidenceRefs 混入正文。',
+  ].join('\n');
+};

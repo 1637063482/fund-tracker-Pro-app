@@ -19,6 +19,7 @@ export {
   isFormalMarketRequest,
   isLightMarketOutlook,
   isMarketDecisionAnalysis,
+  isSubstantiveMarketRequest,
   resolveContextMode,
 } from './context-router';
 export { ContextManager } from './context-manager';

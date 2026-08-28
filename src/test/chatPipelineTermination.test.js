@@ -113,6 +113,372 @@ describe('chat pipeline termination', () => {
     expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'NORMAL_COMPLETION' });
   });
 
+  it('requests one score snapshot completion for substantive full review text', async () => {
+    const adapter = createAdapter([
+      toolResponse('market-call'),
+      finalResponse('market conclusion'),
+      toolResponse('snapshot-call'),
+      finalResponse('snapshot saved'),
+    ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{
+        id: data.id,
+        name: data.id === 'snapshot-call' ? 'store_scoring_snapshot' : 'get_market_historical_intraday',
+        args: data.id === 'snapshot-call' ? { evidenceRefs: ['market-call'] } : {},
+      }]
+      : [];
+    adapter.appendCompletionRequest = vi.fn((body, previousData, instruction) => {
+      body.messages.push({ role: 'assistant', content: previousData.text });
+      body.messages.push({ role: 'user', content: instruction });
+    });
+    const ctx = {
+      ...createCtx(4),
+      requestMode: 'FULL_REVIEW',
+      requiresMarketReviewSnapshot: true,
+    };
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      const call = calls[0];
+      const isSnapshot = call.function.name === 'store_scoring_snapshot';
+      channel.record(
+        call.id,
+        isSnapshot ? 'snapshot acknowledged' : 'market evidence',
+        isSnapshot ? [{
+          toolType: 'score_record',
+          reviewType: 'CLOSE_OFFICIAL',
+          evidenceRefs: ['market-call'],
+        }] : [],
+        call.function.name,
+        {
+          evidence: [createStructuredEvidence({
+            status: 'READY',
+            source: isSnapshot ? 'snapshot acknowledgement' : 'fixture market',
+            provenance: 'TEST',
+            fetchedAt: '2026-08-29T07:00:00.000Z',
+            rawOrDerived: 'RAW',
+            reason: null,
+            data: { value: 1 },
+            evidenceType: 'TEXT',
+            qualityFlags: [],
+          })],
+        },
+      );
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(adapter.appendCompletionRequest).toHaveBeenCalledOnce();
+    expect(adapter.appendCompletionRequest.mock.calls[0][2]).toContain('store_scoring_snapshot');
+    expect(adapter.executeOnce).toHaveBeenCalledTimes(4);
+    expect(result.text).toContain('market conclusion');
+    expect(result.pendingActions).toEqual([
+      expect.objectContaining({
+        toolType: 'score_record',
+        evidenceStatus: 'READY',
+        evidenceRefs: ['market-call'],
+      }),
+    ]);
+  });
+
+  it('runs only the snapshot tool when snapshot completion requests a todo within remaining budget', async () => {
+    const adapter = createAdapter([
+      toolResponse('market-call'),
+      finalResponse('market conclusion'),
+      toolResponse('snapshot-call'),
+      finalResponse('snapshot saved'),
+    ]);
+    adapter.extractToolCalls = data => {
+      if (data?.id === 'market-call') {
+        return [{ id: 'market-call', name: 'get_market_historical_intraday', args: {} }];
+      }
+      if (data?.id === 'snapshot-call') {
+        return [
+          { id: 'snapshot-call', name: 'store_scoring_snapshot', args: { evidenceRefs: ['market-call'] } },
+          { id: 'todo-call', name: 'manage_plan_todo', args: { title: 'must not execute' } },
+        ];
+      }
+      return [];
+    };
+    adapter.appendCompletionRequest = vi.fn((body, previousData, instruction) => {
+      body.messages.push({ role: 'assistant', content: previousData.text });
+      body.messages.push({ role: 'user', content: instruction });
+    });
+    const executedToolNames = [];
+    const blockedRecords = [];
+    const originalApplyToolResults = adapter.applyToolResults;
+    adapter.applyToolResults = (body, channel, data) => {
+      const blockedRecord = channel.getRecord('todo-call');
+      if (blockedRecord) blockedRecords.push(blockedRecord);
+      originalApplyToolResults(body, channel, data);
+    };
+    const ctx = {
+      ...createCtx(4),
+      requestMode: 'FULL_REVIEW',
+      requiresMarketReviewSnapshot: true,
+    };
+    ctx.toolRegistry.executeAll = vi.fn(async (calls, _ctx, channel) => {
+      executedToolNames.push(...calls.map(call => call.function.name));
+      calls.forEach(call => {
+        const isSnapshot = call.function.name === 'store_scoring_snapshot';
+        const isTodo = call.function.name === 'manage_plan_todo';
+        channel.record(
+          call.id,
+          isSnapshot ? 'snapshot acknowledged' : (isTodo ? 'todo accepted' : 'market evidence'),
+          isSnapshot
+            ? [{ toolType: 'score_record', evidenceRefs: ['market-call'] }]
+            : isTodo
+              ? [{ toolType: 'todo', evidenceMode: 'READY_BACKED', evidenceRefs: ['market-call'] }]
+              : [],
+          call.function.name,
+          {
+            evidence: [createStructuredEvidence({
+              status: 'READY',
+              source: isSnapshot
+                ? 'snapshot acknowledgement'
+                : (isTodo ? 'todo acknowledgement' : 'fixture market'),
+              provenance: 'TEST',
+              fetchedAt: '2026-08-29T07:00:00.000Z',
+              rawOrDerived: 'RAW',
+              reason: null,
+              data: { value: 1 },
+              evidenceType: 'TEXT',
+              qualityFlags: [],
+            })],
+          },
+        );
+      });
+    });
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(executedToolNames).toEqual([
+      'get_market_historical_intraday',
+      'store_scoring_snapshot',
+    ]);
+    expect(blockedRecords).toEqual([
+      expect.objectContaining({
+        status: 'DISABLED',
+        safeError: 'MARKET_REVIEW_SNAPSHOT_ONLY',
+      }),
+    ]);
+    expect(result.pendingActions).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ toolType: 'todo' }),
+    ]));
+  });
+
+  it('retains original analysis reasoning when snapshot completion has separate reasoning', async () => {
+    const adapter = createAdapter([
+      { kind: 'tool', id: 'market-call', text: 'market working text', reasoning: 'original tool reasoning' },
+      { kind: 'final', text: 'original market analysis', reasoning: 'original final reasoning' },
+      { kind: 'tool', id: 'snapshot-call', reasoning: 'snapshot tool reasoning' },
+      { kind: 'final', text: 'snapshot acknowledged', reasoning: 'snapshot final reasoning' },
+    ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{
+        id: data.id,
+        name: data.id === 'snapshot-call' ? 'store_scoring_snapshot' : 'get_market_historical_intraday',
+        args: data.id === 'snapshot-call' ? { evidenceRefs: ['market-call'] } : {},
+      }]
+      : [];
+    adapter.appendCompletionRequest = vi.fn((body, previousData, instruction) => {
+      body.messages.push({ role: 'assistant', content: previousData.text });
+      body.messages.push({ role: 'user', content: instruction });
+    });
+    const ctx = {
+      ...createCtx(4),
+      requestMode: 'FULL_REVIEW',
+      requiresMarketReviewSnapshot: true,
+    };
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      const call = calls[0];
+      const isSnapshot = call.function.name === 'store_scoring_snapshot';
+      channel.record(
+        call.id,
+        isSnapshot ? 'snapshot acknowledged' : 'market evidence',
+        isSnapshot ? [{ toolType: 'score_record', evidenceRefs: ['market-call'] }] : [],
+        call.function.name,
+        {
+          evidence: [createStructuredEvidence({
+            status: 'READY', source: 'fixture', provenance: 'TEST',
+            fetchedAt: '2026-08-29T07:00:00.000Z', rawOrDerived: 'RAW', reason: null,
+            data: { value: 1 }, evidenceType: 'TEXT', qualityFlags: [],
+          })],
+        },
+      );
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.text).toContain('original market analysis');
+    expect(result.reasoning).toContain('original tool reasoning');
+    expect(result.reasoning).toContain('original final reasoning');
+    expect(result.reasoning).toContain('snapshot final reasoning');
+  });
+
+  it('allows controlled snapshot completion when an existing score action references unknown evidence', async () => {
+    const adapter = createAdapter([
+      toolResponse('market-call'),
+      toolResponse('invalid-snapshot'),
+      finalResponse('market conclusion'),
+      finalResponse('completion acknowledged'),
+    ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{
+        id: data.id,
+        name: data.id === 'invalid-snapshot' ? 'store_scoring_snapshot' : 'get_market_historical_intraday',
+        args: data.id === 'invalid-snapshot' ? { evidenceRefs: ['unknown-call'] } : {},
+      }]
+      : [];
+    adapter.appendCompletionRequest = vi.fn((body, previousData, instruction) => {
+      body.messages.push({ role: 'assistant', content: previousData.text });
+      body.messages.push({ role: 'user', content: instruction });
+    });
+    const ctx = {
+      ...createCtx(4),
+      requestMode: 'FULL_REVIEW',
+      requiresMarketReviewSnapshot: true,
+    };
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      const call = calls[0];
+      const isSnapshot = call.function.name === 'store_scoring_snapshot';
+      channel.record(
+        call.id,
+        isSnapshot ? 'invalid snapshot dropped' : 'market evidence',
+        isSnapshot ? [{ toolType: 'score_record', evidenceRefs: ['unknown-call'] }] : [],
+        call.function.name,
+        {
+          evidence: [createStructuredEvidence({
+            status: 'READY', source: 'fixture', provenance: 'TEST',
+            fetchedAt: '2026-08-29T07:00:00.000Z', rawOrDerived: 'RAW', reason: null,
+            data: { value: 1 }, evidenceType: 'TEXT', qualityFlags: [],
+          })],
+        },
+      );
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(adapter.appendCompletionRequest).toHaveBeenCalledOnce();
+    expect(adapter.appendCompletionRequest.mock.calls[0][2]).toContain('store_scoring_snapshot');
+    expect(result.pendingActions).toEqual([]);
+  });
+
+  it('uses one extra dedicated snapshot tool round after normal rounds reach maxLoops', async () => {
+    const originalFinal = finalResponse('original market analysis');
+    const adapter = createAdapter([
+      { kind: 'tool', id: 'market-call', text: 'market analysis', reasoning: 'market reasoning' },
+      originalFinal,
+      toolResponse('snapshot-call'),
+      finalResponse('snapshot acknowledged'),
+    ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{
+        id: data.id,
+        name: data.id === 'snapshot-call' ? 'store_scoring_snapshot' : 'get_market_historical_intraday',
+        args: data.id === 'snapshot-call' ? { evidenceRefs: ['market-call'] } : {},
+      }]
+      : [];
+    adapter.appendCompletionRequest = vi.fn((body, previousData, instruction) => {
+      body.messages.push({ role: 'assistant', content: previousData.text });
+      body.messages.push({ role: 'user', content: instruction });
+    });
+    const executedTools = [];
+    const ctx = {
+      ...createCtx(1),
+      requestMode: 'FULL_REVIEW',
+      requiresMarketReviewSnapshot: true,
+    };
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      const call = calls[0];
+      executedTools.push(call.function.name);
+      const isSnapshot = call.function.name === 'store_scoring_snapshot';
+      channel.record(
+        call.id,
+        isSnapshot ? 'snapshot acknowledged' : 'market evidence',
+        isSnapshot ? [{ toolType: 'score_record', evidenceRefs: ['market-call'] }] : [],
+        call.function.name,
+        {
+          evidence: [createStructuredEvidence({
+            status: 'READY', source: 'fixture', provenance: 'TEST',
+            fetchedAt: '2026-08-29T07:00:00.000Z', rawOrDerived: 'RAW', reason: null,
+            data: { value: 1 }, evidenceType: 'TEXT', qualityFlags: [],
+          })],
+        },
+      );
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(adapter.appendCompletionRequest).toHaveBeenCalledOnce();
+    expect(adapter.appendCompletionRequest.mock.calls[0][1]).toBe(originalFinal);
+    expect(executedTools).toEqual(['get_market_historical_intraday', 'store_scoring_snapshot']);
+    expect(adapter.executeOnce).toHaveBeenCalledTimes(4);
+    expect(result.pendingActions).toEqual([
+      expect.objectContaining({ toolType: 'score_record', evidenceStatus: 'READY' }),
+    ]);
+  });
+
+  it('does not repeat snapshot completion when a usable score record already exists', async () => {
+    const adapter = createAdapter([
+      toolResponse('market-call'),
+      finalResponse('original market analysis'),
+    ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: 'get_market_historical_intraday', args: {} }]
+      : [];
+    adapter.appendCompletionRequest = vi.fn();
+    const ctx = {
+      ...createCtx(1),
+      requestMode: 'FULL_REVIEW',
+      requiresMarketReviewSnapshot: true,
+    };
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      channel.record(calls[0].id, 'market evidence', [{
+        toolType: 'score_record',
+        reviewType: 'CLOSE_OFFICIAL',
+        evidenceRefs: ['market-call'],
+      }], calls[0].function.name, {
+        evidence: [createStructuredEvidence({
+          status: 'READY', source: 'fixture market', provenance: 'TEST',
+          fetchedAt: '2026-08-29T07:00:00.000Z', rawOrDerived: 'RAW', reason: null,
+          data: { value: 1 }, evidenceType: 'TEXT', qualityFlags: [],
+        })],
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(adapter.executeOnce).toHaveBeenCalledTimes(2);
+    expect(adapter.appendCompletionRequest).not.toHaveBeenCalled();
+    expect(result.text).toContain('original market analysis');
+    expect(result.pendingActions).toEqual([
+      expect.objectContaining({
+        toolType: 'score_record',
+        evidenceStatus: 'READY',
+        evidenceRefs: ['market-call'],
+      }),
+    ]);
+  });
+
+  it.each([
+    ['non-market full review', { requestMode: 'FULL_REVIEW', requiresMarketReviewSnapshot: false }, 'market conclusion'],
+    ['market decision analysis', { requestMode: 'MARKET_DECISION_ANALYSIS', requiresMarketReviewSnapshot: true }, completeMarketDecision],
+  ])('does not request snapshot completion for %s', async (_label, mode, finalText) => {
+    const adapter = createAdapter([
+      toolResponse('market-call'),
+      finalResponse(finalText),
+    ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: 'get_market_historical_intraday', args: {} }]
+      : [];
+    adapter.appendCompletionRequest = vi.fn();
+    const ctx = { ...createCtx(2), ...mode };
+
+    await runChatPipeline(adapter, ctx);
+
+    expect(adapter.executeOnce).toHaveBeenCalledTimes(2);
+    expect(adapter.appendCompletionRequest).not.toHaveBeenCalled();
+  });
+
   it('requests one controlled completion when a market decision final is structurally shallow', async () => {
     const shallow = '近期市场维持震荡，建议继续观察。';
     const adapter = createAdapter([
