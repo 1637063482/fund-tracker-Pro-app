@@ -20,7 +20,7 @@ import {
   CHINABOND_PUBLIC_CURVE_URL,
   CREDIT_SPREAD_MATURITIES,
 } from '../bond-credit-spread';
-import { collection, query, orderBy, limit, getDocs, setDoc } from 'firebase/firestore';
+import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import { themeColors, getThemeColor } from './colors';
 
 // ============================================================================
@@ -2013,7 +2013,7 @@ const handleGetRecentScores = async (ctx) => {
   try {
     const { db, userId, appId } = ctx.firestoreContext;
     const snapshotsRef = collection(db, 'artifacts', appId, 'users', userId, 'market_assessments');
-    const q = query(snapshotsRef, orderBy('createdAt', 'desc'), limit(60));
+    const q = query(snapshotsRef, orderBy('createdAt', 'desc'), limit(20));
     const snapshot = await getDocs(q);
     const officialReviews = selectLatestMarketReviews(snapshot.docs
       .filter(item => item.data().reviewType === 'CLOSE_OFFICIAL')
@@ -2043,9 +2043,6 @@ const handleGetRecentScores = async (ctx) => {
       const outcomes = calculateMarketReviewOutcomes(review, outcomeBars);
       const hasReadyOutcome = outcomes.t7.status === 'READY' || outcomes.t20.status === 'READY';
       const outcomeComputedAt = review.outcomeComputedAt || evidenceNow();
-      if (hasReadyOutcome && JSON.stringify(review.outcomes) !== JSON.stringify(outcomes)) {
-        await setDoc(review.ref, { outcomes, outcomeComputedAt }, { merge: true });
-      }
       if (hasReadyOutcome) computedOutcomesById.set(review.id, { outcomes, outcomeComputedAt });
     }
     let output = `${formatResultProvenance(RESULT_PROVENANCE.HUMAN_REVIEW)}\n【收盘正式市场复核历史 — 最近 ${officialReviews.length} 条】\n`;
