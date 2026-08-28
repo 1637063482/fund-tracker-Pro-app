@@ -471,7 +471,9 @@ export const createMacroIndicatorRecord = ({
   sourceField = null,
   sourceUrl = null,
   observationPeriod = null,
+  sourceDate = null,
   publishedAt = null,
+  publicationTimeGranularity = null,
   fetchedAt,
   reason = null,
 }) => {
@@ -490,14 +492,18 @@ export const createMacroIndicatorRecord = ({
     sourceField,
     sourceUrl,
     observationPeriod,
+    sourceDate: sourceDate || null,
     publishedAt: hasPublicationTime ? publishedAt : null,
+    publicationTimeGranularity: hasPublicationTime ? (publicationTimeGranularity || 'TIMESTAMP') : null,
     observedAt: null,
     fetchedAt: fetchedAt || null,
     effectiveAvailableAt: fetchedAt,
     staleAfter: null,
     qualityFlags: !hasValue
       ? ['SOURCE_FIELD_MISSING', 'MISSING_OBSERVED_AT']
-      : (hasPublicationTime ? [] : ['MISSING_SOURCE_PUBLICATION_TIME', 'MISSING_OBSERVED_AT']),
+      : (hasPublicationTime
+        ? (publicationTimeGranularity === 'DATE' ? ['SOURCE_PUBLICATION_DATE_ONLY'] : [])
+        : ['MISSING_SOURCE_PUBLICATION_TIME', 'MISSING_OBSERVED_AT']),
   };
 };
 
@@ -519,7 +525,9 @@ const findLatestPbcArticle = (html, baseUrl, titlePredicate) => {
   while ((match = pattern.exec(html || '')) !== null) {
     const title = stripHtml(match[2]);
     if (/20\d{2}年/.test(title) && titlePredicate(title)) {
-      links.push({ title, url: new URL(match[1], baseUrl).href });
+      const trailing = String(html || '').slice(pattern.lastIndex, pattern.lastIndex + 240);
+      const sourceDate = trailing.match(/^(?:\s*<\/font>)?\s*<span[^>]*>\s*(\d{4}-\d{2}-\d{2})\s*<\/span>/i)?.[1] || null;
+      links.push({ title, sourceDate, url: new URL(match[1], baseUrl).href });
     }
   }
   return links[0] || null;
@@ -790,6 +798,44 @@ const parseMacroPublicationTime = item => {
   return null;
 };
 
+const parseMacroSourceDate = sourceDate => {
+  const raw = String(sourceDate || '').trim();
+  if (!raw) return { sourceDate: null, publishedAt: null, publicationTimeGranularity: null };
+
+  const dateMatch = raw.match(/^(?:(\d{4})-(\d{2})-(\d{2})|(\d{4})年(\d{1,2})月(\d{1,2})日)$/);
+  if (dateMatch) {
+    const year = Number(dateMatch[1] || dateMatch[4]);
+    const month = Number(dateMatch[2] || dateMatch[5]);
+    const day = Number(dateMatch[3] || dateMatch[6]);
+    const calendarCheck = new Date(Date.UTC(year, month - 1, day));
+    if (
+      calendarCheck.getUTCFullYear() === year
+      && calendarCheck.getUTCMonth() === month - 1
+      && calendarCheck.getUTCDate() === day
+    ) {
+      const normalized = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const publishedAt = new Date(`${normalized}T15:00:00+08:00`);
+      if (!Number.isNaN(publishedAt.getTime())) {
+        return {
+          sourceDate: raw,
+          publishedAt: publishedAt.toISOString(),
+          publicationTimeGranularity: 'DATE',
+        };
+      }
+    }
+    return { sourceDate: raw, publishedAt: null, publicationTimeGranularity: null };
+  }
+
+  const publishedAt = parseMacroPublicationTime({ PUBLISH_DATE: raw });
+  return {
+    sourceDate: raw,
+    publishedAt,
+    publicationTimeGranularity: publishedAt ? 'TIMESTAMP' : null,
+  };
+};
+
+const extractMacroSourceDate = title => String(title || '').match(/(?:20\d{2}-\d{2}-\d{2}|20\d{2}年\d{1,2}月\d{1,2}日)/)?.[0] || null;
+
 const parseMacroReport = (payload, source, fieldCandidates, valueLabel) => {
   const item = payload?.result?.data?.[0];
   if (!item) throw new Error(`${valueLabel} 返回空记录`);
@@ -805,7 +851,7 @@ const parseMacroReport = (payload, source, fieldCandidates, valueLabel) => {
   };
 };
 
-export const parsePbcMacroReport = (html, source, title) => {
+export const parsePbcMacroReport = (html, source, title, sourceDate = null) => {
   const text = stripHtml(html);
   const number = '([0-9]+(?:\\.[0-9]+)?)';
   const percent = '[%％]';
@@ -828,10 +874,12 @@ export const parsePbcMacroReport = (html, source, title) => {
       : Number(incrementMatch[1]);
   }
 
+  const timing = parseMacroSourceDate(sourceDate || extractMacroSourceDate(title));
   return {
     source,
     reportTitle: title,
     reportDate: (title.match(/20\d{2}年[^ ]{0,12}/) || [])[0] || null,
+    ...timing,
     values,
   };
 };
@@ -842,20 +890,22 @@ const fetchPbcMacroReport = async (settings, signal) => {
   if (!article) throw new Error('央行数据解读页未找到最新金融统计数据报告');
   const report = await fetchTextWithProxyFallback(settings, article.url, { signal });
   return {
-    ...parsePbcMacroReport(report.text, `PBC official report (${report.source})`, article.title),
+    ...parsePbcMacroReport(report.text, `PBC official report (${report.source})`, article.title, article.sourceDate),
     reportUrl: article.url,
   };
 };
 
-export const parseLprReport = (html, source, title) => {
+export const parseLprReport = (html, source, title, sourceDate = null) => {
   const text = stripHtml(html);
   const oneYear = text.match(/1年期LPR为\s*([0-9]+(?:\.[0-9]+)?)[%％]/);
   const fiveYear = text.match(/5年期以上LPR为\s*([0-9]+(?:\.[0-9]+)?)[%％]/);
   if (!oneYear || !fiveYear) throw new Error('央行LPR公告缺少1年期或5年期以上数值');
+  const timing = parseMacroSourceDate(sourceDate || extractMacroSourceDate(title));
   return {
     source,
     reportTitle: title,
     reportDate: (title.match(/20\d{2}年[^ ]{0,12}/) || [])[0] || null,
+    ...timing,
     values: { lpr1Y: Number(oneYear[1]), lpr5Y: Number(fiveYear[1]) },
   };
 };
@@ -866,7 +916,7 @@ const fetchPbcLprReport = async (settings, signal) => {
   if (!article) throw new Error('央行LPR页面未找到最新公告');
   const report = await fetchTextWithProxyFallback(settings, article.url, { signal });
   return {
-    ...parseLprReport(report.text, `PBC official LPR (${report.source})`, article.title),
+    ...parseLprReport(report.text, `PBC official LPR (${report.source})`, article.title, article.sourceDate),
     reportUrl: article.url,
   };
 };
@@ -905,7 +955,9 @@ export const fetchMacroSnapshot = async (settings, fetchedAt, signal) => {
       source: item.report.source,
       sourceField: item.report.field,
       observationPeriod: item.report.reportDate,
+      sourceDate: item.report.sourceDate,
       publishedAt: item.report.publishedAt,
+      publicationTimeGranularity: item.report.publicationTimeGranularity,
       fetchedAt,
     });
   }
@@ -935,6 +987,9 @@ export const fetchMacroSnapshot = async (settings, fetchedAt, signal) => {
         source: pbc.source,
         sourceUrl: pbc.reportUrl,
         observationPeriod: pbc.reportDate,
+        sourceDate: pbc.sourceDate,
+        publishedAt: pbc.publishedAt,
+        publicationTimeGranularity: pbc.publicationTimeGranularity,
         fetchedAt,
       });
     }
@@ -954,6 +1009,9 @@ export const fetchMacroSnapshot = async (settings, fetchedAt, signal) => {
         source: lpr.source,
         sourceUrl: lpr.reportUrl,
         observationPeriod: lpr.reportDate,
+        sourceDate: lpr.sourceDate,
+        publishedAt: lpr.publishedAt,
+        publicationTimeGranularity: lpr.publicationTimeGranularity,
         fetchedAt,
       });
     }

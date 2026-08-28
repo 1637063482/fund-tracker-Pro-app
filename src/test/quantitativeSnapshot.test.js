@@ -7,8 +7,10 @@ import {
   calculateTurnoverFeatures,
   buildQuantitativeEvidenceEnvelopes,
   createDisabledQuantitativeSnapshot,
+  createMacroIndicatorRecord,
   createDatasetStatus,
   deriveDatasetStaleAfter,
+  fetchMacroSnapshot,
   fetchQuantitativeSnapshot,
   finalizeDatasetFreshness,
   formatQuantitativeSnapshot,
@@ -291,6 +293,96 @@ describe('quantitative market snapshot', () => {
       socialFinancingIncrementWanYi: 20.84,
     });
     expect(lpr.values).toEqual({ lpr1Y: 3, lpr5Y: 3.5 });
+  });
+
+  it('propagates PBC source publication dates without treating report periods as publication dates', async () => {
+    const fetchedAt = '2026-08-28T00:00:00.000Z';
+    const macroIndex = '<font><a href="https://example.test/pbc-macro">2026年7月金融统计数据报告</a></font><span class="hui12">2026-08-14</span>';
+    const lprIndex = '<font><a href="https://example.test/pbc-lpr">2026年8月20日贷款市场报价利率（LPR）公告</a></font><span class="hui12">2026-08-20</span>';
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => {
+      let target = url;
+      try {
+        target = new URL(url).searchParams.get('url') || url;
+      } catch {
+        target = url;
+      }
+
+      if (target.includes('RPT_ECONOMY_CPI')) {
+        return wrappedJsonResponse({ result: { data: [{ NATIONAL_SAME: 1.8, REPORT_DATE: '2026-07' }] } });
+      }
+      if (target.includes('RPT_ECONOMY_PMI')) {
+        return wrappedJsonResponse({ result: { data: [{ PMI: 50.2, REPORT_DATE: '2026-07' }] } });
+      }
+      if (target.includes('/diaochatongjisi/116219/116225/index.html')) {
+        return { ok: true, text: async () => JSON.stringify({ contents: macroIndex }) };
+      }
+      if (target === 'https://example.test/pbc-macro') {
+        return { ok: true, text: async () => JSON.stringify({ contents: '<p>社会融资规模存量为462.06万亿元，同比增长7.4%。社会融资规模增量累计为20.84万亿元。广义货币(M2)余额356.71万亿元,同比增长8%。</p>' }) };
+      }
+      if (target.includes('/zhengcehuobisi/125207/125213/125440/3876551/index.html')) {
+        return { ok: true, text: async () => JSON.stringify({ contents: lprIndex }) };
+      }
+      if (target === 'https://example.test/pbc-lpr') {
+        return { ok: true, text: async () => JSON.stringify({ contents: '<p>2026年8月20日，1年期LPR为3.0%，5年期以上LPR为3.5%。</p>' }) };
+      }
+      return { ok: false, status: 404 };
+    }));
+
+    const result = await fetchMacroSnapshot({ proxyMode: 'allorigins' }, fetchedAt);
+    const macroIndicator = result.values.indicators.m2YoY;
+    const lprIndicator = result.values.indicators.lpr1Y;
+
+    expect(macroIndicator).toMatchObject({
+      status: 'READY',
+      value: 8,
+      observationPeriod: '2026年7月金融统计数据报告',
+      sourceDate: '2026-08-14',
+      publishedAt: '2026-08-14T07:00:00.000Z',
+      publicationTimeGranularity: 'DATE',
+      fetchedAt,
+      effectiveAvailableAt: fetchedAt,
+      qualityFlags: expect.arrayContaining(['SOURCE_PUBLICATION_DATE_ONLY']),
+    });
+    expect(macroIndicator.publishedAt).not.toBe(fetchedAt);
+    expect(macroIndicator.reason).not.toBe('MISSING_SOURCE_PUBLICATION_TIME');
+    expect(lprIndicator).toMatchObject({
+      status: 'READY',
+      sourceDate: '2026-08-20',
+      publishedAt: '2026-08-20T07:00:00.000Z',
+      publicationTimeGranularity: 'DATE',
+      qualityFlags: expect.arrayContaining(['SOURCE_PUBLICATION_DATE_ONLY']),
+    });
+  });
+
+  it('keeps report-period-only PBC data degraded when no publication date is available', () => {
+    const fetchedAt = '2026-08-28T00:00:00.000Z';
+    const macro = parsePbcMacroReport(
+      '<p>社会融资规模存量为462.06万亿元，同比增长7.4%。社会融资规模增量累计为20.84万亿元。广义货币(M2)余额356.71万亿元,同比增长8%。</p>',
+      'PBC official',
+      '2026年7月金融统计数据报告',
+    );
+    const indicator = createMacroIndicatorRecord({
+      value: macro.values.m2YoY,
+      unit: '%',
+      source: macro.source,
+      observationPeriod: macro.reportDate,
+      sourceDate: macro.sourceDate,
+      publishedAt: macro.publishedAt,
+      publicationTimeGranularity: macro.publicationTimeGranularity,
+      fetchedAt,
+    });
+
+    expect(macro).toMatchObject({ reportDate: '2026年7月金融统计数据报告', sourceDate: null, publishedAt: null });
+    expect(indicator).toMatchObject({
+      status: 'DEGRADED',
+      observationPeriod: '2026年7月金融统计数据报告',
+      publishedAt: null,
+      fetchedAt,
+      effectiveAvailableAt: fetchedAt,
+      reason: 'MISSING_SOURCE_PUBLICATION_TIME',
+      qualityFlags: expect.arrayContaining(['MISSING_SOURCE_PUBLICATION_TIME']),
+    });
+    expect(indicator.publishedAt).not.toBe(indicator.effectiveAvailableAt);
   });
 
   it('labels every quantitative domain when the user disables the radar', () => {
