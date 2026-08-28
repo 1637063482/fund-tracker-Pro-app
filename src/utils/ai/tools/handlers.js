@@ -356,6 +356,10 @@ const normalizeEastmoneyFundProfile = (payload, code) => {
   const sourceCode = String(info.FCODE || info.fundCode || info.CODE || '').trim();
   if (sourceCode && sourceCode !== code) return null;
   const fundCode = sourceCode || code;
+  const unitNav = info.DWJZ ?? info.unitNav ?? null;
+  const navDate = info.FSRQ ?? info.navDate ?? null;
+  const parsedNav = parseFiniteOrNull(unitNav);
+  if (parsedNav == null || parsedNav <= 0 || parseConfirmedNavDate(navDate) == null) return null;
   const subscribeRate = info.SOURCERATE ?? info.RATE ?? null;
   return {
     fd_code: fundCode,
@@ -364,8 +368,8 @@ const normalizeEastmoneyFundProfile = (payload, code) => {
     risk_level: info.RISKLEVEL || info.RiskLevel || '',
     totshare: info.ENDNAV || info.TOTSHARE || '',
     fund_derived: {
-      unit_nav: info.DWJZ ?? info.unitNav ?? null,
-      end_date: info.FSRQ ?? info.navDate ?? null,
+      unit_nav: unitNav,
+      end_date: navDate,
       nav_grl1m: info.SYL_Z ?? null,
       nav_grl1y: info.SYL_Y ?? null,
     },
@@ -377,7 +381,8 @@ const normalizeEastmoneyFundProfile = (payload, code) => {
 
 const hasCompleteFundSnapshot = actualData => {
   const derived = actualData?.data?.fund_derived;
-  return parseFiniteOrNull(derived?.unit_nav) != null
+  const nav = parseFiniteOrNull(derived?.unit_nav);
+  return nav != null && nav > 0
     && parseConfirmedNavDate(derived?.end_date) != null;
 };
 

@@ -159,7 +159,7 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
     expect(result.output).toContain('007362');
   });
 
-  it('falls back when Danjuan has no confirmed NAV fields without rejecting complete or zero NAVs', async () => {
+  it('falls back only to a positive confirmed NAV and keeps two invalid sources MISSING', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-08-22T08:00:00.000Z'));
     const incompleteDanjuan = {
@@ -171,18 +171,27 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
     const zeroDanjuan = {
       data: { fd_code: '000003', fd_name: 'Zero', fund_derived: { unit_nav: 0, end_date: '2026-08-20' } },
     };
-    const eastmoneyProfile = {
-      Datas: {
-        FCODE: '000001', SHORTNAME: 'Eastmoney fallback', FTYPE: 'Mixed',
-        RISKLEVEL: '3', DWJZ: '0', FSRQ: '2026-08-20',
+    const eastmoneyProfiles = {
+      '000001': {
+        Datas: {
+          FCODE: '000001', SHORTNAME: 'Eastmoney invalid fallback', FTYPE: 'Mixed',
+          RISKLEVEL: '3', DWJZ: '0', FSRQ: '2026-08-20',
+        },
+        Success: true, ErrCode: 0,
       },
-      Success: true, ErrCode: 0,
+      '000003': {
+        Datas: {
+          FCODE: '000003', SHORTNAME: 'Eastmoney positive fallback', FTYPE: 'Mixed',
+          RISKLEVEL: '3', DWJZ: '0.1730', FSRQ: '2026-08-20',
+        },
+        Success: true, ErrCode: 0,
+      },
     };
     const fetchSpy = vi.fn().mockImplementation(async url => {
       const request = String(url);
       const code = ['000001', '000002', '000003'].find(item => request.includes(item));
       const payload = request.includes('FundMNNBasicInformation')
-        ? eastmoneyProfile
+        ? eastmoneyProfiles[code]
         : ({ '000001': incompleteDanjuan, '000002': completeDanjuan, '000003': zeroDanjuan }[code]);
       return allOriginsJsonResponse(payload);
     });
@@ -196,15 +205,12 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
 
       expect(fetchSpy).toHaveBeenCalledTimes(2);
       expect(fallback.evidence[0]).toMatchObject({
-        status: 'READY', source: 'Eastmoney fund profile',
+        status: 'MISSING', reason: 'SOURCE_NO_COVERAGE',
+        source: 'Danjuan + Eastmoney fund profile',
         sourceUrl: expect.stringContaining('FundMNNBasicInformation'),
-        observedAt: '2026-08-20T07:00:00.000Z',
-        effectiveAvailableAt: '2026-08-22T08:00:00.000Z',
-        data: { fundCode: '000001', unitNav: 0, navDate: '2026-08-20' },
+        data: { fundCode: '000001' },
       });
       expect(fallback.output).toContain('000001');
-      expect(fallback.output).toContain('0');
-      expect(fallback.output).toContain('2026-08-20');
 
       const complete = await HANDLER_MAP.get('get_batch_fund_data')({
         args: { fundCodes: ['000002'] }, settings,
@@ -218,10 +224,10 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
       const zero = await HANDLER_MAP.get('get_batch_fund_data')({
         args: { fundCodes: ['000003'] }, settings,
       });
-      expect(fetchSpy).toHaveBeenCalledTimes(4);
+      expect(fetchSpy).toHaveBeenCalledTimes(5);
       expect(zero.evidence[0]).toMatchObject({
-        status: 'READY', source: 'Danjuan fund profile',
-        data: { fundCode: '000003', unitNav: 0, navDate: '2026-08-20' },
+        status: 'READY', source: 'Eastmoney fund profile',
+        data: { fundCode: '000003', unitNav: 0.173, navDate: '2026-08-20' },
       });
     } finally {
       vi.unstubAllGlobals();
