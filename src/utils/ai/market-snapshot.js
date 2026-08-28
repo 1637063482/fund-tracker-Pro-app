@@ -1,7 +1,12 @@
 // 量化交易数据快照：统一状态、来源、时间和预计算特征，供 LLM 只读判断
 import { doc, setDoc } from 'firebase/firestore';
 import { fetchJsonWithProxyFallback, fetchTextWithProxyFallback } from './proxy';
-import { buildMarketQuoteQuery, fetchAdvancedMarketSnapshot, parseTencentQuoteTimestamp } from './market-data';
+import {
+  buildMarketQuoteQuery,
+  fetchAdvancedMarketSnapshot,
+  parseEastmoneyEpochSeconds,
+  parseTencentQuoteTimestamp,
+} from './market-data';
 import { RESULT_PROVENANCE, formatResultProvenance } from './result-provenance';
 import { createStructuredEvidence } from './evidence/tool-result';
 import { MAIN_FUND_FLOW_URL, createMainFundFlowDataset } from './main-fund-flow';
@@ -16,7 +21,7 @@ const TURNOVER_INSTRUMENTS = Object.freeze([
   { key: 'sz', secid: '0.399001', code: '399001' },
 ]);
 const MAIN_FUND_FLOW_ENDPOINT = MAIN_FUND_FLOW_URL;
-const SECTOR_FLOW_URL = 'https://push2delay.eastmoney.com/api/qt/clist/get?pn=1&pz=100&po=1&np=1&ut=b2884a393a59ad64002292a3e90d46a5&fltt=2&invt=2&fid0=f62&fs=m%3A90%2Bt%3A2&stat=1&fields=f12%2Cf14%2Cf2%2Cf3%2Cf62%2Cf184%2Cf204%2Cf205%2Cf206';
+const SECTOR_FLOW_URL = 'https://push2delay.eastmoney.com/api/qt/clist/get?pn=1&pz=100&po=1&np=1&ut=b2884a393a59ad64002292a3e90d46a5&fltt=2&invt=2&fid0=f62&fs=m%3A90%2Bt%3A2&stat=1&fields=f12%2Cf14%2Cf2%2Cf3%2Cf62%2Cf184%2Cf204%2Cf205%2Cf206%2Cf124';
 const PBC_DATA_INDEX_URL = 'https://www.pbc.gov.cn/diaochatongjisi/116219/116225/index.html';
 const PBC_LPR_INDEX_URL = 'https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125440/3876551/index.html';
 
@@ -1308,6 +1313,7 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
     downRatio: marketValues.downRatio,
     breadthRatio: marketValues.breadthRatio,
     breadthStatus: marketValues.breadthStatus,
+    breadthObservedAt: marketValues.breadthObservedAt,
   };
   const hasAnyBreadth = Object.values(breadthValues).some(value => value !== null && value !== undefined && value !== '');
   if (hasAnyBreadth) {
@@ -1319,20 +1325,49 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
       breadthValues.downRatio,
       breadthValues.breadthRatio,
     ].every(value => finiteNumber(value) != null) && Boolean(breadthValues.breadthStatus);
-    const status = parentTerminalStatus || 'DEGRADED';
+    const breadthObservedAt = toIsoOrNull(marketValues.breadthObservedAt);
+    const breadthEffectiveAvailableAt = effectiveAvailableAt;
+    const breadthStaleAfter = deriveChildStaleAfter(null, breadthObservedAt);
+    const breadthHasFreshness = Boolean(
+      breadthObservedAt && breadthEffectiveAvailableAt && breadthStaleAfter,
+    );
+    const breadthExpired = Boolean(breadthHasFreshness && freshnessNow >= breadthStaleAfter);
+    const declaredStatus = hasCompleteBreadth ? 'READY' : 'DEGRADED';
+    const status = parentTerminalStatus || childStatus({ status: declaredStatus }, {
+      observedAt: breadthObservedAt,
+      requireObservedAt: true,
+      hasFreshness: breadthHasFreshness,
+      requireFreshness: true,
+      isExpired: breadthExpired,
+    });
+    const reason = parentTerminalStatus
+      ? dataset.reason
+      : (!hasCompleteBreadth
+        ? 'INCOMPLETE_MARKET_BREADTH_FIELDS'
+        : (!breadthObservedAt
+          ? 'MISSING_OBSERVED_AT'
+          : (!breadthHasFreshness
+            ? 'MISSING_MARKET_FRESHNESS'
+            : (breadthExpired ? 'MARKET_OBSERVATION_STALE' : null))));
+    const qualityFlags = [
+      ...(!hasCompleteBreadth ? ['INCOMPLETE_MARKET_BREADTH_FIELDS'] : []),
+      ...(!breadthObservedAt ? ['MISSING_OBSERVED_AT'] : []),
+      ...(breadthObservedAt && !breadthHasFreshness ? ['MISSING_MARKET_FRESHNESS'] : []),
+      ...(breadthExpired ? ['MARKET_OBSERVATION_STALE'] : []),
+    ];
     envelopes.push(createStructuredEvidence({
       ...baseEnvelope,
       status,
       sourceUrl: sourceUrlFor(/push2\.eastmoney\.com.*ulist/i),
-      observedAt: null,
-      reason: parentTerminalStatus
-        ? dataset.reason
-        : (hasCompleteBreadth ? 'MISSING_OBSERVED_AT' : 'INCOMPLETE_MARKET_BREADTH_FIELDS'),
+      observedAt: breadthObservedAt,
+      effectiveAvailableAt: breadthEffectiveAvailableAt,
+      staleAfter: breadthStaleAfter,
+      reason,
       data: { dataset: 'marketBreadth', values: breadthValues },
-      rawOrDerived: 'DERIVED', evidenceType: 'NUMERIC',
+      rawOrDerived: 'DERIVED', evidenceType: breadthHasFreshness ? 'MARKET_OBSERVATION' : 'NUMERIC',
       unit: 'COUNT_AND_RATIO', grain: 'market_breadth_snapshot',
       methodVersion: 'market-breadth-features.v1', inputRefs: sourceUrls,
-      qualityFlags: childQualityFlags(null, hasCompleteBreadth ? ['MISSING_OBSERVED_AT'] : ['INCOMPLETE_MARKET_BREADTH_FIELDS']),
+      qualityFlags: childQualityFlags(null, qualityFlags),
     }));
   }
 
@@ -1397,6 +1432,11 @@ const fetchSectorFlowSnapshot = async (settings, fetchedAt, signal) => {
     throwIfAborted(signal);
     const result = await fetchJsonWithProxyFallback(settings, SECTOR_FLOW_URL, { signal });
     const rows = result.data?.data?.diff || [];
+    const observedAts = rows.map(row => parseEastmoneyEpochSeconds(row.f124));
+    const observedAt = observedAts.length > 0
+      && observedAts.every(timestamp => timestamp && timestamp === observedAts[0])
+      ? observedAts[0]
+      : null;
     const parsed = rows.map(row => ({
       code: row.f12 || null,
       name: row.f14 || null,
@@ -1414,6 +1454,8 @@ const fetchSectorFlowSnapshot = async (settings, fetchedAt, signal) => {
       source: `Eastmoney push2delay sector flow (${result.source})`,
       sourceUrl: SECTOR_FLOW_URL,
       fetchedAt,
+      observedAt,
+      effectiveAvailableAt: fetchedAt,
       values: {
         indicator: '今日',
         sectorType: '行业资金流',
@@ -1444,7 +1486,7 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
     source: 'Tencent/Eastmoney market radar',
     sourceUrls: [
       marketQuoteUrl,
-      'https://push2.eastmoney.com/api/qt/ulist.np/get?secids=1.000001,0.399001&fields=f104,f105,f106',
+      'https://push2.eastmoney.com/api/qt/ulist.np/get?secids=1.000001,0.399001&fields=f104,f105,f106,f124',
     ],
     fetchedAt,
     reason: marketEnabled ? '行情快照尚未获取' : '用户关闭大盘雷达，本轮不抓取大盘数据',
@@ -1522,7 +1564,7 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
       source: market.source || 'Tencent + Eastmoney',
       sourceUrls: [
         market.sourceUrl || marketQuoteUrl,
-        'https://push2.eastmoney.com/api/qt/ulist.np/get?secids=1.000001,0.399001&fields=f104,f105,f106',
+        'https://push2.eastmoney.com/api/qt/ulist.np/get?secids=1.000001,0.399001&fields=f104,f105,f106,f124',
         ...(market.limitCountsSourceUrl ? [market.limitCountsSourceUrl] : []),
       ],
       asOf: market.asOf || null,
@@ -1537,6 +1579,7 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
       values: {
         todayTurnoverYi: market.todayTurnoverYi,
         ...breadthFeatures,
+        breadthObservedAt: market.breadthObservedAt || null,
         assets: market.assets,
         intraday: market.intraday,
         klines: market.klines,

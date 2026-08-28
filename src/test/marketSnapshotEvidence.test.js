@@ -172,6 +172,46 @@ describe('market snapshot evidence', () => {
     evidence.forEach(item => expect(validateEvidenceEnvelope(item).valid).toBe(true));
   });
 
+  it('promotes market breadth evidence when its source observation time is present', () => {
+    const observedAt = '2026-08-13T06:59:58.000Z';
+    const snapshot = {
+      schemaVersion: 'quantitative_snapshot.v2',
+      fetchStartedAt: '2026-08-13T07:00:00.000Z',
+      requestCompletedAt: '2026-08-13T07:00:00.000Z',
+      datasets: {
+        market: createDatasetStatus('READY', {
+          source: 'Tencent + Eastmoney',
+          sourceUrls: ['https://qt.gtimg.cn/q=sh000001', 'https://push2.eastmoney.com/api/qt/ulist.np/get'],
+          observedAt,
+          fetchedAt: '2026-08-13T07:00:00.000Z',
+          effectiveAvailableAt: '2026-08-13T07:00:00.000Z',
+          staleAfter: '2026-08-13T07:14:58.000Z',
+          values: {
+            upCount: 3000,
+            downCount: 1000,
+            totalCount: 4000,
+            upRatio: 0.75,
+            downRatio: 0.25,
+            breadthRatio: 0.5,
+            breadthStatus: '上涨占优',
+            breadthObservedAt: observedAt,
+          },
+        }),
+      },
+    };
+
+    const breadth = buildQuantitativeEvidenceEnvelopes(snapshot)
+      .find(item => item.data?.dataset === 'marketBreadth');
+
+    expect(breadth).toMatchObject({
+      status: 'READY',
+      evidenceType: 'MARKET_OBSERVATION',
+      observedAt,
+      staleAfter: '2026-08-13T07:14:58.000Z',
+      reason: null,
+    });
+  });
+
   it('does not mark timestamp-free intraday and K-line payloads READY', () => {
     const snapshot = {
       schemaVersion: 'quantitative_snapshot.v2',

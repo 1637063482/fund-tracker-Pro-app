@@ -258,7 +258,7 @@ describe('结构化行情历史抓取', () => {
       if (url.includes('allorigins.win/get')) {
         return {
           ok: true,
-          text: async () => JSON.stringify({ contents: JSON.stringify({ data: { diff: [{ f104: 100, f105: 50 }] } }) }),
+          text: async () => JSON.stringify({ contents: JSON.stringify({ data: { diff: [{ f104: 100, f105: 50, f124: 1786604398 }] } }) }),
         };
       }
       throw new Error(`unexpected request: ${url}`);
@@ -276,9 +276,15 @@ describe('结构化行情历史抓取', () => {
       tradingDate: '2026-08-13',
       observedAt: '2026-08-13T06:59:58.000Z',
       asOf: '2026-08-13T06:59:58.000Z',
+      breadthObservedAt: '2026-08-13T06:59:58.000Z',
     });
     expect(result.snapshot.assets.every(asset => asset.observedAt === result.snapshot.observedAt)).toBe(true);
-    expect(result.snapshot.reason).toContain('MISSING_BREADTH_OBSERVED_AT');
+    expect(result.snapshot.reason).not.toContain('MISSING_BREADTH_OBSERVED_AT');
+    expect(result.snapshot.reason).toContain('MISSING_LIMIT_COUNTS_OBSERVED_AT');
+    expect(fetchSpy.mock.calls.some(([url]) => (
+      decodeURIComponent(url).includes('ulist.np/get')
+      && decodeURIComponent(url).includes('fields=f104,f105,f106,f124')
+    ))).toBe(true);
     expect(result.snapshot.staleAfter).toBe('2026-08-13T07:14:58.000Z');
   });
 
@@ -402,7 +408,9 @@ describe('结构化行情历史抓取', () => {
     expect(result.snapshot.status).toBe('DEGRADED');
     expect(result.snapshot.tradingDate).toBeNull();
     expect(result.snapshot.observedAt).toBeNull();
+    expect(result.snapshot.breadthObservedAt).toBeNull();
     expect(result.snapshot.reason).toContain('INVALID_ASSET_FIELDS');
+    expect(result.snapshot.reason).toContain('MISSING_BREADTH_OBSERVED_AT');
     expect(result.snapshot.reason).toContain('MISSING_QUOTE_OBSERVED_AT');
   });
 

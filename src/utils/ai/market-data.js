@@ -33,6 +33,15 @@ export const parseStrictMarketNumber = value => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
+export const parseEastmoneyEpochSeconds = value => {
+  const text = String(value ?? '').trim();
+  if (!/^\d{10}$/.test(text)) return null;
+  const seconds = Number(text);
+  if (!Number.isSafeInteger(seconds) || seconds <= 0) return null;
+  const observedAt = new Date(seconds * 1000);
+  return Number.isNaN(observedAt.getTime()) ? null : observedAt.toISOString();
+};
+
 const createRequestSignal = (signal, timeoutMs = 10000) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -405,6 +414,10 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
   const marketAssetByCode = new Map(marketAssets.map(asset => [getMarketAssetCode(asset), asset]));
   let breadthAvailable = false;
   let breadthInvalid = false;
+  let breadthTimeMissing = false;
+  let breadthTimeMismatch = false;
+  let breadthObservedAt = null;
+  let breadthTimeReady = false;
   let marketStatus = 'MISSING';
   let marketReason = '行情报价未获取';
   let structuredAssets = [];
@@ -430,7 +443,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
   // 策略 2 (降级)：旧版可靠路径 → 自定义代理 或 allorigins.win/get（重构前已验证稳定）
   // =========================================================================
   {
-    const emUrl = 'https://push2.eastmoney.com/api/qt/ulist.np/get?secids=1.000001,0.399001&fields=f104,f105,f106';
+    const emUrl = 'https://push2.eastmoney.com/api/qt/ulist.np/get?secids=1.000001,0.399001&fields=f104,f105,f106,f124';
     let actualEmData = null;
     throwIfAborted(signal);
 
@@ -508,10 +521,18 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
       breadthRows.forEach((market) => {
         const rowUp = parseStrictMarketNumber(market.f104);
         const rowDown = parseStrictMarketNumber(market.f105);
+        const rowObservedAt = parseEastmoneyEpochSeconds(market.f124);
         if (rowUp == null || rowDown == null) {
           breadthInvalid = true;
-          return;
         }
+        if (!rowObservedAt) {
+          breadthTimeMissing = true;
+        } else if (breadthObservedAt && breadthObservedAt !== rowObservedAt) {
+          breadthTimeMismatch = true;
+        } else if (!breadthObservedAt) {
+          breadthObservedAt = rowObservedAt;
+        }
+        if (rowUp == null || rowDown == null) return;
         upCount += rowUp;
         downCount += rowDown;
       });
@@ -637,7 +658,10 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
         && availableQuoteTimes.length > 0
         && tradingDates.size === 1;
       // 涨跌家数与涨跌停接口没有返回可验证的观测时间；在补齐源时间前，汇总快照不得宣称 READY。
-      const breadthTimeReady = false;
+      breadthTimeReady = breadthAvailable
+        && Boolean(breadthObservedAt)
+        && !breadthTimeMissing
+        && !breadthTimeMismatch;
       const limitCountsTimeReady = false;
       marketStatus = breadthAvailable
         && limitCountsStatus === 'READY'
@@ -865,6 +889,7 @@ export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', opti
       todayTurnoverYi: totalTurnoverYi > 0 ? Number(totalTurnoverYi.toFixed(2)) : null,
       upCount: breadthAvailable ? upCount : null,
       downCount: breadthAvailable ? downCount : null,
+      breadthObservedAt: breadthTimeReady ? breadthObservedAt : null,
       limitUpCount,
       limitDownCount,
       limitCountsStatus,

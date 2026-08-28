@@ -1,13 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import {
   calculateBreadthFeatures,
   calculateTurnoverFeatures,
+  buildQuantitativeEvidenceEnvelopes,
   createDisabledQuantitativeSnapshot,
   createDatasetStatus,
   deriveDatasetStaleAfter,
+  fetchQuantitativeSnapshot,
   finalizeDatasetFreshness,
   formatQuantitativeSnapshot,
   parseLprReport,
@@ -16,7 +18,101 @@ import {
 import { createMainFundFlowDataset } from '../utils/ai/main-fund-flow';
 import { HANDLER_MAP } from '../utils/ai/tools/handlers';
 
+const SECTOR_OBSERVED_AT = '2026-08-13T06:59:58.000Z';
+const SECTOR_EPOCH_SECONDS = 1786604398;
+
+const wrappedJsonResponse = payload => ({
+  ok: true,
+  json: async () => ({ contents: JSON.stringify(payload) }),
+  text: async () => JSON.stringify({ contents: JSON.stringify(payload) }),
+});
+
+const stubQuantitativeSources = ({ includeSectorTimestamp = true } = {}) => {
+  const fetchSpy = vi.fn().mockImplementation(async url => {
+    let target = url;
+    try {
+      target = new URL(url).searchParams.get('url') || url;
+    } catch {
+      target = url;
+    }
+
+    if (target.includes('/api/qt/clist/get?')) {
+      const sector = {
+        f12: 'BK01', f14: 'Technology', f3: '1.5', f62: '100000000', f184: '2',
+        f204: 'Leader', f205: '000001',
+      };
+      if (includeSectorTimestamp) sector.f124 = SECTOR_EPOCH_SECONDS;
+      return wrappedJsonResponse({ data: { diff: [sector], total: 1 } });
+    }
+    if (target.includes('/api/qt/stock/get?')) {
+      return wrappedJsonResponse({ data: { f135: 1, f136: 2, f137: 3, f138: 4, f139: 5, f140: 6 } });
+    }
+    if (target.includes('RPT_ECONOMY_CPI')) {
+      return wrappedJsonResponse({ result: { data: [{ NATIONAL_SAME: 1, REPORT_DATE: '2026-07' }] } });
+    }
+    if (target.includes('RPT_ECONOMY_PMI')) {
+      return wrappedJsonResponse({ result: { data: [{ PMI_GR: 50, REPORT_DATE: '2026-07' }] } });
+    }
+    return { ok: false, status: 404 };
+  });
+  vi.stubGlobal('fetch', fetchSpy);
+  return fetchSpy;
+};
+
 describe('quantitative market snapshot', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('uses Eastmoney sector f124 as observedAt and anchors its TTL to source time', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-13T07:00:00.000Z'));
+    const fetchSpy = stubQuantitativeSources();
+
+    const snapshot = await fetchQuantitativeSnapshot({}, { marketEnabled: false });
+    const sectorFlow = snapshot.datasets.sectorFlow;
+    const evidence = buildQuantitativeEvidenceEnvelopes(snapshot)
+      .find(item => item.data?.dataset === 'sectorFlow');
+
+    expect(sectorFlow).toMatchObject({
+      status: 'READY',
+      observedAt: SECTOR_OBSERVED_AT,
+      fetchedAt: '2026-08-13T07:00:00.000Z',
+      effectiveAvailableAt: '2026-08-13T07:00:00.000Z',
+      staleAfter: '2026-08-13T07:14:58.000Z',
+      reason: null,
+    });
+    expect(evidence).toMatchObject({
+      status: 'READY', observedAt: SECTOR_OBSERVED_AT,
+      staleAfter: '2026-08-13T07:14:58.000Z', reason: null,
+    });
+    expect(fetchSpy.mock.calls.some(([url]) => (
+      decodeURIComponent(decodeURIComponent(url)).includes('/api/qt/clist/get?')
+      && decodeURIComponent(decodeURIComponent(url)).includes('fields=f12,f14,f2,f3,f62,f184,f204,f205,f206,f124')
+    ))).toBe(true);
+  });
+
+  it('keeps sector flow degraded when Eastmoney omits f124', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-13T07:00:00.000Z'));
+    stubQuantitativeSources({ includeSectorTimestamp: false });
+
+    const snapshot = await fetchQuantitativeSnapshot({}, { marketEnabled: false });
+    const sectorFlow = snapshot.datasets.sectorFlow;
+    const evidence = buildQuantitativeEvidenceEnvelopes(snapshot)
+      .find(item => item.data?.dataset === 'sectorFlow');
+
+    expect(sectorFlow).toMatchObject({
+      status: 'DEGRADED', observedAt: null,
+      reason: 'MISSING_OBSERVED_AT',
+    });
+    expect(evidence).toMatchObject({
+      status: 'DEGRADED', observedAt: null, reason: 'MISSING_OBSERVED_AT',
+    });
+  });
+
   it('keeps six raw main-flow amounts available for bounded context but excludes scores and actions', () => {
     const dataset = createMainFundFlowDataset({ data: {
       f135: 150, f136: 100, f137: 2, f138: 60, f139: 40, f140: -1,
