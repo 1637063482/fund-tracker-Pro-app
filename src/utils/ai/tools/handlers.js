@@ -723,7 +723,16 @@ const handleGetFinancialNews = async (ctx) => {
   try {
     const topic = ctx.args.topic || 'market';
     const { source, fetchedAt: newsFetchedAt, items, actionableClusters = [] } = await fetchFinancialNews(ctx.settings, topic, 12, ctx.signal);
-    if (items.length === 0) return { output: '新浪财经快讯API暂不可用。请改用搜索工具获取资讯。', pendingActions: [] };
+    if (items.length === 0) return {
+      output: '新浪财经快讯API暂不可用。请改用搜索工具获取资讯。',
+      pendingActions: [],
+      evidence: [createStructuredEvidence({
+        status: 'MISSING', source: source || 'financial news sources',
+        provenance: 'TOOL_HANDLER_EMPTY_RESULT', fetchedAt: newsFetchedAt || evidenceNow(),
+        rawOrDerived: 'RAW', reason: 'NO_NEWS_RESULTS', data: { topic, itemCount: 0 },
+        evidenceType: 'TEXT', qualityFlags: ['NO_NEWS_RESULTS'],
+      })],
+    };
     const formatted = items.map(n => {
       const provenance = '  来源=' + (n.source || '未知') + ' | 等级=' + (n.sourceTier || 'context')
         + ' | 证据形态=' + (n.evidenceForm || 'SYNDICATED_OR_UNKNOWN')
@@ -1356,13 +1365,22 @@ const handleManagePlanTodo = async (ctx) => {
   const plansList = ctx.args.plans || [];
   for (const plan of plansList) {
     if (plan.marketOpportunity === true && plan.tradeDirection !== 'observe') {
-      return { output: '【系统拦截】市场机会只能创建观察计划（tradeDirection=observe），不得直接生成买入、卖出或记账动作。', pendingActions: [] };
+      return createToolSourceError({
+        source: 'todo action validator', reason: 'INVALID_MARKET_OPPORTUNITY_DIRECTION_ARGS',
+        output: '【系统拦截】市场机会只能创建观察计划（tradeDirection=observe），不得直接生成买入、卖出或记账动作。',
+      });
     }
     if (plan.marketOpportunity === true && (!plan.fundCode || !plan.fundName)) {
-      return { output: '【系统拦截】市场机会缺少可核验的基金代码或名称，必须标记 DATA_GAP，不得创建观察计划。', pendingActions: [] };
+      return createToolSourceError({
+        source: 'todo action validator', reason: 'INVALID_MARKET_OPPORTUNITY_FUND_ARGS',
+        output: '【系统拦截】市场机会缺少可核验的基金代码或名称，必须标记 DATA_GAP，不得创建观察计划。',
+      });
     }
     if (plan.condition && RELATIVE_TIME_RE.test(plan.condition)) {
-      return { output: `【系统拦截】写入失败："${plan.fundName||'未命名'}" 的 condition 字段中检测到相对时间词。请转换为绝对物理日期（如"5/28"）后重新调用。违规内容："${plan.condition}"`, pendingActions: [] };
+      return createToolSourceError({
+        source: 'todo action validator', reason: 'INVALID_TODO_CONDITION_ARGS',
+        output: `【系统拦截】写入失败："${plan.fundName||'未命名'}" 的 condition 字段中检测到相对时间词。请转换为绝对物理日期（如"5/28"）后重新调用。违规内容："${plan.condition}"`,
+      });
     }
   }
   return {
@@ -1377,7 +1395,10 @@ const handleManagePlanTodo = async (ctx) => {
 // ============================================================================
 const handleUpdateDecisionMemo = async (ctx) => {
   if (ctx.args.coreLogic && RELATIVE_TIME_RE.test(ctx.args.coreLogic)) {
-    return { output: `【系统拦截】写入失败："${ctx.args.targetName||''}" 的 coreLogic 字段中检测到相对时间词。请转换为绝对物理日期后重新调用。违规内容："${ctx.args.coreLogic}"`, pendingActions: [] };
+    return createToolSourceError({
+      source: 'memo action validator', reason: 'INVALID_MEMO_CORE_LOGIC_ARGS',
+      output: `【系统拦截】写入失败："${ctx.args.targetName||''}" 的 coreLogic 字段中检测到相对时间词。请转换为绝对物理日期后重新调用。违规内容："${ctx.args.coreLogic}"`,
+    });
   }
   return {
     output: '【系统提示】该战略研判已成功生成记忆卡片。请继续回答用户的问题，并告知用户你已将此结论记录在备忘录中。',
@@ -1414,7 +1435,10 @@ const handleGetFundTransactionHistory = async (ctx) => {
     };
   } catch (e) {
     console.warn('[交易流水] 查询失败:', e);
-    return { output: '查询交易流水失败；异常细节仅保留在本地日志。', pendingActions: [] };
+    return createToolSourceError({
+      source: 'portfolio transaction ledger', reason: 'TRANSACTION_HISTORY_READ_FAILED',
+      output: '查询交易流水失败；异常细节仅保留在本地日志。',
+    });
   }
 };
 
@@ -1425,7 +1449,10 @@ const handleGetIndexValuation = async (ctx) => {
   const fetchedAt = evidenceNow();
   try {
     const codes = (ctx.args.codes || '000300').split(',').map(c => c.trim()).filter(Boolean);
-    if (codes.length === 0 || codes.length > 8) return { output: codes.length === 0 ? '请指定指数代码。' : '单次最多查询8个指数。', pendingActions: [] };
+    if (codes.length === 0 || codes.length > 8) return createToolSourceError({
+      source: 'index valuation input', reason: 'INVALID_INDEX_VALUATION_ARGS',
+      output: codes.length === 0 ? '请指定指数代码。' : '单次最多查询8个指数。',
+    });
     const nameMap = { '000300':'沪深300','000016':'上证50','000905':'中证500','399006':'创业板指','000922':'中证红利','000001':'上证指数','399001':'深证成指','000688':'科创50','399673':'创业板50','000852':'中证1000','000903':'中证100','931009':'全指消费' };
     const evaUrl = `https://danjuanfunds.com/djapi/index_eva/dj?page=1&size=200`;
     let evaItems = [];
