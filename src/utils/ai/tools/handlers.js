@@ -375,6 +375,12 @@ const normalizeEastmoneyFundProfile = (payload, code) => {
   };
 };
 
+const hasCompleteFundSnapshot = actualData => {
+  const derived = actualData?.data?.fund_derived;
+  return parseFiniteOrNull(derived?.unit_nav) != null
+    && parseConfirmedNavDate(derived?.end_date) != null;
+};
+
 const fetchBatchFundProfile = async (ctx, code) => {
   const normalizedCode = String(code || '').trim();
   if (!/^\d{6}$/.test(normalizedCode)) {
@@ -384,7 +390,7 @@ const fetchBatchFundProfile = async (ctx, code) => {
   const danjuanUrl = `https://danjuanfunds.com/djapi/fund/${fundCode}`;
   try {
     const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, danjuanUrl, { signal: ctx.signal });
-    if (actualData?.data) return { code: fundCode, actualData, success: true, source: 'Danjuan fund profile', sourceUrl: danjuanUrl };
+    if (hasCompleteFundSnapshot(actualData)) return { code: fundCode, actualData, success: true, source: 'Danjuan fund profile', sourceUrl: danjuanUrl };
   } catch (error) {
     throwIfCancelled(ctx, error);
   }

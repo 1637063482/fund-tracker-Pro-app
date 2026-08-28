@@ -159,6 +159,76 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
     expect(result.output).toContain('007362');
   });
 
+  it('falls back when Danjuan has no confirmed NAV fields without rejecting complete or zero NAVs', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-22T08:00:00.000Z'));
+    const incompleteDanjuan = {
+      data: { fd_code: '000001', fd_name: 'Incomplete', fund_derived: { unit_nav: null, end_date: null } },
+    };
+    const completeDanjuan = {
+      data: { fd_code: '000002', fd_name: 'Complete', fund_derived: { unit_nav: '1.2', end_date: '2026-08-20' } },
+    };
+    const zeroDanjuan = {
+      data: { fd_code: '000003', fd_name: 'Zero', fund_derived: { unit_nav: 0, end_date: '2026-08-20' } },
+    };
+    const eastmoneyProfile = {
+      Datas: {
+        FCODE: '000001', SHORTNAME: 'Eastmoney fallback', FTYPE: 'Mixed',
+        RISKLEVEL: '3', DWJZ: '0', FSRQ: '2026-08-20',
+      },
+      Success: true, ErrCode: 0,
+    };
+    const fetchSpy = vi.fn().mockImplementation(async url => {
+      const request = String(url);
+      const code = ['000001', '000002', '000003'].find(item => request.includes(item));
+      const payload = request.includes('FundMNNBasicInformation')
+        ? eastmoneyProfile
+        : ({ '000001': incompleteDanjuan, '000002': completeDanjuan, '000003': zeroDanjuan }[code]);
+      return allOriginsJsonResponse(payload);
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    try {
+      const settings = { proxyMode: 'allorigins' };
+      const fallback = await HANDLER_MAP.get('get_batch_fund_data')({
+        args: { fundCodes: ['000001'] }, settings,
+      });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(fallback.evidence[0]).toMatchObject({
+        status: 'READY', source: 'Eastmoney fund profile',
+        sourceUrl: expect.stringContaining('FundMNNBasicInformation'),
+        observedAt: '2026-08-20T07:00:00.000Z',
+        effectiveAvailableAt: '2026-08-22T08:00:00.000Z',
+        data: { fundCode: '000001', unitNav: 0, navDate: '2026-08-20' },
+      });
+      expect(fallback.output).toContain('000001');
+      expect(fallback.output).toContain('0');
+      expect(fallback.output).toContain('2026-08-20');
+
+      const complete = await HANDLER_MAP.get('get_batch_fund_data')({
+        args: { fundCodes: ['000002'] }, settings,
+      });
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      expect(complete.evidence[0]).toMatchObject({
+        status: 'READY', source: 'Danjuan fund profile',
+        data: { fundCode: '000002', unitNav: 1.2, navDate: '2026-08-20' },
+      });
+
+      const zero = await HANDLER_MAP.get('get_batch_fund_data')({
+        args: { fundCodes: ['000003'] }, settings,
+      });
+      expect(fetchSpy).toHaveBeenCalledTimes(4);
+      expect(zero.evidence[0]).toMatchObject({
+        status: 'READY', source: 'Danjuan fund profile',
+        data: { fundCode: '000003', unitNav: 0, navDate: '2026-08-20' },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it('rotates CPI and PMI requests while keeping unknown publication time DEGRADED', async () => {
     const fetchSpy = vi.fn()
       .mockResolvedValueOnce({ ok: false, status: 502 })
