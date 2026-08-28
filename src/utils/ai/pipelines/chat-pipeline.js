@@ -73,12 +73,6 @@ OPTIONAL_CONTEXT_TOOL_NAMES.add('get_archive_market_history');
 
 const REQUIRED_EVIDENCE_USES = new Set(['MARKET_PERMISSION', 'PRECISION_TRADE']);
 
-const LIGHT_MARKET_ALLOWED_TOOL_NAMES = new Set([
-  'get_market_historical_intraday',
-  'get_index_valuation',
-  'get_recent_scores',
-]);
-
 const EXPECTED_NON_BLOCKING_EVIDENCE_REASONS = new Set([
   'DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE',
   'NEWS_CONTEXT_ONLY',
@@ -97,9 +91,7 @@ const buildToolTelemetryEvent = (toolCall, record, ctx) => {
   const evidence = Array.isArray(record?.evidence) ? record.evidence[0] : null;
   const recovery = record?.recovery || {};
   return {
-    route: ctx.requestMode === 'LIGHT_MARKET_OUTLOOK'
-      ? 'light_market_outlook'
-      : ctx.requestMode === MARKET_DECISION_ANALYSIS ? 'market_decision_analysis' : 'full_review',
+    route: ctx.requestMode === MARKET_DECISION_ANALYSIS ? 'market_decision_analysis' : 'full_review',
     toolName: record?.toolName || toolCall?.name || 'unknown_tool',
     domain: OPTIONAL_CONTEXT_TOOL_NAMES.has(record?.toolName || toolCall?.name) ? 'optional' : 'core',
     finalStatus: record?.status || 'ERROR',
@@ -163,11 +155,9 @@ const queueCancelledToolTelemetry = (toolCalls, channel, ctx) => {
 };
 
 const createProviderRequestContext = ctx => {
-  const allowedToolNames = ctx.requestMode === 'LIGHT_MARKET_OUTLOOK'
-    ? LIGHT_MARKET_ALLOWED_TOOL_NAMES
-    : ctx.requestMode === MARKET_DECISION_ANALYSIS
-      ? MARKET_DECISION_ALLOWED_TOOL_NAMES
-      : null;
+  const allowedToolNames = ctx.requestMode === MARKET_DECISION_ANALYSIS
+    ? MARKET_DECISION_ALLOWED_TOOL_NAMES
+    : null;
   if (!allowedToolNames) return ctx;
   const definitions = ctx.toolRegistry.getDefinitions()
     .filter(tool => allowedToolNames.has(tool.function.name));
@@ -615,10 +605,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
       debugLog('  ' + label + ' | ' + tc.name + '(' + argsPreview + ')');
     }
 
-    const isLightMarketMode = ctx.requestMode === 'LIGHT_MARKET_OUTLOOK';
-    const modeAllowedToolNames = isLightMarketMode
-      ? LIGHT_MARKET_ALLOWED_TOOL_NAMES
-      : isMarketDecisionMode ? MARKET_DECISION_ALLOWED_TOOL_NAMES : null;
+    const modeAllowedToolNames = isMarketDecisionMode ? MARKET_DECISION_ALLOWED_TOOL_NAMES : null;
     const modeBlocked = modeAllowedToolNames
       ? rawToolCalls
         .filter(toolCall => !modeAllowedToolNames.has(toolCall.name))
@@ -626,9 +613,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
           const isWriteTool = isMarketDecisionMode && MARKET_DECISION_WRITE_TOOL_NAMES.has(toolCall.name);
           return {
             ...toolCall,
-            reason: isLightMarketMode
-              ? 'LIGHT_MARKET_TOOL_NOT_ALLOWED'
-              : isWriteTool ? MARKET_DECISION_WRITE_TOOL_NOT_ALLOWED : MARKET_DECISION_TOOL_NOT_ALLOWED,
+            reason: isWriteTool ? MARKET_DECISION_WRITE_TOOL_NOT_ALLOWED : MARKET_DECISION_TOOL_NOT_ALLOWED,
             policyBlocked: true,
           };
         })
@@ -664,9 +649,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     for (const blockedCall of blockedCalls) {
       throwIfCancelled();
       const completedAt = new Date().toISOString();
-      const blockedLabel = blockedCall.policyBlocked
-        ? (isMarketDecisionMode ? '市场决策分析模式拦截' : '轻量行情模式拦截')
-        : '工具预算拦截';
+      const blockedLabel = blockedCall.policyBlocked ? '市场决策分析模式拦截' : '工具预算拦截';
       channel.record(blockedCall.id, `【${blockedLabel}】${blockedCall.reason}`, [], blockedCall.name, {
         status: 'DISABLED', completedAt,
           safeError: blockedCall.policyBlocked ? blockedCall.reason : 'TOOL_BUDGET_BLOCKED',

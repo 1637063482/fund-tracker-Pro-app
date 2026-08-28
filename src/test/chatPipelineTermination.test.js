@@ -780,22 +780,6 @@ describe('chat pipeline termination', () => {
     expect(result.text).toContain(providerText);
   });
 
-  it('blocks disallowed write tools at runtime in light market mode without failing the answer', async () => {
-    const adapter = createAdapter([toolResponse('write-todo'), finalResponse('近期市场维持区间震荡。')]);
-    adapter.extractToolCalls = data => data?.kind === 'tool'
-      ? [{ id: data.id, name: 'manage_plan_todo', args: { manageType: 'add' } }]
-      : [];
-    const ctx = { ...createCtx(2), requestMode: 'LIGHT_MARKET_OUTLOOK' };
-    ctx.toolRegistry.executeAll = vi.fn();
-
-    const result = await runChatPipeline(adapter, ctx);
-
-    expect(ctx.toolRegistry.executeAll).not.toHaveBeenCalled();
-    expect(result.terminationReason).toBe('NORMAL_COMPLETION');
-    expect(result.text).toContain('近期市场维持区间震荡');
-    expect(result.text).toContain('LIGHT_MARKET_TOOL_NOT_ALLOWED');
-  });
-
   it('rejects a market decision write tool at runtime with a dedicated fail-closed reason', async () => {
     const adapter = createAdapter([toolResponse('write-todo'), finalResponse('保留完整条件式分析。')]);
     adapter.extractToolCalls = data => data?.kind === 'tool'
@@ -812,8 +796,8 @@ describe('chat pipeline termination', () => {
     expect(result.text).toContain('MARKET_DECISION_WRITE_TOOL_NOT_ALLOWED');
   });
 
-  it('only exposes the light-market allowlist to the provider', async () => {
-    const adapter = createAdapter([finalResponse('近期市场维持区间震荡。')]);
+  it('does not apply the removed light-market allowlist to provider requests', async () => {
+    const adapter = createAdapter([finalResponse('普通市场问题走完整复核。')]);
     adapter.buildRequest = vi.fn(requestCtx => ({
       body: { messages: [], tools: requestCtx.toolRegistry.getDefinitions() },
     }));
@@ -836,6 +820,9 @@ describe('chat pipeline termination', () => {
       'get_market_historical_intraday',
       'get_index_valuation',
       'get_recent_scores',
+      'get_cross_asset_data',
+      'get_financial_news',
+      'manage_plan_todo',
     ]);
   });
 

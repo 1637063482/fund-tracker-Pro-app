@@ -51,14 +51,14 @@ describe('market review system prompt', () => {
     expect(prompt).not.toContain('HISTORICAL_MODEL_INFERENCE');
   });
 
-  it('routes casual market outlook questions away from formal review writes', () => {
+  it('documents explicit read-only decision routing without a lightweight mode', () => {
     const prompt = buildFullSystemPrompt();
 
     expect(prompt).toContain('[QUERY_ROUTING]');
-    expect(prompt).toContain('LIGHT_MARKET_OUTLOOK');
-    expect(prompt).toContain('不得调用 store_scoring_snapshot');
-    expect(prompt).toContain('只有用户明确要求');
-    expect(prompt).toContain('正式复核');
+    expect(prompt).toContain('普通问候、一般市场问题');
+    expect(prompt).toContain('MARKET_DECISION_ANALYSIS');
+    expect(prompt).toContain('只允许读取类工具');
+    expect(prompt).not.toContain('LIGHT_MARKET_OUTLOOK');
   });
 
   it('defines a readable, read-only market decision analysis contract', () => {

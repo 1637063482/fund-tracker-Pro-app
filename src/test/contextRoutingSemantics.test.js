@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { orchestratorChat } from '../utils/ai/orchestrator';
 import { downsampleHistory } from '../utils/ai/context/history';
 import {
-  isLightMarketOutlook,
   isMarketDecisionAnalysis,
   resolveContextMode,
 } from '../utils/ai/context-router';
@@ -28,7 +27,7 @@ describe('context routing semantics', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps light requests on a minimal safety context without portfolio or skill-library injection', async () => {
+  it('injects the full review context for greetings', async () => {
     const fetchSpy = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -67,19 +66,17 @@ describe('context routing semantics', () => {
     expect(promptMessages).toContain('来源');
     expect(promptMessages).toContain('时效');
     expect(promptMessages).toContain('你好');
-    expect(promptMessages).not.toContain('完整技能库');
-    expect(promptMessages).not.toContain('PRECOMPUTED QUANTITATIVE DATA CONTRACT');
-    expect(promptMessages).not.toContain('全盘市值');
-    expect(promptMessages).not.toContain('持仓明细');
-    expect(promptMessages).not.toContain('987,654,321');
-    expect(promptMessages).not.toContain('5,555,555');
-    expect(promptMessages).not.toContain('SENSITIVE_FUND_TABLE_MARKER');
-    expect(promptMessages).not.toContain('SENSITIVE_MARKET_MARKER');
-    expect(promptMessages).not.toContain('SENSITIVE_TODO_MARKER');
-    expect(promptMessages).not.toContain('SENSITIVE_MEMO_MARKER');
+    expect(promptMessages).toContain('PRECOMPUTED QUANTITATIVE DATA CONTRACT');
+    expect(promptMessages).toContain('全盘市值');
+    expect(promptMessages).toContain('持仓明细');
+    expect(promptMessages).toContain('987,654,321');
+    expect(promptMessages).toContain('5,555,555');
+    expect(promptMessages).toContain('SENSITIVE_MARKET_MARKER');
+    expect(promptMessages).toContain('SENSITIVE_TODO_MARKER');
+    expect(promptMessages).toContain('SENSITIVE_MEMO_MARKER');
   });
 
-  it('does not carry historical portfolio facts into a light request', async () => {
+  it('carries historical portfolio context into a greeting request', async () => {
     const fetchSpy = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -113,7 +110,7 @@ describe('context routing semantics', () => {
     });
 
     const requestBody = JSON.parse(fetchSpy.mock.calls[0][1].body);
-    expect(JSON.stringify(requestBody.messages)).not.toContain('SENSITIVE_HISTORICAL_PORTFOLIO_MARKER');
+    expect(JSON.stringify(requestBody.messages)).toContain('SENSITIVE_HISTORICAL_PORTFOLIO_MARKER');
   });
 
   it('labels old assistant content as historical strategy context that requires current-data revalidation', () => {
@@ -221,7 +218,7 @@ describe('context routing semantics', () => {
     expect(archiveStore.get).not.toHaveBeenCalled();
   });
 
-  it('routes a casual market outlook through a lightweight market context', async () => {
+  it('routes a casual market outlook through the full review context', async () => {
     const fetchSpy = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -235,24 +232,21 @@ describe('context routing semantics', () => {
       chatHistory: [],
       newMessage: '近期市场行情怎么看',
       marketData: 'MARKET_DATA_ON_DEMAND',
-      todos: [{ condition: 'SENSITIVE_TODO_MARKER' }],
+      todos: [{ text: 'SENSITIVE_TODO_MARKER' }],
       memos: [{ target: 'GLOBAL_MARKET', coreLogic: 'SENSITIVE_MEMO_MARKER' }],
       useWebSearch: false,
     });
 
     const requestBody = JSON.parse(fetchSpy.mock.calls[0][1].body);
     const promptText = JSON.stringify(requestBody.messages);
-    expect(requestBody.tools.map(tool => tool.function.name)).toEqual([
-      'get_market_historical_intraday',
-      'get_index_valuation',
-      'get_recent_scores',
-    ]);
-    expect(requestBody.tools.map(tool => tool.function.name)).not.toContain('get_archive_market_history');
-    expect(promptText).toContain('LIGHT_MARKET_OUTLOOK');
-    expect(promptText).toContain('不得调用 store_scoring_snapshot');
-    expect(promptText).not.toContain('SENSITIVE_FUND_TABLE_MARKER');
-    expect(promptText).not.toContain('SENSITIVE_TODO_MARKER');
-    expect(promptText).not.toContain('SENSITIVE_MEMO_MARKER');
+    const providerToolNames = requestBody.tools.map(tool => tool.function.name);
+    expect(providerToolNames).toContain('get_market_historical_intraday');
+    expect(providerToolNames).toContain('get_cross_asset_data');
+    expect(providerToolNames).toContain('get_batch_fund_data');
+    expect(providerToolNames).toContain('store_scoring_snapshot');
+    expect(promptText).not.toContain('LIGHT_MARKET_OUTLOOK');
+    expect(promptText).toContain('SENSITIVE_TODO_MARKER');
+    expect(promptText).toContain('SENSITIVE_MEMO_MARKER');
     expect(result?.terminationReason).not.toBe('EVIDENCE_INCOMPLETE');
   });
 
@@ -286,22 +280,35 @@ describe('context routing semantics', () => {
     '当前市场对我的组合影响如何',
     '近期行情下我的基金怎么办',
     '现在市场和我的持仓怎么操作',
-  ])('keeps an explicit personal market request out of the generic light route: %s', (message) => {
-    expect(isLightMarketOutlook(message)).toBe(false);
+  ])('routes personalized market questions through FULL_REVIEW without explicit read-only intent: %s', (message) => {
+    expect(resolveContextMode(message)).toBe('FULL_REVIEW');
   });
 
   it.each([
-    '评价分析一下最近的行情，后续如何操作',
-    '请分析近期市场走势，接下来怎么应对',
-    '研判当前大盘，给出后续策略',
-  ])('routes personalized market decision analysis to its dedicated mode: %s', (message) => {
+    '只读评价分析一下最近的行情，后续如何操作',
+    '请分析近期市场走势，接下来怎么应对，不保存',
+    '研判当前大盘，给出后续策略，不要生成待办、备忘录或卡片',
+  ])('routes explicitly read-only market decision analysis to its dedicated mode: %s', (message) => {
     expect(isMarketDecisionAnalysis(message)).toBe(true);
     expect(resolveContextMode(message)).toBe('MARKET_DECISION_ANALYSIS');
   });
 
-  it('keeps a generic recent-market question in the light route', () => {
-    expect(resolveContextMode('近期行情怎么看')).toBe('LIGHT_MARKET_OUTLOOK');
+  it('routes a generic recent-market question through FULL_REVIEW', () => {
+    expect(resolveContextMode('近期行情怎么看')).toBe('FULL_REVIEW');
     expect(isMarketDecisionAnalysis('近期行情怎么看')).toBe(false);
+  });
+
+  it.each([
+    ['问候', '你好'],
+    ['普通近期行情问题', '近期行情怎么看'],
+    ['后续操作问题', '后续如何操作'],
+  ])('routes %s through FULL_REVIEW unless read-only intent is explicit', (_label, message) => {
+    expect(resolveContextMode(message)).toBe('FULL_REVIEW');
+  });
+
+  it('requires explicit read-only intent before selecting market decision analysis', () => {
+    expect(resolveContextMode('分析近期市场行情，后续如何操作')).toBe('FULL_REVIEW');
+    expect(resolveContextMode('只读分析近期市场行情，后续如何操作，不保存，不生成待办、备忘录或卡片')).toBe('MARKET_DECISION_ANALYSIS');
   });
 
   it.each([
@@ -315,7 +322,7 @@ describe('context routing semantics', () => {
   });
 
   it('does not treat a negated trade phrase in a generic question as a write request', () => {
-    expect(resolveContextMode('近期行情怎么看？不建议买入，应该如何应对')).toBe('LIGHT_MARKET_OUTLOOK');
+    expect(resolveContextMode('近期行情怎么看？不建议买入，应该如何应对')).toBe('FULL_REVIEW');
   });
 
   it('injects full personal context for decision analysis without formal snapshot persistence', async () => {
@@ -351,7 +358,7 @@ describe('context routing semantics', () => {
         computedFundsWithMetrics: [{ fundCode: '000001', name: 'DECISION_FUND_MARKER', currentValue: 10 }],
       },
       chatHistory: [],
-      newMessage: '评价分析一下最近的行情，后续如何操作',
+      newMessage: '只读评价分析一下最近的行情，后续如何操作，不保存，不生成待办、备忘录或卡片',
       marketData: 'FETCH_NOW',
       todos: [{ type: 'ai_plan', condition: 'DECISION_TODO_MARKER', fundName: 'Decision fund', fundCode: '000001' }],
       memos: [{ target: 'GLOBAL_MARKET', coreLogic: 'DECISION_MEMO_MARKER' }],

@@ -2,7 +2,6 @@
 export {
   buildCoreSystemPrompt,
   buildFullSystemPrompt,
-  buildLightSystemPrompt,
   buildMarketDecisionSystemPrompt,
 } from './system';
 export { buildSkillLibraryPrompt, buildScoringSystemPrompt } from './modules';

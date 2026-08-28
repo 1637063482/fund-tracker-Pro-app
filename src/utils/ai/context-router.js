@@ -1,26 +1,9 @@
-// 轻量判断 — 仅问候/感谢/帮助类 → true，其余全部 false（走全量注入）
-const LIGHT_PATTERNS = [
-  /^(你好|hi|hello|谢谢|感谢|再见|拜拜|帮助|help|你能做什么|你会什么|功能|介绍一下)[！!。.]*$/i,
-  /^(嗯|哦|好|ok|好的|知道了|明白了)[！!。.]*$/i,
-];
-
-export const isLightMessage = (message) => {
-  if (!message || !message.trim()) return true;
-  const msg = message.trim();
-  for (const pattern of LIGHT_PATTERNS) {
-    if (pattern.test(msg)) return true;
-  }
-  return false;
-};
-
-const LIGHT_MARKET_OUTLOOK_PATTERNS = [
-  /^(?:近期|最近|当前|现在)?(?:的)?(?:市场|大盘|指数|行情|走势).*(?:怎么看|如何|看法|观点|趋势|怎么样)/i,
-  /^(?:近期|最近|当前|现在).*(?:市场|大盘|指数|行情|走势)/i,
-];
-const PERSONALIZED_MARKET_REQUEST = /我(?:的)?(?:持仓|组合|基金|金额)|怎么操作/i;
+// AI 请求上下文路由 — 默认完整复核，仅显式只读市场分析进入专用模式
 const FORMAL_MARKET_REQUEST = /正式复核|收盘复核|更新市场历史|保存快照|生成待办|备忘录|(?:更新|写入|添加|删除|修改).{0,6}(?:待办|记账)|记账|精确交易|交易金额|仓位|风险许可|允许新增风险/i;
 const DIRECT_TRADE_REQUEST = /买入|卖出|加仓|减仓|建仓|调仓/i;
 const NEGATED_TRADE_REQUEST = /(?:不|不要|无需|暂不|不建议|不宜|没有).{0,3}(?:买入|卖出|加仓|减仓|建仓|调仓|交易)/i;
+const NEGATED_WRITE_REQUEST = /(?:不|不要|无需|暂不|不需要|勿).{0,8}(?:保存|持久化|写入|记录|生成|创建|更新|修改|删除).{0,12}(?:待办|备忘录|卡片|记账|快照|机会池)?/i;
+const EXPLICIT_READ_ONLY_INTENT = /只读|仅(?:做|作|供)?(?:分析|研判|评估|解读)|(?:不|不要|无需|暂不|不需要|勿).{0,8}(?:保存|持久化|写入|记录|生成|创建|更新|修改|删除).{0,12}(?:待办|备忘录|卡片|记账|快照|机会池)?/i;
 
 const DECISION_ANALYSIS_VERBS = /分析|评价|研判|判断|评估|解读|推演|展望/i;
 const DECISION_MARKET_CONTEXT = /(?:近期|最近|当前|现在|近来|这段时间).{0,5}(?:市场|行情|大盘|指数|走势)/i;
@@ -30,32 +13,29 @@ export const isFormalMarketRequest = (message) => {
   const msg = String(message || '').trim();
   if (!msg) return false;
   if (NEGATED_TRADE_REQUEST.test(msg) && !FORMAL_MARKET_REQUEST.test(msg)) return false;
+  if (NEGATED_WRITE_REQUEST.test(msg) && !/正式复核|收盘复核|更新市场历史/i.test(msg)) return false;
   return FORMAL_MARKET_REQUEST.test(msg) || DIRECT_TRADE_REQUEST.test(msg);
 };
 
 export const isMarketDecisionAnalysis = (message) => {
   const msg = String(message || '').trim();
   if (!msg || isFormalMarketRequest(msg)) return false;
-  return DECISION_ANALYSIS_VERBS.test(msg)
+  return EXPLICIT_READ_ONLY_INTENT.test(msg)
+    && DECISION_ANALYSIS_VERBS.test(msg)
     && DECISION_MARKET_CONTEXT.test(msg)
     && DECISION_ACTION_CONTEXT.test(msg);
 };
 
 export const resolveContextMode = (message) => {
-  if (isLightMessage(message)) return 'LIGHT';
   if (isFormalMarketRequest(message)) return 'FULL_REVIEW';
   if (isMarketDecisionAnalysis(message)) return 'MARKET_DECISION_ANALYSIS';
-  if (isLightMarketOutlook(message)) return 'LIGHT_MARKET_OUTLOOK';
   return 'FULL_REVIEW';
 };
 
-export const isLightMarketOutlook = (message) => {
-  const msg = String(message || '').trim();
-  if (!msg || isFormalMarketRequest(msg) || isMarketDecisionAnalysis(msg) || PERSONALIZED_MARKET_REQUEST.test(msg)) return false;
-  return LIGHT_MARKET_OUTLOOK_PATTERNS.some(pattern => pattern.test(msg));
-};
+// 已取消自动轻量路由；保留旧导出以避免外部调用方在升级时崩溃。
+export const isLightMessage = () => false;
+export const isLightMarketOutlook = () => false;
 
-// 已废弃 — 以前用于异步上下文分析，现在由 orchestrator 直接调用 isLightMessage
-// 保留符号以维持 index.js 的导出兼容
+// 已废弃 — 以前用于异步上下文分析。
 export const analyzeContext = async () => ({ isLight: false });
 export const fastPath = () => ({ isLight: false });
