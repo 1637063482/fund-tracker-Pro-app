@@ -109,6 +109,27 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
     });
   });
 
+  it('uses Danjuan epoch-millisecond ts as the valuation observation time', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-28T08:00:00.000Z'));
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce(allOriginsJsonResponse({
+        data: { items: [{
+          index_code: '000300', pe: 12, pe_percentile: 0.3, eva_type: 'low', ts: 1787846400000,
+        }] },
+      }))
+      .mockResolvedValueOnce(allOriginsTextResponse(tencentQuoteLine({ timestamp: '20260828155900' })));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await HANDLER_MAP.get('get_index_valuation')({
+      args: { codes: '000300' }, settings: { proxyMode: 'allorigins' },
+    });
+
+    expect(result.evidence.find(item => item.grain === 'index_valuation')).toMatchObject({
+      status: 'READY', observedAt: '2026-08-27T16:00:00.000Z', reason: null,
+    });
+  });
+
   it('falls back to Eastmoney basic fund information for a Danjuan-only miss', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-08-22T08:00:00.000Z'));

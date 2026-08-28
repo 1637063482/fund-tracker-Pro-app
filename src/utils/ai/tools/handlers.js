@@ -199,7 +199,24 @@ const parseStrictMarketNumber = value => {
   return Number.isFinite(number) ? number : null;
 };
 
+const parseEpochMilliseconds = value => {
+  const raw = String(value ?? '').trim();
+  if (!/^\d{13,}$/.test(raw)) return null;
+  const milliseconds = Number(raw);
+  if (!Number.isSafeInteger(milliseconds) || milliseconds < 1e12) return null;
+  const parsed = new Date(milliseconds);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+};
+
 const parseValuationObservedAt = valuation => {
+  const epochFields = [
+    'ts', 'timestamp_ms', 'timestampMs', 'valuation_ts', 'valuationTs',
+    'observed_at_ms', 'observedAtMs',
+  ];
+  for (const field of epochFields) {
+    const timestamp = parseEpochMilliseconds(valuation?.[field]);
+    if (timestamp) return timestamp;
+  }
   const sourceFields = [
     'as_of', 'asOf', 'valuation_date', 'valuationDate', 'data_date', 'dataDate',
     'trade_date', 'tradeDate', 'report_date', 'reportDate', 'updated_at', 'updatedAt',
@@ -853,8 +870,11 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
     let code = (ctx.args.code || '').toLowerCase();
     if (/^\d{6}$/.test(code)) code = (code === '000001' || code.startsWith('5')) ? 'sh'+code : 'sz'+code;
     const period = (ctx.args.period || 'day').toLowerCase();
-    const count = Math.min(ctx.args.count || (period === 'day' ? 60 : period === 'week' ? 20 : 12), 250);
-    const targetUrl = `https://ifzq.gtimg.cn/appstock/app/kline/kline?param=${code},${period},,,${count},`;
+    const requestedCount = Math.min(ctx.args.count || (period === 'day' ? 60 : period === 'week' ? 20 : 12), 250);
+    const calculationCount = (period === 'day' || period === 'week')
+      ? Math.max(requestedCount, 34)
+      : requestedCount;
+    const targetUrl = `https://ifzq.gtimg.cn/appstock/app/kline/kline?param=${code},${period},,,${calculationCount},`;
     const klineFetch = await fetchJsonWithHandlerRecovery(ctx, targetUrl, {
       entity: `market-kline:${code}:${period}`,
       fields: ['open', 'close', 'high', 'low', 'volume', 'observedAt'],
@@ -866,11 +886,11 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
     const { rows: klineData, adjustment, isEtf } = selectKlineSeries(resData, code, period);
     const periodLabel = { day: '日K', week: '周K', month: '月K' }[period] || `${period}K`;
     const adjustmentLabel = adjustment === 'QFQ' ? 'QFQ前复权' : (adjustment === 'RAW_UNADJUSTED' ? 'RAW未复权(ETF证据降级)' : 'RAW原始');
-    let output = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}\n【${ctx.args.code} ${periodLabel}，共 ${count} 根】\n调整口径: ${adjustmentLabel}\n`;
+    let output = `${formatResultProvenance(RESULT_PROVENANCE.PROGRAM_PRECOMPUTED)}\n【${ctx.args.code} ${periodLabel}，共 ${requestedCount} 根】\n调整口径: ${adjustmentLabel}\n`;
     let evidence = [];
     if (klineData && Array.isArray(klineData)) {
       // 解析 K 线
-      const bars = [];
+      const parsedBars = [];
       let invalidSourceFields = 0;
       let duplicateDates = 0;
       let unsortedSourceRows = false;
@@ -897,16 +917,19 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
         if (previousObservedAt && observedAt < previousObservedAt) unsortedSourceRows = true;
         seenDates.add(dateKey);
         previousObservedAt = observedAt;
-        bars.push({ date: day[0], open, close, high, low, volume, observedAt });
+        parsedBars.push({ date: day[0], open, close, high, low, volume, observedAt });
       }
-      bars.sort((left, right) => left.observedAt.localeCompare(right.observedAt));
+      parsedBars.sort((left, right) => left.observedAt.localeCompare(right.observedAt));
       const sourceQualityFlags = [
         ...(invalidSourceFields > 0 ? ['INVALID_SOURCE_FIELDS'] : []),
         ...(duplicateDates > 0 ? ['DUPLICATE_DATE'] : []),
         ...(unsortedSourceRows ? ['UNSORTED_SOURCE_ROWS'] : []),
       ];
-      const n = bars.length;
-      if (n === 0) {
+      const calculationBars = parsedBars.slice(-calculationCount);
+      const displayBars = calculationBars.slice(-requestedCount);
+      const calculationSampleSize = calculationBars.length;
+      const displaySampleSize = displayBars.length;
+      if (calculationSampleSize === 0) {
         output += '暂无历史K线数据。\n';
         evidence = [createStructuredEvidence({
           status: 'MISSING', source: 'Tencent K-line', sourceKind: 'EXTERNAL', sourceUrl: targetUrl,
@@ -919,17 +942,17 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
       }
 
       let maxHigh = -Infinity, minLow = Infinity, upBars = 0, downBars = 0, totalBody = 0, totalShadow = 0;
-      for (const b of bars) {
+      for (const b of displayBars) {
         if (b.high > maxHigh) maxHigh = b.high;
         if (b.low < minLow) minLow = b.low;
         if (b.close >= b.open) upBars++; else downBars++;
         totalBody += Math.abs((b.close - b.open) / b.open);
         totalShadow += (b.high - Math.max(b.open, b.close)) / b.open + (Math.min(b.open, b.close) - b.low) / b.open;
       }
-      const hasVol = bars.some(b => b.volume > 0);
-      output += `📊 统计: 区间[${minLow.toFixed(2)}~${maxHigh.toFixed(2)}] | 振幅${((maxHigh-minLow)/minLow*100).toFixed(1)}% | 阳${upBars}/${n} 阴${downBars}/${n} | 均实体${(totalBody/n*100).toFixed(1)}% 均影线${(totalShadow/n*100).toFixed(1)}%`;
+      const hasVol = displayBars.some(b => b.volume > 0);
+      output += `📊 统计: 区间[${minLow.toFixed(2)}~${maxHigh.toFixed(2)}] | 振幅${((maxHigh-minLow)/minLow*100).toFixed(1)}% | 阳${upBars}/${displaySampleSize} 阴${downBars}/${displaySampleSize} | 均实体${(totalBody/displaySampleSize*100).toFixed(1)}% 均影线${(totalShadow/displaySampleSize*100).toFixed(1)}%`;
       if (hasVol) {
-        const avgVol = bars.reduce((s, b) => s + b.volume, 0) / bars.filter(b => b.volume > 0).length;
+        const avgVol = displayBars.reduce((s, b) => s + b.volume, 0) / displayBars.filter(b => b.volume > 0).length;
         output += ` | 均量${(avgVol/10000).toFixed(0)}万手`;
       }
       output += '\n';
@@ -938,41 +961,41 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
       if (period === 'day' || period === 'week') {
         const label = period === 'week' ? '周线' : '';
         const maEntries = [5, 20, 60]
-          .map(window => [window, calcSMA(bars, window)])
+          .map(window => [window, calcSMA(calculationBars, window)])
           .filter(([, value]) => value != null);
         if (maEntries.length > 0) {
           output += `\n【${label}已验证指标】\n`;
           output += `MA: ${maEntries.map(([window, value]) => `MA${window}=${value.toFixed(3)}`).join(' | ')}\n`;
         }
-        if (n >= 15) {
-          const atrInfo = calcATR(bars);
-          const rsiInfo = calcRSI(bars);
+        if (calculationSampleSize >= 15) {
+          const atrInfo = calcATR(calculationBars);
+          const rsiInfo = calcRSI(calculationBars);
           output += `ATR(14): ${atrInfo.atr.toFixed(3)} (${atrInfo.atrPct.toFixed(2)}%) | 1.5×ATR=${(atrInfo.atr * 1.5).toFixed(3)}\n`;
           output += `RSI(14): ${rsiInfo.rsi} | 近5根: [${rsiInfo.recentRSI.join(', ')}]\n`;
         }
-        const closes = bars.map(bar => bar.close);
+        const closes = calculationBars.map(bar => bar.close);
         const macd = calculateMACD(closes);
         const bollinger = calculateBollingerWindow(closes, { window: 20, multiplier: 2 });
         if (macd.status === 'READY') {
-          output += `MACD(12,26,9): READY | DIF=${macd.latest.dif.toFixed(4)} | DEA=${macd.latest.dea.toFixed(4)} | 柱=${macd.latest.histogram.toFixed(4)} | 样本=${macd.sampleSize} | 暖机=${macd.warmupSamples} | asOf=${bars.at(-1).date}\n`;
+          output += `MACD(12,26,9): READY | DIF=${macd.latest.dif.toFixed(4)} | DEA=${macd.latest.dea.toFixed(4)} | 柱=${macd.latest.histogram.toFixed(4)} | 样本=${macd.sampleSize} | 暖机=${macd.warmupSamples} | asOf=${calculationBars.at(-1).date}\n`;
         } else {
           output += `MACD(12,26,9): ${macd.status}(${macd.reason}) | 样本=${macd.sampleSize} | 暖机=${macd.warmupSamples}\n`;
         }
         if (bollinger.status === 'READY') {
-          output += `布林带(20,2): READY | 中=${bollinger.middle.toFixed(4)} | 上=${bollinger.upper.toFixed(4)} | 下=${bollinger.lower.toFixed(4)} | 窗口=${bollinger.window} | asOf=${bars.at(-1).date}\n`;
+          output += `布林带(20,2): READY | 中=${bollinger.middle.toFixed(4)} | 上=${bollinger.upper.toFixed(4)} | 下=${bollinger.lower.toFixed(4)} | 窗口=${bollinger.window} | asOf=${calculationBars.at(-1).date}\n`;
         } else {
           output += `布林带(20,2): ${bollinger.status}(${bollinger.reason}) | 样本=${bollinger.sampleSize} | 窗口=${bollinger.window}\n`;
         }
       }
 
-      const technicalDerivativesAvailable = (period === 'day' || period === 'week') && n >= 15;
+      const technicalDerivativesAvailable = (period === 'day' || period === 'week') && calculationSampleSize >= 15;
       if (!technicalDerivativesAvailable) {
         output += '\n【技术派生：DISABLED】\n原因：技术指标仅支持日线/周线且至少需要15根有效K线；当前仅保留原始OHLCV。\n恢复条件：提供日线或周线且达到最低样本后重新计算。\n';
       }
       output += '\n【POC/VA：DISABLED】\n原因：日线 OHLCV 不能解释为真实 volume-at-price。\n恢复条件：只有接入或验证逐笔/价位成交量数据后才能恢复；不得把按收盘价归集的成交量近似称为市场 POC/VA。\n';
 
       // 逐根 OHLC（只展示最近 30 根，控制输出长度）
-      const showBars = bars.slice(-30);
+      const showBars = displayBars.slice(-30);
       output += `\n逐根OHLC(最近${showBars.length}根):\n`;
       for (const b of showBars) {
         const ampPct = (b.high-b.low)/b.open*100, bodyPct = (b.close-b.open)/b.open*100;
@@ -981,8 +1004,8 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
         const volStr = b.volume > 0 ? ` 量${(b.volume/10000).toFixed(0)}万` : '';
         output += `- [${b.date}] 开:${b.open} 高:${b.high} 低:${b.low} 收:${b.close} | ${barType} 幅${ampPct.toFixed(1)}% 体${bodyPct>0?'+'+bodyPct.toFixed(1):bodyPct.toFixed(1)}% 影${upperPct.toFixed(1)}/${lowerPct.toFixed(1)}%${volStr}\n`;
       }
-      const closes = bars.map(bar => bar.close);
-      const observedAt = [...bars].reverse().map(bar => bar.observedAt).find(Boolean) || null;
+      const closes = calculationBars.map(bar => bar.close);
+      const observedAt = [...calculationBars].reverse().map(bar => bar.observedAt).find(Boolean) || null;
       const staleAfter = observedAt
         ? addMilliseconds(observedAt, period === 'day' ? 36 * 60 * 60 * 1000 : (period === 'week' ? 8 * 24 * 60 * 60 * 1000 : 32 * 24 * 60 * 60 * 1000))
         : null;
@@ -996,9 +1019,9 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
         : (unadjustedEtf
           ? 'ETF_UNADJUSTED_SERIES'
           : (isStale ? 'MARKET_OBSERVATION_STALE' : (observedAt ? null : 'MISSING_SOURCE_OBSERVED_AT')));
-      const ma = Object.fromEntries([5, 20, 60].map(window => [`ma${window}`, calcSMA(bars, window)]));
-      const atr = n >= 15 ? calcATR(bars) : null;
-      const rsi = n >= 15 ? calcRSI(bars) : null;
+      const ma = Object.fromEntries([5, 20, 60].map(window => [`ma${window}`, calcSMA(calculationBars, window)]));
+      const atr = calculationSampleSize >= 15 ? calcATR(calculationBars) : null;
+      const rsi = calculationSampleSize >= 15 ? calcRSI(calculationBars) : null;
       const macd = calculateMACD(closes);
       const bollinger = calculateBollingerWindow(closes, { window: 20, multiplier: 2 });
       evidence = [
@@ -1006,7 +1029,11 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
           status: marketStatus, source: 'Tencent K-line', sourceKind: 'EXTERNAL', sourceUrl: targetUrl,
           provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt, effectiveAvailableAt: fetchedAt, staleAfter,
           rawOrDerived: 'RAW', reason: sourceReason,
-          data: { code, period, adjustment, bars }, evidenceType: observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'price_and_volume_native_units',
+          data: {
+            code, period, adjustment, bars: displayBars, sampleSize: displaySampleSize,
+            requestedSampleSize: requestedCount, fetchCount: calculationCount, fetchedSampleSize: parsedBars.length,
+            calculationSampleSize, displaySampleSize,
+          }, evidenceType: observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'price_and_volume_native_units',
           grain: period, requiredFor: ['MARKET_PERMISSION', 'PRECISION_TRADE'], qualityFlags: [
             ...sourceQualityFlags,
             ...(unadjustedEtf ? ['RAW_UNADJUSTED_ETF_SERIES'] : []),
@@ -1031,10 +1058,14 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
               : (!observedAt || isStale || [macd.status, bollinger.status].includes('MISSING')
                 ? (isStale ? 'MARKET_OBSERVATION_STALE' : (observedAt ? 'PARTIAL_INDICATOR_WINDOWS' : 'MISSING_SOURCE_OBSERVED_AT'))
                 : null))),
-          data: { code, period, adjustment, sampleSize: n, asOf: bars.at(-1).date, ma, atr, rsi, macd, bollinger },
+          data: {
+            code, period, adjustment, sampleSize: calculationSampleSize, requestedSampleSize: requestedCount,
+            fetchCount: calculationCount, fetchedSampleSize: parsedBars.length, calculationSampleSize, displaySampleSize,
+            asOf: calculationBars.at(-1).date, ma, atr, rsi, macd, bollinger,
+          },
           evidenceType: observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'mixed_technical_indicator_units', grain: period,
           requiredFor: ['MARKET_PERMISSION', 'PRECISION_TRADE'],
-          methodVersion: 'technical-indicators.v2', inputRefs: [`Tencent:${code}:${period}:${bars[0].date}:${bars.at(-1).date}`],
+          methodVersion: 'technical-indicators.v2', inputRefs: [`Tencent:${code}:${period}:${calculationBars[0].date}:${calculationBars.at(-1).date}`],
           qualityFlags: !technicalDerivativesAvailable
             ? ['DISABLED']
             : [

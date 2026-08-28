@@ -111,4 +111,38 @@ describe('get_market_historical_intraday', () => {
     expect(result.output).toContain('原因：');
     expect(result.output).toContain('恢复条件：');
   });
+
+  it('fetches weekly indicator warmup bars while exposing only the requested sample', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-02-10T08:00:00.000Z'));
+    const weekBars = Array.from({ length: 34 }, (_, index) => {
+      const date = new Date(Date.UTC(2026, 0, index + 8)).toISOString().slice(0, 10);
+      const value = 100 + index;
+      return [date, String(value), String(value), String(value + 1), String(value - 1), '1000'];
+    });
+    const fetchSpy = vi.fn().mockResolvedValue({
+      json: async () => ({ data: { sh000001: { week: weekBars } } }),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await HANDLER_MAP.get('get_market_historical_intraday')({
+      args: { code: 'sh000001', period: 'week', count: 20 },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+    });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(decodeURIComponent(fetchSpy.mock.calls[0][0])).toContain('param=sh000001,week,,,34,');
+    expect(result.evidence[0].data.bars).toHaveLength(20);
+    expect(result.evidence[1]).toMatchObject({
+      status: 'READY',
+      data: {
+        sampleSize: 34,
+        fetchCount: 34,
+        calculationSampleSize: 34,
+        requestedSampleSize: 20,
+        displaySampleSize: 20,
+        macd: { status: 'READY' },
+      },
+    });
+  });
 });

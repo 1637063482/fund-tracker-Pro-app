@@ -61,8 +61,8 @@ export const defineTools = (settings) => {
         type: "object",
         properties: {
           code: { type: "string", description: "sh000001(上证)/sh511260(国债ETF)/sz399006(创业板)等" },
-          period: { type: "string", enum: ["day", "week", "month"], description: "day默认60根/week=20根/month=12根" },
-          count: { type: "number", description: "返回根数，日K最大250" }
+          period: { type: "string", enum: ["day", "week", "month"], description: "day默认60根/week=20根/month=12根；日K/周K指标计算会自动至少抓取34根暖机样本，展示仍按请求根数" },
+          count: { type: "number", description: "展示返回根数，日K/周K会额外抓取指标暖机样本，最大250" }
         },
         required: ["code"]
       }
