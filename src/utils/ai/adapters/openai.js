@@ -162,7 +162,7 @@ const recoverCompleteContractContent = (text, valueStart) => {
     if (!rawValue.startsWith('"') || !rawValue.endsWith('"')) continue;
     try {
       const content = JSON.parse(encodeRecoveredJsonString(rawValue.slice(1, -1)));
-      if (typeof content === 'string') return content;
+      if (typeof content === 'string') return { content, contract: tail };
     } catch {
       // Continue scanning in case the content mentions a contract field.
     }
@@ -178,7 +178,7 @@ const recoverContractContent = text => {
 
   const valueStart = prefix[0].length;
   const completeContent = recoverCompleteContractContent(text, valueStart);
-  if (completeContent !== null) return completeContent;
+  if (completeContent !== null) return createRecoveredContract(completeContent.content, completeContent.contract);
 
   let escaped = false;
   let valueEnd = -1;
@@ -211,11 +211,14 @@ const recoverContractContent = text => {
   }
 };
 
-const createRecoveredContract = content => ({
+const createRecoveredContract = (content, recoveredFields = {}) => ({
+  ...recoveredFields,
   content,
-  claims: [],
-  proposedActions: [],
-  evidenceStatus: 'UNSUPPORTED',
+  claims: Array.isArray(recoveredFields.claims) ? recoveredFields.claims : [],
+  proposedActions: Array.isArray(recoveredFields.proposedActions) ? recoveredFields.proposedActions : [],
+  ...(Array.isArray(recoveredFields.claims) && Array.isArray(recoveredFields.proposedActions)
+    ? {}
+    : { evidenceStatus: 'UNSUPPORTED' }),
   [RECOVERED_CONTENT]: true,
 });
 
@@ -228,8 +231,11 @@ const extractProviderPayload = data => {
   const text = textFromContent(message?.content);
   const parsed = parseContractText(text);
   if (parsed) return parsed;
-  const content = recoverContractContent(text);
-  return content === null ? null : createRecoveredContract(content);
+  const recovered = recoverContractContent(text);
+  if (recovered === null) return null;
+  return recovered && typeof recovered === 'object' && recovered[RECOVERED_CONTENT]
+    ? recovered
+    : createRecoveredContract(recovered);
 };
 
 const extractProviderText = data => textFromContent(data?.choices?.[0]?.message?.content);
@@ -295,7 +301,6 @@ export class OpenAIAdapter extends AIAdapter {
   parseAnswerContract(data) {
     const content = extractProviderText(data);
     const contract = extractProviderPayload(data);
-    if (contract?.[RECOVERED_CONTENT]) return createUnsupportedFallback(contract.content);
     return contract
       ? normalizeAnswerContract(contract, content)
       : createUnsupportedFallback(content);

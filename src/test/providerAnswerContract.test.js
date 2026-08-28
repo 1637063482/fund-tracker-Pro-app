@@ -88,7 +88,7 @@ describe('provider answer-contract adapter boundary', () => {
     expect(request.body.tools).toHaveLength(1);
   });
 
-  it('recovers multiline Markdown when content contains raw quotes without admitting the contract tail', () => {
+  it('recovers multiline Markdown and preserves a complete contract tail when content contains raw quotes', () => {
     const adapter = new OpenAIAdapter('deepseek');
     const content = [
       '## 本周市场判断',
@@ -97,18 +97,31 @@ describe('provider answer-contract adapter boundary', () => {
       '',
       '- If-Then：若上证回踩 3860-3890 且量能收缩，则继续观察。',
     ].join('\n');
-    const raw = `{"content":"${content}","claims":[{"id":"claim-1","text":"箱体震荡","kind":"INFERENCE","evidenceRefs":[{"callId":"call-1","status":"READY"}],"uncertainty":"MEDIUM"}],"proposedActions":[{"id":"action-1","toolType":"todo","action":"继续观察","sourceClaimIds":["claim-1"],"requiresConfirmation":true}]}`;
+    const raw = `{"content":"${content}","claims":[{"id":"claim-1","text":"箱体震荡","kind":"INFERENCE","evidenceRefs":[{"callId":"call-1","status":"READY"}],"uncertainty":"MEDIUM"}],"proposedActions":[{"id":"action-1","type":"TODO","action":"继续观察","sourceClaimIds":["claim-1"],"requiresConfirmation":true}]}`;
     const data = openAiData(raw);
 
     expect(adapter.parseText(data)).toBe(content);
     expect(adapter.parseText(data)).not.toContain('{"content"');
     expect(adapter.parseText(data)).not.toContain('"claims"');
-    expect(adapter.parseAnswerContract(data)).toMatchObject({
+    const parsed = adapter.parseAnswerContract(data);
+
+    expect(parsed).toMatchObject({
       content,
-      claims: [],
-      proposedActions: [],
-      evidenceStatus: 'UNSUPPORTED',
+      claims: [expect.objectContaining({
+        id: 'claim-1',
+        supportStatus: 'SUPPORTED',
+        evidenceRefs: [expect.objectContaining({ callId: 'call-1', status: 'READY' })],
+      })],
+      proposedActions: [expect.objectContaining({
+        id: 'action-1',
+        type: 'TODO',
+        sourceClaimIds: ['claim-1'],
+        requiresConfirmation: true,
+      })],
+      evidenceStatus: 'READY',
+      actionStatus: 'CONFIRMATION_REQUIRED',
     });
+    expect(parsed.content).not.toContain('{"content"');
   });
 
   it.each([
