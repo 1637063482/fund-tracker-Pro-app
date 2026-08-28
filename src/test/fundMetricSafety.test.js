@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 // ---
 import { buildFullSystemPrompt } from '../utils/ai/prompts/system';
 import { defineTools } from '../utils/ai/tools-definitions';
+import { ToolResultChannel } from '../utils/ai/tools/channel';
+import { ToolRegistry } from '../utils/ai/tools/registry';
 import { HANDLER_MAP } from '../utils/ai/tools/handlers';
 
 const fundProfile = (code, name) => ({
@@ -21,6 +23,34 @@ const fundProfile = (code, name) => ({
 const navHistory = Array.from({ length: 30 }, (_, index) => ({ FSRQ: `2026-07-${String(index + 1).padStart(2, '0')}`, DWJZ: String(1 + index / 100) }));
 
 describe('fund metric safety boundaries', () => {
+  it('does not let unrequested disabled risk derivatives downgrade ready comparison evidence', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-02T08:00:00.000Z'));
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => ({
+      json: async () => (url.includes('danjuanfunds.com')
+        ? (url.includes('000001') ? fundProfile('000001', 'Fund A') : fundProfile('000002', 'Fund B'))
+        : { Data: { LSJZList: navHistory } }),
+    })));
+
+    try {
+      const settings = { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' };
+      const registry = new ToolRegistry(settings, { provider: 'openai', useWebSearch: false });
+      const channel = new ToolResultChannel();
+      await registry.executeOne('get_fund_comparison', { fundCodes: ['000001', '000002'] }, 'comparison-ready', { settings }, channel);
+
+      const record = channel.getRecord('comparison-ready');
+      expect(record.status).toBe('READY');
+      expect(record.output).toContain('DISABLED');
+      expect(record.evidence.map(item => item.status)).toEqual(['READY', 'READY', 'READY']);
+      expect(record.evidence).not.toEqual(expect.arrayContaining([
+        expect.objectContaining({ reason: 'UNVERIFIED_BENCHMARK_AND_RISK_ALGORITHMS' }),
+      ]));
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps base fund fields while replacing invalid correlation with date-aligned return correlation', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-08-13T08:00:00.000Z'));
@@ -42,7 +72,7 @@ describe('fund metric safety boundaries', () => {
       expect(result.output).toContain('日期对齐收益率相关性矩阵');
       expect(result.output).not.toContain('NAV 水平或数组位置对齐');
       expect(result.output).not.toMatch(/Sharpe|最大回撤|波动率/);
-      expect(result.evidence.map(item => item.status)).toEqual(['READY', 'READY', 'STALE', 'DISABLED']);
+      expect(result.evidence.map(item => item.status)).toEqual(['READY', 'READY', 'STALE']);
       expect(result.evidence.slice(0, 2)).toEqual(expect.arrayContaining([
         expect.objectContaining({
           evidenceType: 'MARKET_OBSERVATION',
@@ -157,6 +187,32 @@ describe('fund metric safety boundaries', () => {
     expect(result.evidence[0]).toMatchObject({ status: 'DEGRADED', data: { navs: expect.arrayContaining([null]) } });
   });
 
+  it('keeps the latest valid history observation when the newest source row is malformed', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-30T08:00:00.000Z'));
+    const malformedLatestHistory = [...navHistory].reverse().map((item, index) => (
+      index === 0 ? { ...item, FSRQ: '2026-02-30', DWJZ: '1.01x' } : item
+    ));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      json: async () => ({ Data: { LSJZList: malformedLatestHistory } }),
+    }));
+
+    try {
+      const result = await HANDLER_MAP.get('get_fund_history_data')({
+        args: { fundCode: '000001' }, settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url={{url}}' },
+      });
+
+      expect(result.evidence[0]).toMatchObject({
+        status: 'DEGRADED', reason: 'INVALID_NAV_HISTORY_FIELDS',
+        evidenceType: 'MARKET_OBSERVATION', observedAt: '2026-07-29T07:00:00.000Z',
+      });
+      expect(result.evidence[0].data.navs.filter(Number.isFinite)).toHaveLength(29);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it('does not partially parse malformed subscription fee fields', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       json: async () => ({
@@ -202,6 +258,8 @@ describe('fund metric safety boundaries', () => {
   });
 
   it('does not correlate a comparison history containing malformed NAV or dates', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-02T08:00:00.000Z'));
     const malformedHistory = navHistory.map((item, index) => index === 0
       ? { ...item, DWJZ: '1.01x' }
       : (index === 1 ? { ...item, FSRQ: '2026-02-30' } : item));
@@ -211,16 +269,24 @@ describe('fund metric safety boundaries', () => {
         : { Data: { LSJZList: malformedHistory } }),
     })));
 
-    const result = await HANDLER_MAP.get('get_fund_comparison')({
-      args: { fundCodes: ['000001', '000002'] },
-      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
-    });
+    try {
+      const result = await HANDLER_MAP.get('get_fund_comparison')({
+        args: { fundCodes: ['000001', '000002'] },
+        settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+      });
 
-    expect(result.evidence[2]).toMatchObject({ status: 'MISSING', reason: 'INVALID_NAV_HISTORY_FIELDS' });
-    expect(result.evidence[2].data).toEqual(expect.arrayContaining([
-      expect.objectContaining({ reason: 'INVALID_NAV_HISTORY_FIELDS' }),
-    ]));
-    expect(result.output).toContain('MISSING(INVALID_NAV_HISTORY_FIELDS');
+      expect(result.evidence[2]).toMatchObject({ status: 'DEGRADED', reason: 'INVALID_NAV_HISTORY_FIELDS' });
+      expect(result.evidence[2].data).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          reason: 'INVALID_NAV_HISTORY_FIELDS', value: expect.any(Number), sampleSize: 27,
+        }),
+      ]));
+      expect(result.evidence[2].qualityFlags).toContain('INVALID_NAV_HISTORY_FIELDS');
+      expect(result.output).not.toContain('MISSING(INVALID_NAV_HISTORY_FIELDS');
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 
   it('keeps tool definitions and handlers in parity', () => {

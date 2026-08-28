@@ -489,7 +489,7 @@ const handleGetFundHistoryData = async (ctx) => {
       const fullDates = normalized.rows.map(item => item.date);
       const dates = fullDates.map(date => date.substring(5));
       const navs = normalized.rows.map(item => item.valid ? item.value : null);
-      const latestNavDate = fullDates.at(-1) || null;
+      const latestNavDate = normalized.validRows.at(-1)?.date || null;
       const timing = buildConfirmedNavTiming(latestNavDate, fetchedAt);
       const hasInvalidFields = !latestNavDate || !timing.observedAt || normalized.invalidCount > 0;
       const status = hasInvalidFields ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
@@ -617,14 +617,20 @@ const handleGetFundComparison = async (ctx) => {
       if (!correlationCache.has(key)) {
         const leftHistory = histories.get(leftCode) || { rows: [], invalidCount: 0 };
         const rightHistory = histories.get(rightCode) || { rows: [], invalidCount: 0 };
-        if (leftHistory.invalidCount > 0 || rightHistory.invalidCount > 0) {
-          return {
-            status: 'MISSING', value: null, sampleSize: 0, asOf: null,
-            reason: 'INVALID_NAV_HISTORY_FIELDS',
-          };
-        }
         const aligned = buildAlignedReturnSeries(leftHistory.rows, rightHistory.rows, { minSamples: 20 });
-        correlationCache.set(key, calculatePearsonCorrelation(aligned, { minSamples: 20 }));
+        const correlation = calculatePearsonCorrelation(aligned, { minSamples: 20 });
+        const hasInvalidHistoryFields = leftHistory.invalidCount > 0 || rightHistory.invalidCount > 0;
+        correlationCache.set(key, {
+          ...correlation,
+          status: hasInvalidHistoryFields && correlation.status === 'READY' ? 'DEGRADED' : correlation.status,
+          reason: hasInvalidHistoryFields && correlation.value != null
+            ? 'INVALID_NAV_HISTORY_FIELDS'
+            : correlation.reason,
+          qualityFlags: [
+            ...(correlation.qualityFlags || []),
+            ...(hasInvalidHistoryFields ? ['INVALID_NAV_HISTORY_FIELDS'] : []),
+          ],
+        });
       }
       return correlationCache.get(key);
     };
@@ -635,9 +641,6 @@ const handleGetFundComparison = async (ctx) => {
       const cells = validFunds.map(columnFund => {
         if (rowFund.code === columnFund.code) {
           const history = histories.get(rowFund.code) || { rows: [], invalidCount: 0 };
-          if (history.invalidCount > 0) {
-            return 'MISSING(INVALID_NAV_HISTORY_FIELDS,鏍锋湰=0)';
-          }
           const sampleSize = priceLevelsToReturns(history.rows, { minSamples: 1 }).sampleSize;
           return sampleSize >= 20
             ? `1.000 (样本=${sampleSize})`
@@ -669,40 +672,37 @@ const handleGetFundComparison = async (ctx) => {
       });
     });
     const validCorrelations = correlationRecords.filter(item => item.value != null);
-    const hasInvalidHistoryFields = correlationRecords.some(item => item.reason === 'INVALID_NAV_HISTORY_FIELDS');
+    const hasInvalidHistoryFields = [...histories.values()].some(history => history.invalidCount > 0);
     const correlationAsOf = [...new Set(validCorrelations.map(item => item.asOf).filter(Boolean))].sort().at(-1) || null;
     const correlationTiming = buildConfirmedNavTiming(correlationAsOf, fetchedAt);
-    const correlationStatus = hasInvalidHistoryFields || validCorrelations.length === 0
+    const correlationStatus = validCorrelations.length === 0
       ? 'MISSING'
-      : (!correlationTiming.observedAt ? 'DEGRADED' : (correlationTiming.isStale ? 'STALE' : 'READY'));
+      : (!correlationTiming.observedAt
+        ? 'DEGRADED'
+        : (correlationTiming.isStale ? 'STALE' : (hasInvalidHistoryFields ? 'DEGRADED' : 'READY')));
     const correlationEvidence = createStructuredEvidence({
       status: correlationStatus,
       source: 'Eastmoney fund NAV histories', sourceKind: 'EXTERNAL', sourceUrl: historyUrl,
       provenance: 'PROGRAM_PRECOMPUTED', fetchedAt, observedAt: correlationTiming.observedAt,
       effectiveAvailableAt: correlationTiming.effectiveAvailableAt, staleAfter: correlationTiming.staleAfter,
       rawOrDerived: 'DERIVED',
-      reason: hasInvalidHistoryFields
-        ? 'INVALID_NAV_HISTORY_FIELDS'
-        : (!correlationTiming.observedAt
-          ? 'MISSING_CORRELATION_OBSERVED_AT'
-          : (correlationTiming.isStale ? 'CORRELATION_STALE' : (validCorrelations.length > 0 ? null : 'INSUFFICIENT_ALIGNED_RETURN_SAMPLES'))),
+      reason: !correlationTiming.observedAt
+        ? 'MISSING_CORRELATION_OBSERVED_AT'
+        : (correlationTiming.isStale
+          ? 'CORRELATION_STALE'
+          : (hasInvalidHistoryFields
+            ? 'INVALID_NAV_HISTORY_FIELDS'
+            : (validCorrelations.length > 0 ? null : 'INSUFFICIENT_ALIGNED_RETURN_SAMPLES'))),
       data: correlationRecords, evidenceType: 'NUMERIC', unit: 'pearson_coefficient', grain: 'daily_return_pair',
       methodVersion: 'pearson-aligned-returns.v1', inputRefs: validFunds.map(fund => `${historyUrl}:${fund.code}`),
       qualityFlags: [
         ...(validCorrelations.length > 0 ? [] : ['INSUFFICIENT_SAMPLES']),
+        ...(hasInvalidHistoryFields ? ['INVALID_NAV_HISTORY_FIELDS'] : []),
         ...(correlationTiming.isStale ? ['CORRELATION_STALE'] : []),
         ...(!correlationTiming.observedAt ? ['MISSING_CORRELATION_OBSERVED_AT'] : []),
       ],
     });
-    const disabledRiskEvidence = createStructuredEvidence({
-      status: 'DISABLED', source: 'fund comparison risk derivatives', provenance: 'PROGRAM_PRECOMPUTED',
-      fetchedAt, rawOrDerived: 'DERIVED', reason: 'UNVERIFIED_BENCHMARK_AND_RISK_ALGORITHMS',
-      data: { disabledFields: ['maxDrawdown', 'volatility', 'percentile', 'equityRatio', 'sectors'] },
-      evidenceType: 'TEXT', grain: 'fund_comparison_disabled_fields',
-      methodVersion: 'fund-comparison-safety.v1', inputRefs: fundCodes.map(code => `fund:${code}`),
-      qualityFlags: ['DISABLED_UNVERIFIED_DERIVATIVES'],
-    });
-    return { output, pendingActions: [], evidence: [...profileEvidence, correlationEvidence, disabledRiskEvidence] };
+    return { output, pendingActions: [], evidence: [...profileEvidence, correlationEvidence] };
   } catch (e) {
     if (ctx.signal?.aborted || e?.name === 'AbortError') throw e;
     console.warn('[基金对比] 数据源处理失败:', e);
