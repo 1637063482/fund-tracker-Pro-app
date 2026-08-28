@@ -100,6 +100,21 @@ describe('market review system prompt', () => {
     expect(prompt).not.toContain('直接打分');
   });
 
+  it('requires standard GFM tables instead of bare-pipe pseudo-columns for repeated output', () => {
+    const prompt = buildFullSystemPrompt();
+    const marketDecisionPrompt = buildMarketDecisionSystemPrompt();
+
+    expect(prompt).toContain('多个可比对象或“证据看板/情景/操作”必须使用标准 GFM 表格');
+    expect(prompt).toContain('表头行+---分隔行+数据行');
+    expect(prompt).toContain('|基金/标的|操作|金额|理由|');
+    expect(prompt).toContain('|---|---|---|---|');
+    expect(prompt).toContain('|<名称>|<BUY/SELL/HOLD>|<金额或DATA_GAP>|<简短理由>|');
+    expect(marketDecisionPrompt).toContain('|<维度>|<数据或DATA_GAP>|<支持/反证解读>|<READY/DEGRADED/MISSING>|');
+    expect(marketDecisionPrompt).toContain('|<RISK_ON/RANGE/RISK_OFF>|<可观察触发>|<条件式应对>|<失效条件>|<LOW/MEDIUM/HIGH/UNKNOWN>|');
+    expect(prompt).not.toContain('多基金操作建议单行:基金名|操作|金额|理由(≤10字)');
+    expect(prompt).not.toContain('每行 | 分隔多个子项');
+  });
+
   it('requires an explicit operating decision and change triggers rather than vague hold', () => {
     const prompt = buildFullSystemPrompt();
 
