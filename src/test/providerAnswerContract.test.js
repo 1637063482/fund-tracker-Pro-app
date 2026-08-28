@@ -88,6 +88,29 @@ describe('provider answer-contract adapter boundary', () => {
     expect(request.body.tools).toHaveLength(1);
   });
 
+  it('recovers multiline Markdown when content contains raw quotes without admitting the contract tail', () => {
+    const adapter = new OpenAIAdapter('deepseek');
+    const content = [
+      '## 本周市场判断',
+      '',
+      '结论：呈"指数箱体+高低切换"而非普涨。',
+      '',
+      '- If-Then：若上证回踩 3860-3890 且量能收缩，则继续观察。',
+    ].join('\n');
+    const raw = `{"content":"${content}","claims":[{"id":"claim-1","text":"箱体震荡","kind":"INFERENCE","evidenceRefs":[{"callId":"call-1","status":"READY"}],"uncertainty":"MEDIUM"}],"proposedActions":[{"id":"action-1","toolType":"todo","action":"继续观察","sourceClaimIds":["claim-1"],"requiresConfirmation":true}]}`;
+    const data = openAiData(raw);
+
+    expect(adapter.parseText(data)).toBe(content);
+    expect(adapter.parseText(data)).not.toContain('{"content"');
+    expect(adapter.parseText(data)).not.toContain('"claims"');
+    expect(adapter.parseAnswerContract(data)).toMatchObject({
+      content,
+      claims: [],
+      proposedActions: [],
+      evidenceStatus: 'UNSUPPORTED',
+    });
+  });
+
   it.each([
     ['openai', new OpenAIAdapter('openai'), openAiData],
     ['deepseek', new OpenAIAdapter('deepseek'), openAiData],

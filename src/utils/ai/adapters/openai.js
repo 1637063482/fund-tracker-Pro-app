@@ -114,6 +114,62 @@ const hasRecoverableContractTail = tail => {
   return inString || objectDepth !== 0 || arrayDepth !== 0 || /[,:]\s*$/.test(tail);
 };
 
+const encodeRecoveredJsonString = value => {
+  let encoded = '';
+  let escaped = false;
+  for (const char of value) {
+    if (escaped) {
+      encoded += '\\' + char;
+      escaped = false;
+      continue;
+    }
+    if (char === '\\') {
+      encoded += '\\';
+      escaped = true;
+      continue;
+    }
+    if (char === '"') {
+      encoded += '\\"';
+      continue;
+    }
+    const code = char.charCodeAt(0);
+    if (code <= 0x1f) {
+      if (char === '\n') encoded += '\\n';
+      else if (char === '\r') encoded += '\\r';
+      else if (char === '\t') encoded += '\\t';
+      else encoded += '\\u' + code.toString(16).padStart(4, '0');
+      continue;
+    }
+    encoded += char;
+  }
+  if (escaped) encoded += '\\\\';
+  return '"' + encoded + '"';
+};
+
+const recoverCompleteContractContent = (text, valueStart) => {
+  const tailPattern = /,\s*"claims"\s*:/g;
+  let tailMatch;
+  while ((tailMatch = tailPattern.exec(text))) {
+    let tail;
+    try {
+      tail = JSON.parse('{' + text.slice(tailMatch.index + 1));
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(tail.claims) || !Array.isArray(tail.proposedActions)) continue;
+
+    const rawValue = text.slice(valueStart, tailMatch.index).trimEnd();
+    if (!rawValue.startsWith('"') || !rawValue.endsWith('"')) continue;
+    try {
+      const content = JSON.parse(encodeRecoveredJsonString(rawValue.slice(1, -1)));
+      if (typeof content === 'string') return content;
+    } catch {
+      // Continue scanning in case the content mentions a contract field.
+    }
+  }
+  return null;
+};
+
 const recoverContractContent = text => {
   if (!text || typeof text !== 'string' || text.length > MAX_CONTRACT_REPAIR_LENGTH) return null;
 
@@ -121,6 +177,9 @@ const recoverContractContent = text => {
   if (!prefix || text[prefix[0].length] !== '"') return null;
 
   const valueStart = prefix[0].length;
+  const completeContent = recoverCompleteContractContent(text, valueStart);
+  if (completeContent !== null) return completeContent;
+
   let escaped = false;
   let valueEnd = -1;
   for (let index = valueStart + 1; index < text.length; index += 1) {
