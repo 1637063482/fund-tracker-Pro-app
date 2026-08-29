@@ -279,7 +279,7 @@ describe('provider answer-contract adapter boundary', () => {
     expect(result.text).toBe(contract.content);
     expect(result.answerContract.claims[0]).toMatchObject({
       id: 'claim-market-1',
-      supportStatus: 'SUPPORTED',
+      supportStatus: 'UNSUPPORTED',
       evidenceRefs: [expect.objectContaining({ callId: 'market-call-1' })],
     });
     expect(result.text).not.toContain('"claims"');
@@ -306,7 +306,7 @@ describe('provider answer-contract adapter boundary', () => {
     expect(result.text).toBe(contract.content);
     expect(result.answerContract).toMatchObject({
       content: contract.content,
-      claims: [expect.objectContaining({ id: 'claim-market-1', supportStatus: 'SUPPORTED' })],
+      claims: [expect.objectContaining({ id: 'claim-market-1', supportStatus: 'UNSUPPORTED' })],
     });
     expect(requestBodies[0].generationConfig.responseMimeType).toBe('application/json');
   });

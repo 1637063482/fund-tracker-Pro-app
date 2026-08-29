@@ -5,7 +5,11 @@ import { debugLog } from '../../debugLog';
 import { createToolBudget, getEffectiveToolLoopLimit } from '../tool-budget';
 import { createSystemEvidence } from '../evidence/tool-result';
 import { emitEvidenceTelemetry, sanitizeTelemetryReason } from '../evidence/telemetry';
-import { parseAnswerContract, repairAnswerContractOnce } from '../answer-contract';
+import {
+  bindAnswerContractEvidence,
+  parseAnswerContract,
+  repairAnswerContractOnce,
+} from '../answer-contract';
 import {
   assessMarketDecisionCompleteness,
   buildMarketDecisionCompletionPrompt,
@@ -896,7 +900,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
       || data?.choices?.[0]?.message?.answerContract
       || data?.candidates?.[0]?.content?.answerContract
       || null;
-  const answerContract = marketReviewCompletionAttempted
+  const providerAnswerContract = marketReviewCompletionAttempted
     ? (contractBeforeMarketReviewCompletion || parseAnswerContract(
       contentBeforeMarketReviewCompletion,
       contentBeforeMarketReviewCompletion,
@@ -909,6 +913,7 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
       attempt: Number(providerContract.repairAttempts) || 1,
     })
     : parseAnswerContract(accumulatedContent, accumulatedContent);
+  const answerContract = bindAnswerContractEvidence(providerAnswerContract, evidenceRecords);
 
   let terminationReason = 'NORMAL_COMPLETION';
   if (stoppedOnToolCall) {

@@ -22,7 +22,7 @@ const asString = value => (typeof value === 'string' ? value : '');
 const normalizeEvidenceRef = input => {
   if (typeof input === 'string') {
     return {
-      callId: input,
+      callId: input.trim(),
       domain: 'unknown',
       status: 'READY',
       required: true,
@@ -186,6 +186,50 @@ export const parseAnswerContract = (input, fallbackContent = '') => {
     return auditAnswerContract({ content: input }, fallbackContent);
   }
   return auditAnswerContract({ content: fallbackContent }, fallbackContent);
+};
+
+const getEvidenceField = (record, field) => {
+  const evidence = Array.isArray(record?.evidence) ? record.evidence : [];
+  const item = evidence.find(entry => hasValue(entry?.[field]));
+  return item?.[field] ?? null;
+};
+
+const bindEvidenceRef = (input, evidenceRecords) => {
+  const ref = normalizeEvidenceRef(input);
+  const record = ref.callId ? evidenceRecords.get(ref.callId) : null;
+  if (!record) {
+    return {
+      ...ref,
+      status: 'MISSING',
+      reason: ref.reason || (ref.callId ? 'EVIDENCE_CALL_NOT_FOUND' : 'EVIDENCE_CALL_ID_REQUIRED'),
+    };
+  }
+
+  const source = getEvidenceField(record, 'source');
+  const observedAt = getEvidenceField(record, 'observedAt');
+  const reason = getEvidenceField(record, 'reason');
+  return {
+    ...ref,
+    status: asString(record.status).trim().toUpperCase() || 'MISSING',
+    ...(source !== null ? { source } : {}),
+    ...(observedAt !== null ? { observedAt } : {}),
+    ...(reason !== null ? { reason } : {}),
+  };
+};
+
+export const bindAnswerContractEvidence = (input = {}, evidenceRecords = new Map()) => {
+  const records = evidenceRecords instanceof Map ? evidenceRecords : new Map();
+  const boundClaims = (Array.isArray(input.claims) ? input.claims : []).map(claim => ({
+    ...claim,
+    evidenceRefs: (Array.isArray(claim?.evidenceRefs) ? claim.evidenceRefs : [])
+      .map(ref => bindEvidenceRef(ref, records)),
+  }));
+  const audited = auditAnswerContract({
+    ...input,
+    claims: boundClaims,
+    evidenceStatus: null,
+  }, typeof input.content === 'string' ? input.content : '');
+  return { ...input, ...audited };
 };
 
 const enumProperty = values => ({ type: 'string', enum: [...values] });
