@@ -12,6 +12,75 @@ const dailyBars = Array.from({ length: 120 }, (_, index) => {
 });
 
 describe('get_market_historical_intraday', () => {
+  it('defaults daily display to 20 bars while retaining 60 bars for indicator calculations', async () => {
+    const bars = Array.from({ length: 80 }, (_, index) => {
+      const date = new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10);
+      const value = 100 + index;
+      return [date, String(value), String(value + 1), String(value + 2), String(value - 1), '1000'];
+    });
+    const fetchSpy = vi.fn().mockResolvedValue({
+      json: async () => ({ data: { sh000001: { day: bars } } }),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await HANDLER_MAP.get('get_market_historical_intraday')({
+      args: { code: 'sh000001', period: 'day' },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+    });
+
+    expect(decodeURIComponent(fetchSpy.mock.calls[0][0])).toContain('param=sh000001,day,,,60,');
+    expect(result.output).toContain('共 20 根');
+    expect(result.output).toContain('逐根OHLC(最近20根)');
+    expect(result.evidence[0].data).toMatchObject({
+      requestedSampleSize: 20,
+      calculationSampleSize: 60,
+      displaySampleSize: 20,
+    });
+    expect(result.evidence[0].data.bars).toHaveLength(20);
+    expect(result.evidence[1].data).toMatchObject({
+      requestedSampleSize: 20,
+      fetchCount: 60,
+      calculationSampleSize: 60,
+      displaySampleSize: 20,
+      ma: expect.objectContaining({ ma60: expect.any(Number) }),
+      macd: { status: 'READY' },
+      bollinger: { status: 'READY' },
+    });
+    expect(result.evidence[1].data).not.toHaveProperty('bars');
+  });
+
+  it('keeps an explicit daily display count while allowing internal 60-bar warmup', async () => {
+    const bars = Array.from({ length: 80 }, (_, index) => {
+      const date = new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10);
+      const value = 100 + index;
+      return [date, String(value), String(value + 1), String(value + 2), String(value - 1), '1000'];
+    });
+    const fetchSpy = vi.fn().mockResolvedValue({
+      json: async () => ({ data: { sh000001: { day: bars } } }),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await HANDLER_MAP.get('get_market_historical_intraday')({
+      args: { code: 'sh000001', period: 'day', count: 12 },
+      settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+    });
+
+    expect(decodeURIComponent(fetchSpy.mock.calls[0][0])).toContain('param=sh000001,day,,,60,');
+    expect(result.output).toContain('共 12 根');
+    expect(result.evidence[0].data.bars).toHaveLength(12);
+    expect(result.evidence[0].data).toMatchObject({
+      requestedSampleSize: 12,
+      calculationSampleSize: 60,
+      displaySampleSize: 12,
+    });
+    expect(result.evidence[1].data).toMatchObject({
+      requestedSampleSize: 12,
+      fetchCount: 60,
+      calculationSampleSize: 60,
+      displaySampleSize: 12,
+    });
+  });
+
   it('keeps raw OHLCV and validated indicators while disabling volume-profile signals', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       json: async () => ({ data: { sh000001: { day: dailyBars } } }),

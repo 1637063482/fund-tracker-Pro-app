@@ -924,9 +924,9 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
     let code = (ctx.args.code || '').toLowerCase();
     if (/^\d{6}$/.test(code)) code = (code === '000001' || code.startsWith('5')) ? 'sh'+code : 'sz'+code;
     const period = (ctx.args.period || 'day').toLowerCase();
-    const requestedCount = Math.min(ctx.args.count || (period === 'day' ? 60 : period === 'week' ? 20 : 12), 250);
+    const requestedCount = Math.min(ctx.args.count ?? (period === 'day' ? 20 : period === 'week' ? 20 : 12), 250);
     const calculationCount = (period === 'day' || period === 'week')
-      ? Math.max(requestedCount, 34)
+      ? Math.max(requestedCount, period === 'day' ? 60 : 34)
       : requestedCount;
     const targetUrl = `https://ifzq.gtimg.cn/appstock/app/kline/kline?param=${code},${period},,,${calculationCount},`;
     const klineFetch = await fetchJsonWithHandlerRecovery(ctx, targetUrl, {

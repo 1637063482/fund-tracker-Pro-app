@@ -203,10 +203,39 @@ describe('market review system prompt', () => {
 
     expect(prompt).toContain('候选 TODO/MEMO 卡');
     expect(prompt).toContain('TODO 可以包含金额');
+    expect(prompt).toContain('必须显式标记 DATA_GAP/盲区/条件');
     expect(prompt).toContain('只能在用户确认后创建待办');
     expect(prompt).toContain('不代表交易授权，不得自动记账或执行');
+    expect(prompt).toContain('真实 ledger/交易写入仍 fail-closed');
     expect(prompt).toContain('备忘录也必须明确盲区');
-    expect(prompt).not.toContain('缺证时只能记录盲区、补证或条件式观察');
+    expect(prompt).not.toContain('证据非 READY 时，卡片只能记录盲区、复核条件或观察动作，不得包含买卖金额');
+  });
+
+  it('stages full market review evidence and keeps expected boundaries non-blocking', () => {
+    const prompt = buildFullSystemPrompt();
+
+    expect(prompt).toContain('首轮只取趋势（日线/周线）、匹配估值、近期正式复核和机会池');
+    expect(prompt).toContain('先读取首轮结果，再按当前论点分轮补充辅助证据');
+    expect(prompt).toContain('每个补证轮次优先只补一类');
+    expect(prompt).toContain('若另一个核心结论仍明确依赖其他证据，可进入下一轮');
+    expect(prompt).toContain('不得限制最终分析深度');
+    expect(prompt).not.toContain('按当前论点至多补充一类辅助证据');
+    expect(prompt).toContain('新闻仅在用户询问事件/政策/新闻，或核心数据出现需要解释的异常时调用');
+    expect(prompt).toContain('跨资产/债券仅当论点确实依赖汇率、商品或利率时调用');
+    expect(prompt).toContain('未调用不等于 DATA_GAP');
+    expect(prompt).toContain('DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE');
+    expect(prompt).toContain('NEWS_CONTEXT_ONLY');
+    expect(prompt).toContain('DEGRADED 只限制依赖该证据的硬许可或精确金额');
+    expect(prompt).toContain('READY K线仍可支持 If-Then');
+    expect(prompt).toContain('完成非只读市场复核后必须调用 store_scoring_snapshot 保存 snapshot');
+    expect(prompt).toContain('必须通过 manage_plan_todo 生成待用户确认的观察/复核卡片');
+    expect(prompt).toContain('必须通过 update_decision_memo 生成待确认的策略备忘候选');
+    expect(prompt).toContain('不得声称已执行');
+    expect(prompt).toContain('第11条的7/20观察/复核卡片是例外');
+    expect(prompt).toContain('证据非 READY 时卡片可以保留带金额的待确认候选');
+    expect(prompt).toContain('必须显式标记 DATA_GAP/盲区/复核条件');
+    expect(prompt).toContain('真实 ledger/交易写入仍 fail-closed');
+    expect(prompt).not.toContain('证据非 READY 时卡片只能记录盲区/复核条件，不带买卖金额');
   });
 
   it('requires proactive opportunities to use one bounded and verified fund research chain', () => {
