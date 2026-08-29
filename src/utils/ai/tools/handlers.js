@@ -161,6 +161,40 @@ const buildAshareQuoteStaleAfter = observedAt => {
   )).toISOString();
 };
 
+const buildCrossAssetQuoteStaleAfter = (observedAt, fetchedAt, tradingCalendar) => {
+  const defaultStaleAfter = addMilliseconds(observedAt, 15 * 60 * 1000);
+  if (!defaultStaleAfter || !['FX_24X5', 'SGE', 'SHFE_OR_INE'].includes(tradingCalendar)) return defaultStaleAfter;
+
+  const observed = new Date(observedAt);
+  const fetched = new Date(fetchedAt);
+  if (Number.isNaN(observed.getTime()) || Number.isNaN(fetched.getTime())) return defaultStaleAfter;
+
+  const observedShanghai = new Date(observed.getTime() + 8 * 60 * 60 * 1000);
+  const fetchedShanghai = new Date(fetched.getTime() + 8 * 60 * 60 * 1000);
+  const observedDay = observedShanghai.getUTCDay();
+  const fetchedDay = fetchedShanghai.getUTCDay();
+  const fetchedLocalTime = fetchedShanghai.getUTCHours() * 100 + fetchedShanghai.getUTCMinutes();
+  const isWeekendOrMondayBeforeNextSession = [0, 6].includes(fetchedDay)
+    || (fetchedDay === 1 && fetchedLocalTime < 945);
+  const defaultStaleTime = new Date(defaultStaleAfter).getTime();
+  if (observedDay !== 5 || !isWeekendOrMondayBeforeNextSession || fetched.getTime() < defaultStaleTime) {
+    return defaultStaleAfter;
+  }
+
+  const nextSessionDate = new Date(Date.UTC(
+    observedShanghai.getUTCFullYear(),
+    observedShanghai.getUTCMonth(),
+    observedShanghai.getUTCDate() + 3,
+  ));
+  return new Date(Date.UTC(
+    nextSessionDate.getUTCFullYear(),
+    nextSessionDate.getUTCMonth(),
+    nextSessionDate.getUTCDate(),
+    1,
+    45,
+  )).toISOString();
+};
+
 const parseObservationDate = value => {
   if (!value) return null;
   const parsed = new Date(value);
@@ -1683,7 +1717,7 @@ const handleGetCrossAssetData = async (ctx) => {
       parts.push('期货数据暂时获取失败');
     }
     const evidence = observations.map(item => {
-      const staleAfter = addMilliseconds(item.observedAt, 15 * 60 * 1000);
+      const staleAfter = buildCrossAssetQuoteStaleAfter(item.observedAt, fetchedAt, item.tradingCalendar);
       const stale = Boolean(staleAfter && fetchedAt >= staleAfter);
       const missingEffectiveAvailableAt = !effectiveAvailableAt;
       return createStructuredEvidence({

@@ -374,6 +374,28 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
     expect(result.output).not.toContain('7.1800');
   });
 
+  it('keeps the latest Friday cross-asset close READY during the weekend', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-22T12:00:00.000Z'));
+    const quote = tencentQuoteLine({
+      variable: 'fxUSDCNY', name: 'USD/CNY', code: 'USDCNY',
+      timestamp: '20260821161451',
+    });
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(allOriginsTextResponse(quote))
+      .mockResolvedValueOnce(allOriginsTextResponse('')));
+
+    const result = await HANDLER_MAP.get('get_cross_asset_data')({ args: {}, settings: {} });
+
+    expect(result.evidence[0]).toMatchObject({
+      status: 'READY',
+      observedAt: '2026-08-21T08:14:51.000Z',
+      staleAfter: '2026-08-24T01:45:00.000Z',
+      reason: null,
+      data: { tradingCalendar: 'FX_24X5' },
+    });
+  });
+
   it('marks a timestamped cross-asset quote stale at the exact freshness boundary', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-08-13T08:14:00.000Z'));
