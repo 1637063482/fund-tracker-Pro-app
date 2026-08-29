@@ -315,4 +315,21 @@ describe('market review system prompt', () => {
     expect(wrapper).toContain('evidenceRefs');
     expect(wrapper).toContain('正文逐字保留');
   });
+
+  it('teaches scoped evidence references for entity and field-level claims', () => {
+    const prompt = buildFullSystemPrompt();
+    const wrapper = buildLatestStateWrapper('', '', {
+      totalProfit: 0,
+      alpha: 0,
+      deviationAmount: 0,
+      totalCurrentValue: 0,
+      overallXirr: 0,
+      overallSimpleReturn: 0,
+    }, {}, '', '', '', 'scope');
+
+    expect(prompt).toContain('entityRefs');
+    expect(prompt).toContain('fieldRefs');
+    expect(wrapper).toContain('entityRefs');
+    expect(wrapper).toContain('fieldRefs');
+  });
 });

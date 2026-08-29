@@ -25,6 +25,7 @@ const ANSWER_CONTRACT_OUTPUT_RULE = `
 ============================================================
 【结构化回答输出协议】
 本轮最终回答必须是单个 JSON object，字段至少包含 content、claims、proposedActions；content 必须逐字保留面向用户的完整正文，claims 只能引用本轮真实 callId，proposedActions 必须引用 sourceClaimIds 且 requiresConfirmation 必须为 true。若证据不足，保留完整正文并将相关 claim 标为 UNSUPPORTED 或 PARTIALLY_SUPPORTED，清空不具备来源的动作；不得把 raw JSON、字段名或校验说明混入 content。若 Provider 仅支持 json_object 而不支持 strict json_schema，仍必须遵守本协议并由 validator 校验。
+批量或复合工具调用可在 evidenceRefs 中按需填写 entityRefs 和 fieldRefs，分别表示该 claim 实际引用的实体与字段；只有工具 evidence 明确覆盖全部声明 scope 时才可填写，未声明 scope 的引用继续按整个 call 的状态审计。scope 未匹配或对应字段为 DEGRADED、MISSING、STALE、DISABLED 时，必须保持非 READY，不得把同一 call 中其他实体或字段的 READY 证据借给该 claim。
 `;
 
 const SKILL_LIBRARY = `

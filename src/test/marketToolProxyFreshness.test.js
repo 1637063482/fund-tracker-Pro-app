@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // ---
+import { bindAnswerContractEvidence } from '../utils/ai/answer-contract';
 import { validateEvidenceEnvelope } from '../utils/ai/evidence/normalize';
 import { HANDLER_MAP } from '../utils/ai/tools/handlers';
 import { ToolResultChannel } from '../utils/ai/tools/channel';
@@ -67,6 +68,174 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
     });
     expect(valuationEvidence.requiredFor || []).not.toContain('MARKET_PERMISSION');
     result.evidence.forEach(item => expect(validateEvidenceEnvelope(item)).toEqual({ valid: true, errors: [] }));
+  });
+
+  it('binds index quote and valuation claims to each index and keeps missing valuation time non-ready', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-22T08:00:00.000Z'));
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce(allOriginsJsonResponse({
+        data: { items: [
+          { index_code: '000300', pe: 12, pe_percentile: 0.3, eva_type: 'low' },
+          { index_code: '000016', pe: 10, pe_percentile: 0.2, eva_type: 'mid', as_of: '2026-08-21' },
+        ] },
+      }))
+      .mockResolvedValueOnce(allOriginsTextResponse([
+        tencentQuoteLine({ variable: 'sh000300', name: '沪深300', code: '000300', timestamp: '20260821155900' }),
+        tencentQuoteLine({ variable: 'sh000016', name: '上证50', code: '000016', price: '2800', previousClose: '2790', timestamp: '20260821155900' }),
+      ].join('')));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    try {
+      const toolResult = await HANDLER_MAP.get('get_index_valuation')({
+        args: { codes: '000300,000016' }, settings: { proxyMode: 'allorigins' },
+      });
+      const bound = bindAnswerContractEvidence({
+        content: '指数估值正文。',
+        claims: [
+          {
+            id: 'claim-quote-300',
+            text: '沪深 300 点位可确认。',
+            kind: 'FACT',
+            evidenceRefs: [{
+              callId: 'valuation-call', domain: 'market', status: 'DEGRADED',
+              entityRefs: ['000300'], fieldRefs: ['price'],
+            }],
+          },
+          {
+            id: 'claim-quote-50',
+            text: '上证 50 点位可确认。',
+            kind: 'FACT',
+            evidenceRefs: [{
+              callId: 'valuation-call', domain: 'market', status: 'DEGRADED',
+              entityRefs: ['000016'], fieldRefs: ['price'],
+            }],
+          },
+          {
+            id: 'claim-valuation-300',
+            text: '沪深 300 PE 已取得但缺少观测时间。',
+            kind: 'FACT',
+            evidenceRefs: [{
+              callId: 'valuation-call', domain: 'market', status: 'READY',
+              entityRefs: ['000300'], fieldRefs: ['peTtm'],
+            }],
+          },
+          {
+            id: 'claim-unknown-index',
+            text: '未请求指数不可确认。',
+            kind: 'FACT',
+            evidenceRefs: [{
+              callId: 'valuation-call', domain: 'market', status: 'READY',
+              entityRefs: ['999999'], fieldRefs: ['price'],
+              reason: 'MODEL_CLAIM_REASON',
+            }],
+          },
+        ],
+        proposedActions: [],
+      }, new Map([['valuation-call', {
+        callIdentity: 'valuation-call',
+        toolName: 'get_index_valuation',
+        status: 'DEGRADED',
+        evidence: toolResult.evidence,
+      }]]));
+
+      expect(bound.claims).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          id: 'claim-quote-300', supportStatus: 'SUPPORTED',
+          evidenceRefs: [expect.objectContaining({ status: 'READY' })],
+        }),
+        expect.objectContaining({
+          id: 'claim-quote-50', supportStatus: 'SUPPORTED',
+          evidenceRefs: [expect.objectContaining({ status: 'READY' })],
+        }),
+        expect.objectContaining({
+          id: 'claim-valuation-300', supportStatus: 'UNSUPPORTED',
+          evidenceRefs: [expect.objectContaining({ status: 'DEGRADED', reason: 'MISSING_VALUATION_OBSERVED_AT' })],
+        }),
+        expect.objectContaining({
+          id: 'claim-unknown-index', supportStatus: 'UNSUPPORTED',
+          evidenceRefs: [expect.objectContaining({ status: 'MISSING', reason: 'EVIDENCE_SCOPE_NOT_FOUND' })],
+        }),
+      ]));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('binds reliable fund rows in a degraded batch call by fund and field', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-21T08:00:00.000Z'));
+    const completeProfile = {
+      data: {
+        fd_code: '000001',
+        fd_name: '基金甲',
+        fund_derived: { unit_nav: '1.2', end_date: '2026-08-20' },
+      },
+    };
+    const fetchSpy = vi.fn().mockImplementation(async url => {
+      const request = String(url);
+      if (request.includes('000001')) return allOriginsJsonResponse(completeProfile);
+      return allOriginsJsonResponse({});
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    try {
+      const toolResult = await HANDLER_MAP.get('get_batch_fund_data')({
+        args: { fundCodes: ['000001', '000002'] }, settings: { proxyMode: 'allorigins' },
+      });
+      const bound = bindAnswerContractEvidence({
+        content: '批量基金正文。',
+        claims: [
+          {
+            id: 'claim-fund-a-nav',
+            text: '基金甲净值可确认。',
+            kind: 'FACT',
+            evidenceRefs: [{
+              callId: 'batch-fund-call', domain: 'fund', status: 'DEGRADED',
+              entityRefs: ['000001'], fieldRefs: ['unitNav'],
+            }],
+          },
+          {
+            id: 'claim-fund-b-nav',
+            text: '基金乙净值不可确认。',
+            kind: 'FACT',
+            evidenceRefs: [{
+              callId: 'batch-fund-call', domain: 'fund', status: 'READY',
+              entityRefs: ['000002'], fieldRefs: ['unitNav'],
+            }],
+          },
+          {
+            id: 'claim-fund-whole-call',
+            text: '批量调用整体降级。',
+            kind: 'FACT',
+            evidenceRefs: [{ callId: 'batch-fund-call', domain: 'fund', status: 'READY' }],
+          },
+        ],
+        proposedActions: [],
+      }, new Map([['batch-fund-call', {
+        callIdentity: 'batch-fund-call',
+        toolName: 'get_batch_fund_data',
+        status: 'DEGRADED',
+        evidence: toolResult.evidence,
+      }]]));
+
+      expect(bound.claims).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          id: 'claim-fund-a-nav', supportStatus: 'SUPPORTED',
+          evidenceRefs: [expect.objectContaining({ status: 'READY' })],
+        }),
+        expect.objectContaining({
+          id: 'claim-fund-b-nav', supportStatus: 'UNSUPPORTED',
+          evidenceRefs: [expect.objectContaining({ status: 'MISSING' })],
+        }),
+        expect.objectContaining({
+          id: 'claim-fund-whole-call', supportStatus: 'UNSUPPORTED',
+          evidenceRefs: [expect.objectContaining({ status: 'DEGRADED' })],
+        }),
+      ]));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps the latest Friday index close READY during the weekend', async () => {

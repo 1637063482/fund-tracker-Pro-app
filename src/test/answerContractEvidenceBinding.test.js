@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // ---
+import { bindAnswerContractEvidence } from '../utils/ai/answer-contract';
 import { runChatPipeline } from '../utils/ai/pipelines/chat-pipeline';
 import { createStructuredEvidence } from '../utils/ai/evidence/tool-result';
 
@@ -33,6 +34,108 @@ const createContext = executeAll => ({
 });
 
 describe('answer contract evidence binding', () => {
+  it('binds scoped claims to matching evidence within a degraded batch call', () => {
+    const result = bindAnswerContractEvidence({
+      content: '保留批量结果正文。',
+      claims: [
+        {
+          id: 'claim-entity-a',
+          text: '实体 A 的收盘价可靠。',
+          kind: 'FACT',
+          evidenceRefs: [{
+            callId: 'batch-call',
+            domain: 'market',
+            status: 'DEGRADED',
+            entityRefs: ['entity-a'],
+            fieldRefs: ['close'],
+          }],
+        },
+        {
+          id: 'claim-entity-b',
+          text: '实体 B 的收盘价不可确认。',
+          kind: 'FACT',
+          evidenceRefs: [{
+            callId: 'batch-call',
+            domain: 'market',
+            status: 'READY',
+            entityRefs: ['entity-b'],
+            fieldRefs: ['close'],
+          }],
+        },
+        {
+          id: 'claim-whole-call',
+          text: '批量调用整体状态降级。',
+          kind: 'FACT',
+          evidenceRefs: [{ callId: 'batch-call', domain: 'market', status: 'READY' }],
+        },
+        {
+          id: 'claim-batch-both',
+          text: '批量结果同时覆盖两个实体。',
+          kind: 'FACT',
+          evidenceRefs: [{
+            callId: 'batch-call',
+            domain: 'market',
+            status: 'READY',
+            entityRefs: ['entity-a', 'entity-b'],
+            fieldRefs: ['close'],
+          }],
+        },
+      ],
+      proposedActions: [],
+    }, new Map([
+      ['batch-call', {
+        callIdentity: 'batch-call',
+        toolName: 'get_batch_fund_data',
+        status: 'DEGRADED',
+        evidence: [
+          {
+            status: 'READY',
+            source: 'batch fixture',
+            observedAt: '2026-08-29T06:59:00.000Z',
+            reason: null,
+            entityRefs: ['entity-a'],
+            fieldRefs: ['close'],
+          },
+          {
+            status: 'DEGRADED',
+            source: 'batch fixture',
+            observedAt: '2026-08-29T06:59:00.000Z',
+            reason: 'ENTITY_B_SOURCE_UNAVAILABLE',
+            entityRefs: ['entity-b'],
+            fieldRefs: ['close'],
+          },
+        ],
+      }],
+    ]));
+
+    expect(result.claims).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: 'claim-entity-a',
+        supportStatus: 'SUPPORTED',
+        evidenceRefs: [expect.objectContaining({
+          status: 'READY', entityRefs: ['entity-a'], fieldRefs: ['close'],
+        })],
+      }),
+      expect.objectContaining({
+        id: 'claim-entity-b',
+        supportStatus: 'UNSUPPORTED',
+        evidenceRefs: [expect.objectContaining({
+          status: 'DEGRADED', reason: 'ENTITY_B_SOURCE_UNAVAILABLE',
+        })],
+      }),
+      expect.objectContaining({
+        id: 'claim-whole-call',
+        supportStatus: 'UNSUPPORTED',
+        evidenceRefs: [expect.objectContaining({ status: 'DEGRADED' })],
+      }),
+      expect.objectContaining({
+        id: 'claim-batch-both',
+        supportStatus: 'UNSUPPORTED',
+        evidenceRefs: [expect.objectContaining({ status: 'DEGRADED' })],
+      }),
+    ]));
+  });
+
   it('overwrites a model READY ref with the actual DEGRADED tool record', async () => {
     const content = '保留原始正文。';
     const adapter = createAdapter([

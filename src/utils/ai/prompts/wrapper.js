@@ -46,6 +46,7 @@ export const buildLatestStateWrapper = (
 输出 content 时必须正文逐字保留；claims、evidenceRefs、supportStatus、uncertainty、conditions 和 invalidators
 只用于审计支持关系。proposedActions 必须引用 sourceClaimIds，并且所有 MEMO/TODO/LEDGER/REVIEW 都需要用户确认。
 证据缺失时保留完整正文，使用 DATA_GAP 与 If-Then 条件描述盲区；禁止把 DATA_GAP 写成 READY，禁止后置删除或打码正文。
+批量或复合工具的 claim 可按实际引用填写 entityRefs/fieldRefs；scope 必须由对应 evidence 明确覆盖，未匹配 scope 或非 READY 字段不得借用同一 call 的其他证据，未声明 scope 仍按整个 call 状态处理。
 
 ▸▸▸ MARKET_OBSERVATION：市场观测（必须遵守其 observedAt/effectiveAvailableAt/fetchedAt/staleAfter） ▸▸▸
 ${alertsText}

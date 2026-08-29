@@ -477,6 +477,16 @@ const handleGetBatchFundData = async (ctx) => {
         const nav = parseFiniteOrNull(der.unit_nav);
         const navDate = parseConfirmedNavDate(der.end_date) ? der.end_date : null;
         const timing = buildConfirmedNavTiming(navDate, fetchedAt);
+        const entityRefs = [...new Set([fd.fd_code, item.code]
+          .map(value => String(value || '').trim())
+          .filter(Boolean))];
+        const fieldRefs = [
+          ...(fd.fd_name ? ['fundName'] : []),
+          ...(nav != null ? ['unitNav'] : []),
+          ...(navDate ? ['navDate'] : []),
+          ...(timing.observedAt ? ['navObservedAt'] : []),
+          ...(effectiveFee ? ['subscribeFee'] : []),
+        ];
         output += `- ${fd.fd_name}(${fd.fd_code}) | ${meta} | 最新确认净值 ${nav == null ? 'MISSING' : nav} (确认日: ${navDate || 'MISSING'}；非盘中实时估值${timing.isStale ? '；数据已过期' : ''}) | 近1月 ${formatConfirmedPercent(der.nav_grl1m)} | 近1年 ${formatConfirmedPercent(der.nav_grl1y)}\n`;
         const sourceUrl = item.sourceUrl || `https://danjuanfunds.com/djapi/fund/${item.code}`;
         const missingFields = [nav == null && 'unitNav', !navDate && 'navDate', !timing.observedAt && 'navObservedAt'].filter(Boolean);
@@ -489,6 +499,7 @@ const handleGetBatchFundData = async (ctx) => {
           rawOrDerived: 'RAW',
           reason: invalidRateFields ? 'INVALID_FUND_RATE_FIELDS' : (missingFields.length > 0 ? 'PARTIAL_FUND_SNAPSHOT_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null)),
           data: { fundCode: fd.fd_code || item.code, fundName: fd.fd_name || null, unitNav: nav, navDate, subscribeFee: effectiveFee || null },
+          entityRefs, fieldRefs,
           evidenceType: timing.observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
           unit: 'NAV_CNY_PER_SHARE', grain: 'fund_confirmed_daily_nav',
           requiredFor: ['PRECISION_TRADE'],
@@ -506,6 +517,7 @@ const handleGetBatchFundData = async (ctx) => {
           sourceUrl: `https://fundmobapi.eastmoney.com/FundMNewApi/FundMNNBasicInformation?FCODE=${encodeURIComponent(item.code)}`,
           provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, rawOrDerived: 'RAW',
           reason: item.failureReason || 'SOURCE_NO_COVERAGE', data: { fundCode: item.code },
+          entityRefs: [String(item.code || '').trim()].filter(Boolean),
           evidenceType: 'NUMERIC', unit: 'declared_per_field', grain: 'fund_daily_snapshot',
           requiredFor: ['PRECISION_TRADE'],
           qualityFlags: [item.failureReason || 'SOURCE_NO_COVERAGE'],
@@ -921,8 +933,14 @@ function calcRSI(klineData, period = 14) {
 const handleGetMarketHistoricalIntraday = async (ctx) => {
   const fetchedAt = evidenceNow();
   try {
-    let code = (ctx.args.code || '').toLowerCase();
+    const requestedCode = String(ctx.args.code || '').trim();
+    let code = requestedCode.toLowerCase();
     if (/^\d{6}$/.test(code)) code = (code === '000001' || code.startsWith('5')) ? 'sh'+code : 'sz'+code;
+    const entityRefs = [...new Set([
+      requestedCode,
+      code,
+      code.replace(/^(sh|sz)/, ''),
+    ].filter(Boolean))];
     const period = (ctx.args.period || 'day').toLowerCase();
     const requestedCount = Math.min(ctx.args.count ?? (period === 'day' ? 20 : period === 'week' ? 20 : 12), 250);
     const calculationCount = (period === 'day' || period === 'week')
@@ -989,7 +1007,8 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
           status: 'MISSING', source: 'Tencent K-line', sourceKind: 'EXTERNAL', sourceUrl: targetUrl,
           provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, rawOrDerived: 'RAW', reason: invalidSourceFields > 0 ? 'INVALID_SOURCE_FIELDS' : 'MISSING_KLINE_ROWS',
           data: { code, period, bars: [] }, evidenceType: 'NUMERIC', unit: 'price_and_volume_native_units',
-          grain: period, requiredFor: ['MARKET_PERMISSION', 'PRECISION_TRADE'],
+          grain: period, entityRefs, fieldRefs: ['ohlcv', 'bars', 'open', 'close', 'high', 'low', 'volume'],
+          requiredFor: ['MARKET_PERMISSION', 'PRECISION_TRADE'],
           qualityFlags: [invalidSourceFields > 0 ? 'INVALID_SOURCE_FIELDS' : 'MISSING_SOURCE_DATA'],
         })];
         return { output, pendingActions: [], evidence, recovery: klineFetch.recovery };
@@ -1078,6 +1097,9 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
       const rsi = calculationSampleSize >= 15 ? calcRSI(calculationBars) : null;
       const macd = calculateMACD(closes);
       const bollinger = calculateBollingerWindow(closes, { window: 20, multiplier: 2 });
+      const availableMaFields = [5, 20, 60]
+        .filter(window => ma[`ma${window}`] != null)
+        .map(window => `ma${window}`);
       evidence = [
         createStructuredEvidence({
           status: marketStatus, source: 'Tencent K-line', sourceKind: 'EXTERNAL', sourceUrl: targetUrl,
@@ -1088,7 +1110,9 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
             requestedSampleSize: requestedCount, fetchCount: calculationCount, fetchedSampleSize: parsedBars.length,
             calculationSampleSize, displaySampleSize,
           }, evidenceType: observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'price_and_volume_native_units',
-          grain: period, requiredFor: ['MARKET_PERMISSION', 'PRECISION_TRADE'], qualityFlags: [
+          grain: period, entityRefs,
+          fieldRefs: ['ohlcv', 'bars', 'open', 'close', 'high', 'low', 'volume', 'observedAt'],
+          requiredFor: ['MARKET_PERMISSION', 'PRECISION_TRADE'], qualityFlags: [
             ...sourceQualityFlags,
             ...(unadjustedEtf ? ['RAW_UNADJUSTED_ETF_SERIES'] : []),
             ...(isStale ? ['MARKET_OBSERVATION_STALE'] : []),
@@ -1118,6 +1142,16 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
             asOf: calculationBars.at(-1).date, ma, atr, rsi, macd, bollinger,
           },
           evidenceType: observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'mixed_technical_indicator_units', grain: period,
+          entityRefs,
+          fieldRefs: [
+            'trend',
+            ...(availableMaFields.length > 0 ? ['ma'] : []),
+            ...availableMaFields,
+            ...(atr ? ['atr', 'atr14'] : []),
+            ...(rsi ? ['rsi', 'rsi14'] : []),
+            ...(macd.status === 'READY' ? ['macd'] : []),
+            ...(bollinger.status === 'READY' ? ['bollinger'] : []),
+          ],
           requiredFor: ['MARKET_PERMISSION', 'PRECISION_TRADE'],
           methodVersion: 'technical-indicators.v2', inputRefs: [`Tencent:${code}:${period}:${calculationBars[0].date}:${calculationBars.at(-1).date}`],
           qualityFlags: !technicalDerivativesAvailable
@@ -1133,7 +1167,8 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
         createStructuredEvidence({
           status: 'DISABLED', source: 'POC/VA unavailable', provenance: 'SAFETY_CONTRACT', fetchedAt,
           rawOrDerived: 'DERIVED', reason: 'DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE', data: null,
-          evidenceType: 'NUMERIC', unit: 'not_applicable', grain: 'not_applicable',
+          evidenceType: 'NUMERIC', unit: 'not_applicable', grain: 'not_applicable', entityRefs,
+          fieldRefs: ['poc', 'va', 'pocVa', 'volumeAtPrice', 'valueArea'],
           methodVersion: 'disabled', inputRefs: [`Tencent:${code}:${period}`], qualityFlags: ['DISABLED'],
         }),
       ];
@@ -1562,6 +1597,11 @@ const handleGetIndexValuation = async (ctx) => {
     });
     const results = resultRecords.map(item => item.text);
     const evidence = resultRecords.flatMap(({ record }) => {
+      const entityRefs = [...new Set([
+        record.code,
+        record.code?.replace(/^(sh|sz)/i, ''),
+        record.name,
+      ].filter(Boolean))];
       const quoteStaleAfter = buildAshareQuoteStaleAfter(record.observedAt);
       const quoteStale = Boolean(quoteStaleAfter && fetchedAt >= quoteStaleAfter);
       const quoteStatus = record.price == null
@@ -1578,7 +1618,13 @@ const handleGetIndexValuation = async (ctx) => {
         staleAfter: quoteStaleAfter, rawOrDerived: 'RAW', reason: quoteReason,
         data: { code: record.code, name: record.name, price: record.price, changePct: record.changePct },
         evidenceType: record.observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
-        unit: 'INDEX_POINT', grain: 'index_quote', inputRefs: [priceUrl],
+        unit: 'INDEX_POINT', grain: 'index_quote', entityRefs,
+        fieldRefs: [
+          ...(record.price != null ? ['quote', 'price'] : []),
+          ...(record.changePct != null ? ['changePct'] : []),
+          ...(record.observedAt ? ['observedAt'] : []),
+        ],
+        inputRefs: [priceUrl],
         requiredFor: ['MARKET_PERMISSION', 'PRECISION_TRADE'],
         qualityFlags: [
           ...(record.price == null ? ['MISSING_QUOTE_DATA'] : []),
@@ -1600,6 +1646,9 @@ const handleGetIndexValuation = async (ctx) => {
       const valuationReason = !hasValuation
         ? 'MISSING_VALUATION_DATA'
         : (!record.valuationObservedAt ? 'MISSING_VALUATION_OBSERVED_AT' : (valuationStale ? 'VALUATION_STALE' : null));
+      const valuationFieldRefs = Object.entries(valuationValues)
+        .filter(([, value]) => value != null)
+        .map(([field]) => field);
       const valuationEvidence = createStructuredEvidence({
         status: valuationStatus,
         source: 'Danjuan index valuation', sourceKind: 'EXTERNAL', sourceUrl: evaUrl,
@@ -1608,7 +1657,13 @@ const handleGetIndexValuation = async (ctx) => {
         staleAfter: valuationStaleAfter, rawOrDerived: 'RAW', reason: valuationReason,
         data: { code: record.code, name: record.name, ...valuationValues, valuationObservedAt: record.valuationObservedAt },
         evidenceType: record.valuationObservedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
-        unit: 'declared_per_field', grain: 'index_valuation', inputRefs: [evaUrl],
+        unit: 'declared_per_field', grain: 'index_valuation', entityRefs,
+        fieldRefs: [
+          ...(hasValuation ? ['valuation'] : []),
+          ...valuationFieldRefs,
+          ...(record.valuationObservedAt ? ['valuationObservedAt'] : []),
+        ],
+        inputRefs: [evaUrl],
         qualityFlags: [
           ...(hasValuation ? [] : ['MISSING_VALUATION_DATA']),
           ...(!record.valuationObservedAt && hasValuation ? ['MISSING_VALUATION_OBSERVED_AT'] : []),

@@ -18,6 +18,9 @@ export const ACTION_TYPES = Object.freeze(['MEMO', 'TODO', 'LEDGER', 'REVIEW']);
 const hasValue = value => value !== null && value !== undefined && value !== '';
 const unique = values => [...new Set(values)];
 const asString = value => (typeof value === 'string' ? value : '');
+const normalizeScopeRefs = value => (Array.isArray(value)
+  ? unique(value.map(asString).map(item => item.trim()).filter(Boolean))
+  : []);
 
 const normalizeEvidenceRef = input => {
   if (typeof input === 'string') {
@@ -50,6 +53,8 @@ const normalizeEvidenceRef = input => {
     status: asString(input.status).trim().toUpperCase() || 'MISSING',
     required: input.required !== false,
     requiredFor: Array.isArray(input.requiredFor) ? unique(input.requiredFor.map(asString).filter(Boolean)) : [],
+    ...(Array.isArray(input.entityRefs) ? { entityRefs: normalizeScopeRefs(input.entityRefs) } : {}),
+    ...(Array.isArray(input.fieldRefs) ? { fieldRefs: normalizeScopeRefs(input.fieldRefs) } : {}),
     source: hasValue(input.source) ? input.source : null,
     observedAt: hasValue(input.observedAt) ? input.observedAt : null,
     reason: hasValue(input.reason) ? input.reason : null,
@@ -188,10 +193,45 @@ export const parseAnswerContract = (input, fallbackContent = '') => {
   return auditAnswerContract({ content: fallbackContent }, fallbackContent);
 };
 
-const getEvidenceField = (record, field) => {
-  const evidence = Array.isArray(record?.evidence) ? record.evidence : [];
-  const item = evidence.find(entry => hasValue(entry?.[field]));
-  return item?.[field] ?? null;
+const scopeValues = (value, key) => normalizeScopeRefs(value?.[key]);
+const scopeValueMatches = (available, requested) => {
+  const normalized = new Set(available.map(value => value.toLowerCase()));
+  return requested.every(value => normalized.has(value.toLowerCase()));
+};
+const scopeValueIntersects = (available, requested) => {
+  const normalized = new Set(available.map(value => value.toLowerCase()));
+  return requested.some(value => normalized.has(value.toLowerCase()));
+};
+
+const evidenceMatchesScope = (evidence, ref) => {
+  const entityRefs = scopeValues(evidence, 'entityRefs');
+  const fieldRefs = scopeValues(evidence, 'fieldRefs');
+  const requestedEntities = ref.entityRefs || [];
+  const requestedFields = ref.fieldRefs || [];
+  return (requestedEntities.length === 0 || scopeValueIntersects(entityRefs, requestedEntities))
+    && (requestedFields.length === 0 || scopeValueIntersects(fieldRefs, requestedFields));
+};
+
+const scopeIsCovered = (evidence, ref) => {
+  const requestedEntities = ref.entityRefs || [];
+  const requestedFields = ref.fieldRefs || [];
+  const entityCovered = requestedEntities.every(requested => evidence.some(item => (
+    scopeValueMatches(scopeValues(item, 'entityRefs'), [requested])
+  )));
+  const fieldCovered = requestedFields.every(requested => evidence.some(item => (
+    scopeValueMatches(scopeValues(item, 'fieldRefs'), [requested])
+  )));
+  return entityCovered && fieldCovered;
+};
+
+const getScopedEvidenceStatus = (evidence, fallbackStatus) => {
+  const statuses = evidence.map(item => asString(item?.status).trim().toUpperCase() || fallbackStatus);
+  if (statuses.length === 0) return 'MISSING';
+  if (statuses.length === 1) return statuses[0];
+  if (statuses.some(status => status === 'ERROR')) return 'ERROR';
+  if (statuses.every(status => status === 'DISABLED')) return 'DISABLED';
+  if (statuses.some(status => status !== 'READY')) return 'DEGRADED';
+  return 'READY';
 };
 
 const bindEvidenceRef = (input, evidenceRecords) => {
@@ -205,12 +245,25 @@ const bindEvidenceRef = (input, evidenceRecords) => {
     };
   }
 
-  const source = getEvidenceField(record, 'source');
-  const observedAt = getEvidenceField(record, 'observedAt');
-  const reason = getEvidenceField(record, 'reason');
+  const evidence = Array.isArray(record.evidence) ? record.evidence : [];
+  const hasScope = (ref.entityRefs || []).length > 0 || (ref.fieldRefs || []).length > 0;
+  const selectedEvidence = hasScope ? evidence.filter(item => evidenceMatchesScope(item, ref)) : evidence;
+  if (hasScope && (!scopeIsCovered(selectedEvidence, ref) || selectedEvidence.length === 0)) {
+    return {
+      ...ref,
+      status: 'MISSING',
+      reason: 'EVIDENCE_SCOPE_NOT_FOUND',
+    };
+  }
+
+  const source = selectedEvidence.find(item => hasValue(item?.source))?.source ?? null;
+  const observedAt = selectedEvidence.find(item => hasValue(item?.observedAt))?.observedAt ?? null;
+  const reason = selectedEvidence.find(item => hasValue(item?.reason))?.reason ?? null;
   return {
     ...ref,
-    status: asString(record.status).trim().toUpperCase() || 'MISSING',
+    status: hasScope
+      ? getScopedEvidenceStatus(selectedEvidence, asString(record.status).trim().toUpperCase() || 'MISSING')
+      : (asString(record.status).trim().toUpperCase() || 'MISSING'),
     ...(source !== null ? { source } : {}),
     ...(observedAt !== null ? { observedAt } : {}),
     ...(reason !== null ? { reason } : {}),
@@ -276,6 +329,8 @@ export const buildAnswerContractSchema = provider => {
                   status: { type: 'string' },
                   required: { type: 'boolean' },
                   requiredFor: { type: 'array', items: { type: 'string' } },
+                  entityRefs: { type: 'array', items: { type: 'string' }, description: '可选：该 claim 实际引用的实体标识；仅填写证据明确覆盖的实体' },
+                  fieldRefs: { type: 'array', items: { type: 'string' }, description: '可选：该 claim 实际引用的字段标识；仅填写证据明确覆盖的字段' },
                 },
               },
             },

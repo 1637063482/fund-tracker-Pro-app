@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 // ---
 import { buildFullSystemPrompt } from '../utils/ai/prompts/system';
 import { defineTools } from '../utils/ai/tools-definitions';
+import { bindAnswerContractEvidence } from '../utils/ai/answer-contract';
 import { HANDLER_MAP } from '../utils/ai/tools/handlers';
 
 const dailyBars = Array.from({ length: 120 }, (_, index) => {
@@ -101,6 +102,81 @@ describe('get_market_historical_intraday', () => {
     expect(result.output).toContain('MACD(12,26,9): MISSING(WARMING_UP)');
     expect(result.output).toContain('布林带(20,2): READY');
     expect(result.output).not.toMatch(/Value Area|筹码|机构护盘/);
+  });
+
+  it('binds historical base and trend fields independently from disabled POC/VA', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-03-01T08:00:00.000Z'));
+    const bars = Array.from({ length: 60 }, (_, index) => {
+      const date = new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10);
+      const value = 100 + index;
+      return [date, String(value), String(value + 1), String(value + 2), String(value - 1), '1000'];
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      json: async () => ({ data: { sh000001: { day: bars } } }),
+    }));
+
+    try {
+      const toolResult = await HANDLER_MAP.get('get_market_historical_intraday')({
+        args: { code: 'sh000001', period: 'day', count: 20 },
+        settings: { proxyMode: 'custom', customProxyUrl: 'https://proxy.example/?url=' },
+      });
+      const bound = bindAnswerContractEvidence({
+        content: '历史行情正文。',
+        claims: [
+          {
+            id: 'claim-close',
+            text: '收盘价可确认。',
+            kind: 'FACT',
+            evidenceRefs: [{
+              callId: 'history-call', domain: 'market', status: 'DEGRADED',
+              entityRefs: ['sh000001'], fieldRefs: ['close'],
+            }],
+          },
+          {
+            id: 'claim-trend',
+            text: '趋势指标可确认。',
+            kind: 'INFERENCE',
+            evidenceRefs: [{
+              callId: 'history-call', domain: 'market', status: 'DEGRADED',
+              entityRefs: ['sh000001'], fieldRefs: ['trend'],
+            }],
+          },
+          {
+            id: 'claim-poc',
+            text: 'POC 不可确认。',
+            kind: 'FACT',
+            evidenceRefs: [{
+              callId: 'history-call', domain: 'market', status: 'READY',
+              entityRefs: ['sh000001'], fieldRefs: ['poc'],
+            }],
+          },
+        ],
+        proposedActions: [],
+      }, new Map([['history-call', {
+        callIdentity: 'history-call',
+        toolName: 'get_market_historical_intraday',
+        status: 'DEGRADED',
+        evidence: toolResult.evidence,
+      }]]));
+
+      expect(bound.claims).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          id: 'claim-close', supportStatus: 'SUPPORTED',
+          evidenceRefs: [expect.objectContaining({ status: 'READY' })],
+        }),
+        expect.objectContaining({
+          id: 'claim-trend', supportStatus: 'SUPPORTED',
+          evidenceRefs: [expect.objectContaining({ status: 'READY' })],
+        }),
+        expect.objectContaining({
+          id: 'claim-poc', supportStatus: 'UNSUPPORTED',
+          evidenceRefs: [expect.objectContaining({ status: 'DISABLED' })],
+        }),
+      ]));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('deduplicates repeated source dates and marks the market evidence degraded', async () => {
