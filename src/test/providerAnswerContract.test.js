@@ -88,7 +88,7 @@ describe('provider answer-contract adapter boundary', () => {
     expect(request.body.tools).toHaveLength(1);
   });
 
-  it('recovers multiline Markdown and preserves a complete contract tail when content contains raw quotes', () => {
+  it('recovers multiline Markdown but does not trust a malformed contract tail', () => {
     const adapter = new OpenAIAdapter('deepseek');
     const content = [
       '## 本周市场判断',
@@ -107,19 +107,10 @@ describe('provider answer-contract adapter boundary', () => {
 
     expect(parsed).toMatchObject({
       content,
-      claims: [expect.objectContaining({
-        id: 'claim-1',
-        supportStatus: 'SUPPORTED',
-        evidenceRefs: [expect.objectContaining({ callId: 'call-1', status: 'READY' })],
-      })],
-      proposedActions: [expect.objectContaining({
-        id: 'action-1',
-        type: 'TODO',
-        sourceClaimIds: ['claim-1'],
-        requiresConfirmation: true,
-      })],
-      evidenceStatus: 'READY',
-      actionStatus: 'CONFIRMATION_REQUIRED',
+      claims: [],
+      proposedActions: [],
+      evidenceStatus: 'UNSUPPORTED',
+      actionStatus: 'NONE',
     });
     expect(parsed.content).not.toContain('{"content"');
   });
@@ -205,9 +196,13 @@ describe('provider answer-contract adapter boundary', () => {
     const adapter = new OpenAIAdapter('deepseek');
     const raw = `{"content":"正文","claims":[]${String.fromCharCode(1)},"proposedActions":[{"type":"LEDGER","sourceClaimIds":["claim-1"]}]}`;
     const parsed = adapter.parseAnswerContract(openAiData(raw));
+    const text = adapter.parseText(openAiData(raw));
 
-    expect(adapter.parseText(openAiData(raw))).toBe(raw);
-    expect(parsed.content).toBe(raw);
+    expect(text).toBe('【安全提示】模型返回的回答格式不完整，已隐藏未确认内容，请重试。');
+    expect(text).not.toContain(raw);
+    expect(text).not.toContain('claims');
+    expect(text).not.toContain('proposedActions');
+    expect(parsed.content).toBe(text);
     expect(parsed.proposedActions).toEqual([]);
     expect(parsed.evidenceStatus).toBe('UNSUPPORTED');
   });
@@ -227,14 +222,38 @@ describe('provider answer-contract adapter boundary', () => {
     });
   });
 
-  it('keeps an invalid contract payload verbatim while marking it unsupported', () => {
+  it('hides an invalid contract payload while marking it unsupported', () => {
     const adapter = new OpenAIAdapter('openai');
     const raw = '{"content":"不完整合同","claims":[]}';
     const data = openAiData(raw);
+    const text = adapter.parseText(data);
 
-    expect(adapter.parseText(data)).toBe(raw);
+    expect(text).toBe('【安全提示】模型返回的回答格式不完整，已隐藏未确认内容，请重试。');
+    expect(text).not.toContain(raw);
+    expect(text).not.toContain('claims');
+    expect(text).not.toContain('proposedActions');
     expect(adapter.parseAnswerContract(data)).toMatchObject({
-      content: raw,
+      content: text,
+      evidenceStatus: 'UNSUPPORTED',
+      proposedActions: [],
+    });
+  });
+
+  it('hides a DeepSeek contract truncated by finish_reason length when content cannot be recovered', () => {
+    const adapter = new OpenAIAdapter('deepseek');
+    const raw = '{"content":"不完整正文';
+    const data = {
+      ...openAiData(raw),
+      choices: [{ ...openAiData(raw).choices[0], finish_reason: 'length' }],
+    };
+    const text = adapter.parseText(data);
+
+    expect(text).toBe('【安全提示】模型返回的回答格式不完整，已隐藏未确认内容，请重试。');
+    expect(text).not.toContain(raw);
+    expect(text).not.toContain('claims');
+    expect(text).not.toContain('proposedActions');
+    expect(adapter.parseAnswerContract(data)).toMatchObject({
+      content: text,
       evidenceStatus: 'UNSUPPORTED',
       proposedActions: [],
     });

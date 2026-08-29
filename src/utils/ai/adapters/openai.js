@@ -26,6 +26,12 @@ const textFromContent = content => {
 };
 
 const MAX_CONTRACT_REPAIR_LENGTH = 256 * 1024;
+const UNSUPPORTED_CONTRACT_MESSAGE = '【安全提示】模型返回的回答格式不完整，已隐藏未确认内容，请重试。';
+const CONTRACT_TEXT_PREFIX = /^\s*\{\s*"content"\s*:/;
+
+const looksLikeContractText = text => typeof text === 'string' && CONTRACT_TEXT_PREFIX.test(text);
+
+const RECOVERED_CONTENT = Symbol('recoveredContent');
 
 const escapeRawJsonControlsInStrings = text => {
   if (text.length > MAX_CONTRACT_REPAIR_LENGTH) return null;
@@ -77,14 +83,14 @@ const parseContractText = text => {
     if (!repairedText) return null;
     try {
       const parsed = JSON.parse(repairedText);
-      return isContractPayload(parsed) ? parsed : null;
+      return isContractPayload(parsed)
+        ? { ...parsed, [RECOVERED_CONTENT]: true }
+        : null;
     } catch {
       return null;
     }
   }
 };
-
-const RECOVERED_CONTENT = Symbol('recoveredContent');
 
 const hasRecoverableContractTail = tail => {
   if (!/"(?:claims|proposedActions)"\s*:/.test(tail)) return false;
@@ -295,15 +301,17 @@ export class OpenAIAdapter extends AIAdapter {
 
   parseText(data) {
     const contract = extractProviderPayload(data);
-    return contract ? contract.content : extractProviderText(data);
+    const text = extractProviderText(data);
+    return contract ? contract.content : (looksLikeContractText(text) ? UNSUPPORTED_CONTRACT_MESSAGE : text);
   }
 
   parseAnswerContract(data) {
     const content = extractProviderText(data);
     const contract = extractProviderPayload(data);
+    if (contract?.[RECOVERED_CONTENT]) return createUnsupportedFallback(contract.content);
     return contract
       ? normalizeAnswerContract(contract, content)
-      : createUnsupportedFallback(content);
+      : createUnsupportedFallback(looksLikeContractText(content) ? UNSUPPORTED_CONTRACT_MESSAGE : content);
   }
 
   parseReasoning(data) {
