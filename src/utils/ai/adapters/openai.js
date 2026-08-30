@@ -4,6 +4,7 @@ import { buildReasoningConfig } from '../providers/shared';
 import {
   buildAnswerContractSchema,
   createUnsupportedFallback,
+  createUnassessedFallback,
   parseAnswerContract as normalizeAnswerContract,
 } from '../answer-contract';
 
@@ -316,7 +317,9 @@ export class OpenAIAdapter extends AIAdapter {
     if (contract?.[RECOVERED_CONTENT]) return createUnsupportedFallback(contract.content);
     return contract
       ? normalizeAnswerContract(contract, content)
-      : createUnsupportedFallback(looksLikeContractText(content) ? UNSUPPORTED_CONTRACT_MESSAGE : content);
+      : (looksLikeContractText(content)
+        ? createUnsupportedFallback(UNSUPPORTED_CONTRACT_MESSAGE)
+        : createUnassessedFallback(content));
   }
 
   parseReasoning(data) {

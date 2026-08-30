@@ -3,8 +3,14 @@ import { AIAdapter } from './base';
 import {
   buildAnswerContractSchema,
   createUnsupportedFallback,
+  createUnassessedFallback,
   parseAnswerContract as normalizeAnswerContract,
 } from '../answer-contract';
+
+const UNSUPPORTED_CONTRACT_MESSAGE = '【安全提示】模型返回的回答格式不完整，已隐藏未确认内容，请重试。';
+const CONTRACT_TEXT_PREFIX = /^\s*\{\s*"content"\s*:/;
+
+const looksLikeContractText = text => typeof text === 'string' && CONTRACT_TEXT_PREFIX.test(text);
 
 export class GeminiAdapter extends AIAdapter {
   constructor() {
@@ -94,7 +100,10 @@ export class GeminiAdapter extends AIAdapter {
 
   parseText(data) {
     const contract = this.extractAnswerContractPayload(data);
-    return contract ? contract.content : this.extractText(data);
+    const text = this.extractText(data);
+    return contract
+      ? contract.content
+      : (looksLikeContractText(text) ? UNSUPPORTED_CONTRACT_MESSAGE : text);
   }
 
   parseAnswerContract(data) {
@@ -102,7 +111,9 @@ export class GeminiAdapter extends AIAdapter {
     const contract = this.extractAnswerContractPayload(data);
     return contract
       ? normalizeAnswerContract(contract, content)
-      : createUnsupportedFallback(content);
+      : (looksLikeContractText(content)
+        ? createUnsupportedFallback(UNSUPPORTED_CONTRACT_MESSAGE)
+        : createUnassessedFallback(content));
   }
 
   parseReasoning(data) {

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { GeminiAdapter } from '../utils/ai/adapters/gemini';
 import { OpenAIAdapter } from '../utils/ai/adapters/openai';
 import { buildAnswerContractSchema } from '../utils/ai/answer-contract';
+import { createStructuredEvidence } from '../utils/ai/evidence/tool-result';
 import { runChatPipeline } from '../utils/ai/pipelines/chat-pipeline';
 
 const contract = {
@@ -66,6 +67,8 @@ describe('provider answer-contract adapter boundary', () => {
       .toEqual(Object.keys(openAi.body.response_format.json_schema.schema.properties));
     expect(openAi.body.response_format.json_schema.schema.properties.claims.items.required)
       .toEqual(Object.keys(openAi.body.response_format.json_schema.schema.properties.claims.items.properties));
+    expect(openAi.body.response_format.json_schema.schema.properties.evidenceStatus.enum)
+      .toContain('UNASSESSED');
     expect(deepSeek.body).not.toHaveProperty('response_format');
     expect(siliconFlow.body.response_format).toEqual({ type: 'json_object' });
     expect(custom.body.response_format).toEqual({ type: 'json_object' });
@@ -83,6 +86,8 @@ describe('provider answer-contract adapter boundary', () => {
       responseSchema: buildAnswerContractSchema('gemini'),
     });
     expect(JSON.stringify(request.body.generationConfig.responseSchema)).not.toContain('additionalProperties');
+    expect(request.body.generationConfig.responseSchema.properties.evidenceStatus.enum)
+      .toContain('UNASSESSED');
     expect(request.body.generationConfig.responseSchema.properties.claims.items.properties.kind.enum)
       .toEqual(expect.arrayContaining(['FACT', 'INFERENCE', 'SCENARIO', 'RECOMMENDATION']));
     expect(request.body.tools).toHaveLength(1);
@@ -113,6 +118,24 @@ describe('provider answer-contract adapter boundary', () => {
       actionStatus: 'NONE',
     });
     expect(parsed.content).not.toContain('{"content"');
+  });
+
+  it('hides a malformed Gemini contract while marking it unsupported', () => {
+    const adapter = new GeminiAdapter();
+    const raw = '{"content":"incomplete","claims":[]}';
+    const data = geminiData(raw);
+    const text = adapter.parseText(data);
+
+    expect(text).toBe('【安全提示】模型返回的回答格式不完整，已隐藏未确认内容，请重试。');
+    expect(text).not.toContain(raw);
+    expect(text).not.toContain('claims');
+    expect(adapter.parseAnswerContract(data)).toMatchObject({
+      content: text,
+      claims: [],
+      proposedActions: [],
+      evidenceStatus: 'UNSUPPORTED',
+      actionStatus: 'NONE',
+    });
   });
 
   it.each([
@@ -158,7 +181,58 @@ describe('provider answer-contract adapter boundary', () => {
     expect(result.text).not.toContain('claims');
     expect(result.answerContract).toMatchObject({
       content: markdown,
-      evidenceStatus: 'UNSUPPORTED',
+      evidenceStatus: 'UNASSESSED',
+      proposedActions: [],
+    });
+  });
+
+  it('marks ordinary Markdown as unassessed after a tool loop with READY evidence', async () => {
+    const adapter = new OpenAIAdapter('deepseek');
+    const markdown = '## 工具证据支持的普通 Markdown\n\n结论仍未逐条声明。';
+    const toolCallResponse = {
+      choices: [{ message: {
+        role: 'assistant',
+        content: '',
+        tool_calls: [{
+          id: 'market-call-1',
+          type: 'function',
+          function: { name: 'get_market_data', arguments: '{}' },
+        }],
+      } }],
+    };
+    adapter.executeOnce = vi.fn()
+      .mockResolvedValueOnce(toolCallResponse)
+      .mockResolvedValueOnce(openAiData(markdown));
+
+    const executeAll = vi.fn(async (calls, _ctx, channel) => {
+      channel.record(calls[0].id, 'ready market output', [], calls[0].function.name, {
+        evidence: [createStructuredEvidence({
+          status: 'READY',
+          source: 'fixture market',
+          provenance: 'TEST',
+          fetchedAt: '2026-08-29T07:00:00.000Z',
+          observedAt: '2026-08-29T06:59:00.000Z',
+          rawOrDerived: 'RAW',
+          reason: null,
+          data: { value: 1 },
+          evidenceType: 'TEXT',
+          qualityFlags: [],
+        })],
+      });
+    });
+
+    const result = await runChatPipeline(adapter, {
+      ...context({ provider: { targetModel: 'deepseek-v4-pro' } }),
+      settings: { maxToolLoops: 2 },
+      toolRegistry: { getDefinitions: () => [], executeAll },
+    });
+
+    expect(executeAll).toHaveBeenCalledTimes(1);
+    expect(result.text).toBe(markdown);
+    expect(result.answerContract).toMatchObject({
+      content: markdown,
+      claims: [],
+      evidenceStatus: 'UNASSESSED',
       proposedActions: [],
     });
   });
@@ -218,7 +292,7 @@ describe('provider answer-contract adapter boundary', () => {
     expect(adapter.parseText(data)).toBe(text);
     expect(adapter.parseAnswerContract(data)).toMatchObject({
       content: text,
-      evidenceStatus: 'UNSUPPORTED',
+      evidenceStatus: 'UNASSESSED',
       proposedActions: [],
     });
   });
@@ -240,15 +314,17 @@ describe('provider answer-contract adapter boundary', () => {
 
   it.each([
     ['openai', new OpenAIAdapter('openai'), openAiData],
+    ['deepseek', new OpenAIAdapter('deepseek'), openAiData],
+    ['siliconflow', new OpenAIAdapter('siliconflow'), openAiData],
     ['gemini', new GeminiAdapter(), geminiData],
-  ])('preserves ordinary %s Markdown and falls back to UNSUPPORTED', (_name, adapter, makeData) => {
+  ])('preserves ordinary %s Markdown as UNASSESSED', (_name, adapter, makeData) => {
     const text = '普通 Markdown：不建议把缺失证据写成确定事实。';
     const data = makeData(text);
 
     expect(adapter.parseText(data)).toBe(text);
     expect(adapter.parseAnswerContract(data)).toMatchObject({
       content: text,
-      evidenceStatus: 'UNSUPPORTED',
+      evidenceStatus: 'UNASSESSED',
       proposedActions: [],
     });
   });

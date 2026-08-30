@@ -37,6 +37,12 @@ const renderMemoText = (text) => {
   return renderMarkdown(text);
 };
 
+const formatAnswerContractEvidenceStatus = status => (
+  status === 'UNASSESSED'
+    ? '未完成逐条主张审计（UNASSESSED，不代表证据否定）'
+    : status
+);
+
 // 回答合同状态条：正文始终正常流式渲染，证据审计只作为独立的可见状态信息。
 export const AnswerContractStatus = ({ answerContract }) => {
   if (!answerContract || typeof answerContract !== 'object') return null;
@@ -53,7 +59,7 @@ export const AnswerContractStatus = ({ answerContract }) => {
       className="mb-3 flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-2 text-xs text-indigo-900 dark:border-indigo-900/50 dark:bg-indigo-950/30 dark:text-indigo-100"
     >
       <span>回答模式：{answerMode}</span>
-      <span>证据状态：{evidenceStatus}</span>
+      <span>证据状态：{formatAnswerContractEvidenceStatus(evidenceStatus)}</span>
       {claims.length > 0 && <span>未支持主张：{unsupportedClaims}/{claims.length}</span>}
     </div>
   );

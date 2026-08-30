@@ -168,6 +168,17 @@ describe('PortfolioChat runtime acceptance', () => {
     expect(screen.getByRole('status', { name: '回答模式与证据状态' })).toHaveTextContent('未支持主张：1/1');
   });
 
+  it('explains that ordinary Markdown has not received claim-level evidence audit', () => {
+    render(createElement(AnswerContractStatus, { answerContract: {
+      answerMode: 'GENERIC',
+      evidenceStatus: 'UNASSESSED',
+      claims: [],
+    } }));
+
+    expect(screen.getByRole('status', { name: '回答模式与证据状态' }))
+      .toHaveTextContent('未完成逐条主张审计（UNASSESSED，不代表证据否定）');
+  });
+
   it('does not let a public caller override runtime dependencies', async () => {
     const trustedRuntimeDeps = createRuntimeDeps();
     const publicRuntimeDeps = {

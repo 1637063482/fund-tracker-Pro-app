@@ -6,7 +6,7 @@ export const COMPLETION_STATUSES = Object.freeze([
   'COMPLETE', 'PARTIAL', 'EMPTY', 'TOOL_LIMIT', 'PROVIDER_ERROR',
 ]);
 export const EVIDENCE_STATUSES = Object.freeze([
-  'READY', 'MIXED', 'DEGRADED', 'MISSING', 'UNSUPPORTED',
+  'READY', 'MIXED', 'DEGRADED', 'MISSING', 'UNSUPPORTED', 'UNASSESSED',
 ]);
 export const ANSWER_MODES = Object.freeze(['GENERIC', 'PERSONALIZED', 'SCENARIO_ONLY']);
 export const ACTION_STATUSES = Object.freeze(['NONE', 'PROPOSED', 'BLOCKED', 'CONFIRMATION_REQUIRED']);
@@ -175,6 +175,14 @@ export const auditAnswerContract = (input = {}, fallbackContent = '') => {
   };
 };
 
+export const createUnassessedFallback = content => auditAnswerContract({
+  content,
+  claims: [],
+  proposedActions: [],
+  evidenceStatus: 'UNASSESSED',
+  actionStatus: 'NONE',
+});
+
 export const parseAnswerContract = (input, fallbackContent = '') => {
   if (input && typeof input === 'object' && !Array.isArray(input)) {
     return auditAnswerContract(input, fallbackContent);
@@ -188,9 +196,9 @@ export const parseAnswerContract = (input, fallbackContent = '') => {
     } catch {
       // Provider 普通文本不是合同 JSON，必须按原文返回。
     }
-    return auditAnswerContract({ content: input }, fallbackContent);
+    return createUnassessedFallback(input);
   }
-  return auditAnswerContract({ content: fallbackContent }, fallbackContent);
+  return createUnassessedFallback(fallbackContent);
 };
 
 const scopeValues = (value, key) => normalizeScopeRefs(value?.[key]);
@@ -323,7 +331,7 @@ export const bindAnswerContractEvidence = (input = {}, evidenceRecords = new Map
   const audited = auditAnswerContract({
     ...input,
     claims: boundClaims,
-    evidenceStatus: null,
+    evidenceStatus: input.evidenceStatus === 'UNASSESSED' ? 'UNASSESSED' : null,
   }, typeof input.content === 'string' ? input.content : '');
   return { ...input, ...audited };
 };
@@ -430,8 +438,11 @@ export const evaluateActionGate = action => {
   if (!evidenceMode && !evidenceStatus) return { allowed: true, reason: null };
 
   const type = actionTypeOf(action);
-  if (evidenceStatus === 'UNSUPPORTED') {
-    return { allowed: false, reason: 'UNSUPPORTED_EVIDENCE' };
+  if (['UNSUPPORTED', 'UNASSESSED'].includes(evidenceStatus)) {
+    return {
+      allowed: false,
+      reason: evidenceStatus === 'UNASSESSED' ? 'UNASSESSED_EVIDENCE' : 'UNSUPPORTED_EVIDENCE',
+    };
   }
   if (evidenceMode !== 'DATA_GAP') return { allowed: true, reason: null };
 

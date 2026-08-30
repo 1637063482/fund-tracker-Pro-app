@@ -6,6 +6,7 @@ import {
   auditAnswerContract,
   buildAnswerContractSchema,
   evaluateActionGate,
+  parseAnswerContract,
   repairAnswerContractOnce,
 } from '../utils/ai/answer-contract';
 
@@ -126,6 +127,16 @@ describe('answer contract', () => {
     const result = auditAnswerContract({ content });
 
     expect(result.content).toBe(content);
+  });
+
+  it('keeps ordinary Markdown unassessed and blocks actions until claims are audited', () => {
+    const result = parseAnswerContract('普通 Markdown 正文，尚未逐条声明主张。');
+
+    expect(result.evidenceStatus).toBe('UNASSESSED');
+    expect(evaluateActionGate({
+      toolType: 'todo',
+      evidenceStatus: result.evidenceStatus,
+    })).toEqual({ allowed: false, reason: 'UNASSESSED_EVIDENCE' });
   });
 
   it('builds provider-compatible schemas without Gemini additionalProperties', () => {

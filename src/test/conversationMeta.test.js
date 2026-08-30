@@ -98,7 +98,10 @@ describe('conversation metadata rules', () => {
   });
 
   it('persists content and reasoning as separate assistant fields', () => {
-    const answerContract = { claims: [{ id: 'claim-1', supportStatus: 'UNSUPPORTED' }] };
+    const answerContract = {
+      evidenceStatus: 'UNASSESSED',
+      claims: [{ id: 'claim-1', supportStatus: 'UNSUPPORTED' }],
+    };
     const pendingActions = [{ toolType: 'todo', evidenceStatus: 'DEGRADED' }];
     const patch = buildConversationPatch([
       { role: 'user', content: 'Show the public answer', timestamp: '2026-08-25T00:00:00.000Z' },
