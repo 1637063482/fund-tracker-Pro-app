@@ -1689,7 +1689,7 @@ describe('chat pipeline termination', () => {
             data: { close: 1 }, evidenceType: 'MARKET_OBSERVATION',
             observedAt: '2026-08-29T07:00:00.000Z',
             effectiveAvailableAt: '2026-08-29T07:00:00.000Z',
-            staleAfter: '2026-08-30T07:00:00.000Z',
+            staleAfter: '2026-09-30T07:00:00.000Z',
             unit: 'index points', grain: 'daily',
             fieldRefs: ['close', 'ma', 'rsi'], requiredFor: ['MARKET_PERMISSION'], qualityFlags: [],
           }),
@@ -1711,6 +1711,61 @@ describe('chat pipeline termination', () => {
         toolType: 'score_record',
         reviewType: 'CLOSE_OFFICIAL',
         evidenceStatus: 'READY',
+        evidenceRefs: ['market-call'],
+      }),
+    ]);
+  });
+
+  it('downgrades a snapshot explicitly marked DATA_GAP even when referenced reads are READY', async () => {
+    const adapter = createAdapter([
+      toolResponse('market-call'),
+      toolResponse('write-review'),
+      finalResponse('保留数据边界并完成市场复核。'),
+    ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{
+        id: data.id,
+        name: data.id === 'write-review' ? 'store_scoring_snapshot' : 'get_market_historical_intraday',
+        args: data.id === 'write-review'
+          ? { reviewType: 'CLOSE_OFFICIAL', evidenceMode: 'DATA_GAP', evidenceRefs: ['market-call'] }
+          : {},
+      }]
+      : [];
+    const ctx = {
+      ...createCtx(3),
+      requestMode: 'FULL_REVIEW',
+      requiresMarketReviewSnapshot: true,
+    };
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      const call = calls[0];
+      const isWrite = call.id === 'write-review';
+      channel.record(call.id, isWrite ? 'snapshot queued' : 'market data', isWrite ? [{
+        toolType: 'score_record',
+        reviewType: 'CLOSE_OFFICIAL',
+        evidenceMode: 'DATA_GAP',
+        evidenceRefs: ['market-call'],
+      }] : [], call.function.name, {
+        evidence: [createStructuredEvidence({
+          status: 'READY', source: isWrite ? 'action acknowledgement' : 'Tencent K-line',
+          provenance: 'TEST', fetchedAt: '2026-08-29T07:00:00.000Z', rawOrDerived: 'RAW',
+          reason: null, data: { close: 1 }, evidenceType: 'MARKET_OBSERVATION',
+          observedAt: '2026-08-29T07:00:00.000Z',
+          effectiveAvailableAt: '2026-08-29T07:00:00.000Z',
+          staleAfter: '2026-09-30T07:00:00.000Z',
+          unit: 'index points', grain: 'daily', qualityFlags: [],
+        })],
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.pendingActions).toEqual([
+      expect.objectContaining({
+        toolType: 'score_record',
+        reviewType: 'DEGRADED_ATTEMPT',
+        requestedReviewType: 'CLOSE_OFFICIAL',
+        evidenceStatus: 'DEGRADED',
+        evidenceMode: 'DATA_GAP',
         evidenceRefs: ['market-call'],
       }),
     ]);

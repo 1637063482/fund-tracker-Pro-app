@@ -1826,8 +1826,9 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
               ) : (scoringHistory || []).length === 0 ? (
                 <div className="text-center text-slate-400 py-8 text-sm">暂无市场复核记录</div>
               ) : (
-                (scoringHistory || []).map((s, i) => {
+                (scoringHistory || []).map(s => {
                   const assessment = s.decisionSummary || buildMarketReviewDigest(s);
+                  const isDegradedReview = s.reviewType === 'DEGRADED_ATTEMPT';
                   return (
                   <div key={s.id} className="bg-slate-50 dark:bg-slate-800/50 rounded-[0.875rem] p-3.5 border border-slate-100 dark:border-slate-700/30">
                     <div className="flex items-center justify-between mb-2">
@@ -1854,26 +1855,34 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
                       </div>
                     </div>
                     {assessment && (
-                      <div className="mb-2.5 rounded-xl border border-indigo-100 bg-indigo-50/60 p-2.5 text-[11px] text-slate-600 dark:border-indigo-900/40 dark:bg-indigo-950/20 dark:text-slate-300">
-                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-indigo-700 dark:text-indigo-300">
-                          <span>{s.reviewType === 'INTRADAY_ALERT' ? '盘中预警' : '收盘正式复核'}</span>
-                          <span>市场许可 {assessment.permission || '未知'}</span>
-                          <span>· 上限 {assessment.equityCeilingPct ?? '?'}%</span>
-                          <span>· 新增风险 {assessment.allowNewRisk ? '允许' : '暂停'}</span>
-                          {assessment.currentEquityPct != null && <span>· 当前 {assessment.currentEquityPct}%</span>}
+                        <div className="mb-2.5 rounded-xl border border-indigo-100 bg-indigo-50/60 p-2.5 text-[11px] text-slate-600 dark:border-indigo-900/40 dark:bg-indigo-950/20 dark:text-slate-300">
+                          <div className="flex flex-wrap items-center gap-1.5 font-medium text-indigo-700 dark:text-indigo-300">
+                          <span>{isDegradedReview ? '证据不足尝试' : s.reviewType === 'INTRADAY_ALERT' ? '盘中预警' : '收盘正式复核'}</span>
+                          {isDegradedReview ? (
+                            <span>· 仅供复盘，未形成正式许可</span>
+                          ) : (
+                            <>
+                              <span>市场许可 {assessment.permission || '未知'}</span>
+                              <span>· 上限 {assessment.equityCeilingPct ?? '?'}%</span>
+                              <span>· 新增风险 {assessment.allowNewRisk ? '允许' : '暂停'}</span>
+                              {assessment.currentEquityPct != null && <span>· 当前 {assessment.currentEquityPct}%</span>}
+                            </>
+                          )}
                         </div>
                         {assessment.dataAsOf && <div className="mt-1 text-[10px] text-slate-400">数据截至 {assessment.dataAsOf}</div>}
-                        <div className="mt-2 grid grid-cols-2 gap-2">
-                          <div className="rounded-lg bg-white/70 p-2 dark:bg-slate-900/40">
-                            <div className="font-medium">7日 {assessment.outlook7d?.scenario || '未记录'} · {assessment.outlook7d?.confidence || '?'}</div>
-                            <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">{assessment.outlook7d?.rationale || '无理由记录'}</div>
+                        {!isDegradedReview && (
+                          <div className="mt-2 grid grid-cols-2 gap-2">
+                            <div className="rounded-lg bg-white/70 p-2 dark:bg-slate-900/40">
+                              <div className="font-medium">7日 {assessment.outlook7d?.scenario || '未记录'} · {assessment.outlook7d?.confidence || '?'}</div>
+                              <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">{assessment.outlook7d?.rationale || '无理由记录'}</div>
+                            </div>
+                            <div className="rounded-lg bg-white/70 p-2 dark:bg-slate-900/40">
+                              <div className="font-medium">20日 {assessment.outlook20d?.scenario || '未记录'} · {assessment.outlook20d?.confidence || '?'}</div>
+                              <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">{assessment.outlook20d?.rationale || '无理由记录'}</div>
+                            </div>
                           </div>
-                          <div className="rounded-lg bg-white/70 p-2 dark:bg-slate-900/40">
-                            <div className="font-medium">20日 {assessment.outlook20d?.scenario || '未记录'} · {assessment.outlook20d?.confidence || '?'}</div>
-                            <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">{assessment.outlook20d?.rationale || '无理由记录'}</div>
-                          </div>
-                        </div>
-                        {assessment.entryPlaybook && (
+                        )}
+                        {!isDegradedReview && assessment.entryPlaybook && (
                           <div className="mt-2 rounded-lg border border-amber-200/70 bg-amber-50/70 p-2 dark:border-amber-900/40 dark:bg-amber-950/20">
                             <div className="font-medium text-amber-800 dark:text-amber-300">入场剧本 · {assessment.entryPlaybook.posture || '未记录'}</div>
                             <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">不追高：{assessment.entryPlaybook.noChaseRule || '未记录'}</div>
@@ -1894,9 +1903,14 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
                           </div>
                         )}
                         <div className="mt-2 space-y-1 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+                          {assessment.evidence && <div><span className="font-medium text-slate-600 dark:text-slate-300">已用证据：</span>{assessment.evidence}</div>}
                           <div><span className="font-medium text-slate-600 dark:text-slate-300">反证：</span>{assessment.counterEvidence || '未记录'}</div>
                           <div><span className="font-medium text-slate-600 dark:text-slate-300">数据缺口：</span>{assessment.dataGaps || '未记录'}</div>
-                          <div><span className="font-medium text-slate-600 dark:text-slate-300">上次正式许可：</span>{s.previousPermission || 'NONE'}{s.permissionChanged ? ' → 本次已变更' : ' · 本次维持'}</div>
+                          {isDegradedReview ? (
+                            <div><span className="font-medium text-slate-600 dark:text-slate-300">正式许可：</span>未生成；补齐上述证据后重新复核</div>
+                          ) : (
+                            <div><span className="font-medium text-slate-600 dark:text-slate-300">上次正式许可：</span>{s.previousPermission || 'NONE'}{s.permissionChanged ? ' → 本次已变更' : ' · 本次维持'}</div>
+                          )}
                           <div><span className="font-medium text-slate-600 dark:text-slate-300">变化原因：</span>{s.changeReason || '未记录'}</div>
                           <div><span className="font-medium text-slate-600 dark:text-slate-300">触发条件：</span>{assessment.changeTriggers || '未记录'}</div>
                           {s.outcomes?.t7?.status === 'READY' && (

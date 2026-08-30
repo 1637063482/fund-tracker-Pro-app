@@ -28,6 +28,21 @@ import { themeColors, getThemeColor } from './colors';
 // ============================================================================
 const RELATIVE_TIME_RE = /(?:[今明后昨](?:天|日|晚|早|晨|儿)|(?:本|上|下|下下)(?:个)?(?:周|礼拜|星期)[一二三四五六日天]?|(?:本|上|下|下下)(?:个)?(?:月|季度|半年|年)|(?:过)[几两三](?:天|周|个月)|(?:年|月|季|周)(?:初|末|底)|[一二三四五六七八九十两叁\d]+\s*(?:天|周|个月|年|小时)后|近期|短期内)/;
 
+const MARKET_INDEX_NAME_RE = /(?:上证(?:指数|综合指数|综指)|深证成指|创业板(?:指|指数)|科创\s*50|沪深\s*300|中证\s*(?:500|1000|红利|全指)|上证\s*50)/i;
+
+const isMarketIndexTodoTarget = plan => {
+  if (!plan || typeof plan !== 'object') return false;
+  const name = String(plan.fundName || '').trim();
+  const code = String(plan.fundCode || '').trim().toLowerCase();
+  // 000001 is also a valid mutual-fund code; only use it as the index when
+  // the name is explicit (or omitted), while the exchange-qualified code is
+  // unambiguous.
+  if (/(基金|ETF|增强|联接|混合|股票|债券)/i.test(name)) return false;
+  if (MARKET_INDEX_NAME_RE.test(name)) return true;
+  if (code === 'sh000001') return true;
+  return code === '000001' && !name;
+};
+
 const evidenceNow = () => new Date().toISOString();
 const throwIfCancelled = (ctx, error) => {
   if (ctx?.signal?.aborted || error?.name === 'AbortError') throw error;
@@ -1438,6 +1453,12 @@ const handleUpdateLedger = async (ctx) => {
 const handleManagePlanTodo = async (ctx) => {
   const plansList = ctx.args.plans || [];
   for (const plan of plansList) {
+    if (plan.manageType !== 'delete' && isMarketIndexTodoTarget(plan)) {
+      return createToolSourceError({
+        source: 'todo action validator', reason: 'INDEX_TARGET_NOT_TRADEABLE',
+        output: '【系统拦截】指数只能作为市场复核或备忘录中的观察与触发条件，不得创建交易计划单；请改用 store_scoring_snapshot 或 update_decision_memo。',
+      });
+    }
     if (plan.marketOpportunity === true && plan.tradeDirection !== 'observe') {
       return createToolSourceError({
         source: 'todo action validator', reason: 'INVALID_MARKET_OPPORTUNITY_DIRECTION_ARGS',

@@ -435,6 +435,7 @@ const createDegradedReviewAttempt = (action, evidenceRefs, evidenceRecords) => (
   createdAt: action.createdAt,
   reviewType: 'DEGRADED_ATTEMPT',
   requestedReviewType: action.reviewType || null,
+  evidenceMode: 'DATA_GAP',
   changeReason: action.changeReason || '依赖证据未达到 READY',
   evidenceRefs,
   evidenceStatus: 'DEGRADED',
@@ -462,6 +463,14 @@ const resolvePendingActions = (actions, terminationReason, evidenceRecords) => a
   ));
 
   if (action?.toolType === 'score_record') {
+    // Preserve the model's explicit DATA_GAP declaration.  A complete set of
+    // referenced reads does not turn an intentionally non-official review into
+    // an official permission record; keep it as an auditable degraded attempt.
+    if (action.evidenceMode === 'DATA_GAP'
+      && action.reviewType !== 'DEGRADED_ATTEMPT'
+      && refsAreReadEvidence) {
+      return [createDegradedReviewAttempt(action, evidenceRefs, evidenceRecords)];
+    }
     if (refsAreReadyForScoreRecord) return [{
       ...action,
       evidenceRefs,

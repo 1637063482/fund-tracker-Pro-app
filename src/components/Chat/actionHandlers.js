@@ -408,6 +408,7 @@ export async function handleScoreRecord({ action, user, signal }) {
       previousPermission: null,
       permissionChanged: false,
       changeReason: action.changeReason || '依赖证据未达到 READY',
+      evidenceMode: 'DATA_GAP',
       evidenceStatus: 'DEGRADED',
       evidenceRefs: Array.isArray(action.evidenceRefs) ? action.evidenceRefs : [],
       evidenceIssues,

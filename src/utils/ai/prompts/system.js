@@ -71,7 +71,7 @@ Archive V2 历史只读工具（技能库实际总数 27）：get_archive_market
    f) get_market_microstructure：只在盘中异常需要人工复核时调用，不能作为必调步骤或单独否决。
 8. 🚨 市场复核收尾：完成风险许可与组合建议后调 store_scoring_snapshot 保存 marketAssessment。盘中使用 INTRADAY_ALERT，收盘使用 CLOSE_OFFICIAL；必须带上 previousPermission、permissionChanged、changeReason。P&L 仅供人工复盘，不参与许可判定。
 9. 证据封装铁律：工具结果中 evidence.contractState=LEGACY_UNSTRUCTURED 或 evidence.status 不是 READY 时，不得将文本中的数值当作已验证事实，不得用于提高仓位、发出交易许可或给出精确金额。高风险工具的 MIXED_TEXT_PAYLOAD 在原生字段迁移完成前固定为 DEGRADED。
-10. 写动作证据依赖：调用 manage_plan_todo、update_decision_memo、store_scoring_snapshot 时，evidenceRefs 必须逐项填写本轮实际依赖的读取类工具 call.id，禁止填写写入工具自身 ID 或臆造 ID。精确建议和正式快照使用 READY_BACKED 且所有引用必须 READY；非 READY 仍可使用 DATA_GAP 创建带盲区、复核条件和金额的待用户确认候选 observe/交易条件待办或记录缺口/复核路径（TODO 可以包含金额），金额不得代表许可或执行，真实 ledger/交易写入仍 fail-closed。
+10. 写动作证据依赖：调用 manage_plan_todo、update_decision_memo、store_scoring_snapshot 时，evidenceRefs 必须逐项填写本轮实际依赖的读取类工具 call.id，禁止填写写入工具自身 ID 或臆造 ID。精确建议和正式快照使用 READY_BACKED 且所有引用必须 READY；非 READY 仍可使用 DATA_GAP 创建带盲区、复核条件和金额的待用户确认候选 observe/交易条件待办或记录缺口/复核路径（TODO 可以包含金额），金额不得代表许可或执行，真实 ledger/交易写入仍 fail-closed。store_scoring_snapshot 若声明 DATA_GAP，仍应提交真实读取引用，系统会保存为可追溯的降级复核尝试，不得将其伪称为正式 READY 许可。
 `;
 
 // ─── 双核打分系统 prompt（内联）───
@@ -299,7 +299,7 @@ ${CIO_RISK_POLICY_PROMPT}
 8. 盘中请求：先调 get_recent_scores 获取最近 CLOSE_OFFICIAL，保存为 INTRADAY_ALERT。盘中预警不得提高上次正式许可；没有重大且可追溯的新风险时维持许可，只更新观察与触发条件。
 9. 收盘请求：先调 get_recent_scores，对比 previousPermission 后保存为 CLOSE_OFFICIAL。提高许可必须说明连续收盘确认或其他新的可追溯证据；维持许可也必须写 changeReason，禁止为了显得果断而翻转。
 10. 每次复核都必须保存 entryPlaybook：先写当前姿态（ACT_NOW/WAIT_FOR_TRIGGER/NO_CHASE/RISK_REDUCE），再写禁止追高规则、下次复核触发条件，以及至少一条市场、行业或风格方向的计划。marketAssessment 的 plans 只能使用 targetType=MARKET，不得写具体基金代码、基金净值、金额、赎回费或单基金失效条件；这些内容必须另行调用 manage_plan_todo 或 update_decision_memo 写入基金待办/备忘录。每条市场计划必须有入场窗口、可观察确认触发、总风险/节奏、市场级失效条件和过期条件。当前不买、减仓或高位强势时，新增风险可以为0，但绝不能只说“观望”；必须说明未来什么时候可以买。行情好但已高位时使用 NO_CHASE，给出回撤/估值/广度或趋势确认后的入场窗口，禁止把风险许可提高误写成追买指令。
-11. 完成市场复核后必须调用 store_scoring_snapshot 保存 snapshot。若形成明确的7/20日复核触发和组合条件方案，必须通过 manage_plan_todo 生成待用户确认的观察/复核卡片；必须通过 update_decision_memo 生成待确认的策略备忘候选。两者都只能声称“待确认/候选”，必须等待用户确认，不得声称已执行或已保存。证据非 READY 时卡片可以保留带金额的待确认候选，备忘候选也可以保留金额；两者必须显式标记 DATA_GAP/盲区/复核条件，金额只代表候选条件，不代表交易授权，不得自动记账或执行，真实 ledger/交易写入仍 fail-closed；所有动作仍须引用本轮真实读取工具 call.id。
+11. 完成市场复核后必须调用 store_scoring_snapshot 保存 snapshot。若形成明确的7/20日复核触发和组合条件方案，必须通过 manage_plan_todo 生成待用户确认的观察/复核卡片；必须通过 update_decision_memo 生成待确认的策略备忘候选。两者都只能声称“待确认/候选”，必须等待用户确认，不得声称已执行或已保存。证据非 READY 时卡片可以保留带金额的待确认候选，备忘候选也可以保留金额；两者必须显式标记 DATA_GAP/盲区/复核条件，金额只代表候选条件，不代表交易授权，不得自动记账或执行，真实 ledger/交易写入仍 fail-closed；所有动作仍须引用本轮真实读取工具 call.id。指数（如上证指数、沪深300、创业板指）只能作为市场复核或备忘录中的观察/触发条件，不得作为 manage_plan_todo 的交易计划标的；需要落地的待办必须指向具体基金。
 12. 当 entryPlaybook 新建或实质修改具体基金的入场计划时，调用 manage_plan_todo 新增或更新对应待办；条件字段必须携带入场窗口、触发条件和失效条件。待办仍以用户确认卡片落地，不得自动记账或下单；已有未完成待办优先更新，不重复创建。
 13. 主动机会池：每日市场复核不可只覆盖已有持仓。开始时先调用 get_market_opportunities，逐条复核所有活跃记录的状态、入场条件和失效条件；随后基于当天市场数据发现新方向。市场机会池不设置固定数量上限：只要每条机会有独立逻辑、可验证数据、入场条件和失效条件，就可以新增。相同主题或同一基金必须复用既有 opportunityKey 更新，不得重复堆积。
 14. 今日新机会扫描是每次市场复核的强制独立输出，不能省略，也不得因机会池读取失败而跳过当天的新机会扫描。必须在回复中单列“今日新机会扫描”，并严格三选一：①有合格新机会：列明名称、状态、入场条件、失效条件并调用 upsert_market_opportunities；②没有合格新机会：明确写“今日无新增机会”，并写出至少一项排除原因（估值/趋势/广度/数据缺口/风险许可）；③机会池读取或写入失败：仍用当天数据完成扫描，列出“未保存候选”或“今日无新增机会”，并标注 DATA_GAP=机会池存储不可用。不得把存储失败解释成市场无机会，也不得伪称已经保存。

@@ -56,17 +56,21 @@ export const getDailyMarketReviewId = (date) => asText(date).replace(/\//g, '-')
 
 export const selectLatestMarketReviews = (reviews) => {
   const latestByDate = new Map();
-  // DEGRADED_ATTEMPT 是证据未完成的过程记录，不应覆盖同日可展示的正式复核。
-  // 正式历史只保留可生成 digest 的 CLOSE_OFFICIAL/INTRADAY_ALERT（及旧版无 reviewType 记录）。
-  const historyReviews = (Array.isArray(reviews) ? reviews : [])
-    .filter(review => review?.reviewType !== 'DEGRADED_ATTEMPT');
-  for (const review of historyReviews) {
+  // Prefer a formal review for a date, but keep a degraded attempt visible
+  // when no formal review was successfully persisted for that date.
+  for (const review of (Array.isArray(reviews) ? reviews : [])) {
     const date = asText(review?.date);
     if (!date) continue;
     const current = latestByDate.get(date);
     const reviewTime = Date.parse(review?.createdAt || '') || 0;
     const currentTime = Date.parse(current?.createdAt || '') || 0;
-    if (!current || reviewTime >= currentTime) latestByDate.set(date, review);
+    const isFormal = review?.reviewType !== 'DEGRADED_ATTEMPT';
+    const currentIsFormal = current?.reviewType !== 'DEGRADED_ATTEMPT';
+    if (!current
+      || (isFormal && !currentIsFormal)
+      || (isFormal === currentIsFormal && reviewTime >= currentTime)) {
+      latestByDate.set(date, review);
+    }
   }
   return [...latestByDate.values()].sort((left, right) => {
     const rightTime = Date.parse(right?.createdAt || '') || 0;
@@ -146,6 +150,30 @@ export const buildMarketReviewDigest = (review) => {
   if (!review || typeof review !== 'object') return null;
   if (review.decisionSummary && typeof review.decisionSummary === 'object') {
     return compactExistingDecisionSummary(review.decisionSummary);
+  }
+
+  if (review.reviewType === 'DEGRADED_ATTEMPT') {
+    const context = review.assessmentContext && typeof review.assessmentContext === 'object'
+      ? review.assessmentContext
+      : {};
+    return {
+      summaryVersion: 1,
+      date: asText(review.date),
+      ...(review.createdAt ? { createdAt: asText(review.createdAt) } : {}),
+      reviewType: 'DEGRADED_ATTEMPT',
+      requestedReviewType: asText(review.requestedReviewType),
+      evidenceStatus: 'DEGRADED',
+      previousPermission: NO_PREVIOUS_PERMISSION,
+      permissionChanged: false,
+      changeReason: compactSummaryText(review.changeReason),
+      dataAsOf: compactSummaryText(context.dataAsOf, 80),
+      evidence: compactSummaryText(context.evidence),
+      counterEvidence: compactSummaryText(context.counterEvidence),
+      dataGaps: compactSummaryText(context.dataGaps),
+      recommendedPace: compactSummaryText(context.recommendedPace),
+      changeTriggers: compactSummaryText(context.changeTriggers),
+      evidenceSources: [],
+    };
   }
 
   const assessment = review.marketAssessment || review.audit?.marketAssessment;

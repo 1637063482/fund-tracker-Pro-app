@@ -227,7 +227,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "manage_plan_todo",
-      description: "增删改交易计划。日期必须绝对格式(如5/28)，禁用相对时间词。更新/删除需传入待办ID。",
+      description: "增删改具体基金的交易计划。日期必须绝对格式(如5/28)，禁用相对时间词；指数只能作为市场复核/备忘录中的观察条件，不得创建指数交易计划。更新/删除需传入待办ID。",
       parameters: {
         type: "object",
         properties: {
@@ -437,16 +437,17 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "store_scoring_snapshot",
-      description: "保存市场复核快照到云端。必须标明盘中预警或收盘正式复核、与上次正式许可的比较、7/20交易日情景、数据时间、反证、缺口与操作触发条件；系统会生成精简决策摘要供历史注入，完整审计信息仅供追溯；不使用F1-F4总分。",
+      description: "生成市场复核快照待持久化记录。必须标明盘中预警或收盘正式复核、与上次正式许可的比较、7/20交易日情景、数据时间、反证、缺口与操作触发条件；系统会自动保存并生成精简决策摘要供历史注入，完整审计信息仅供追溯；不使用F1-F4总分。",
       parameters: {
         type: "object",
         properties: {
           date: { type: "string", description: "市场复核日期 ISO，如 2026-08-02" },
           reviewType: { type: "string", enum: ["INTRADAY_ALERT", "CLOSE_OFFICIAL"], description: "盘中预警不得提高上次正式许可；仅收盘正式复核可提高风险预算" },
+          evidenceMode: { type: "string", enum: ["READY_BACKED", "DATA_GAP"], description: "READY_BACKED=所有关键依赖可用；DATA_GAP=保留真实盲区并保存为降级复核尝试，不得伪称正式许可" },
           previousPermission: { type: "string", enum: ["NONE", "BLOCK", "DEFENSIVE", "NEUTRAL", "OPPORTUNISTIC", "TREND_ALLOWED"], description: "最近一次收盘正式许可；首条记录传 NONE" },
           permissionChanged: { type: "boolean", description: "本次许可是否不同于最近一次收盘正式许可" },
           changeReason: { type: "string", description: "许可变化或维持的关键事实；不得填写空泛情绪" },
-          evidenceRefs: { type: "array", minItems: 1, items: { type: "string" }, description: "支撑本次正式市场复核的 READY 读取类工具 call.id 列表" },
+          evidenceRefs: { type: "array", minItems: 1, items: { type: "string" }, description: "本轮实际依赖的读取类工具 call.id 列表；若存在数据边界，保留真实状态并在快照中记录 DATA_GAP，不得伪造 READY" },
           marketAssessment: {
             type: "object",
             description: "市场风险许可快照。保存可追溯证据与操作边界，不使用F1-F4总分。",

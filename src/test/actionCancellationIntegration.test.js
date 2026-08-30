@@ -110,6 +110,7 @@ describe('action cancellation', () => {
         requestedReviewType: 'CLOSE_OFFICIAL',
         previousPermission: null,
         permissionChanged: false,
+        evidenceMode: 'DATA_GAP',
         evidenceStatus: 'DEGRADED',
       }),
     );
