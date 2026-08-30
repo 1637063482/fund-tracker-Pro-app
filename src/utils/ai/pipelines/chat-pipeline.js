@@ -390,29 +390,24 @@ const isSafeDataGapAction = action => {
     && action.targetAmount == null;
 };
 
-const NON_EXECUTION_PRECISION_TOOLS = new Set([
-  'get_financial_news',
-  'search_fund_products',
-  'google_macro_search',
-  'tavily_news_search',
-  'exa_research',
-  'get_fund_history_data',
-  'get_fund_comparison',
-  'get_market_historical_intraday',
-  'get_index_valuation',
-  'get_cross_asset_data',
-  'get_bond_market_data',
-  'get_macro_data',
-  'get_market_opportunities',
-  'get_recent_scores',
-  'get_archive_market_history',
-  'get_market_microstructure',
+const EXECUTION_GRADE_LEDGER_TOOLS = new Set([
+  'get_realtime_fund_data',
+  'get_batch_fund_data',
+  'get_fund_transaction_history',
 ]);
 
-const isPrecisionTradeEvidenceReady = record => {
-  if (!record || record.status !== 'READY' || NON_EXECUTION_PRECISION_TOOLS.has(record.toolName)) return false;
+const isDeclaredEvidenceReady = record => {
+  if (!record || record.status !== 'READY') return false;
   const evidence = Array.isArray(record.evidence) ? record.evidence : [];
   if (evidence.length === 0 || evidence.some(item => item?.status !== 'READY')) return false;
+  return true;
+};
+
+const isExecutionGradeLedgerEvidenceReady = record => {
+  if (!EXECUTION_GRADE_LEDGER_TOOLS.has(record?.toolName) || !isDeclaredEvidenceReady(record)) {
+    return false;
+  }
+  const evidence = Array.isArray(record.evidence) ? record.evidence : [];
   const qualityFlags = new Set(evidence.flatMap(item => (
     Array.isArray(item?.qualityFlags) ? item.qualityFlags : []
   )));
@@ -573,7 +568,9 @@ const resolvePendingActions = (actions, terminationReason, evidenceRecords) => a
 
   const requiresDeclaredEvidence = ['ledger', 'score_record'].includes(action?.toolType);
   const ledgerEvidenceIsReady = action?.toolType !== 'ledger'
-    || (refsAreReadEvidence && evidence.every(isPrecisionTradeEvidenceReady));
+    || (refsAreReadEvidence
+      && evidence.every(isDeclaredEvidenceReady)
+      && evidence.some(isExecutionGradeLedgerEvidenceReady));
   if (action?.toolType === 'ledger' && terminationReason === 'NORMAL_COMPLETION'
     && refsAreKnown && ledgerEvidenceIsReady) {
     return [{

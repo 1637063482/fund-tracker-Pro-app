@@ -143,6 +143,43 @@ const simplePipelineContext = (toolRegistry, overrides = {}) => ({
   ...overrides,
 });
 
+const runLedgerDependencyScenario = async ({ backgroundStatus = 'READY' } = {}) => {
+  const adapter = createSimplePipelineAdapter([
+    simpleToolResponse('reads-call', [
+      { id: 'nav-call', name: 'get_realtime_fund_data', args: {} },
+      { id: 'background-call', name: 'get_market_historical_intraday', args: {} },
+    ]),
+    simpleToolResponse('ledger-call', [{ id: 'ledger-call', name: 'update_ledger', args: {} }]),
+    simpleFinalResponse('保留待确认记账卡。'),
+  ]);
+  const registry = {
+    getDefinitions: () => [],
+    executeAll: vi.fn(async (calls, _ctx, channel) => calls.forEach(call => {
+      const isLedger = call.function.name === 'update_ledger';
+      const isBackground = call.id === 'background-call';
+      channel.record(
+        call.id,
+        isLedger ? '记账动作已校验' : (isBackground ? '市场背景' : '最新净值'),
+        isLedger ? [{
+          toolType: 'ledger', fundCode: '000001', amount: 100,
+          actionType: 'buy', evidenceMode: 'READY_BACKED',
+          evidenceRefs: ['nav-call', 'background-call'], requiresConfirmation: true,
+        }] : [],
+        call.function.name,
+        {
+          evidence: [fixtureEvidence({
+            status: isBackground ? backgroundStatus : 'READY',
+            reason: isBackground && backgroundStatus !== 'READY' ? 'BACKGROUND_UNAVAILABLE' : null,
+            qualityFlags: isLedger ? ['PENDING_USER_CONFIRMATION'] : [],
+          })],
+        },
+      );
+    })),
+  };
+
+  return runChatPipeline(adapter, simplePipelineContext(registry));
+};
+
 describe('Unit E: OpenAI-compatible and Gemini tool-call continuation', () => {
   it('keeps DeepSeek reasoning separate and replays the assistant call with full evidence', async () => {
     const callId = 'deepseek-call-1';
@@ -276,10 +313,28 @@ describe('Unit E: all-tool result channel and evidence semantics', () => {
     expect(result.evidenceStatus).toBe('MIXED');
   });
 
+  it('keeps a ledger card when NAV and additional READY market context are declared', async () => {
+    const result = await runLedgerDependencyScenario();
+
+    expect(result.pendingActions).toEqual([expect.objectContaining({
+      toolType: 'ledger',
+      evidenceRefs: ['nav-call', 'background-call'],
+      evidenceStatus: 'READY',
+      requiresConfirmation: true,
+    })]);
+  });
+
+  it('fails closed when a declared market context dependency is DEGRADED', async () => {
+    const result = await runLedgerDependencyScenario({ backgroundStatus: 'DEGRADED' });
+
+    expect(result.pendingActions).toEqual([]);
+  });
+
   it.each([
     ['get_market_historical_intraday', fixtureEvidence()],
+    ['get_fund_risk_metrics', fixtureEvidence()],
     ['generate_trend_chart', fixtureEvidence({ qualityFlags: ['PRESENTATION_ONLY', 'NOT_FACT_EVIDENCE'] })],
-    ['execute_javascript', fixtureEvidence({ qualityFlags: ['LLM_CALCULATION_ONLY', 'NOT_MARKET_EVIDENCE'] })],
+    ['execute_javascript', fixtureEvidence({ qualityFlags: ['LLM_CALCULATION_ONLY'] })],
   ])('does not bind %s as precision-trade evidence when it is only context/presentation', (toolName, evidence) => {
     const result = bindAnswerContractEvidence({
       content: '不可据此执行交易。',
@@ -301,6 +356,7 @@ describe('Unit E: all-tool result channel and evidence semantics', () => {
   });
 
   it.each([
+    ['get_fund_risk_metrics', []],
     ['generate_trend_chart', ['PRESENTATION_ONLY', 'NOT_FACT_EVIDENCE']],
     ['execute_javascript', ['LLM_CALCULATION_ONLY', 'NOT_MARKET_EVIDENCE']],
   ])('does not create a ledger card from READY %s evidence alone', async (toolName, qualityFlags) => {
@@ -334,6 +390,50 @@ describe('Unit E: all-tool result channel and evidence semantics', () => {
     expect(result.text).toContain('不自动记账');
     expect(result.pendingActions).toEqual([]);
   });
+
+  it('allows READY execute_javascript evidence for an ordinary derived fact', () => {
+    const result = bindAnswerContractEvidence({
+      content: '目标差额为 200 元。',
+      claims: [{
+        id: 'calculation-fact', text: '目标差额为 200 元。', kind: 'FACT', evidenceRefs: [{
+          callId: 'calculation-call', status: 'READY',
+        }],
+      }],
+      proposedActions: [],
+    }, new Map([[
+      'calculation-call', {
+        callIdentity: 'calculation-call', toolName: 'execute_javascript', status: 'READY',
+        evidence: [fixtureEvidence({ qualityFlags: ['LLM_CALCULATION_ONLY', 'NOT_MARKET_EVIDENCE'] })],
+      },
+    ]]));
+
+    expect(result.claims[0]).toMatchObject({
+      supportStatus: 'SUPPORTED',
+      evidenceRefs: [expect.objectContaining({ status: 'READY' })],
+    });
+  });
+
+  it.each(['MARKET_PERMISSION', 'PRECISION_TRADE'])('does not use execute_javascript evidence for %s', requiredFor => {
+      const result = bindAnswerContractEvidence({
+        content: '不可据此执行。',
+        claims: [{
+          id: 'execution-claim', text: '可据此执行', kind: 'FACT', evidenceRefs: [{
+            callId: 'calculation-call', requiredFor: [requiredFor], status: 'READY',
+          }],
+        }],
+        proposedActions: [],
+      }, new Map([[
+        'calculation-call', {
+          callIdentity: 'calculation-call', toolName: 'execute_javascript', status: 'READY',
+          evidence: [fixtureEvidence({ qualityFlags: ['LLM_CALCULATION_ONLY', 'NOT_MARKET_EVIDENCE'] })],
+        },
+      ]]));
+
+      expect(result.claims[0]).toMatchObject({
+        supportStatus: 'UNSUPPORTED',
+        evidenceRefs: [expect.objectContaining({ status: 'DEGRADED', reason: 'NOT_MARKET_EVIDENCE' })],
+      });
+    });
 
   it('keeps an independent market-opportunity record when another call is budget-blocked', async () => {
     const adapter = createSimplePipelineAdapter([

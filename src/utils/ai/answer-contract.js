@@ -213,6 +213,7 @@ const CONTEXT_ONLY_PRECISION_TOOLS = new Set([
   'exa_research',
   'get_fund_history_data',
   'get_fund_comparison',
+  'get_fund_risk_metrics',
   'get_market_historical_intraday',
   'get_index_valuation',
   'get_cross_asset_data',
@@ -222,6 +223,8 @@ const CONTEXT_ONLY_PRECISION_TOOLS = new Set([
   'get_recent_scores',
   'get_archive_market_history',
   'get_market_microstructure',
+  'generate_trend_chart',
+  'execute_javascript',
 ]);
 
 const getExecutionEvidenceBoundary = (record, evidence, ref, claimKind = '') => {
@@ -231,7 +234,7 @@ const getExecutionEvidenceBoundary = (record, evidence, ref, claimKind = '') => 
   )));
   const isFactClaim = String(claimKind || '').toUpperCase() === 'FACT';
   if (isFactClaim && qualityFlags.has('NOT_FACT_EVIDENCE')) return 'NOT_FACT_EVIDENCE';
-  if ((isFactClaim || requiredFor.includes('MARKET_PERMISSION') || requiredFor.includes('PRECISION_TRADE'))
+  if ((requiredFor.includes('MARKET_PERMISSION') || requiredFor.includes('PRECISION_TRADE'))
     && qualityFlags.has('NOT_MARKET_EVIDENCE')) return 'NOT_MARKET_EVIDENCE';
   if (requiredFor.includes('PRECISION_TRADE')
     && CONTEXT_ONLY_PRECISION_TOOLS.has(record?.toolName)) {

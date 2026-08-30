@@ -214,14 +214,14 @@ Unit D 通过受控 fixture 检查每工具的 `status/reason/source/observedAt/
 
 ## 9. Unit E：跨 Provider/Pipeline/UI 合同自动审计
 
-Unit E 以当前起始 HEAD `6378fd8` 为基线，使用 fake adapter、受控 `EvidenceEnvelope`、`ToolResultChannel`、Pipeline 和 Firestore spy fixture；新增两份 Unit E fixture 测试，共 16 项通过。未调用真实 Provider、真实行情/搜索源、生产 Firestore 或浏览器。
+Unit E 以当前起始 HEAD `6378fd8` 为基线，使用 fake adapter、受控 `EvidenceEnvelope`、`ToolResultChannel`、Pipeline 和 Firestore spy fixture；两份 Unit E fixture 测试在本次证据边界修正后共 23 项通过。未调用真实 Provider、真实行情/搜索源、生产 Firestore 或浏览器。
 
 | 分类 | 自动化结论 | 证据与最小修复 | 外部/后续边界 |
 |---|---|---|---|
 | Provider/续轮 | PASS | OpenAI-compatible（含 DeepSeek `reasoning_content`）与 Gemini `functionCall/functionResponse` 续轮通过；`call.id`、assistant tool-call、tool result evidence、正文与 reasoning 分离保留；有 `tool_calls` 时继续下一轮 | 真实 Provider schema、thinking 行为、配额与网络未验证 |
-| Answer-contract/Markdown | CONTRACT_GAP（已修复） | 结构化 answer-contract 的 content 转为可读 Markdown，不泄漏 raw JSON/claims/evidenceRefs；不可解析响应保留正文；Gemini thought 进入折叠 reasoning；标题、列表、表格通过实际 React 结构检查，ActionCard 不嵌入正文表格 | 浏览器字体/布局和真实 Provider malformed response 未验证 |
-| 证据语义 | CONTRACT_GAP（已修复） | `requiredFor/entityRefs/fieldRefs` 缺省安全；`DEGRADED` 只影响关联 claim；新闻/搜索摘要、宏观、估值、历史 K、`NOT_FACT_EVIDENCE`、`NOT_MARKET_EVIDENCE` 不可作为 precision-trade/市场事实硬证据；原生缺证据保留 handler 的真实原因 | 真实源时效、完整性和源级错误未验证 |
-| pendingActions/存储 | PIPELINE_LOSS/CONTRACT_GAP（已修复） | READY/DATA_GAP 的 TODO/MEMO 保留人工确认卡；ledger 仅接受 READY execution-grade evidence；完整 score 复核保留字段链并进入 dispatcher/store，降级复核保存为 `DEGRADED_ATTEMPT`；`market_opportunity_record` receipt/dispatcher 路径不丢；确认/拒绝不等于已交易 | 真实 Firestore 权限、线上写入和浏览器 ActionCard 未验证 |
+| Answer-contract/Markdown | CONTRACT_GAP（已修复） | 结构化 answer-contract 的 content 转为可读 Markdown，不泄漏 raw JSON/claims/evidenceRefs；不可解析响应保留正文；Gemini thought 进入折叠 reasoning；`NOT_MARKET_EVIDENCE` 只阻止 `MARKET_PERMISSION/PRECISION_TRADE`，普通 JS 派生 FACT 仍可绑定，`NOT_FACT_EVIDENCE` 仍阻止图表支撑事实；标题、列表、表格通过实际 React 结构检查，ActionCard 不嵌入正文表格 | 浏览器字体/布局和真实 Provider malformed response 未验证 |
+| 证据语义 | CONTRACT_GAP（已修复） | `requiredFor/entityRefs/fieldRefs` 缺省安全；`DEGRADED` 只影响关联 claim；风险指标、新闻/搜索摘要、宏观、估值、历史 K、图表、JS 均不是 precision-trade 的 execution-grade 证据；`NOT_FACT_EVIDENCE`、`NOT_MARKET_EVIDENCE` 保留各自边界；原生缺证据保留 handler 的真实原因 | 真实源时效、完整性和源级错误未验证 |
+| pendingActions/存储 | PIPELINE_LOSS/CONTRACT_GAP（已修复） | READY/DATA_GAP 的 TODO/MEMO 保留人工确认卡；ledger 要求所有声明读取依赖整体 READY，且至少一个 `get_realtime_fund_data`/`get_batch_fund_data`/`get_fund_transaction_history` execution-grade READY；额外 READY 背景不否决，真实 DEGRADED/MISSING 仍 fail-closed；完整 score 复核保留字段链并进入 dispatcher/store，降级复核保存为 `DEGRADED_ATTEMPT`；`market_opportunity_record` receipt/dispatcher 路径不丢；确认/拒绝不等于已交易 | 真实 Firestore 权限、线上写入和浏览器 ActionCard 未验证 |
 | 27 工具 channel | PASS | 参数化 `defineTools` 全 27 项 round-trip fixture，`toolName/callId/output/evidence/pendingActions` 在 OpenAI/Gemini 结果通道保留 | 未做 27 次真实外部调用 |
 | History/Radar | PASS（受控） | 历史首条 user 与 role 顺序保留；现有受控 runtime acceptance 覆盖 Radar `FETCH_NOW`、`DEGRADED`、失败状态进入初始 LLM 请求 | 登录态、真实 Radar source/provider 仍 `UNVERIFIED` |
 
@@ -229,7 +229,7 @@ Unit E 以当前起始 HEAD `6378fd8` 为基线，使用 fake adapter、受控 `
 
 ```text
 rtk vitest run src/test/llmToolEvidenceUnitE.test.js src/test/llmToolEvidenceUnitE.actions.test.js --no-file-parallelism --maxWorkers=1
-PASS (16) FAIL (0)
+PASS (23) FAIL (0)
 
 相关 Provider/Pipeline/答案合同/Markdown/Action/history/market-review 回归合计
 PASS (199) FAIL (0)
