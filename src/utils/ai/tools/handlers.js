@@ -15,6 +15,7 @@ import { calculateBenchmarkRiskMetrics, calculatePearsonCorrelation } from '../m
 import { buildAlignedReturnSeries, priceLevelsToReturns } from '../metrics/series';
 import { calculateBollingerWindow, calculateMACD } from '../metrics/technical';
 import { createStructuredEvidence } from '../evidence/tool-result';
+import { isTradingDayKey } from '../../holidayCalendar';
 import { readArchiveMarketHistory } from '../../../services/dataArchive';
 import {
   CHINABOND_PUBLIC_CURVE_URL,
@@ -210,6 +211,48 @@ const buildCrossAssetQuoteStaleAfter = (observedAt, fetchedAt, tradingCalendar) 
   )).toISOString();
 };
 
+const buildMarketKlineStaleAfter = (observedAt, fetchedAt, period) => {
+  const ttlMs = period === 'day'
+    ? 36 * 60 * 60 * 1000
+    : (period === 'week' ? 8 * 24 * 60 * 60 * 1000 : 32 * 24 * 60 * 60 * 1000);
+  const defaultStaleAfter = addMilliseconds(observedAt, ttlMs);
+  if (!defaultStaleAfter || !['day', 'week'].includes(period)) return defaultStaleAfter;
+
+  const observed = new Date(observedAt);
+  const fetched = new Date(fetchedAt);
+  if (Number.isNaN(observed.getTime()) || Number.isNaN(fetched.getTime())) return defaultStaleAfter;
+
+  const observedShanghai = new Date(observed.getTime() + 8 * 60 * 60 * 1000);
+  const defaultStaleTime = new Date(defaultStaleAfter).getTime();
+  if (!Number.isFinite(defaultStaleTime)) {
+    return defaultStaleAfter;
+  }
+
+  const nextSessionCursor = new Date(Date.UTC(
+    observedShanghai.getUTCFullYear(),
+    observedShanghai.getUTCMonth(),
+    observedShanghai.getUTCDate(),
+    12,
+  ));
+  let nextSessionKey = null;
+  for (let offset = 1; offset <= 366; offset += 1) {
+    nextSessionCursor.setUTCDate(nextSessionCursor.getUTCDate() + 1);
+    const candidate = `${nextSessionCursor.getUTCFullYear()}-${String(nextSessionCursor.getUTCMonth() + 1).padStart(2, '0')}-${String(nextSessionCursor.getUTCDate()).padStart(2, '0')}`;
+    if (isTradingDayKey(candidate)) {
+      nextSessionKey = candidate;
+      break;
+    }
+  }
+  if (!nextSessionKey) return defaultStaleAfter;
+
+  const nextSessionOpen = new Date(`${nextSessionKey}T09:45:00+08:00`);
+  const nextSessionOpenTime = nextSessionOpen.getTime();
+  if (!Number.isFinite(nextSessionOpenTime) || nextSessionOpenTime <= defaultStaleTime || fetched.getTime() >= nextSessionOpenTime) {
+    return defaultStaleAfter;
+  }
+  return nextSessionOpen.toISOString();
+};
+
 const parseObservationDate = value => {
   if (!value) return null;
   const parsed = new Date(value);
@@ -310,11 +353,14 @@ const createActionAcknowledgementEvidence = (actionType, data) => createStructur
 // ============================================================================
 const handleGetRealtimeFundData = async (ctx) => {
   const fetchedAt = evidenceNow();
-  const targetUrl = `https://danjuanfunds.com/djapi/fund/${ctx.args.fundCode}`;
+  const requestedFundCode = String(ctx.args.fundCode || '').trim();
+  const targetUrl = `https://danjuanfunds.com/djapi/fund/${requestedFundCode}`;
   try {
     const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });
     if (actualData?.data) {
       const fd = actualData.data;
+      const returnedFundCode = String(fd.fd_code || '').trim();
+      const identityMismatch = Boolean(returnedFundCode && returnedFundCode !== requestedFundCode);
       const der = fd.fund_derived || {};
       // 基金元数据（零额外 HTTP 成本，API 已返回）
       const typeDesc = fd.type_desc || '';
@@ -347,14 +393,16 @@ const handleGetRealtimeFundData = async (ctx) => {
       const navDate = parseConfirmedNavDate(der.end_date) ? der.end_date : null;
       const timing = buildConfirmedNavTiming(navDate, fetchedAt);
 
-      const output = `【基金名称】${fd.fd_name} (${fd.fd_code})
+      const output = `【基金名称】${fd.fd_name} (${returnedFundCode || requestedFundCode})${identityMismatch ? `（请求代码 ${requestedFundCode} 不匹配）` : ''}
 ${metaStr ? '【基金概况】' + metaStr + '\n' : ''}【最新确认净值】${nav == null ? 'MISSING' : nav} (确认日: ${navDate || 'MISSING'}；不是盘中实时估值)
 【NAV证据时点】navDate=${navDate || 'MISSING'} | observedAt=${timing.observedAt || 'MISSING'} | effectiveAvailableAt=${timing.effectiveAvailableAt || 'MISSING'} | staleAfter=${timing.staleAfter || 'MISSING'}
 【近1月】${formatConfirmedPercent(der.nav_grl1m)} | 【近3月】${formatConfirmedPercent(der.nav_grl3m)} | 【近6月】${formatConfirmedPercent(der.nav_grl6m)}
 【近1年】${formatConfirmedPercent(der.nav_grl1y)} (同类排名: ${der.srank_l1y || '未知'}) | 【近3年】${formatConfirmedPercent(der.nav_grl3y)} (同类排名: ${der.srank_l3y || '未知'})
 【成立以来】${formatConfirmedPercent(der.nav_grbase)}`;
-      const missingFields = [!fd.fd_code && 'fundCode', nav == null && 'unitNav', !navDate && 'navDate', !timing.observedAt && 'navObservedAt'].filter(Boolean);
-      const status = missingFields.length > 0 || invalidRateFields ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
+      const missingFields = [!returnedFundCode && 'fundCode', nav == null && 'unitNav', !navDate && 'navDate', !timing.observedAt && 'navObservedAt'].filter(Boolean);
+      const status = identityMismatch
+        ? 'MISSING'
+        : (missingFields.length > 0 || invalidRateFields ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY'));
       return {
         output, pendingActions: [], evidence: [createStructuredEvidence({
           status,
@@ -362,15 +410,27 @@ ${metaStr ? '【基金概况】' + metaStr + '\n' : ''}【最新确认净值】$
           provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: timing.observedAt,
           effectiveAvailableAt: timing.effectiveAvailableAt, staleAfter: timing.staleAfter,
           rawOrDerived: 'RAW',
-          reason: invalidRateFields ? 'INVALID_FUND_RATE_FIELDS' : (missingFields.length > 0 ? 'PARTIAL_FUND_SNAPSHOT_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null)),
+          reason: identityMismatch
+            ? 'FUND_CODE_MISMATCH'
+            : (invalidRateFields ? 'INVALID_FUND_RATE_FIELDS' : (missingFields.length > 0 ? 'PARTIAL_FUND_SNAPSHOT_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null))),
           data: {
-            fundCode: fd.fd_code || ctx.args.fundCode, fundName: fd.fd_name || null,
+            fundCode: returnedFundCode || requestedFundCode, requestedFundCode,
+            fundName: fd.fd_name || null,
             unitNav: nav, navDate, type: typeDesc || null, riskLevel: riskLevel || null,
             fundSize: fundSize || null, manager: manager || null, subscribeFee: effectiveFee || null,
           },
           evidenceType: timing.observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'NAV_CNY_PER_SHARE', grain: 'fund_confirmed_daily_nav',
+          entityRefs: [...new Set([requestedFundCode, returnedFundCode].filter(Boolean))],
+          fieldRefs: [
+            ...(returnedFundCode ? ['fundCode'] : []),
+            ...(nav != null ? ['unitNav'] : []),
+            ...(navDate ? ['navDate'] : []),
+            ...(timing.observedAt ? ['navObservedAt'] : []),
+          ],
+          requiredFor: ['PRECISION_TRADE'],
           qualityFlags: [
             ...missingFields.map(missingFieldFlag),
+            ...(identityMismatch ? ['FUND_CODE_MISMATCH'] : []),
             ...(invalidRateFields ? ['INVALID_FUND_RATE_FIELDS'] : []),
             ...(timing.isStale ? ['CONFIRMED_NAV_STALE'] : []),
             'NOT_INTRADAY_ESTIMATE',
@@ -403,8 +463,8 @@ const normalizeEastmoneyFundProfile = (payload, code) => {
   const info = payload?.Datas || payload?.data?.Datas || payload?.data?.baseInfo?.[0] || payload?.baseInfo?.[0];
   if (!info || typeof info !== 'object') return null;
   const sourceCode = String(info.FCODE || info.fundCode || info.CODE || '').trim();
-  if (sourceCode && sourceCode !== code) return null;
-  const fundCode = sourceCode || code;
+  if (!sourceCode || sourceCode !== code) return null;
+  const fundCode = sourceCode;
   const unitNav = info.DWJZ ?? info.unitNav ?? null;
   const navDate = info.FSRQ ?? info.navDate ?? null;
   const parsedNav = parseFiniteOrNull(unitNav);
@@ -428,8 +488,11 @@ const normalizeEastmoneyFundProfile = (payload, code) => {
   };
 };
 
-const hasCompleteFundSnapshot = actualData => {
+const hasCompleteFundSnapshot = (actualData, expectedFundCode = '') => {
   const derived = actualData?.data?.fund_derived;
+  const returnedFundCode = String(actualData?.data?.fd_code || '').trim();
+  const expectedCode = String(expectedFundCode || '').trim();
+  if (!returnedFundCode || !expectedCode || returnedFundCode !== expectedCode) return false;
   const nav = parseFiniteOrNull(derived?.unit_nav);
   return nav != null && nav > 0
     && parseConfirmedNavDate(derived?.end_date) != null;
@@ -444,7 +507,7 @@ const fetchBatchFundProfile = async (ctx, code) => {
   const danjuanUrl = `https://danjuanfunds.com/djapi/fund/${fundCode}`;
   try {
     const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, danjuanUrl, { signal: ctx.signal });
-    if (hasCompleteFundSnapshot(actualData)) return { code: fundCode, actualData, success: true, source: 'Danjuan fund profile', sourceUrl: danjuanUrl };
+    if (hasCompleteFundSnapshot(actualData, fundCode)) return { code: fundCode, actualData, success: true, source: 'Danjuan fund profile', sourceUrl: danjuanUrl };
   } catch (error) {
     throwIfCancelled(ctx, error);
   }
@@ -555,7 +618,7 @@ const handleGetFundHistoryData = async (ctx) => {
   const targetUrl = `https://api.fund.eastmoney.com/f10/lsjz?fundCode=${ctx.args.fundCode}&pageIndex=1&pageSize=30`;
   try {
     const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });
-    if (actualData?.Data?.LSJZList) {
+    if (Array.isArray(actualData?.Data?.LSJZList)) {
       const list = [...actualData.Data.LSJZList].reverse();
       const normalized = normalizeHistoricalNavRows(list);
       const fullDates = normalized.rows.map(item => item.date);
@@ -563,8 +626,9 @@ const handleGetFundHistoryData = async (ctx) => {
       const navs = normalized.rows.map(item => item.valid ? item.value : null);
       const latestNavDate = normalized.validRows.at(-1)?.date || null;
       const timing = buildConfirmedNavTiming(latestNavDate, fetchedAt);
+      const noValidRows = normalized.validRows.length === 0;
       const hasInvalidFields = !latestNavDate || !timing.observedAt || normalized.invalidCount > 0;
-      const status = hasInvalidFields ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY');
+      const status = noValidRows ? 'MISSING' : (hasInvalidFields ? 'DEGRADED' : (timing.isStale ? 'STALE' : 'READY'));
       return {
         output: `【近30个交易日的确认净值序列】\n来源：东方财富基金净值接口；抓取时间：${fetchedAt}；最新确认日：${latestNavDate || '未知'}${timing.isStale ? '；数据已过期' : ''}\n日期序列: [${dates.join(',')}]\n净值序列: [${navs.join(',')}]\n注：为已确认日净值，不是盘中实时估值。`,
         pendingActions: [],
@@ -574,12 +638,16 @@ const handleGetFundHistoryData = async (ctx) => {
           provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: timing.observedAt,
           effectiveAvailableAt: timing.effectiveAvailableAt, staleAfter: timing.staleAfter,
           rawOrDerived: 'RAW',
-          reason: hasInvalidFields ? 'INVALID_NAV_HISTORY_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null),
+          reason: noValidRows ? 'MISSING_NAV_HISTORY' : (hasInvalidFields ? 'INVALID_NAV_HISTORY_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null)),
           data: { fundCode: ctx.args.fundCode, dates: fullDates, navs: navs.map(value => Number.isFinite(value) ? value : null) },
           evidenceType: timing.observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
           unit: 'NAV_CNY_PER_SHARE', grain: 'fund_confirmed_daily_nav_series',
+          entityRefs: [String(ctx.args.fundCode || '').trim()].filter(Boolean),
+          fieldRefs: ['fundCode', 'dates', 'navs', ...(timing.observedAt ? ['observedAt'] : [])],
+          requiredFor: ['PRECISION_TRADE'],
           qualityFlags: [
-            ...(hasInvalidFields ? ['INVALID_NAV_HISTORY_FIELDS'] : []),
+            ...(noValidRows ? ['MISSING_NAV_HISTORY'] : []),
+            ...(!noValidRows && hasInvalidFields ? ['INVALID_NAV_HISTORY_FIELDS'] : []),
             ...(timing.isStale ? ['CONFIRMED_NAV_STALE'] : []),
             'NOT_INTRADAY_ESTIMATE',
           ],
@@ -610,6 +678,8 @@ const handleGetFundComparison = async (ctx) => {
         const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });
         if (!actualData?.data) return null;
         const d = actualData.data;
+        const returnedFundCode = String(d.fd_code || '').trim();
+        if (!returnedFundCode || returnedFundCode !== String(code || '').trim()) return null;
         const der = d.fund_derived || {};
         const rates = d.fund_rates || {};
         const shareStr = d.totshare == null ? '' : String(d.totshare);
@@ -739,6 +809,7 @@ const handleGetFundComparison = async (ctx) => {
         provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: timing.observedAt,
         effectiveAvailableAt: timing.effectiveAvailableAt, staleAfter: timing.staleAfter, rawOrDerived: 'RAW',
         data: fund, evidenceType: timing.observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC', unit: 'mixed_fund_profile_units', grain: 'fund_snapshot',
+        entityRefs: [fund.code], fieldRefs: ['fundCode', 'nav', 'navDate', 'returns'], requiredFor: [],
         reason: fund.invalidRateFields ? 'INVALID_FUND_RATE_FIELDS' : (missingProfileFields.length > 0 ? 'PARTIAL_FUND_PROFILE_FIELDS' : (timing.isStale ? 'CONFIRMED_NAV_STALE' : null)),
         qualityFlags: ['MIXED_UNITS_DECLARED', ...missingProfileFields.map(field => `MISSING_${field}`), ...(fund.invalidRateFields ? ['INVALID_FUND_RATE_FIELDS'] : []), ...(timing.isStale ? ['CONFIRMED_NAV_STALE'] : [])],
       });
@@ -767,6 +838,7 @@ const handleGetFundComparison = async (ctx) => {
             : (validCorrelations.length > 0 ? null : 'INSUFFICIENT_ALIGNED_RETURN_SAMPLES'))),
       data: correlationRecords, evidenceType: 'NUMERIC', unit: 'pearson_coefficient', grain: 'daily_return_pair',
       methodVersion: 'pearson-aligned-returns.v1', inputRefs: validFunds.map(fund => `${historyUrl}:${fund.code}`),
+      entityRefs: validFunds.map(fund => fund.code), fieldRefs: ['leftCode', 'rightCode', 'value', 'sampleSize', 'asOf'], requiredFor: [],
       qualityFlags: [
         ...(validCorrelations.length > 0 ? [] : ['INSUFFICIENT_SAMPLES']),
         ...(hasInvalidHistoryFields ? ['INVALID_NAV_HISTORY_FIELDS'] : []),
@@ -1094,9 +1166,7 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
       }
       const closes = calculationBars.map(bar => bar.close);
       const observedAt = [...calculationBars].reverse().map(bar => bar.observedAt).find(Boolean) || null;
-      const staleAfter = observedAt
-        ? addMilliseconds(observedAt, period === 'day' ? 36 * 60 * 60 * 1000 : (period === 'week' ? 8 * 24 * 60 * 60 * 1000 : 32 * 24 * 60 * 60 * 1000))
-        : null;
+      const staleAfter = observedAt ? buildMarketKlineStaleAfter(observedAt, fetchedAt, period) : null;
       const unadjustedEtf = isEtf && adjustment !== 'QFQ';
       const isStale = Boolean(staleAfter && fetchedAt >= staleAfter);
       const marketStatus = sourceQualityFlags.length > 0 || unadjustedEtf
@@ -1188,12 +1258,25 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
         }),
       ];
     } else {
+      evidence = [createStructuredEvidence({
+        status: 'MISSING', source: 'Tencent K-line', sourceKind: 'EXTERNAL',
+        sourceUrl: targetUrl, provenance: 'EXTERNAL_API_RESPONSE',
+        fetchedAt, rawOrDerived: 'RAW', reason: 'MISSING_KLINE_SERIES', data: null,
+        evidenceType: 'NUMERIC', unit: 'price_and_volume_native_units', grain: period,
+        entityRefs, fieldRefs: ['date', 'open', 'close', 'high', 'low', 'volume'],
+        requiredFor: ['MARKET_PERMISSION', 'PRECISION_TRADE'],
+        inputRefs: [`Tencent:${code}:${period}`], qualityFlags: ['MISSING_KLINE_SERIES'],
+      })];
       output += '暂无历史K线数据。\n';
     }
     return { output, pendingActions: [], evidence, recovery: klineFetch.recovery };
   } catch (error) {
     if (ctx.signal?.aborted || error?.name === 'AbortError') throw error;
-    return { output: 'K线数据库调用异常。', pendingActions: [] };
+    return createToolSourceError({
+      source: 'Tencent K-line',
+      reason: 'SOURCE_FETCH_ERROR',
+      output: 'K线数据源调用异常，无法取得可验证的历史K线。',
+    });
   }
 };
 
@@ -2394,7 +2477,8 @@ const handleGetFundRiskMetrics = async (ctx) => {
       status: 'MISSING', source: 'fund risk metric prerequisites', provenance: 'PROGRAM_PRECOMPUTED',
       fetchedAt: evidenceNow(), rawOrDerived: 'DERIVED', reason, data: { fundCode },
       evidenceType: 'NUMERIC', unit: 'mixed_risk_metric_units', grain: 'daily_aligned_returns',
-      methodVersion: 'benchmark-risk.v1', inputRefs: [`fund:${fundCode}`], qualityFlags: [reason],
+      methodVersion: 'benchmark-risk.v1', inputRefs: [`fund:${fundCode}`],
+      entityRefs: [fundCode].filter(Boolean), fieldRefs: ['fundCode'], requiredFor: [], qualityFlags: [reason],
     })],
   });
   const portfolioFund = (ctx.portfolioStats?.computedFundsWithMetrics || [])
@@ -2487,14 +2571,14 @@ Sharpe(日频,252年化,样本标准差): ${formatMetric(metrics.sharpe?.value)}
       provenance: 'EXTERNAL_API_RESPONSE', fetchedAt: riskFetchedAt, observedAt: metricsObservedAt,
       effectiveAvailableAt: riskEffectiveAvailableAt, staleAfter: riskStaleAfter, rawOrDerived: 'RAW', reason: riskReason,
       data: { fundCode, prices: fundPrices }, evidenceType: 'NUMERIC', unit: 'NAV_CNY_PER_SHARE',
-      grain: 'fund_daily_nav', qualityFlags: riskFreshnessFlags,
+      grain: 'fund_daily_nav', entityRefs: [fundCode], fieldRefs: ['fundCode', 'prices'], requiredFor: [], qualityFlags: riskFreshnessFlags,
     });
     const benchmarkEvidence = createStructuredEvidence({
       status: riskStatus, source: 'Tencent benchmark K-line', sourceKind: 'EXTERNAL', sourceUrl: benchmarkUrl,
       provenance: 'EXTERNAL_API_RESPONSE', fetchedAt: riskFetchedAt, observedAt: metricsObservedAt,
       effectiveAvailableAt: riskEffectiveAvailableAt, staleAfter: riskStaleAfter, rawOrDerived: 'RAW', reason: riskReason,
       data: { benchmark, prices: benchmarkPrices }, evidenceType: 'NUMERIC', unit: 'benchmark_index_or_adjusted_price',
-      grain: 'benchmark_daily_price', qualityFlags: [
+      grain: 'benchmark_daily_price', entityRefs: [benchmark.code], fieldRefs: ['benchmark', 'prices'], requiredFor: [], qualityFlags: [
         ...(benchmark.priceType === 'ETF_PRICE' ? ['QFQ_ADJUSTED'] : ['PRICE_INDEX_NOT_TOTAL_RETURN']),
         ...riskFreshnessFlags,
       ],
@@ -2512,6 +2596,10 @@ Sharpe(日频,252年化,样本标准差): ${formatMetric(metrics.sharpe?.value)}
       },
       evidenceType: 'NUMERIC', unit: 'mixed_risk_metric_units', grain: 'daily_aligned_returns',
       methodVersion: 'benchmark-risk.v1', inputRefs: [fundUrl, benchmarkUrl],
+      entityRefs: [fundCode, benchmark.code].filter(Boolean), fieldRefs: [
+        'fundCode', 'benchmark', 'sampleSize', 'asOf', 'beta', 'alphaAnnualized',
+        'downsideRiskAnnualized', 'trackingErrorAnnualized', 'sharpe', 'drawdown',
+      ], requiredFor: [],
       qualityFlags: riskFreshnessFlags,
     });
     return { output, pendingActions: [], evidence: [fundNavEvidence, benchmarkEvidence, riskEvidence] };
@@ -2684,6 +2772,17 @@ const handleGetArchiveMarketHistory = async (ctx) => {
       status: result.status,
     });
     const qualityFlags = result.excludedSummary.map(item => `ARCHIVE_EXCLUDED_${item.reasonCode}`);
+    const entityRefs = [...new Set([
+      String(request.domain || '').trim().toUpperCase(),
+      ...result.eligibleRecords.flatMap(record => [
+        record.domainId,
+        record.recordId,
+        record.data?.code,
+        ...(Array.isArray(record.data?.assets)
+          ? record.data.assets.map(asset => asset.marketCode || asset.code || asset.id)
+          : []),
+      ]),
+    ].map(value => String(value || '').trim()).filter(Boolean))];
     const evidence = createStructuredEvidence({
       status: result.status,
       source: 'Archive V2 read-only history',
@@ -2695,6 +2794,9 @@ const handleGetArchiveMarketHistory = async (ctx) => {
       data: result,
       evidenceType: 'TEXT',
       inputRefs: result.inputRefs,
+      entityRefs,
+      fieldRefs: ['eligibleRecords', 'excludedSummary', 'asOf', 'methodVersion'],
+      requiredFor: [],
       qualityFlags,
     });
     return {

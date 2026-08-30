@@ -47,15 +47,15 @@ Unit A 的 `STATIC_PASS` 只表示：定义名称、Handler 映射、注册中�
 
 ## 3. 27 项工具矩阵
 
-矩阵中的 `STATIC_PASS` 仅覆盖 Unit A 的静态契约。B-E 栏是后续实施单元的可执行测试项目，均标记为“未执行”，不能当作已验证结果。
+矩阵中的 `STATIC_PASS` 仅覆盖 Unit A 的静态契约。Unit B 已完成八个指定 Handler 的受控动态测试；其余 Unit B 工具及 Unit C-E 仍是后续实施单元，未执行项不能当作已验证结果。
 
 | # | 分类 | 工具 | Handler | LLM 可获得的能力/数据边界 | Unit A 静态状态 | Unit B：Handler/证据动态测试 | Unit C：源/存储动态测试 | Unit D：Provider/管道动态测试 | Unit E：浏览器/真实验收 |
 |---:|---|---|---|---|---|---|---|---|---|
-| 1 | 净值行情 | `get_realtime_fund_data` | `handleGetRealtimeFundData` | 单只公募基金最新确认日净值、同类排名、阶段表现；不是盘中估值 | STATIC_PASS | 未执行：正常值、缺字段、观测时点、证据状态 | 未执行：天天/新浪/蛋卷响应与代理解析 | 未执行：三类 Provider 工具调用续轮 | 未执行：登录后查询持仓基金并核对展示 |
-| 2 | 净值行情 | `get_batch_fund_data` | `handleGetBatchFundData` | 批量最多 15 只基金的确认日净值与阶段表现 | STATIC_PASS | 未执行：1/15/超限、部分失败、逐实体证据 | 未执行：批量去重、源切换、返回时点 | 未执行：批量 function call 与结果关联 | 未执行：多基金查询与页面展示 |
-| 3 | 净值行情 | `get_fund_comparison` | `handleGetFundComparison` | 2-5 只基金资料、收益、费率；相关性需足够同日样本 | STATIC_PASS | 未执行：样本不足不误报风险派生指标 | 未执行：历史净值日期对齐与源失败 | 未执行：结构化结果续轮 | 未执行：对比结果可读性 |
-| 4 | 净值行情 | `get_fund_history_data` | `handleGetFundHistoryData` | 近 30 个交易日确认日净值序列与最新确认日 | STATIC_PASS | 未执行：序列顺序、空序列、时效证据 | 未执行：历史接口/GBK/代理 | 未执行：图表前后工具链 | 未执行：对话中趋势分析 |
-| 5 | 净值行情 | `get_market_historical_intraday` | `handleGetMarketHistoricalIntraday` | 指数/ETF 日周月 OHLCV、MA、ATR、RSI、暖机后的 MACD/布林；POC/VA 明确不可由日线还原 | STATIC_PASS | 未执行：窗口不足、POC/VA 边界、READY/DEGRADED | 未执行：腾讯/新浪/雪球及代理、交易日时效 | 未执行：多周期调用与证据引用 | 未执行：大盘复核真实数据链路 |
+| 1 | 净值行情 | `get_realtime_fund_data` | `handleGetRealtimeFundData` | 单只公募基金最新确认日净值、同类排名、阶段表现；不是盘中估值 | STATIC_PASS | PASS：2 项 fixture，READY/错代码 MISSING、时点/单位/实体 | 未执行：天天/新浪/蛋卷响应与代理解析 | 未执行：三类 Provider 工具调用续轮 | 未执行：登录后查询持仓基金并核对展示 |
+| 2 | 净值行情 | `get_batch_fund_data` | `handleGetBatchFundData` | 批量最多 15 只基金的确认日净值与阶段表现 | STATIC_PASS | PASS：3 项 fixture，逐基金身份与 STALE | 未执行：批量去重、源切换、返回时点 | 未执行：批量 function call 与结果关联 | 未执行：多基金查询与页面展示 |
+| 3 | 净值行情 | `get_fund_comparison` | `handleGetFundComparison` | 2-5 只基金资料、收益、费率；相关性需足够同日样本 | STATIC_PASS | PASS：2 项 fixture，日期对齐相关性与错代码 | 未执行：历史净值日期对齐与源失败 | 未执行：结构化结果续轮 | 未执行：对比结果可读性 |
+| 4 | 净值行情 | `get_fund_history_data` | `handleGetFundHistoryData` | 近 30 个交易日确认日净值序列与最新确认日 | STATIC_PASS | PASS：2 项 fixture，有效序列 READY、空序列 MISSING | 未执行：历史接口/GBK/代理 | 未执行：图表前后工具链 | 未执行：对话中趋势分析 |
+| 5 | 净值行情 | `get_market_historical_intraday` | `handleGetMarketHistoricalIntraday` | 指数/ETF 日周月 OHLCV、MA、ATR、RSI、暖机后的 MACD/布林；POC/VA 明确不可由日线还原 | STATIC_PASS | PASS：3 项 fixture，OHLCV/技术分层、全源 ERROR、节假日时效 | 未执行：腾讯/新浪/雪球及代理、交易日时效 | 未执行：多周期调用与证据引用 | 未执行：大盘复核真实数据链路 |
 | 6 | 资讯搜索 | `get_financial_news` | `handleGetFinancialNews` | 新浪快讯及已配置搜索源的新闻；保留 URL/时间/来源等级，不查数字数据 | STATIC_PASS | 未执行：新闻上下文与可引用时间字段 | 未执行：新浪/Tavily/Exa/Serper 聚合去重 | 未执行：搜索结果 function call 续轮 | 未执行：联网复核与来源显示 |
 | 7 | 资讯搜索 | `search_fund_products` | `handleSearchFundProducts` | 按策略检索最多 5 个待核验基金候选；不能直接推荐/记账 | STATIC_PASS | 未执行：密钥缺失、候选字段、后续核验要求 | 未执行：搜索源与 URL 解析 | 未执行：检索→基金数据核验串联 | 未执行：候选卡片与人工确认 |
 | 8 | 资讯搜索 | `google_macro_search` | `handleSearchTools` | Serper 宏观/政策/事件定性搜索；禁查数字数据 | STATIC_PASS | 未执行：参数与上下文证据状态 | 未执行：Serper 真实响应（需配置） | 未执行：OpenAI-compatible/Gemini 搜索调用 | 未执行：联网开关开启后的页面流程 |
@@ -69,15 +69,15 @@ Unit A 的 `STATIC_PASS` 只表示：定义名称、Handler 映射、注册中�
 | 16 | 可视化与计算 | `generate_trend_chart` | `handleGenerateTrendChart` | 根据已提供数据生成金融图表，不负责补造数据 | STATIC_PASS | 未执行：数据长度、双轴、标记与边界 | 未执行：无外部源；核对 UI 图表渲染 | 未执行：图表调用与正文并存 | 未执行：真实对话图表可读性 |
 | 17 | 可视化与计算 | `execute_javascript` | `handleExecuteJavascript` | Worker 沙箱中的探索性计算；结果标注为 LLM 计算，不重建禁用指标 | STATIC_PASS | 未执行：正常结果、异常、禁用指标边界 | 未执行：Worker 执行环境 | 未执行：计算结果续轮与证据标记 | 未执行：真实计算请求与页面展示 |
 | 18 | 交易流水 | `get_fund_transaction_history` | `handleGetFundTransactionHistory` | 读取单只基金完整买入/卖出/分红流水 | STATIC_PASS | 未执行：空流水、排序、字段证据 | 未执行：Firestore 用户范围读取 | 未执行：查询结果引用 | 未执行：组合复核中读取流水 |
-| 19 | 宏观与估值 | `get_index_valuation` | `handleGetIndexValuation` | 指数 PE/PB/ROE/股息率及历史分位；含蛋卷评估标签 | STATIC_PASS | 未执行：缺观察时点、负 PE→PB、逐实体状态 | 未执行：蛋卷响应字段映射与时效 | 未执行：多指数调用与引用 | 未执行：复核中估值可读性 |
+| 19 | 宏观与估值 | `get_index_valuation` | `handleGetIndexValuation` | 指数 PE/PB/ROE/股息率及历史分位；含蛋卷评估标签 | STATIC_PASS | PASS：2 项 fixture，行情/估值分证据、缺估值时点 DEGRADED | 未执行：蛋卷响应字段映射与时效 | 未执行：多指数调用与引用 | 未执行：复核中估值可读性 |
 | 20 | 宏观与估值 | `get_cross_asset_data` | `handleGetCrossAssetData` | 汇率、铜、油、黄金、期货等跨资产环境数据 | STATIC_PASS | 未执行：previous close、STALE、source observedAt | 未执行：腾讯/新浪期货源与交易时段 | 未执行：辅助工具结果不阻塞主结论 | 未执行：周末/盘中真实时效展示 |
 | 21 | 宏观与估值 | `get_bond_market_data` | `handleGetBondMarketData` | 中债同日同期限 AAA-国债信用利差，单位 bp；不可用时 DATA_GAP | STATIC_PASS | 未执行：缺行、前日、方向、单位证据 | 未执行：CCDC 页面/代理可用性 | 未执行：错误结果不崩溃续轮 | 未执行：真实债市数据与缺口呈现 |
 | 22 | 宏观与估值 | `get_macro_data` | `handleGetMacroData` | 读取 M2/社融/LPR 预计算快照及 CPI/PMI 补充；缺失不能搜索数字替代 | STATIC_PASS | 未执行：发布时间、预计算快照、DATA_GAP | 未执行：宏观数据源与字段映射 | 未执行：宏观结果注入 | 未执行：复核中宏观信息展示 |
-| 23 | 风险指标 | `get_fund_risk_metrics` | `handleGetFundRiskMetrics` | 显式兼容基准上的 Beta/Alpha/下行风险/跟踪误差/Sharpe/回撤 | STATIC_PASS | 未执行：基准合同、样本不足、缺失时点 | 未执行：基金与 CN 指数/ETF 日期对齐 | 未执行：风险工具调用与正文引用 | 未执行：单基金深度分析 |
+| 23 | 风险指标 | `get_fund_risk_metrics` | `handleGetFundRiskMetrics` | 显式兼容基准上的 Beta/Alpha/下行风险/跟踪误差/Sharpe/回撤 | STATIC_PASS | PASS：1 项 fixture，按日期对齐、20 样本、基准元数据 | 未执行：基金与 CN 指数/ETF 日期对齐 | 未执行：风险工具调用与正文引用 | 未执行：单基金深度分析 |
 | 24 | 打分存储 | `get_recent_scores` | `handleGetRecentScores` | 读取最近市场复核摘要、情景、许可、缺口与反证 | STATIC_PASS | 未执行：排序、正式/降级记录区分 | 未执行：Firestore 历史读范围 | 未执行：复核前历史注入 | 未执行：市场复核历史查看 |
 | 25 | 打分存储 | `store_scoring_snapshot` | `handleStoreScoringSnapshot` | 生成市场复核持久化候选，要求数据时点、反证、缺口和触发条件 | STATIC_PASS | 未执行：READY/DATA_GAP、INTRADAY/CLOSE 合同 | 未执行：Firestore 正式/降级记录写入 | 未执行：工具调用后自动落地与错误回传 | 未执行：历史新增记录真实验收 |
 | 26 | 深度微观结构 | `get_market_microstructure` | `handleGetMarketMicrostructure` | GC001/GC007 回购代理、期指基差；不得等同银行间 DR 或单独改变许可 | STATIC_PASS | 未执行：盘中/非盘中、数据源缺口 | 未执行：交易所行情源/代理 | 未执行：按需调用不阻塞主复核 | 未执行：真实大盘雷达按需探测 |
-| 27 | Archive V2 历史查询 | `get_archive_market_history` | `handleGetArchiveMarketHistory` | 读取活动正式版本；排除降级/作废/旧记录；主力资金仅作带盲区上下文 | STATIC_PASS | 未执行：asOf、域、排除摘要、单位边界 | 未执行：Firestore 版本/记录/用户范围 | 未执行：历史证据进入复核 | 未执行：归档中心与对话数据一致性 |
+| 27 | Archive V2 历史查询 | `get_archive_market_history` | `handleGetArchiveMarketHistory` | 读取活动正式版本；排除降级/作废/旧记录；主力资金仅作带盲区上下文 | STATIC_PASS | PASS：2 项 fixture，asOf/正式收盘完整与排除摘要 | 未执行：Firestore 版本/记录/用户范围 | 未执行：历史证据进入复核 | 未执行：归档中心与对话数据一致性 |
 
 ## 4. Unit A 回归测试
 
@@ -116,10 +116,40 @@ PASS (32) FAIL (0)
 - 工具调用循环是否让 DeepSeek/Gemini/OpenAI 完整接收结果并继续分析。
 - Firestore 写入、待办/备忘录卡片、市场复核历史和浏览器真实展示。
 
-## 6. 后续 Unit 的验收门
+## 6. Unit B：八个读取 Handler 与证据动态审计
 
-- **Unit B：Handler 与证据动态测试**：逐个调用 27 个 Handler 的受控 fixture，记录正常值、字段缺失、时效、单位、实体绑定和每个 `evidence.status/reason`；不调用真实外部服务。
-- **Unit C：数据源与持久化动态测试**：使用录制响应/代理 fixture 以及 Firestore emulator 或受控 store，验证原始响应到结构化证据、版本写入和读取的字段不丢失；失败时保留真实错误原因。
+### 6.1 范围与方法
+
+Unit B 在执行基线 `f825444` 上完成，范围严格限定为以下八个读取工具：
+
+`get_realtime_fund_data`、`get_batch_fund_data`、`get_fund_history_data`、`get_fund_comparison`、`get_market_historical_intraday`、`get_index_valuation`、`get_fund_risk_metrics`、`get_archive_market_history`。
+
+新增 `src/test/llmToolEvidenceUnitB.test.js`，使用受控响应和存储 fixture，直接调用 `HANDLER_MAP`，断言真实返回的 `evidence.status/reason`、实体/字段绑定、时间点、单位和方法边界。共 17 项测试通过；其中“周五日 K 遇下一个法定节假日”的测试先在旧实现下红灯，再在使用 `holidayCalendar.isTradingDayKey` 的最小修复后转绿。
+
+本 Unit 未调用真实 Provider、生产 Firestore 或 LLM 余额。未执行无密钥公共源采样（`PUBLIC_SAMPLE_NOT_RUN`）：当前没有安全配置的代理/录制源可供一次性采样；因此下面的自动化通过不代表外部源当前可用。
+
+### 6.2 八个工具结果
+
+| 工具 | 自动化证据 | 已确认边界 | 外部/后续边界 |
+|---|---|---|---|
+| `get_realtime_fund_data` | PASS：确认日净值 READY；返回代码不一致为 MISSING | NAV 明确是确认日净值，不冒充盘中估值；绑定基金实体、字段和精确交易用途 | 蛋卷接口及代理未做真实采样；源返回缺字段仍会降级 |
+| `get_batch_fund_data` | PASS：逐基金身份不一致不纳入有效结果；旧净值为 STALE | 蛋卷失败后才使用东方财富结构；批量结果按基金实体分别产证据 | 两个外部源/代理未做真实采样；源不返回身份时不能证明代码归属 |
+| `get_fund_history_data` | PASS：有效日期/净值序列 READY；空或全无效序列为 MISSING | 序列按日期规范化，空历史不会被当作可绘图或可交易证据 | 东方财富历史接口、代理和编码链路未做真实采样 |
+| `get_fund_comparison` | PASS：两只有效基金及日期对齐相关性产证据；错代码不会成为有效实体 | 相关性要求至少 20 个同日收益样本；未满足时不产生伪精确值 | 蛋卷/历史源未做真实采样；外部源字段异常仍需 Unit C |
+| `get_market_historical_intraday` | PASS：原始 OHLCV READY、技术窗口单独降级/禁用、全源失败为 ERROR；节假日延后时效边界 | POC/VA 保持 DISABLED；周五收盘后的 staleAfter 按项目节假日日历寻找下一个交易日 09:45，不硬编码周一 | 腾讯/代理未做真实采样；日线不能恢复真实价位成交量分布，指标窗口不足仍是合法边界 |
+| `get_index_valuation` | PASS：行情与估值分别产证据；数值存在但估值观测时点缺失为 DEGRADED | 负 PE 不冒充有效 PE；估值的观测时点、现价时点和字段分别保留 | 蛋卷估值/腾讯行情未做真实采样；节假日行情时效仍需源级验证 |
+| `get_fund_risk_metrics` | PASS：基金/基准先按日期对齐后计算，元数据与最新观测日绑定 | 基准合同、至少 20 个样本、价格类型和 `asOf` 必须满足；缺失/非法序列不会 READY | 东方财富/腾讯源未做真实采样；生产基准元数据与真实日期覆盖留待 Unit C/E |
+| `get_archive_market_history` | PASS：`asOf` 之前的正式、收盘后、完整记录可 READY；不完整候选保留 DEGRADED | 归档读取为只读；正式版本、时间截面、排除摘要和记录实体均进入证据 | 未访问生产 Firestore；真实版本发布/权限/集合范围留待 Unit C/E |
+
+### 6.3 Unit B 结论
+
+- 已排除八个 Handler 中受测场景的几类代码误判：错基金代码被当成正确实体、空历史被当作有效序列、估值缺少观测时点却 READY、风险序列按数组位置对齐、归档不完整记录被静默当作正式数据，以及周五收盘在法定节假日后过早过期。
+- `DEGRADED`/`MISSING`/`STALE`/`ERROR` 仍可能在真实运行中出现，但在本 Unit 已明确其对应的字段、样本、时间或外部源边界；这不是把缺口抹掉，也不是用自动化 fixture 证明生产源可用。
+- Unit B 只完成上述八个工具。其余 19 个工具仍未执行动态审计，不能由本 Unit 结论替代。
+
+## 7. 后续 Unit 的验收门
+
+- **Unit C：数据源与持久化动态测试**：使用录制响应/代理 fixture 以及 Firestore emulator 或受控 store，验证原始响应到结构化证据、版本写入和读取的字段不丢失；失败时保留真实错误原因。Unit B 的八个工具应优先进入源级回归，其余 19 个工具仍待后续覆盖。
 - **Unit D：Provider 与 Pipeline 动态测试**：对每个工具构造 OpenAI-compatible、DeepSeek 和 Gemini 的 function-call 续轮，验证工具结果、证据引用、正文、ActionCard 和市场复核落地链路；不得用测试通过替代真实 Provider 结论。
 - **Unit E：浏览器与真实环境验收**：登录 localhost，按工具分组执行真实行情/搜索/归档/复核操作，核对控制台、正文、证据面板、卡片和 Firestore 历史；涉及真实 Provider 时控制调用次数并记录外部边界。
 
