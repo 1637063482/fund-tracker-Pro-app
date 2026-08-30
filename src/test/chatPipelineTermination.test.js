@@ -1146,20 +1146,46 @@ describe('chat pipeline termination', () => {
     expect(result.text).toContain(providerText);
   });
 
-  it('rejects a market decision write tool at runtime with a dedicated fail-closed reason', async () => {
-    const adapter = createAdapter([toolResponse('write-todo'), finalResponse('保留完整条件式分析。')]);
+  it('keeps a reviewable TODO proposal with full Provider capability', async () => {
+    const adapter = createAdapter([
+      toolResponse('market-read'),
+      toolResponse('write-todo'),
+      finalResponse('保留完整条件式分析，待办仅为待确认候选。'),
+    ]);
     adapter.extractToolCalls = data => data?.kind === 'tool'
-      ? [{ id: data.id, name: 'manage_plan_todo', args: { manageType: 'add' } }]
+      ? [{
+        id: data.id,
+        name: data.id === 'write-todo' ? 'manage_plan_todo' : 'get_macro_data',
+        args: data.id === 'write-todo' ? { manageType: 'add' } : {},
+      }]
       : [];
-    const ctx = { ...createCtx(2), requestMode: 'MARKET_DECISION_ANALYSIS' };
-    ctx.toolRegistry.executeAll = vi.fn();
+    const ctx = { ...createCtx(3), requestMode: 'FULL_REVIEW' };
+    ctx.toolRegistry.executeAll = vi.fn(async (calls, _ctx, channel) => {
+      const call = calls[0];
+      const isTodo = call.function.name === 'manage_plan_todo';
+      channel.record(call.id, isTodo ? 'todo proposal accepted' : 'macro ready', isTodo ? [{
+        toolType: 'todo',
+        manageType: 'add',
+        tradeDirection: 'observe',
+        evidenceMode: 'READY_BACKED',
+        evidenceRefs: ['market-read'],
+      }] : [], call.function.name, {
+        evidence: [createStructuredEvidence({
+          status: 'READY', source: isTodo ? 'action acknowledgement' : 'fixture macro', provenance: 'TEST',
+          fetchedAt: '2026-08-25T07:00:00.000Z', rawOrDerived: 'RAW', reason: null,
+          data: { value: 1 }, evidenceType: 'TEXT', qualityFlags: [],
+        })],
+      });
+    });
 
     const result = await runChatPipeline(adapter, ctx);
 
-    expect(ctx.toolRegistry.executeAll).not.toHaveBeenCalled();
-    expect(result.terminationReason).toBe('EVIDENCE_INCOMPLETE');
-    expect(result.text).toContain('保留完整条件式分析');
-    expect(result.text).toContain('MARKET_DECISION_WRITE_TOOL_NOT_ALLOWED');
+    expect(ctx.toolRegistry.executeAll).toHaveBeenCalledTimes(2);
+    expect(result.terminationReason).toBe('NORMAL_COMPLETION');
+    expect(result.text).toContain('待办仅为待确认候选');
+    expect(result.pendingActions).toEqual([
+      expect.objectContaining({ toolType: 'todo', requiresConfirmation: true }),
+    ]);
   });
 
   it('does not apply the removed light-market allowlist to provider requests', async () => {
@@ -1192,7 +1218,7 @@ describe('chat pipeline termination', () => {
     ]);
   });
 
-  it('only exposes read tools to the market decision analysis provider', async () => {
+  it('never filters Provider tools by a legacy request mode', async () => {
     const adapter = createAdapter([finalResponse('完整的市场决策分析。')]);
     adapter.buildRequest = vi.fn(requestCtx => ({
       body: { messages: [], tools: requestCtx.toolRegistry.getDefinitions() },
@@ -1234,10 +1260,15 @@ describe('chat pipeline termination', () => {
       'get_batch_fund_data',
       'get_fund_history_data',
       'get_market_opportunities',
+      'update_ledger',
+      'manage_plan_todo',
+      'update_decision_memo',
+      'store_scoring_snapshot',
+      'upsert_market_opportunities',
     ]);
   });
 
-  it('does not persist telemetry or pending write actions in market decision analysis', async () => {
+  it('preserves telemetry and reviewable proposals without a reduced-capability route', async () => {
     const adapter = createAdapter([toolResponse('call-read'), finalResponse('只读条件式分析。')]);
     adapter.extractToolCalls = data => data?.kind === 'tool'
       ? [{ id: data.id, name: 'get_macro_data', args: {} }]
@@ -1266,8 +1297,39 @@ describe('chat pipeline termination', () => {
 
     const result = await runChatPipeline(adapter, ctx);
 
+    expect(result.pendingActions).toEqual([
+      expect.objectContaining({ toolType: 'todo', requiresConfirmation: true }),
+    ]);
+    expect(telemetryWriter).toHaveBeenCalledTimes(1);
+  });
+
+  it('suppresses proposal cards only when the user explicitly asks for no cards', async () => {
+    const adapter = createAdapter([toolResponse('call-read'), finalResponse('只读条件式分析。')]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: 'get_macro_data', args: {} }]
+      : [];
+    const ctx = {
+      ...createCtx(2),
+      requestMode: 'MARKET_DECISION_ANALYSIS',
+      suppressProposalCards: true,
+    };
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      channel.record(calls[0].id, 'macro read', [{
+        toolType: 'memo',
+        evidenceMode: 'READY_BACKED',
+        evidenceRefs: ['call-read'],
+      }], calls[0].function.name, {
+        evidence: [createStructuredEvidence({
+          status: 'READY', source: 'fixture macro', provenance: 'TEST',
+          fetchedAt: '2026-08-25T07:00:00.000Z', rawOrDerived: 'RAW',
+          reason: null, data: { value: 1 }, evidenceType: 'TEXT', qualityFlags: [],
+        })],
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
     expect(result.pendingActions).toEqual([]);
-    expect(telemetryWriter).not.toHaveBeenCalled();
   });
 
   it('preserves provider trade amounts and permission conclusions when evidence is incomplete', async () => {

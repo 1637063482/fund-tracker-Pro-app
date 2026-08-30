@@ -13,11 +13,7 @@ import {
 import {
   assessMarketDecisionCompleteness,
   buildMarketDecisionCompletionPrompt,
-  MARKET_DECISION_ALLOWED_TOOL_NAMES,
   MARKET_DECISION_ANALYSIS,
-  MARKET_DECISION_TOOL_NOT_ALLOWED,
-  MARKET_DECISION_WRITE_TOOL_NAMES,
-  MARKET_DECISION_WRITE_TOOL_NOT_ALLOWED,
   buildMarketReviewSnapshotCompletionPrompt,
 } from '../market-decision-mode';
 
@@ -92,11 +88,11 @@ const getTelemetryDurationMs = record => {
   return Number.isFinite(summed) ? summed : 0;
 };
 
-const buildToolTelemetryEvent = (toolCall, record, ctx) => {
+const buildToolTelemetryEvent = (toolCall, record) => {
   const evidence = Array.isArray(record?.evidence) ? record.evidence[0] : null;
   const recovery = record?.recovery || {};
   return {
-    route: ctx.requestMode === MARKET_DECISION_ANALYSIS ? 'market_decision_analysis' : 'full_review',
+    route: 'full_review',
     toolName: record?.toolName || toolCall?.name || 'unknown_tool',
     domain: OPTIONAL_CONTEXT_TOOL_NAMES.has(record?.toolName || toolCall?.name) ? 'optional' : 'core',
     finalStatus: record?.status || 'ERROR',
@@ -132,12 +128,11 @@ const buildCancelledToolRecord = (toolCall, completedAt) => ({
 
 const queueToolTelemetry = (toolCall, record, ctx) => {
   if (!record) return;
-  if (ctx.requestMode === MARKET_DECISION_ANALYSIS) return;
   const writer = ctx.telemetryWriter || emitEvidenceTelemetry;
   try {
     Promise.resolve(writer({
       firestoreContext: ctx.firestoreContext,
-      event: buildToolTelemetryEvent(toolCall, record, ctx),
+      event: buildToolTelemetryEvent(toolCall, record),
       signal: ctx.signal,
     })).catch(error => {
       debugLog(`[Evidence telemetry] skipped: ${String(error?.code || error?.name || 'WRITE_FAILED')}`);
@@ -159,20 +154,7 @@ const queueCancelledToolTelemetry = (toolCalls, channel, ctx) => {
   }
 };
 
-const createProviderRequestContext = ctx => {
-  const allowedToolNames = ctx.requestMode === MARKET_DECISION_ANALYSIS
-    ? MARKET_DECISION_ALLOWED_TOOL_NAMES
-    : null;
-  if (!allowedToolNames) return ctx;
-  const definitions = ctx.toolRegistry.getDefinitions()
-    .filter(tool => allowedToolNames.has(tool.function.name));
-  return {
-    ...ctx,
-    toolRegistry: {
-      getDefinitions: () => definitions,
-    },
-  };
-};
+const createProviderRequestContext = ctx => ctx;
 
 const ENTITY_REF_KEYS = new Set(['fundCode', 'code', 'instrument', 'entityRef', 'entityId', 'entityRefs']);
 
@@ -497,6 +479,7 @@ const resolvePendingActions = (actions, terminationReason, evidenceRecords) => a
         evidenceRefs,
         evidenceStatus: 'READY',
         evidenceTrace: collectReferencedEvidenceTrace(evidenceRefs, evidenceRecords),
+        requiresConfirmation: true,
       }];
     }
     if (refsAreReadEvidence && isSafeDataGapAction(action)) {
@@ -506,6 +489,7 @@ const resolvePendingActions = (actions, terminationReason, evidenceRecords) => a
         evidenceRefs,
         evidenceStatus,
         evidenceTrace: collectReferencedEvidenceTrace(evidenceRefs, evidenceRecords),
+        requiresConfirmation: true,
         ...(evidenceStatus === 'DEGRADED' ? {
           evidenceIssues: collectReferencedEvidenceIssues(evidenceRefs, evidenceRecords),
           requiresConfirmation: true,
@@ -646,22 +630,8 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     const roundToolCalls = dedicatedMarketReviewRound
       ? rawToolCalls.filter(toolCall => toolCall.name === 'store_scoring_snapshot')
       : rawToolCalls;
-    const modeAllowedToolNames = isMarketDecisionMode ? MARKET_DECISION_ALLOWED_TOOL_NAMES : null;
-    const modeBlocked = modeAllowedToolNames
-      ? roundToolCalls
-        .filter(toolCall => !modeAllowedToolNames.has(toolCall.name))
-        .map(toolCall => {
-          const isWriteTool = isMarketDecisionMode && MARKET_DECISION_WRITE_TOOL_NAMES.has(toolCall.name);
-          return {
-            ...toolCall,
-            reason: isWriteTool ? MARKET_DECISION_WRITE_TOOL_NOT_ALLOWED : MARKET_DECISION_TOOL_NOT_ALLOWED,
-            policyBlocked: true,
-          };
-        })
-      : [];
-    const modeAllowed = modeAllowedToolNames
-      ? roundToolCalls.filter(toolCall => modeAllowedToolNames.has(toolCall.name))
-      : roundToolCalls;
+    const modeBlocked = [];
+    const modeAllowed = roundToolCalls;
     const budgetResult = toolBudget.filter(modeAllowed);
     const blockedCalls = [...budgetResult.blocked, ...modeBlocked, ...dedicatedRoundBlocked];
     const toolCalls = budgetResult.allowed.map(tc => ({
@@ -983,13 +953,18 @@ export async function runChatPipeline(adapter, ctx, onStatus) {
     evidenceIssues: consolidatedEvidenceIssues,
   });
 
-  const safePendingActions = ctx.requestMode === MARKET_DECISION_ANALYSIS
-    ? []
-    : resolvePendingActions(
-      allPendingActions,
-      terminationReason,
-      evidenceRecords,
-    );
+  const resolvedPendingActions = resolvePendingActions(
+    allPendingActions,
+    terminationReason,
+    evidenceRecords,
+  );
+  const safePendingActions = resolvedPendingActions.filter(action => {
+    const isProposalCard = action?.toolType === 'todo' || action?.toolType === 'memo';
+    if (ctx.suppressProposalCards && isProposalCard) return false;
+    if (ctx.suppressMarketPersistence
+      && (action?.toolType === 'score_record' || action?.toolType === 'market_opportunity_record')) return false;
+    return true;
+  });
 
   if (finalReasoning) {
     console.groupCollapsed('%c🧠 [最终] 思考过程 ' + finalReasoning.length + ' chars', 'color: #a78bfa; font-weight: bold;');

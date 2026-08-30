@@ -9,8 +9,12 @@ import {
 } from './market-snapshot';
 import { getDataCache } from './precompute';
 import { getAdapter } from './adapters/index';
-import { isSubstantiveMarketRequest, resolveContextMode } from './context-router';
-import { MARKET_DECISION_ALLOWED_TOOL_NAMES, MARKET_DECISION_ANALYSIS } from './market-decision-mode';
+import {
+  isSubstantiveMarketRequest,
+  resolveContextMode,
+  shouldSuppressMarketPersistence,
+  shouldSuppressProposalCards,
+} from './context-router';
 import { ContextManager } from './context-manager';
 import { downsampleHistory } from './context/history';
 import { ToolRegistry } from './tools/registry';
@@ -19,7 +23,6 @@ import { runAnalysisPipeline } from './pipelines/analysis-pipeline';
 import { normalizeAIError } from './adapters/base';
 import {
   buildLatestStateWrapper,
-  buildMarketDecisionSystemPrompt,
   buildProviderSystemPrompt,
   fullDateTimeStr,
 } from './prompts/index';
@@ -441,14 +444,12 @@ export async function orchestratorChat(input) {
     useWebSearch,
   });
   const requestMode = resolveContextMode(newMessage);
-  const isMarketDecision = requestMode === MARKET_DECISION_ANALYSIS;
-  const requiresMarketReviewSnapshot = requestMode === 'FULL_REVIEW'
-    && isSubstantiveMarketRequest(newMessage);
-  const capabilityNotice = isMarketDecision
-    ? toolRegistry.getPromptCapabilityNotice(MARKET_DECISION_ALLOWED_TOOL_NAMES)
-    : toolRegistry.getPromptCapabilityNotice();
-  const marketDecisionPrompt = isMarketDecision ? `\n\n${buildMarketDecisionSystemPrompt()}` : '';
-  const systemPrompt = `${buildProviderSystemPrompt(provider.provider)}\n\n${capabilityNotice}${marketDecisionPrompt}`;
+  const suppressMarketPersistence = shouldSuppressMarketPersistence(newMessage);
+  const suppressProposalCards = shouldSuppressProposalCards(newMessage);
+  const requiresMarketReviewSnapshot = isSubstantiveMarketRequest(newMessage)
+    && !suppressMarketPersistence;
+  const capabilityNotice = toolRegistry.getPromptCapabilityNotice();
+  const systemPrompt = `${buildProviderSystemPrompt(provider.provider)}\n\n${capabilityNotice}`;
   const cache = getDataCache(portfolioStats, settings);
   const radarEnabled = marketData === 'FETCH_NOW';
   let marketStr = '';
@@ -493,8 +494,8 @@ export async function orchestratorChat(input) {
       ? evidenceMarketStatus
       : datasetMarketStatus;
     marketStr = quantitativeSnapshot.text || quantitativeSnapshot.marketText || '';
-    if (isMarketDecision) {
-      marketStr += '\nmarket_quant_snapshot_persistence: DISABLED | DECISION_ANALYSIS_NON_PERSISTENT';
+    if (suppressMarketPersistence) {
+      marketStr += '\nmarket_quant_snapshot_persistence: DISABLED | USER_REQUESTED_NON_PERSISTENT';
     } else {
       onStatus?.({ type: 'thinking', label: '大盘雷达：正在保存量化快照历史...' });
       const persistenceStage = await runNonCriticalRadarStage({
@@ -562,6 +563,8 @@ export async function orchestratorChat(input) {
     signal: input.signal,
     requestMode,
     requiresMarketReviewSnapshot,
+    suppressMarketPersistence,
+    suppressProposalCards,
   };
 
   const adapter = getAdapter(provider.provider);

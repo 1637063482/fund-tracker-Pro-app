@@ -1,38 +1,6 @@
-// 市场决策分析模式合同 — Provider 只读工具边界与运行时拒绝码
+// 市场分析完整性检查与市场复核快照补全提示
 
 export const MARKET_DECISION_ANALYSIS = 'MARKET_DECISION_ANALYSIS';
-
-export const MARKET_DECISION_ALLOWED_TOOL_NAMES = new Set([
-  'get_market_historical_intraday',
-  'get_index_valuation',
-  'get_recent_scores',
-  'get_archive_market_history',
-  'get_macro_data',
-  'get_cross_asset_data',
-  'get_bond_market_data',
-  'get_financial_news',
-  'google_macro_search',
-  'tavily_news_search',
-  'exa_research',
-  'get_market_microstructure',
-  'get_market_opportunities',
-  'get_realtime_fund_data',
-  'get_batch_fund_data',
-  'get_fund_history_data',
-  'get_fund_comparison',
-  'get_fund_transaction_history',
-]);
-
-export const MARKET_DECISION_WRITE_TOOL_NAMES = new Set([
-  'update_ledger',
-  'manage_plan_todo',
-  'update_decision_memo',
-  'store_scoring_snapshot',
-  'upsert_market_opportunities',
-]);
-
-export const MARKET_DECISION_WRITE_TOOL_NOT_ALLOWED = 'MARKET_DECISION_WRITE_TOOL_NOT_ALLOWED';
-export const MARKET_DECISION_TOOL_NOT_ALLOWED = 'MARKET_DECISION_TOOL_NOT_ALLOWED';
 
 const MARKET_DECISION_COMPLETION_SECTIONS = Object.freeze([
   { key: 'conclusion', label: '结论与当前姿态' },
@@ -127,7 +95,7 @@ export const buildMarketDecisionCompletionPrompt = missingSections => {
     '请补全现有市场决策分析，当前正文缺少以下区块：',
     sections,
     '保留已有事实、来源、时间和证据边界；无法确认的内容明确写 DATA_GAP，不得编造或把缺失证据写成确定结论。',
-    '只返回完整、可读的 Markdown 正文，不执行任何写动作；确有必要时只能继续调用现有只读工具。核心证据看板和未来 7 / 20 个交易日情景必须保留 Markdown 表格。',
+    '只返回完整、可读的 Markdown 正文，不执行自动持久化、记账或真实交易；确有必要时可继续调用读取工具，也可生成必须由用户确认的待办/备忘录候选卡片。核心证据看板和未来 7 / 20 个交易日情景必须保留 Markdown 表格。',
   ].join('\n');
 };
 

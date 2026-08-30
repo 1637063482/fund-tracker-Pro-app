@@ -7,6 +7,8 @@ import { downsampleHistory } from '../utils/ai/context/history';
 import {
   isMarketDecisionAnalysis,
   resolveContextMode,
+  shouldSuppressMarketPersistence,
+  shouldSuppressProposalCards,
 } from '../utils/ai/context-router';
 import { buildFullSystemPrompt } from '../utils/ai/prompts/system';
 import { buildLatestStateWrapper } from '../utils/ai/prompts/wrapper';
@@ -218,7 +220,7 @@ describe('context routing semantics', () => {
     expect(archiveStore.get).not.toHaveBeenCalled();
   });
 
-  it('routes a casual market outlook through non-persistent decision analysis', async () => {
+  it('routes an ordinary market outlook through full review', async () => {
     const fetchSpy = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -243,14 +245,61 @@ describe('context routing semantics', () => {
     expect(providerToolNames).toContain('get_market_historical_intraday');
     expect(providerToolNames).toContain('get_cross_asset_data');
     expect(providerToolNames).toContain('get_batch_fund_data');
-    expect(providerToolNames).not.toContain('store_scoring_snapshot');
-    expect(providerToolNames).not.toContain('manage_plan_todo');
-    expect(providerToolNames).not.toContain('update_decision_memo');
-    expect(providerToolNames).not.toContain('upsert_market_opportunities');
+    expect(providerToolNames).toContain('store_scoring_snapshot');
+    expect(providerToolNames).toContain('manage_plan_todo');
+    expect(providerToolNames).toContain('update_decision_memo');
+    expect(providerToolNames).toContain('upsert_market_opportunities');
     expect(promptText).not.toContain('LIGHT_MARKET_OUTLOOK');
+    expect(promptText).not.toContain('MARKET_DECISION_ANALYSIS');
     expect(promptText).toContain('SENSITIVE_TODO_MARKER');
     expect(promptText).toContain('SENSITIVE_MEMO_MARKER');
     expect(result?.terminationReason).not.toBe('EVIDENCE_INCOMPLETE');
+  });
+
+  it('routes ordinary weekly market analysis with radar and search through FULL_REVIEW', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ choices: [{ message: { content: 'ordinary market review' } }] }),
+    });
+    const runtimeDeps = {
+      fetchQuantitativeSnapshot: vi.fn().mockResolvedValue({
+        text: 'ORDINARY_MARKET_SNAPSHOT',
+        marketText: 'ORDINARY_MARKET_SNAPSHOT',
+        datasets: { market: { status: 'READY' } },
+        evidence: [{ status: 'READY', data: { dataset: 'marketAvailability' } }],
+      }),
+      persistQuantitativeSnapshot: vi.fn().mockResolvedValue(undefined),
+      fetchOvernightMarketEvidence: vi.fn().mockResolvedValue({ lines: [], evidence: [] }),
+    };
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const message = '评价分析一下这周的大盘行情，后续怎么看';
+    expect(resolveContextMode(message)).toBe('FULL_REVIEW');
+
+    await orchestratorChat({
+      settings: { aiProvider: 'openai', openaiApiKey: 'test-key', openaiModel: 'gpt-test' },
+      portfolioStats: { ...stats, computedFundsWithMetrics: [] },
+      chatHistory: [],
+      newMessage: message,
+      marketData: 'FETCH_NOW',
+      todos: [],
+      memos: [],
+      useWebSearch: true,
+      testRuntimeDeps: runtimeDeps,
+    });
+
+    const requestBody = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    const providerToolNames = requestBody.tools.map(tool => tool.function.name);
+    const promptText = JSON.stringify(requestBody.messages);
+
+    expect(providerToolNames).toEqual(expect.arrayContaining([
+      'store_scoring_snapshot',
+      'manage_plan_todo',
+      'update_decision_memo',
+      'upsert_market_opportunities',
+    ]));
+    expect(promptText).not.toContain('MARKET_DECISION_ANALYSIS');
   });
 
   it('strips reasoning and internal audit metadata from provider history', () => {
@@ -283,44 +332,45 @@ describe('context routing semantics', () => {
     '当前市场对我的组合影响如何',
     '近期行情下我的基金怎么办',
     '现在市场和我的持仓怎么操作',
-  ])('routes personalized market questions through non-persistent decision analysis: %s', (message) => {
-    expect(resolveContextMode(message)).toBe('MARKET_DECISION_ANALYSIS');
+  ])('routes personalized market questions through FULL_REVIEW: %s', (message) => {
+    expect(resolveContextMode(message)).toBe('FULL_REVIEW');
   });
 
   it.each([
     '只读评价分析一下最近的行情，后续如何操作',
     '请分析近期市场走势，接下来怎么应对，不保存',
     '研判当前大盘，给出后续策略，不要生成待办、备忘录或卡片',
-  ])('routes explicitly read-only market decision analysis to its dedicated mode: %s', (message) => {
-    expect(isMarketDecisionAnalysis(message)).toBe(true);
-    expect(resolveContextMode(message)).toBe('MARKET_DECISION_ANALYSIS');
+  ])('keeps full Provider capability even when the wording requests no persistence: %s', (message) => {
+    expect(isMarketDecisionAnalysis(message)).toBe(false);
+    expect(resolveContextMode(message)).toBe('FULL_REVIEW');
   });
 
-  it('routes a generic recent-market question through non-persistent decision analysis', () => {
-    expect(resolveContextMode('近期行情怎么看')).toBe('MARKET_DECISION_ANALYSIS');
-    expect(isMarketDecisionAnalysis('近期行情怎么看')).toBe(true);
+  it('routes a generic recent-market question through FULL_REVIEW', () => {
+    expect(resolveContextMode('近期行情怎么看')).toBe('FULL_REVIEW');
+    expect(isMarketDecisionAnalysis('近期行情怎么看')).toBe(false);
   });
 
   it.each([
     ['问候', '你好'],
     ['普通近期行情问题', '近期行情怎么看'],
     ['后续操作问题', '后续如何操作'],
-  ])('routes %s through full context without persistence unless it is an explicit write request', (_label, message) => {
-    expect(resolveContextMode(message)).toBe(
-      ['问候', '后续操作问题'].includes(_label) ? 'FULL_REVIEW' : 'MARKET_DECISION_ANALYSIS',
-    );
+  ])('routes %s through FULL_REVIEW unless read-only intent is explicit', (_label, message) => {
+    expect(resolveContextMode(message)).toBe('FULL_REVIEW');
   });
 
-  it('does not require explicit read-only wording before selecting market decision analysis', () => {
-    expect(resolveContextMode('分析近期市场行情，后续如何操作')).toBe('MARKET_DECISION_ANALYSIS');
-    expect(resolveContextMode('只读分析近期市场行情，后续如何操作，不保存，不生成待办、备忘录或卡片')).toBe('MARKET_DECISION_ANALYSIS');
+  it('never selects a reduced-capability route and keeps output policies separate', () => {
+    expect(resolveContextMode('分析近期市场行情，后续如何操作')).toBe('FULL_REVIEW');
+    expect(resolveContextMode('只读分析近期市场行情，后续如何操作，不保存，不生成待办、备忘录或卡片')).toBe('FULL_REVIEW');
+    expect(resolveContextMode('分析近期市场行情，不生成待办或卡片')).toBe('FULL_REVIEW');
+    expect(shouldSuppressMarketPersistence('只读分析近期市场行情，不保存')).toBe(true);
+    expect(shouldSuppressProposalCards('分析近期市场行情，不生成待办或卡片')).toBe(true);
   });
 
-  it('routes an ordinary market analysis question to non-persistent full-depth analysis', () => {
+  it('routes an ordinary market analysis question to FULL_REVIEW', () => {
     const message = '评价分析一下这周的大盘行情，后续怎么看';
 
-    expect(isMarketDecisionAnalysis(message)).toBe(true);
-    expect(resolveContextMode(message)).toBe('MARKET_DECISION_ANALYSIS');
+    expect(isMarketDecisionAnalysis(message)).toBe(false);
+    expect(resolveContextMode(message)).toBe('FULL_REVIEW');
   });
 
   it.each([
@@ -334,7 +384,7 @@ describe('context routing semantics', () => {
   });
 
   it('does not treat a negated trade phrase in a generic question as a write request', () => {
-    expect(resolveContextMode('近期行情怎么看？不建议买入，应该如何应对')).toBe('MARKET_DECISION_ANALYSIS');
+    expect(resolveContextMode('近期行情怎么看？不建议买入，应该如何应对')).toBe('FULL_REVIEW');
   });
 
   it('injects full personal context for decision analysis without formal snapshot persistence', async () => {
@@ -390,15 +440,56 @@ describe('context routing semantics', () => {
     expect(providerToolNames).toContain('get_bond_market_data');
     expect(providerToolNames).toContain('get_financial_news');
     expect(providerToolNames).toContain('get_batch_fund_data');
-    expect(providerToolNames).not.toContain('update_ledger');
-    expect(providerToolNames).not.toContain('manage_plan_todo');
-    expect(providerToolNames).not.toContain('update_decision_memo');
-    expect(providerToolNames).not.toContain('store_scoring_snapshot');
-    expect(providerToolNames).not.toContain('upsert_market_opportunities');
-    expect(promptText).toContain('MARKET_DECISION_ANALYSIS');
+    expect(providerToolNames).toContain('update_ledger');
+    expect(providerToolNames).toContain('manage_plan_todo');
+    expect(providerToolNames).toContain('update_decision_memo');
+    expect(providerToolNames).toContain('store_scoring_snapshot');
+    expect(providerToolNames).toContain('upsert_market_opportunities');
+    expect(promptText).not.toContain('MARKET_DECISION_ANALYSIS');
     expect(promptText).toContain('DECISION_F│000001');
     expect(promptText).toContain('DECISION_TODO_MARKER');
     expect(promptText).toContain('DECISION_MEMO_MARKER');
+    expect(runtimeDeps.persistQuantitativeSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('keeps reviewable TODO and memo proposals available when only persistence is declined', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ choices: [{ message: { content: '只读分析完成。' } }] }),
+    });
+    const runtimeDeps = {
+      fetchQuantitativeSnapshot: vi.fn().mockResolvedValue({
+        text: 'READ_ONLY_MARKET_SNAPSHOT',
+        marketText: 'READ_ONLY_MARKET_SNAPSHOT',
+        datasets: { market: { status: 'READY' } },
+        evidence: [{ status: 'READY', data: { dataset: 'marketAvailability' } }],
+      }),
+      persistQuantitativeSnapshot: vi.fn().mockResolvedValue(undefined),
+      fetchOvernightMarketEvidence: vi.fn().mockResolvedValue({ lines: [], evidence: [] }),
+    };
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await orchestratorChat({
+      settings: { aiProvider: 'openai', openaiApiKey: 'test-key', openaiModel: 'gpt-test' },
+      portfolioStats: { ...stats, computedFundsWithMetrics: [] },
+      chatHistory: [],
+      newMessage: '只读分析这周的大盘行情，不保存复核历史',
+      marketData: 'FETCH_NOW',
+      todos: [],
+      memos: [],
+      useWebSearch: true,
+      testRuntimeDeps: runtimeDeps,
+    });
+
+    const requestBody = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    const providerToolNames = requestBody.tools.map(tool => tool.function.name);
+
+    expect(providerToolNames).toContain('manage_plan_todo');
+    expect(providerToolNames).toContain('update_decision_memo');
+    expect(providerToolNames).toContain('update_ledger');
+    expect(providerToolNames).toContain('store_scoring_snapshot');
+    expect(providerToolNames).toContain('upsert_market_opportunities');
     expect(runtimeDeps.persistQuantitativeSnapshot).not.toHaveBeenCalled();
   });
 });

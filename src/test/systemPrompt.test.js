@@ -55,20 +55,22 @@ describe('market review system prompt', () => {
     expect(prompt).not.toContain('HISTORICAL_MODEL_INFERENCE');
   });
 
-  it('documents explicit read-only decision routing without a lightweight mode', () => {
+  it('documents full capability routing without a lightweight or read-only tool mode', () => {
     const prompt = buildFullSystemPrompt();
 
-    expect(prompt).toContain('[QUERY_ROUTING]');
-    expect(prompt).toContain('普通问候、一般市场问题');
-    expect(prompt).toContain('MARKET_DECISION_ANALYSIS');
-    expect(prompt).toContain('只允许读取类工具');
+    expect(prompt).toContain('[CAPABILITY_ROUTING]');
+    expect(prompt).toContain('完整上下文、完整数据和全部已注册工具');
+    expect(prompt).not.toContain('MARKET_DECISION_ANALYSIS');
+    expect(prompt).toContain('由用户人工确认或拒绝');
     expect(prompt).not.toContain('LIGHT_MARKET_OUTLOOK');
   });
 
-  it('defines a readable, read-only market decision analysis contract', () => {
+  it('keeps the legacy market decision prompt as a non-restrictive compatibility alias', () => {
     const prompt = buildMarketDecisionSystemPrompt();
 
-    expect(prompt).toContain('优先于例行市场复核中的持久化、待办、备忘录和机会池条款');
+    expect(prompt).toContain('不再用于能力裁剪');
+    expect(prompt).toContain('完整暴露所有已注册工具和数据');
+    expect(prompt).not.toContain('不得因为用户没有显式写出“只读”');
     expect(prompt).toContain('MARKET_DECISION_ANALYSIS');
     expect(prompt).toContain('最小证据覆盖合同');
     expect(prompt).toContain('趋势（上证+成长代表，日/周结构）');
@@ -85,10 +87,9 @@ describe('market review system prompt', () => {
     expect(prompt).toContain('## 对当前组合的含义与条件式行动');
     expect(prompt).toContain('## 反证、盲区与下一次复核触发');
     expect(prompt).toContain('不按工具轮数决定完成');
+    expect(prompt).toContain('用户确认前不落地');
     expect(prompt).not.toContain('一轮并行调用已经覆盖上述可用证据时可以结束');
-    expect(prompt).toContain('不得调用 store_scoring_snapshot');
-    expect(prompt).toContain('不得调用 update_ledger');
-    expect(prompt).toContain('不得生成精确扣款/记账');
+    expect(prompt).not.toContain('MARKET_DECISION_WRITE_TOOL_NOT_ALLOWED');
     expect(prompt).toContain('content 中不得出现 claims、proposedActions 或 evidenceRefs 字段');
   });
 
@@ -246,7 +247,7 @@ describe('market review system prompt', () => {
     expect(prompt).toContain('NEWS_CONTEXT_ONLY');
     expect(prompt).toContain('DEGRADED 只限制依赖该证据的硬许可或精确金额');
     expect(prompt).toContain('READY K线仍可支持 If-Then');
-    expect(prompt).toContain('完成非只读市场复核后必须调用 store_scoring_snapshot 保存 snapshot');
+    expect(prompt).toContain('完成市场复核后必须调用 store_scoring_snapshot 保存 snapshot');
     expect(prompt).toContain('必须通过 manage_plan_todo 生成待用户确认的观察/复核卡片');
     expect(prompt).toContain('必须通过 update_decision_memo 生成待确认的策略备忘候选');
     expect(prompt).toContain('不得声称已执行');
