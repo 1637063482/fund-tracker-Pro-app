@@ -1,0 +1,126 @@
+# LLM 全工具证据审计
+
+## 1. Unit A 结论
+
+本文件是 `Unit A` 的静态基线，不是外部数据源或 Provider 的实测报告。
+
+| 项目 | 已冻结值 |
+| --- | --- |
+| 分支 | `feat/llm-data-audit-remediation` |
+| HEAD | `86e21c6` |
+| 定义入口 | `src/utils/ai/tools-definitions.js:4` 的 `defineTools(settings)` |
+| Handler 入口 | `src/utils/ai/tools/handlers.js:2724` 的 `HANDLER_MAP` |
+| 注册/暴露入口 | `src/utils/ai/tools/registry.js:75` 的 `ToolRegistry` |
+| 全配置工具数 | 27 |
+| 本 Unit 修改 | 本审计文件与 `src/test/llmToolContract.test.js` |
+| 外部调用 | 未调用真实 Provider、代理、行情/资讯接口或 Firestore |
+
+Unit A 的 `STATIC_PASS` 只表示：定义名称、Handler 映射、注册中心暴露和 Provider 请求协议之间逐工具一致；它不表示 Handler 返回值、字段语义、时间新鲜度、外部接口或持久化已经通过。
+
+## 2. 静态链路与过滤规则
+
+### 2.1 定义到 Handler
+
+`defineTools(ALL_SEARCH_SETTINGS)` 生成完整 27 项工具。`HANDLER_MAP` 必须恰好包含同一组名称，不能仅以数量相等作为通过条件。`ToolRegistry.has(name)` 同时检查当前暴露定义和 Handler，因此某个工具只有在两者都存在时才可执行。
+
+### 2.2 Provider 转换
+
+- OpenAI、DeepSeek、SiliconFlow 通过 `OpenAIAdapter` 使用相同的 `tools[].function` 结构；DeepSeek 不会获得另一套工具名称或隐式白名单。
+- Gemini 通过 `GeminiAdapter` 将每一项转换为 `functionDeclarations`，递归清理 Gemini 不支持的 `additionalProperties`。
+- `src/utils/ai/context-router.js:32` 当前固定返回 `FULL_REVIEW`；Unit A 未发现轻量模式对工具定义进行裁剪的路径。
+
+### 2.3 有意存在的过滤
+
+过滤不是“证据不足”判断，必须与工具名称逐项对应：
+
+| 条件 | 保留/移除 | 代码位置 |
+| --- | --- | --- |
+| `useWebSearch=false` | 移除 5 个 Web 工具；其余非 Web 工具保留 | `registry.js:50-67,84-90` |
+| `search_fund_products` 无 `serperApiKey`/`exaApiKey` | 移除该工具 | `registry.js:70-72` |
+| `google_macro_search` 无 `serperApiKey` | 定义阶段不生成 | `tools-definitions.js:102-117` |
+| `tavily_news_search` 无 `tavilyApiKey` | 定义阶段不生成 | `tools-definitions.js:120-135` |
+| `exa_research` 无 `exaApiKey` | 定义阶段不生成 | `tools-definitions.js:138-146` |
+| Gemini 2.x 无外部搜索密钥且联网开启 | 不组合内置搜索与函数搜索，保留非 Web 函数 | `registry.js:56-63` |
+| Gemini 3 且联网开启 | 函数工具与 `googleSearch` 组合 | `registry.js:64-65`, `gemini.js:70-76` |
+
+除上述密钥、联网开关和 Gemini 组合约束外，本 Unit 没有发现按“市场请求类型”“证据状态”或“成本”裁剪全量函数工具的静态过滤。
+
+## 3. 27 项工具矩阵
+
+矩阵中的 `STATIC_PASS` 仅覆盖 Unit A 的静态契约。B-E 栏是后续实施单元的可执行测试项目，均标记为“未执行”，不能当作已验证结果。
+
+| # | 分类 | 工具 | Handler | LLM 可获得的能力/数据边界 | Unit A 静态状态 | Unit B：Handler/证据动态测试 | Unit C：源/存储动态测试 | Unit D：Provider/管道动态测试 | Unit E：浏览器/真实验收 |
+|---:|---|---|---|---|---|---|---|---|---|
+| 1 | 净值行情 | `get_realtime_fund_data` | `handleGetRealtimeFundData` | 单只公募基金最新确认日净值、同类排名、阶段表现；不是盘中估值 | STATIC_PASS | 未执行：正常值、缺字段、观测时点、证据状态 | 未执行：天天/新浪/蛋卷响应与代理解析 | 未执行：三类 Provider 工具调用续轮 | 未执行：登录后查询持仓基金并核对展示 |
+| 2 | 净值行情 | `get_batch_fund_data` | `handleGetBatchFundData` | 批量最多 15 只基金的确认日净值与阶段表现 | STATIC_PASS | 未执行：1/15/超限、部分失败、逐实体证据 | 未执行：批量去重、源切换、返回时点 | 未执行：批量 function call 与结果关联 | 未执行：多基金查询与页面展示 |
+| 3 | 净值行情 | `get_fund_comparison` | `handleGetFundComparison` | 2-5 只基金资料、收益、费率；相关性需足够同日样本 | STATIC_PASS | 未执行：样本不足不误报风险派生指标 | 未执行：历史净值日期对齐与源失败 | 未执行：结构化结果续轮 | 未执行：对比结果可读性 |
+| 4 | 净值行情 | `get_fund_history_data` | `handleGetFundHistoryData` | 近 30 个交易日确认日净值序列与最新确认日 | STATIC_PASS | 未执行：序列顺序、空序列、时效证据 | 未执行：历史接口/GBK/代理 | 未执行：图表前后工具链 | 未执行：对话中趋势分析 |
+| 5 | 净值行情 | `get_market_historical_intraday` | `handleGetMarketHistoricalIntraday` | 指数/ETF 日周月 OHLCV、MA、ATR、RSI、暖机后的 MACD/布林；POC/VA 明确不可由日线还原 | STATIC_PASS | 未执行：窗口不足、POC/VA 边界、READY/DEGRADED | 未执行：腾讯/新浪/雪球及代理、交易日时效 | 未执行：多周期调用与证据引用 | 未执行：大盘复核真实数据链路 |
+| 6 | 资讯搜索 | `get_financial_news` | `handleGetFinancialNews` | 新浪快讯及已配置搜索源的新闻；保留 URL/时间/来源等级，不查数字数据 | STATIC_PASS | 未执行：新闻上下文与可引用时间字段 | 未执行：新浪/Tavily/Exa/Serper 聚合去重 | 未执行：搜索结果 function call 续轮 | 未执行：联网复核与来源显示 |
+| 7 | 资讯搜索 | `search_fund_products` | `handleSearchFundProducts` | 按策略检索最多 5 个待核验基金候选；不能直接推荐/记账 | STATIC_PASS | 未执行：密钥缺失、候选字段、后续核验要求 | 未执行：搜索源与 URL 解析 | 未执行：检索→基金数据核验串联 | 未执行：候选卡片与人工确认 |
+| 8 | 资讯搜索 | `google_macro_search` | `handleSearchTools` | Serper 宏观/政策/事件定性搜索；禁查数字数据 | STATIC_PASS | 未执行：参数与上下文证据状态 | 未执行：Serper 真实响应（需配置） | 未执行：OpenAI-compatible/Gemini 搜索调用 | 未执行：联网开关开启后的页面流程 |
+| 9 | 资讯搜索 | `tavily_news_search` | `handleSearchTools` | Tavily 突发事件、大盘异动和政策定性搜索；禁查数字数据 | STATIC_PASS | 未执行：时间范围与结果结构 | 未执行：Tavily 真实响应（需配置） | 未执行：工具结果注入与续轮 | 未执行：真实联网市场复核 |
+| 10 | 资讯搜索 | `exa_research` | `handleSearchTools` | Exa 机构策略/中长期宏观长文检索；禁查净值/价格 | STATIC_PASS | 未执行：结果来源等级和缺口 | 未执行：Exa 真实响应（需配置） | 未执行：长文结果续轮容量 | 未执行：真实联网深度分析 |
+| 11 | 市场机会池 | `get_market_opportunities` | `handleGetMarketOpportunities` | 读取活跃机会研究记录及上次条件；不读取或创建待办 | STATIC_PASS | 未执行：空池、过期、实体字段证据 | 未执行：Firestore 用户范围读取 | 未执行：复核前读取与上下文注入 | 未执行：机会池页面与对话一致性 |
+| 12 | 市场机会池 | `upsert_market_opportunities` | `handleUpsertMarketOpportunities` | 新增/更新机会研究记录；必须有入场与失效条件；不记账 | STATIC_PASS | 未执行：条件完整性、DATA_GAP 保留 | 未执行：Firestore 写入/重复键/用户范围 | 未执行：写入工具结果回传 | 未执行：人工确认后的机会池更新 |
+| 13 | 实体操作 | `update_ledger` | `handleUpdateLedger` | 买入/卖出/补录交易流水；属于人工确认后的真实记账入口 | STATIC_PASS | 未执行：金额、日期、实体和错误证据 | 未执行：Firestore 交易写入与重复保护 | 未执行：提案不越过确认边界 | 未执行：拒绝/确认后的账本变化 |
+| 14 | 实体操作 | `manage_plan_todo` | `handleManagePlanTodo` | 生成/修改/删除具体基金交易计划；指数只能出现在市场观察中 | STATIC_PASS | 未执行：基金/指数区分、DATA_GAP 候选卡 | 未执行：Firestore 待办写入与 ID | 未执行：工具调用到 ActionCard | 未执行：指数计划拦截与基金计划确认 |
+| 15 | 实体操作 | `update_decision_memo` | `handleUpdateDecisionMemo` | 写入战略备忘录；支持全局与基金代码层级及 Markdown | STATIC_PASS | 未执行：三层隔离、Markdown、证据引用 | 未执行：Firestore 备忘录写入/覆写 | 未执行：候选卡与人工确认 | 未执行：备忘录历史展示 |
+| 16 | 可视化与计算 | `generate_trend_chart` | `handleGenerateTrendChart` | 根据已提供数据生成金融图表，不负责补造数据 | STATIC_PASS | 未执行：数据长度、双轴、标记与边界 | 未执行：无外部源；核对 UI 图表渲染 | 未执行：图表调用与正文并存 | 未执行：真实对话图表可读性 |
+| 17 | 可视化与计算 | `execute_javascript` | `handleExecuteJavascript` | Worker 沙箱中的探索性计算；结果标注为 LLM 计算，不重建禁用指标 | STATIC_PASS | 未执行：正常结果、异常、禁用指标边界 | 未执行：Worker 执行环境 | 未执行：计算结果续轮与证据标记 | 未执行：真实计算请求与页面展示 |
+| 18 | 交易流水 | `get_fund_transaction_history` | `handleGetFundTransactionHistory` | 读取单只基金完整买入/卖出/分红流水 | STATIC_PASS | 未执行：空流水、排序、字段证据 | 未执行：Firestore 用户范围读取 | 未执行：查询结果引用 | 未执行：组合复核中读取流水 |
+| 19 | 宏观与估值 | `get_index_valuation` | `handleGetIndexValuation` | 指数 PE/PB/ROE/股息率及历史分位；含蛋卷评估标签 | STATIC_PASS | 未执行：缺观察时点、负 PE→PB、逐实体状态 | 未执行：蛋卷响应字段映射与时效 | 未执行：多指数调用与引用 | 未执行：复核中估值可读性 |
+| 20 | 宏观与估值 | `get_cross_asset_data` | `handleGetCrossAssetData` | 汇率、铜、油、黄金、期货等跨资产环境数据 | STATIC_PASS | 未执行：previous close、STALE、source observedAt | 未执行：腾讯/新浪期货源与交易时段 | 未执行：辅助工具结果不阻塞主结论 | 未执行：周末/盘中真实时效展示 |
+| 21 | 宏观与估值 | `get_bond_market_data` | `handleGetBondMarketData` | 中债同日同期限 AAA-国债信用利差，单位 bp；不可用时 DATA_GAP | STATIC_PASS | 未执行：缺行、前日、方向、单位证据 | 未执行：CCDC 页面/代理可用性 | 未执行：错误结果不崩溃续轮 | 未执行：真实债市数据与缺口呈现 |
+| 22 | 宏观与估值 | `get_macro_data` | `handleGetMacroData` | 读取 M2/社融/LPR 预计算快照及 CPI/PMI 补充；缺失不能搜索数字替代 | STATIC_PASS | 未执行：发布时间、预计算快照、DATA_GAP | 未执行：宏观数据源与字段映射 | 未执行：宏观结果注入 | 未执行：复核中宏观信息展示 |
+| 23 | 风险指标 | `get_fund_risk_metrics` | `handleGetFundRiskMetrics` | 显式兼容基准上的 Beta/Alpha/下行风险/跟踪误差/Sharpe/回撤 | STATIC_PASS | 未执行：基准合同、样本不足、缺失时点 | 未执行：基金与 CN 指数/ETF 日期对齐 | 未执行：风险工具调用与正文引用 | 未执行：单基金深度分析 |
+| 24 | 打分存储 | `get_recent_scores` | `handleGetRecentScores` | 读取最近市场复核摘要、情景、许可、缺口与反证 | STATIC_PASS | 未执行：排序、正式/降级记录区分 | 未执行：Firestore 历史读范围 | 未执行：复核前历史注入 | 未执行：市场复核历史查看 |
+| 25 | 打分存储 | `store_scoring_snapshot` | `handleStoreScoringSnapshot` | 生成市场复核持久化候选，要求数据时点、反证、缺口和触发条件 | STATIC_PASS | 未执行：READY/DATA_GAP、INTRADAY/CLOSE 合同 | 未执行：Firestore 正式/降级记录写入 | 未执行：工具调用后自动落地与错误回传 | 未执行：历史新增记录真实验收 |
+| 26 | 深度微观结构 | `get_market_microstructure` | `handleGetMarketMicrostructure` | GC001/GC007 回购代理、期指基差；不得等同银行间 DR 或单独改变许可 | STATIC_PASS | 未执行：盘中/非盘中、数据源缺口 | 未执行：交易所行情源/代理 | 未执行：按需调用不阻塞主复核 | 未执行：真实大盘雷达按需探测 |
+| 27 | Archive V2 历史查询 | `get_archive_market_history` | `handleGetArchiveMarketHistory` | 读取活动正式版本；排除降级/作废/旧记录；主力资金仅作带盲区上下文 | STATIC_PASS | 未执行：asOf、域、排除摘要、单位边界 | 未执行：Firestore 版本/记录/用户范围 | 未执行：历史证据进入复核 | 未执行：归档中心与对话数据一致性 |
+
+## 4. Unit A 回归测试
+
+新增 `src/test/llmToolContract.test.js`，测试的是公开静态边界：
+
+1. 逐项冻结 27 个名称和分类，并校验定义名称集合与 `HANDLER_MAP` 集合完全相等。
+2. 对每项逐项校验 `type=function`、参数对象、描述、Handler 函数、`ToolRegistry.has` 和 Prompt capability notice。
+3. 对 OpenAI、DeepSeek、SiliconFlow 逐项校验请求体中的 `tools` 与注册定义一致。
+4. 对 Gemini 逐项校验 `functionDeclarations` 名称、描述和参数不丢失，并确认没有 `additionalProperties`。
+5. 逐工具验证联网关闭、密钥缺失、Gemini 2.x 组合限制和 Gemini 3 内置搜索分支。
+
+执行结果：
+
+```text
+rtk vitest run src/test/llmToolContract.test.js
+PASS (37) FAIL (0)
+
+rtk vitest run src/test/toolCapabilityPolicy.test.js src/test/archiveHistoryTool.test.js src/test/providerAnswerContract.test.js
+PASS (32) FAIL (0)
+```
+
+## 5. Unit A 发现与边界
+
+### 已验证
+
+- 全配置工具定义、Handler 映射和注册中心名称集合一致，当前为 27 项。
+- OpenAI、DeepSeek、SiliconFlow 共享同一套逐工具函数定义；Gemini 有逐工具协议转换。
+- 联网、外部搜索密钥和 Gemini 2/3 搜索组合是唯一在本静态链路中发现的工具暴露过滤来源。
+- 当前上下文路由返回 `FULL_REVIEW`，没有发现轻量模式裁剪工具的静态路径。
+
+### Unit A 未验证
+
+- 每个 Handler 是否真实获取了完整数据、字段映射是否正确、单位和时间是否完整。
+- 外部 API/代理是否可用，数据源失败后的恢复是否正确。
+- `READY`/`DEGRADED`/`DATA_GAP` 是否在每个工具的证据生产中被正确判定。
+- 工具调用循环是否让 DeepSeek/Gemini/OpenAI 完整接收结果并继续分析。
+- Firestore 写入、待办/备忘录卡片、市场复核历史和浏览器真实展示。
+
+## 6. 后续 Unit 的验收门
+
+- **Unit B：Handler 与证据动态测试**：逐个调用 27 个 Handler 的受控 fixture，记录正常值、字段缺失、时效、单位、实体绑定和每个 `evidence.status/reason`；不调用真实外部服务。
+- **Unit C：数据源与持久化动态测试**：使用录制响应/代理 fixture 以及 Firestore emulator 或受控 store，验证原始响应到结构化证据、版本写入和读取的字段不丢失；失败时保留真实错误原因。
+- **Unit D：Provider 与 Pipeline 动态测试**：对每个工具构造 OpenAI-compatible、DeepSeek 和 Gemini 的 function-call 续轮，验证工具结果、证据引用、正文、ActionCard 和市场复核落地链路；不得用测试通过替代真实 Provider 结论。
+- **Unit E：浏览器与真实环境验收**：登录 localhost，按工具分组执行真实行情/搜索/归档/复核操作，核对控制台、正文、证据面板、卡片和 Firestore 历史；涉及真实 Provider 时控制调用次数并记录外部边界。
+
+只有当 B-E 完成后，才能对“工具数据源确实没有证据”与“代码丢失/误判证据”作逐工具结论。Unit A 不对任何真实数据缺口作 READY/FAILED 判定。
