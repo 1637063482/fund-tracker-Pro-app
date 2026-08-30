@@ -145,12 +145,14 @@ export class ToolRegistry {
       let evidence = Array.isArray(result.evidence) ? result.evidence : null;
       let output = result.output || '';
       let safeError = null;
-      if (!evidence && !LEGACY_UNSTRUCTURED_TOOL_WHITELIST.has(toolName)) {
+      const nativeEvidenceMissing = !Array.isArray(evidence) || evidence.length === 0;
+      if (nativeEvidenceMissing && !LEGACY_UNSTRUCTURED_TOOL_WHITELIST.has(toolName)) {
+        const nativeReason = result.reason || result.safeError || 'MISSING_NATIVE_EVIDENCE';
         evidence = [createSystemEvidence({
-          status: 'ERROR', reason: 'MISSING_NATIVE_EVIDENCE', fetchedAt: completedAt, data: { toolName },
+          status: 'ERROR', reason: nativeReason, fetchedAt: completedAt, data: { toolName },
         })];
         output = '工具结果缺少原生结构化证据，已安全阻断。';
-        safeError = 'MISSING_NATIVE_EVIDENCE';
+        safeError = nativeReason;
       }
       channel.record(
         toolCallId || toolName,

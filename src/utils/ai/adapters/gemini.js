@@ -105,10 +105,23 @@ export class GeminiAdapter extends AIAdapter {
       : createUnsupportedFallback(content);
   }
 
+  parseReasoning(data) {
+    if (!data?.candidates?.[0]) return null;
+    const parts = data.candidates[0].content?.parts || [];
+    const reasoning = parts
+      .filter(part => part?.thought === true && typeof part.text === 'string')
+      .map(part => part.text)
+      .join('\n');
+    return reasoning || null;
+  }
+
   extractText(data) {
     if (!data.candidates || !data.candidates[0]) return '';
     const parts = data.candidates[0].content?.parts || [];
-    return parts.filter(p => typeof p?.text === 'string').map(p => p.text).join('\n');
+    return parts
+      .filter(p => p?.thought !== true && typeof p?.text === 'string')
+      .map(p => p.text)
+      .join('\n');
   }
 
   extractAnswerContractPayload(data) {

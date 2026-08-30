@@ -390,6 +390,35 @@ const isSafeDataGapAction = action => {
     && action.targetAmount == null;
 };
 
+const NON_EXECUTION_PRECISION_TOOLS = new Set([
+  'get_financial_news',
+  'search_fund_products',
+  'google_macro_search',
+  'tavily_news_search',
+  'exa_research',
+  'get_fund_history_data',
+  'get_fund_comparison',
+  'get_market_historical_intraday',
+  'get_index_valuation',
+  'get_cross_asset_data',
+  'get_bond_market_data',
+  'get_macro_data',
+  'get_market_opportunities',
+  'get_recent_scores',
+  'get_archive_market_history',
+  'get_market_microstructure',
+]);
+
+const isPrecisionTradeEvidenceReady = record => {
+  if (!record || record.status !== 'READY' || NON_EXECUTION_PRECISION_TOOLS.has(record.toolName)) return false;
+  const evidence = Array.isArray(record.evidence) ? record.evidence : [];
+  if (evidence.length === 0 || evidence.some(item => item?.status !== 'READY')) return false;
+  const qualityFlags = new Set(evidence.flatMap(item => (
+    Array.isArray(item?.qualityFlags) ? item.qualityFlags : []
+  )));
+  return !qualityFlags.has('NOT_FACT_EVIDENCE') && !qualityFlags.has('NOT_MARKET_EVIDENCE');
+};
+
 const collectReferencedEvidenceIssues = (evidenceRefs, evidenceRecords) => evidenceRefs.flatMap(ref => {
   const record = evidenceRecords.get(ref);
   if (!record || record.status === 'READY') return [];
@@ -467,6 +496,24 @@ const resolvePendingActions = (actions, terminationReason, evidenceRecords) => a
     record.status === 'READY' || hasUsableEvidenceWithOnlyExpectedBoundaries(record)
   ));
 
+  if (action?.toolType === 'market_opportunity_record') {
+    // 机会池是独立研究记录，不依赖整篇正文是否因为其它工具缺口而降级。
+    // 优先校验写入工具自己的 action receipt，避免 unrelated evidence gap 把路径静默丢弃。
+    const receiptId = typeof action.actionReceipt === 'string' ? action.actionReceipt.trim() : '';
+    const receipt = receiptId ? evidenceRecords.get(receiptId) : null;
+    if (receipt?.status === 'READY') {
+      return [{
+        ...action,
+        evidenceStatus: action.evidenceStatus || 'READY',
+        evidenceTrace: collectReferencedEvidenceTrace([receiptId], evidenceRecords),
+      }];
+    }
+    if (!receiptId && terminationReason === 'NORMAL_COMPLETION') {
+      return [{ ...action, evidenceStatus: action.evidenceStatus || 'READY' }];
+    }
+    return [];
+  }
+
   if (action?.toolType === 'score_record') {
     // Preserve the model's explicit DATA_GAP declaration.  A complete set of
     // referenced reads does not turn an intentionally non-official review into
@@ -525,7 +572,8 @@ const resolvePendingActions = (actions, terminationReason, evidenceRecords) => a
   }
 
   const requiresDeclaredEvidence = ['ledger', 'score_record'].includes(action?.toolType);
-  const ledgerEvidenceIsReady = action?.toolType !== 'ledger' || refsAreReady;
+  const ledgerEvidenceIsReady = action?.toolType !== 'ledger'
+    || (refsAreReadEvidence && evidence.every(isPrecisionTradeEvidenceReady));
   if (action?.toolType === 'ledger' && terminationReason === 'NORMAL_COMPLETION'
     && refsAreKnown && ledgerEvidenceIsReady) {
     return [{

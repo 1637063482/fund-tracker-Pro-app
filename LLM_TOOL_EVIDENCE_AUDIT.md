@@ -210,12 +210,37 @@ PASS (210) FAIL (0)
 
 Unit D 通过受控 fixture 检查每工具的 `status/reason/source/observedAt/fetchedAt/staleAfter/unit/entityRefs/fieldRefs/requiredFor`，以及成功结果是否有可追踪证据、动作是否只是确认卡、历史读取是否只读、市场复核字段是否跨 Pipeline 保留。`src/test/actionCancellationIntegration.test.js` 的 NAV fixture 改为有效受控 NAV，仅用于证明确认后正常写入路径；缺 NAV 的回归仍确认真实写入 fail-closed。未执行真实 Provider/代理/NAV/Firestore/browser，不能把本节自动化结果当作外部部署通过。
 
-跨管道的 Provider 请求协议、UI/Markdown 渲染和登录后的真实 ActionCard/Firestore 验收属于 Unit E，本 Unit 不扩域。
+跨管道的 Provider 请求协议、答案/证据合同、UI/Markdown 结构和受控 Action dispatcher 已在 Unit E 自动验证；真实 Provider、浏览器登录、生产 Firestore 与外部源仍是后续外部边界。
 
-## 9. 后续 Unit 的验收门
+## 9. Unit E：跨 Provider/Pipeline/UI 合同自动审计
+
+Unit E 以当前起始 HEAD `6378fd8` 为基线，使用 fake adapter、受控 `EvidenceEnvelope`、`ToolResultChannel`、Pipeline 和 Firestore spy fixture；新增两份 Unit E fixture 测试，共 16 项通过。未调用真实 Provider、真实行情/搜索源、生产 Firestore 或浏览器。
+
+| 分类 | 自动化结论 | 证据与最小修复 | 外部/后续边界 |
+|---|---|---|---|
+| Provider/续轮 | PASS | OpenAI-compatible（含 DeepSeek `reasoning_content`）与 Gemini `functionCall/functionResponse` 续轮通过；`call.id`、assistant tool-call、tool result evidence、正文与 reasoning 分离保留；有 `tool_calls` 时继续下一轮 | 真实 Provider schema、thinking 行为、配额与网络未验证 |
+| Answer-contract/Markdown | CONTRACT_GAP（已修复） | 结构化 answer-contract 的 content 转为可读 Markdown，不泄漏 raw JSON/claims/evidenceRefs；不可解析响应保留正文；Gemini thought 进入折叠 reasoning；标题、列表、表格通过实际 React 结构检查，ActionCard 不嵌入正文表格 | 浏览器字体/布局和真实 Provider malformed response 未验证 |
+| 证据语义 | CONTRACT_GAP（已修复） | `requiredFor/entityRefs/fieldRefs` 缺省安全；`DEGRADED` 只影响关联 claim；新闻/搜索摘要、宏观、估值、历史 K、`NOT_FACT_EVIDENCE`、`NOT_MARKET_EVIDENCE` 不可作为 precision-trade/市场事实硬证据；原生缺证据保留 handler 的真实原因 | 真实源时效、完整性和源级错误未验证 |
+| pendingActions/存储 | PIPELINE_LOSS/CONTRACT_GAP（已修复） | READY/DATA_GAP 的 TODO/MEMO 保留人工确认卡；ledger 仅接受 READY execution-grade evidence；完整 score 复核保留字段链并进入 dispatcher/store，降级复核保存为 `DEGRADED_ATTEMPT`；`market_opportunity_record` receipt/dispatcher 路径不丢；确认/拒绝不等于已交易 | 真实 Firestore 权限、线上写入和浏览器 ActionCard 未验证 |
+| 27 工具 channel | PASS | 参数化 `defineTools` 全 27 项 round-trip fixture，`toolName/callId/output/evidence/pendingActions` 在 OpenAI/Gemini 结果通道保留 | 未做 27 次真实外部调用 |
+| History/Radar | PASS（受控） | 历史首条 user 与 role 顺序保留；现有受控 runtime acceptance 覆盖 Radar `FETCH_NOW`、`DEGRADED`、失败状态进入初始 LLM 请求 | 登录态、真实 Radar source/provider 仍 `UNVERIFIED` |
+
+自动化执行：
+
+```text
+rtk vitest run src/test/llmToolEvidenceUnitE.test.js src/test/llmToolEvidenceUnitE.actions.test.js --no-file-parallelism --maxWorkers=1
+PASS (16) FAIL (0)
+
+相关 Provider/Pipeline/答案合同/Markdown/Action/history/market-review 回归合计
+PASS (199) FAIL (0)
+```
+
+本 Unit 的 `PASS` 仅表示受控 fixture 的跨层合同完整；真实 DeepSeek/OpenAI/Gemini、真实外部行情/搜索/代理、生产 Firestore、浏览器登录与 ActionCard 视觉/交互均为 `UNVERIFIED`。本 Unit 未写生产数据、未部署、未调用真实浏览器或 Provider。
+
+## 10. 后续 Unit 的验收门
 
 - **Unit C：数据源与持久化动态测试**：使用录制响应/代理 fixture 以及 Firestore emulator 或受控 store，验证原始响应到结构化证据、版本写入和读取的字段不丢失；失败时保留真实错误原因。Unit B 的八个工具应优先进入源级回归，其余 19 个工具仍待后续覆盖。
-- **Unit D：Provider 与 Pipeline 动态测试**：对每个工具构造 OpenAI-compatible、DeepSeek 和 Gemini 的 function-call 续轮，验证工具结果、证据引用、正文、ActionCard 和市场复核落地链路；不得用测试通过替代真实 Provider 结论。
-- **Unit E：浏览器与真实环境验收**：登录 localhost，按工具分组执行真实行情/搜索/归档/复核操作，核对控制台、正文、证据面板、卡片和 Firestore 历史；涉及真实 Provider 时控制调用次数并记录外部边界。
+- **Unit D：Handler/存储动态测试**：继续补齐其余工具的源级、持久化和权限边界；不得用受控 fixture 替代真实外部源结论。
+- **Unit E 后续外部验收**：登录 localhost，按工具分组执行真实行情/搜索/归档/复核操作，核对控制台、正文、证据面板、卡片和 Firestore 历史；涉及真实 Provider 时控制调用次数并记录外部边界。
 
 只有当 B-E 完成后，才能对“工具数据源确实没有证据”与“代码丢失/误判证据”作逐工具结论。Unit A 不对任何真实数据缺口作 READY/FAILED 判定。

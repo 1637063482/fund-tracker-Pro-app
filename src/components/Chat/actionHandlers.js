@@ -629,6 +629,8 @@ export async function dispatchAction(action, formData, ctx) {
     await handleMemoWrite({ action, user, signal });
   } else if (action.toolType === 'score_record') {
     await handleScoreRecord({ action, user, signal });
+  } else if (action.toolType === 'market_opportunity_record') {
+    await handleMarketOpportunityRecord({ action, user, signal });
   } else if (action.toolType === 'fof_dict') {
     await handleFofDictWrite({ action, user, formData, signal });
   } else if (action.toolType === 'todo') {

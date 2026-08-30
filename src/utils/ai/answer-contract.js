@@ -203,6 +203,43 @@ const scopeValueIntersects = (available, requested) => {
   return requested.some(value => normalized.has(value.toLowerCase()));
 };
 
+// 这些工具可以提供解释上下文，但其结果本身不是可执行交易所需的硬证据。
+// 具体行情/NAV 工具仍可通过 READY + 原生证据支持 PRECISION_TRADE。
+const CONTEXT_ONLY_PRECISION_TOOLS = new Set([
+  'get_financial_news',
+  'search_fund_products',
+  'google_macro_search',
+  'tavily_news_search',
+  'exa_research',
+  'get_fund_history_data',
+  'get_fund_comparison',
+  'get_market_historical_intraday',
+  'get_index_valuation',
+  'get_cross_asset_data',
+  'get_bond_market_data',
+  'get_macro_data',
+  'get_market_opportunities',
+  'get_recent_scores',
+  'get_archive_market_history',
+  'get_market_microstructure',
+]);
+
+const getExecutionEvidenceBoundary = (record, evidence, ref, claimKind = '') => {
+  const requiredFor = Array.isArray(ref?.requiredFor) ? ref.requiredFor : [];
+  const qualityFlags = new Set((evidence || []).flatMap(item => (
+    Array.isArray(item?.qualityFlags) ? item.qualityFlags : []
+  )));
+  const isFactClaim = String(claimKind || '').toUpperCase() === 'FACT';
+  if (isFactClaim && qualityFlags.has('NOT_FACT_EVIDENCE')) return 'NOT_FACT_EVIDENCE';
+  if ((isFactClaim || requiredFor.includes('MARKET_PERMISSION') || requiredFor.includes('PRECISION_TRADE'))
+    && qualityFlags.has('NOT_MARKET_EVIDENCE')) return 'NOT_MARKET_EVIDENCE';
+  if (requiredFor.includes('PRECISION_TRADE')
+    && CONTEXT_ONLY_PRECISION_TOOLS.has(record?.toolName)) {
+    return 'CONTEXT_ONLY_NOT_PRECISION_TRADE_EVIDENCE';
+  }
+  return null;
+};
+
 const evidenceMatchesScope = (evidence, ref) => {
   const entityRefs = scopeValues(evidence, 'entityRefs');
   const fieldRefs = scopeValues(evidence, 'fieldRefs');
@@ -234,7 +271,7 @@ const getScopedEvidenceStatus = (evidence, fallbackStatus) => {
   return 'READY';
 };
 
-const bindEvidenceRef = (input, evidenceRecords) => {
+const bindEvidenceRef = (input, evidenceRecords, claimKind = '') => {
   const ref = normalizeEvidenceRef(input);
   const record = ref.callId ? evidenceRecords.get(ref.callId) : null;
   if (!record) {
@@ -259,14 +296,17 @@ const bindEvidenceRef = (input, evidenceRecords) => {
   const source = selectedEvidence.find(item => hasValue(item?.source))?.source ?? null;
   const observedAt = selectedEvidence.find(item => hasValue(item?.observedAt))?.observedAt ?? null;
   const reason = selectedEvidence.find(item => hasValue(item?.reason))?.reason ?? null;
+  const executionBoundary = getExecutionEvidenceBoundary(record, selectedEvidence, ref, claimKind);
   return {
     ...ref,
-    status: hasScope
+    status: executionBoundary
+      ? 'DEGRADED'
+      : (hasScope
       ? getScopedEvidenceStatus(selectedEvidence, asString(record.status).trim().toUpperCase() || 'MISSING')
-      : (asString(record.status).trim().toUpperCase() || 'MISSING'),
+      : (asString(record.status).trim().toUpperCase() || 'MISSING')),
     ...(source !== null ? { source } : {}),
     ...(observedAt !== null ? { observedAt } : {}),
-    ...(reason !== null ? { reason } : {}),
+    ...((reason !== null || executionBoundary) ? { reason: reason || executionBoundary } : {}),
   };
 };
 
@@ -275,7 +315,7 @@ export const bindAnswerContractEvidence = (input = {}, evidenceRecords = new Map
   const boundClaims = (Array.isArray(input.claims) ? input.claims : []).map(claim => ({
     ...claim,
     evidenceRefs: (Array.isArray(claim?.evidenceRefs) ? claim.evidenceRefs : [])
-      .map(ref => bindEvidenceRef(ref, records)),
+      .map(ref => bindEvidenceRef(ref, records, claim?.kind)),
   }));
   const audited = auditAnswerContract({
     ...input,
