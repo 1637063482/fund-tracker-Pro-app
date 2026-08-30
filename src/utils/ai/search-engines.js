@@ -186,7 +186,7 @@ export const fetchExaSearch = async (apiKey, query, settings = {}, maxResults = 
         const hlText = (r.highlights && r.highlights.length > 0)
           ? r.highlights.map(hl => `> ${hl}`).join('\n')
           : '未提取到高亮核心摘要';
-        return `【发布时间】${pubDate}\n【文献标题】${r.title}\n【核心提取】\n${hlText}`;
+        return `【发布时间】${pubDate}\n【信息源】${r.url || '缺失'}\n【文献标题】${r.title}\n【核心提取】\n${hlText}`;
       }).join('\n\n---\n');
     }
     return "";
@@ -217,7 +217,7 @@ export const fetchSerperSearch = async (apiKey, query, timeRange = "qdr:d", maxR
     });
     const data = await res.json();
     if (data.organic && data.organic.length > 0) {
-      return data.organic.map(r => `【发布时间】${r.date || '未知'}\n【网页标题】${r.title}\n【摘要】${r.snippet}`).join('\n\n---\n');
+      return data.organic.map(r => `【发布时间】${r.date || '未知'}\n【信息源】${r.link || '缺失'}\n【网页标题】${r.title}\n【摘要】${r.snippet}`).join('\n\n---\n');
     }
     return "";
   } catch (error) {

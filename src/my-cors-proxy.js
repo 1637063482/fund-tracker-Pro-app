@@ -40,6 +40,31 @@ const parseStrictMicrostructurePercent = (value) => {
   return parseStrictMicrostructureNumber(match[1]);
 };
 
+const parseSinaMicrostructureTimestamp = (dateValue, timeValue) => {
+  const date = String(dateValue || '').trim();
+  const time = String(timeValue || '').trim().replace(/:/g, '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{6}$/.test(time)) return null;
+  const [, year, month, day] = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const [, hour, minute, second] = time.match(/^(\d{2})(\d{2})(\d{2})$/);
+  const local = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}+08:00`);
+  return Number.isNaN(local.getTime()) ? null : local.toISOString();
+};
+
+const findLatestSinaMicrostructureTimestamp = texts => {
+  const timestamps = [];
+  for (const text of texts) {
+    for (const line of String(text || '').split(';')) {
+      const match = line.match(/var hq_str_\w+="([^"]+)"/);
+      if (!match) continue;
+      const fields = match[1].split(',');
+      const timestamp = parseSinaMicrostructureTimestamp(fields[30], fields[31])
+        || parseSinaMicrostructureTimestamp(fields[17], fields[1]);
+      if (timestamp) timestamps.push(timestamp);
+    }
+  }
+  return timestamps.sort().at(-1) || null;
+};
+
 const stripHtml = (html) => String(html || '')
   .replace(/<script[\s\S]*?<\/script>/gi, ' ')
   .replace(/<style[\s\S]*?<\/style>/gi, ' ')
@@ -1226,12 +1251,14 @@ const corsProxy = {
   // 不依赖 KV，纯外部 API 聚合
   // ============================================================================
   async fetchMicrostructure() {
+    const fetchedAt = new Date().toISOString();
     const result = {
       liquidity: {},
       derivatives: {},
       repo_rates: {},
       market_breadth: null,
-      overall_signal: ''
+      overall_signal: '',
+      fetchedAt,
     };
 
     // ── 并行抓取 3 路数据（涨跌家数由大盘雷达注入，此处不重复拉取）──
@@ -1472,13 +1499,24 @@ const corsProxy = {
       result.overall_signal = '⚪ neutral';
       result.signal_detail = '各项指标在正常范围';
     }
-    result.overall_signal = 'DATA_GAP';
-    result.signal_detail = 'MISSING_SOURCE_OBSERVED_AT_AND_REPLAY_CONTRACT';
     result.warnings = warnings;
     result.warning_count = totalWarnings;
     result.signal_grades = signalGrades;
     result.vix = vixValue;
     result.timestamp = now.toISOString();
+    result.observedAt = findLatestSinaMicrostructureTimestamp([
+      sinaIndices.value,
+      sinaFutures.value,
+      sinaRepo.value,
+    ]);
+    result.effectiveAvailableAt = result.observedAt || fetchedAt;
+    result.staleAfter = result.observedAt
+      ? new Date(new Date(result.observedAt).getTime() + 15 * 60 * 1000).toISOString()
+      : null;
+    if (!result.observedAt) {
+      result.overall_signal = 'DATA_GAP';
+      result.signal_detail = 'MISSING_SOURCE_OBSERVED_AT_AND_REPLAY_CONTRACT';
+    }
     return result;
   },
 

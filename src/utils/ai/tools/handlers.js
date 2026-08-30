@@ -181,6 +181,8 @@ const buildCrossAssetQuoteStaleAfter = (observedAt, fetchedAt, tradingCalendar) 
   const defaultStaleAfter = addMilliseconds(observedAt, 15 * 60 * 1000);
   if (!defaultStaleAfter || !['FX_24X5', 'SGE', 'SHFE_OR_INE'].includes(tradingCalendar)) return defaultStaleAfter;
 
+  const sessionOpen = tradingCalendar === 'FX_24X5' ? 945 : 900;
+
   const observed = new Date(observedAt);
   const fetched = new Date(fetchedAt);
   if (Number.isNaN(observed.getTime()) || Number.isNaN(fetched.getTime())) return defaultStaleAfter;
@@ -197,17 +199,30 @@ const buildCrossAssetQuoteStaleAfter = (observedAt, fetchedAt, tradingCalendar) 
     return defaultStaleAfter;
   }
 
-  const nextSessionDate = new Date(Date.UTC(
+  const nextSessionCursor = new Date(Date.UTC(
     observedShanghai.getUTCFullYear(),
     observedShanghai.getUTCMonth(),
-    observedShanghai.getUTCDate() + 3,
+    observedShanghai.getUTCDate(),
+    12,
   ));
+  let nextSessionKey = null;
+  for (let offset = 1; offset <= 366; offset += 1) {
+    nextSessionCursor.setUTCDate(nextSessionCursor.getUTCDate() + 1);
+    const candidate = `${nextSessionCursor.getUTCFullYear()}-${String(nextSessionCursor.getUTCMonth() + 1).padStart(2, '0')}-${String(nextSessionCursor.getUTCDate()).padStart(2, '0')}`;
+    if (isTradingDayKey(candidate)) {
+      nextSessionKey = candidate;
+      break;
+    }
+  }
+  if (!nextSessionKey) return defaultStaleAfter;
+  const sessionOpenHourUtc = 1;
+  const sessionOpenMinuteUtc = sessionOpen === 945 ? 45 : 0;
   return new Date(Date.UTC(
-    nextSessionDate.getUTCFullYear(),
-    nextSessionDate.getUTCMonth(),
-    nextSessionDate.getUTCDate(),
-    1,
-    45,
+    Number(nextSessionKey.slice(0, 4)),
+    Number(nextSessionKey.slice(5, 7)) - 1,
+    Number(nextSessionKey.slice(8, 10)),
+    sessionOpenHourUtc,
+    sessionOpenMinuteUtc,
   )).toISOString();
 };
 
@@ -279,7 +294,7 @@ const parseMarketBarObservedAt = value => {
 
 const parseSinaFuturesObservedAt = (dateValue, timeValue) => {
   const date = String(dateValue || '').trim();
-  const time = String(timeValue || '').trim();
+  const time = String(timeValue || '').trim().replace(/:/g, '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{6}$/.test(time)) return null;
   return parseTencentQuoteTimestamp(`${date.replace(/-/g, '')}${time}`)?.observedAt || null;
 };
@@ -320,9 +335,16 @@ const parseValuationObservedAt = valuation => {
     if (raw == null || String(raw).trim() === '') continue;
     const timestamp = parseTencentQuoteTimestamp(raw)?.observedAt;
     if (timestamp) return timestamp;
-    const date = String(raw).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const dateTime = String(raw).trim().match(/^(\d{4})[-/](\d{2})[-/](\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/);
+    if (dateTime) {
+      const [, year, month, day, hour, minute, second = '00'] = dateTime;
+      const parsedTimestamp = parseTencentQuoteTimestamp(`${year}${month}${day}${hour}${minute}${second}`)?.observedAt;
+      if (parsedTimestamp) return parsedTimestamp;
+    }
+    const date = String(raw).trim().match(/^(\d{4})[-/](\d{2})[-/](\d{2})$/);
     if (date) {
-      const parsed = parseConfirmedNavDate(String(raw).trim());
+      const normalizedDate = `${date[1]}-${date[2]}-${date[3]}`;
+      const parsed = parseConfirmedNavDate(normalizedDate);
       if (parsed) return parsed;
     }
     const iso = new Date(String(raw).trim());
@@ -338,7 +360,9 @@ const createToolSourceError = ({ source, reason = 'SOURCE_FETCH_ERROR', output =
   pendingActions: [],
   evidence: [createStructuredEvidence({
     status: 'ERROR', source, provenance: 'TOOL_HANDLER_ERROR', fetchedAt: evidenceNow(),
-    rawOrDerived: 'RAW', reason, data: null, evidenceType: 'TEXT', qualityFlags: [reason],
+    rawOrDerived: 'RAW', reason, data: null, evidenceType: 'TEXT',
+    observedAt: null, staleAfter: null, unit: 'NOT_APPLICABLE', grain: 'tool_source_error',
+    entityRefs: [], fieldRefs: [], requiredFor: [], qualityFlags: [reason],
   })],
 });
 
@@ -867,8 +891,11 @@ const handleGetFinancialNews = async (ctx) => {
       evidence: [createStructuredEvidence({
         status: 'MISSING', source: source || 'financial news sources',
         provenance: 'TOOL_HANDLER_EMPTY_RESULT', fetchedAt: newsFetchedAt || evidenceNow(),
+        observedAt: null, effectiveAvailableAt: newsFetchedAt || evidenceNow(), staleAfter: null,
         rawOrDerived: 'RAW', reason: 'NO_NEWS_RESULTS', data: { topic, itemCount: 0 },
-        evidenceType: 'TEXT', qualityFlags: ['NO_NEWS_RESULTS'],
+        evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'news_item',
+        entityRefs: [], fieldRefs: ['topic', 'itemCount'], requiredFor: [], inputRefs: ['financial-news'],
+        qualityFlags: ['NO_NEWS_RESULTS'],
       })],
     };
     const formatted = items.map(n => {
@@ -892,16 +919,22 @@ const handleGetFinancialNews = async (ctx) => {
       source: item.domain || item.source || 'UNKNOWN',
       ...(item.url ? { sourceKind: 'EXTERNAL', sourceUrl: item.url } : {}),
       provenance: item.evidenceForm || 'SYNDICATED_OR_UNKNOWN',
-      fetchedAt: newsFetchedAt || item.firstSeenAt || evidenceNow(), publishedAt: item.publishedAt || null,
-      effectiveAvailableAt: newsFetchedAt || item.firstSeenAt || evidenceNow(), expiresAt: item.expiresAt || null,
+      fetchedAt: newsFetchedAt || item.firstSeenAt || evidenceNow(),
+      observedAt: item.publishedAt || null, publishedAt: item.publishedAt || null,
+      effectiveAvailableAt: item.firstSeenAt || newsFetchedAt || evidenceNow(),
+      staleAfter: item.expiresAt || null, expiresAt: item.expiresAt || null,
       rawOrDerived: 'RAW', reason: item.evidenceEligible ? null : 'NEWS_CONTEXT_ONLY',
       data: {
         title: item.title, content: item.content, publisherDomain: item.domain,
         retrievalProvider: item.source, retrievalMode: item.evidenceForm,
         originalDocumentVerified: item.evidenceForm === 'DIRECT_SOURCE_DOCUMENT',
-        eventCluster: item.eventCluster,
+        eventCluster: item.eventCluster, firstSeenAt: item.firstSeenAt, publishedAt: item.publishedAt,
+        url: item.url, expiresAt: item.expiresAt,
       },
-      evidenceType: 'TEXT', qualityFlags: item.qualityFlags || [],
+      evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'news_item',
+      entityRefs: [item.eventCluster, item.domain].filter(Boolean),
+      fieldRefs: ['title', 'content', 'publishedAt', 'url', 'sourceTier', 'evidenceForm', 'firstSeenAt', 'expiresAt'],
+      requiredFor: [], inputRefs: [item.url || `news:${item.eventCluster}`], qualityFlags: item.qualityFlags || [],
     }));
     return { output, pendingActions: [], evidence };
   } catch (e) {
@@ -916,10 +949,43 @@ const handleGetFinancialNews = async (ctx) => {
 // ============================================================================
 const handleSearchTools = async (ctx) => {
   const fetchedAt = evidenceNow();
+  const providerContracts = {
+    Serper: { source: 'Google Search via Serper', sourceUrl: 'https://google.serper.dev/search' },
+    Tavily: { source: 'Tavily search', sourceUrl: 'https://api.tavily.com/search' },
+    Exa: { source: 'Exa search', sourceUrl: 'https://api.exa.ai/search' },
+  };
   try {
     const toolName = ctx.toolName;
     let rawQuery = (ctx.args.query || '').trim();
     let finalQuery = rawQuery.replace(/202\d年/g,'').replace(/\d{1,2}月\d{1,2}日/g,'').replace(/今天|今日|昨天|最新|近期/g,'').trim();
+    const primaryProvider = {
+      google_macro_search: 'Serper',
+      tavily_news_search: 'Tavily',
+      exa_research: 'Exa',
+    }[toolName];
+    const primaryKey = {
+      google_macro_search: ctx.settings.serperApiKey,
+      tavily_news_search: ctx.settings.tavilyApiKey,
+      exa_research: ctx.settings.exaApiKey,
+    }[toolName];
+    const providerName = primaryKey ? primaryProvider : (ctx.settings.serperApiKey ? 'Serper' : primaryProvider);
+    const providerContract = providerContracts[providerName] || providerContracts.Serper;
+    if (!primaryKey && !ctx.settings.serperApiKey) {
+      return {
+        output: '未配置搜索服务密钥；请先配置对应 Provider 后再检索。',
+        pendingActions: [],
+        evidence: [createStructuredEvidence({
+          status: 'MISSING', source: providerContract.source, sourceKind: 'EXTERNAL', sourceUrl: providerContract.sourceUrl,
+          provenance: 'SEARCH_PROVIDER_CONFIG', fetchedAt, effectiveAvailableAt: fetchedAt,
+          observedAt: null, staleAfter: null,
+          rawOrDerived: 'RAW', reason: 'MISSING_SEARCH_PROVIDER_KEY',
+          data: { provider: providerName, query: finalQuery, summary: null, originalDocumentVerified: false },
+          evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'search_summary', entityRefs: [],
+          fieldRefs: ['provider', 'query', 'summary', 'originalDocumentVerified'], requiredFor: [],
+          inputRefs: [providerContract.sourceUrl], qualityFlags: ['MISSING_SEARCH_PROVIDER_KEY'],
+        })],
+      };
+    }
     let searchRes = '';
     if (toolName === 'google_macro_search') {
       const tr = ctx.args.timeRange || 'qdr:w';
@@ -935,22 +1001,21 @@ const handleSearchTools = async (ctx) => {
     if (!searchRes && ctx.settings.serperApiKey && toolName !== 'google_macro_search') {
       searchRes = await fetchSerperSearch(ctx.settings.serperApiKey, finalQuery + ' (site:cls.cn OR site:wallstreetcn.com OR site:stcn.com)', 'qdr:w', ctx.settings.searchResultCount, ctx.settings, ctx.signal);
     }
+    const resolvedProvider = searchRes && !primaryKey && ctx.settings.serperApiKey ? 'Serper' : providerName;
+    const resolvedContract = providerContracts[resolvedProvider] || providerContract;
     const timeWarning = '[系统物理防伪探针] 现在的真实时间是 ' + ctx.fullDateTimeStr + '。请严格核对以下搜索结果中的【发布时间】！\n\n';
     const output = searchRes ? (timeWarning + searchRes) : '未检索到精确数据。请使用专用API工具获取数据。';
-    const providerContract = {
-      google_macro_search: { source: 'Google Search via Serper', sourceUrl: 'https://google.serper.dev/search' },
-      tavily_news_search: { source: 'Tavily search', sourceUrl: 'https://api.tavily.com/search' },
-      exa_research: { source: 'Exa search', sourceUrl: 'https://api.exa.ai/search' },
-    }[toolName];
     return {
       output, pendingActions: [], evidence: [createStructuredEvidence({
         status: searchRes ? 'DEGRADED' : 'MISSING',
-        source: providerContract?.source || 'search provider', sourceKind: 'EXTERNAL',
-        sourceUrl: providerContract?.sourceUrl || 'https://www.google.com/search',
+        source: resolvedContract.source, sourceKind: 'EXTERNAL', sourceUrl: resolvedContract.sourceUrl,
         provenance: 'SEARCH_SUMMARY', fetchedAt, effectiveAvailableAt: fetchedAt,
+        observedAt: null, staleAfter: null,
         rawOrDerived: 'RAW', reason: searchRes ? 'UNSTRUCTURED_SEARCH_SUMMARY_NOT_ORIGINAL_DOCUMENT' : 'MISSING_SEARCH_RESULTS',
-        data: { query: finalQuery, summary: searchRes || null, originalDocumentVerified: false },
-        evidenceType: 'TEXT', qualityFlags: ['SEARCH_SUMMARY_NOT_ORIGINAL_DOCUMENT'],
+        data: { provider: resolvedProvider, query: finalQuery, summary: searchRes || null, originalDocumentVerified: false },
+        evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'search_summary', entityRefs: [],
+        fieldRefs: ['provider', 'query', 'summary', 'originalDocumentVerified'], requiredFor: [],
+        inputRefs: [resolvedContract.sourceUrl], qualityFlags: [searchRes ? 'SEARCH_SUMMARY_NOT_ORIGINAL_DOCUMENT' : 'MISSING_SEARCH_RESULTS'],
       })],
     };
   } catch (e) {
@@ -1284,6 +1349,7 @@ const handleGetMarketHistoricalIntraday = async (ctx) => {
 // 工具 8: 生成趋势图表
 // ============================================================================
 const handleGenerateTrendChart = async (ctx) => {
+  const fetchedAt = evidenceNow();
   try {
     const cleanTitle = (ctx.args.title || '').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
     let rawLabels = ctx.args.labels || [];
@@ -1411,9 +1477,36 @@ const handleGenerateTrendChart = async (ctx) => {
     if (annotationLegend.length > 0) {
       output += '\n\n📐 图表中的标注元素：\n' + annotationLegend.map(a => `- ${a.isBand ? '🟦 色带' : '📏 辅助线'} "${a.label}" (色码: ${a.color})`).join('\n');
     }
-    return { output, pendingActions: [] };
+    const entityRefs = [...new Set([
+      ...safeLabels,
+      ...safeDatasets.map(dataset => dataset.label).filter(Boolean),
+    ])];
+    return {
+      output,
+      pendingActions: [],
+      evidence: [createStructuredEvidence({
+        status: 'READY', source: 'QuickChart configuration builder', sourceKind: 'INTERNAL',
+        provenance: 'PROGRAM_PRECOMPUTED', fetchedAt, observedAt: null, effectiveAvailableAt: fetchedAt, staleAfter: null,
+        rawOrDerived: 'DERIVED', reason: null,
+        data: { chartType: globalChartType, labelCount: safeLabels.length, datasetCount: safeDatasets.length },
+        evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'chart_config', methodVersion: 'quickchart-config.v1', inputRefs: ['tool:generate_trend_chart'],
+        entityRefs, fieldRefs: ['chartType', 'labels', 'datasets', 'datasetCount'], requiredFor: [],
+        qualityFlags: ['PRESENTATION_ONLY', 'NOT_FACT_EVIDENCE'],
+      })],
+    };
   } catch {
-    return { output: '图表生成失败，请用文字表格代替说明。', pendingActions: [] };
+    return {
+      output: '图表生成失败，请用文字表格代替说明。',
+      pendingActions: [],
+      evidence: [createStructuredEvidence({
+        status: 'ERROR', source: 'QuickChart configuration builder', sourceKind: 'INTERNAL',
+        provenance: 'TOOL_HANDLER_ERROR', fetchedAt, observedAt: null, effectiveAvailableAt: fetchedAt, staleAfter: null, rawOrDerived: 'DERIVED',
+        reason: 'CHART_GENERATION_ERROR', data: null, evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'chart_config',
+        methodVersion: 'quickchart-config.v1', inputRefs: ['tool:generate_trend_chart'],
+        entityRefs: [], fieldRefs: ['chartType', 'labels', 'datasets'], requiredFor: [],
+        qualityFlags: ['CHART_GENERATION_ERROR'],
+      })],
+    };
   }
 };
 
@@ -1421,9 +1514,27 @@ const handleGenerateTrendChart = async (ctx) => {
 // 工具 9: JS 沙箱执行
 // ============================================================================
 const handleExecuteJavascript = async (ctx) => {
+  const fetchedAt = evidenceNow();
+  const code = String(ctx.args.code || '');
+  const reasoning = String(ctx.args.reasoning || '').trim();
+  const prohibitedMarketReconstruction = /\b(?:poc|va|vpvr|volume\s*[- ]?at\s*[- ]?price|value\s*area|point\s*of\s*control)\b|价位成交量|价值区域|控制点/i.test(code);
+  if (prohibitedMarketReconstruction) {
+    return {
+      output: labelResult(RESULT_PROVENANCE.LLM_CALCULATION, '已阻止 POC/VA 等价位成交量重建；日线数据不能恢复真实成交量分布。'),
+      pendingActions: [],
+      evidence: [createStructuredEvidence({
+        status: 'DISABLED', source: 'JavaScript calculation sandbox', sourceKind: 'INTERNAL',
+        provenance: 'SAFETY_CONTRACT', fetchedAt, observedAt: null, effectiveAvailableAt: fetchedAt, staleAfter: null, rawOrDerived: 'DERIVED',
+        reason: 'DISABLED_FINANCIAL_RECONSTRUCTION', data: null, evidenceType: 'TEXT',
+        unit: 'NOT_APPLICABLE', grain: 'calculation_result', methodVersion: 'worker-javascript.v1', inputRefs: ['tool:execute_javascript'],
+        entityRefs: [], fieldRefs: ['poc', 'va', 'vpvr', 'volumeAtPrice', 'valueArea'], requiredFor: [],
+        qualityFlags: ['DISABLED_FINANCIAL_RECONSTRUCTION'],
+      })],
+    };
+  }
   try {
     const workerCode = `self.onmessage = function(e) {
-      try { const result = (function() { ${ctx.args.code} })(); self.postMessage({ success: true, result: result }); }
+      try { const result = (function() { ${code} })(); self.postMessage({ success: true, result: result }); }
       catch (err) { self.postMessage({ success: false, error: err.message }); }
     };`;
     const blob = new Blob([workerCode], { type: 'application/javascript' });
@@ -1455,11 +1566,28 @@ const handleExecuteJavascript = async (ctx) => {
     return {
       output: labelResult(RESULT_PROVENANCE.LLM_CALCULATION, `代码执行成功，沙盒返回结果：\n${output}`),
       pendingActions: [],
+      evidence: [createStructuredEvidence({
+        status: 'READY', source: 'JavaScript calculation sandbox', sourceKind: 'INTERNAL',
+        provenance: 'LLM_CALCULATION', fetchedAt, observedAt: null, effectiveAvailableAt: fetchedAt, staleAfter: null,
+        rawOrDerived: 'DERIVED', reason: null,
+        data: { result: finalResult, reasoning: reasoning || null }, evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'calculation_result',
+        methodVersion: 'worker-javascript.v1', inputRefs: ['tool:execute_javascript'],
+        entityRefs: [], fieldRefs: ['result', 'reasoning'], requiredFor: [],
+        qualityFlags: ['LLM_CALCULATION_ONLY', 'NOT_MARKET_EVIDENCE'],
+      })],
     };
   } catch {
     return {
       output: labelResult(RESULT_PROVENANCE.LLM_CALCULATION, '代码执行报错；异常细节仅保留在本地日志。请检查代码后重新调用。'),
       pendingActions: [],
+      evidence: [createStructuredEvidence({
+        status: 'ERROR', source: 'JavaScript calculation sandbox', sourceKind: 'INTERNAL',
+        provenance: 'TOOL_HANDLER_ERROR', fetchedAt, observedAt: null, effectiveAvailableAt: fetchedAt, staleAfter: null, rawOrDerived: 'DERIVED',
+        reason: 'JAVASCRIPT_EXECUTION_ERROR', data: null, evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'calculation_result',
+        methodVersion: 'worker-javascript.v1', inputRefs: ['tool:execute_javascript'],
+        entityRefs: [], fieldRefs: ['result', 'reasoning'], requiredFor: [],
+        qualityFlags: ['JAVASCRIPT_EXECUTION_ERROR'],
+      })],
     };
   }
 };
@@ -1471,20 +1599,31 @@ const handleSearchFundProducts = async (ctx) => {
   const fetchedAt = evidenceNow();
   const searchSource = ctx.settings.serperApiKey
     ? { source: 'Google Search via Serper', sourceUrl: 'https://google.serper.dev/search' }
-    : { source: 'Exa search', sourceUrl: 'https://api.exa.ai/search' };
+    : (ctx.settings.exaApiKey
+      ? { source: 'Exa search', sourceUrl: 'https://api.exa.ai/search' }
+      : { source: 'search provider', sourceUrl: null });
   const searchEvidenceResult = ({ output, searchRes = null, candidateCodes = [], reason }) => ({
     output,
     pendingActions: [],
     evidence: [createStructuredEvidence({
-      status: 'DEGRADED', source: searchSource.source, sourceKind: 'EXTERNAL', sourceUrl: searchSource.sourceUrl,
+      status: reason === 'MISSING_SEARCH_PROVIDER_KEY' ? 'MISSING' : 'DEGRADED',
+      source: searchSource.source,
+      ...(searchSource.sourceUrl ? { sourceKind: 'EXTERNAL', sourceUrl: searchSource.sourceUrl } : {}),
       provenance: 'SEARCH_SUMMARY', fetchedAt, effectiveAvailableAt: fetchedAt, rawOrDerived: 'RAW',
-      reason, data: { query: (ctx.args.query || '').trim(), summary: searchRes, candidateCodes, originalDocumentVerified: false },
-      evidenceType: 'TEXT', qualityFlags: ['SEARCH_SUMMARY_NOT_PRODUCT_FACT'],
+      observedAt: null, staleAfter: null,
+      reason, data: { provider: searchSource.source, query: (ctx.args.query || '').trim(), summary: searchRes, candidateCodes, originalDocumentVerified: false },
+      evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'fund_search_summary', entityRefs: candidateCodes,
+      fieldRefs: ['provider', 'query', 'summary', 'candidateCodes', 'originalDocumentVerified'], requiredFor: [],
+      inputRefs: [searchSource.sourceUrl || 'search-provider-config'],
+      qualityFlags: [reason === 'MISSING_SEARCH_PROVIDER_KEY' ? 'MISSING_SEARCH_PROVIDER_KEY' : 'SEARCH_SUMMARY_NOT_PRODUCT_FACT'],
     })],
   });
   const queryText = (ctx.args.query || '').trim();
   if (!queryText) return searchEvidenceResult({
     output: 'DATA_GAP：缺少基金策略或类型，无法检索候选基金。', reason: 'MISSING_SEARCH_QUERY',
+  });
+  if (!ctx.settings.serperApiKey && !ctx.settings.exaApiKey) return searchEvidenceResult({
+    output: 'DATA_GAP：未配置基金候选搜索服务密钥；不得凭模型记忆推荐新基金。', reason: 'MISSING_SEARCH_PROVIDER_KEY',
   });
 
   try {
@@ -1500,7 +1639,9 @@ const handleSearchFundProducts = async (ctx) => {
       reason: 'MISSING_SEARCH_RESULTS',
     });
 
-    const candidateCodes = [...new Set(searchRes.match(/(?<!\d)\d{6}(?!\d)/g) || [])].slice(0, 5);
+    // 排除来源 URL 中的文章编号，避免把 URL 数字误报为基金代码。
+    const candidateText = searchRes.replace(/【信息源】[^\n]*/g, '');
+    const candidateCodes = [...new Set(candidateText.match(/(?<!\d)\d{6}(?!\d)/g) || [])].slice(0, 5);
     if (candidateCodes.length === 0) {
       return searchEvidenceResult({
         output: `DATA_GAP：检索到策略资料，但未提取到可核验的6位基金代码。\n来源结果：\n${searchRes}`,
@@ -1834,7 +1975,7 @@ const handleGetCrossAssetData = async (ctx) => {
             currency: null, quoteCurrency: null, tradingCalendar: 'UNKNOWN', timeZone: 'Asia/Shanghai',
           }),
           name, value: price, previousClose: prevClose, changePct: pct,
-          qualityFlags: pct == null ? ['MISSING_PREVIOUS_CLOSE'] : [],
+          qualityFlags: prevClose == null ? ['MISSING_PREVIOUS_CLOSE'] : [],
           observedAt: timestamp?.observedAt || null, fetchedAt,
           source: 'Tencent quote', sourceUrl: fxUrl,
         });
@@ -1866,7 +2007,7 @@ const handleGetCrossAssetData = async (ctx) => {
             unit: isCopper ? 'CNY_PER_TONNE' : 'CNY_PER_BARREL',
             currency: 'CNY', quoteCurrency: 'CNY', tradingCalendar: 'SHFE_OR_INE',
             timeZone: 'Asia/Shanghai', observedAt, fetchedAt,
-            qualityFlags: pct == null ? ['MISSING_PREVIOUS_CLOSE'] : [],
+            qualityFlags: prevClose == null ? ['MISSING_PREVIOUS_CLOSE'] : [],
             source: 'Sina futures', sourceUrl: futUrl,
           });
         }
@@ -1891,6 +2032,9 @@ const handleGetCrossAssetData = async (ctx) => {
             ? 'MISSING_EFFECTIVE_AVAILABLE_AT'
             : (stale ? 'QUOTE_STALE' : (item.qualityFlags?.[0] || null))),
         data: item, evidenceType: 'NUMERIC', unit: item.unit, grain: 'cross_asset_quote',
+        entityRefs: [item.instrument].filter(Boolean),
+        fieldRefs: ['instrument', 'name', 'value', 'previousClose', 'changePct', 'observedAt', 'tradingCalendar', 'unit'],
+        requiredFor: [],
         qualityFlags: [
           ...(!item.observedAt ? ['MISSING_OBSERVED_AT'] : []),
           ...(missingEffectiveAvailableAt ? ['MISSING_EFFECTIVE_AVAILABLE_AT'] : []),
@@ -1903,8 +2047,10 @@ const handleGetCrossAssetData = async (ctx) => {
       evidence.push(createStructuredEvidence({
         status: 'MISSING', source: 'Tencent FX/Gold + Sina futures', sourceKind: 'EXTERNAL',
         sourceUrl: fxUrl, provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, rawOrDerived: 'RAW',
+        observedAt: null, effectiveAvailableAt, staleAfter: null,
         reason: 'MISSING_CROSS_ASSET_QUOTES', data: { observations: [] }, evidenceType: 'NUMERIC',
         unit: 'declared_per_asset', grain: 'cross_asset_quote',
+        entityRefs: [], fieldRefs: ['observations'], requiredFor: [], inputRefs: [fxUrl],
         qualityFlags: ['MISSING_CROSS_ASSET_QUOTES'],
       }));
     }
@@ -2084,6 +2230,12 @@ const handleGetBondMarketData = async (ctx) => {
         unit: 'BASIS_POINTS',
         grain: `ccdc_${spreadKey.toLowerCase()}_by_maturity`,
         inputRefs: [sourceUrl, `CCDC:${spreadKey}`],
+        entityRefs: [...new Set([
+          spreadKey,
+          ...familyObservations.map(item => `${item.maturityYears}Y`),
+        ])],
+        fieldRefs: ['spreadKey', 'label', 'maturityYears', 'rating', 'governmentYieldPct', 'creditYieldPct', 'spreadBps', 'unit', 'asOf'],
+        requiredFor: [],
         qualityFlags: [
           'CCDC_PUBLIC_PAGE',
           'PUBLIC_PAGE_LICENSE_REVIEW_REQUIRED',
@@ -2175,27 +2327,40 @@ const handleGetMacroData = async (ctx) => {
     }
     indicators.push('M2/社融/LPR：请读取本轮【预计算量化数据快照】；若状态为 MISSING/DEGRADED，必须原样报告 DATA_GAP，不得用搜索结果或心算补齐。');
     const requestCompletedAt = new Date().toISOString();
-    const fieldEvidence = fieldRecords.map(record => createStructuredEvidence({
-      status: record.status,
+    const fieldEvidence = fieldRecords.map(record => {
+      const observedAt = record.publishedAt || null;
+      const staleAfter = addMilliseconds(observedAt, 45 * 24 * 60 * 60 * 1000);
+      const isStale = Boolean(staleAfter && requestCompletedAt >= staleAfter);
+      const status = record.status === 'MISSING' ? 'MISSING' : (isStale ? 'STALE' : record.status);
+      const reason = status === 'STALE' ? 'MACRO_VALUE_STALE' : record.reason;
+      return createStructuredEvidence({
+      status,
       source: record.source,
       sourceKind: 'EXTERNAL',
       sourceUrl: record.sourceUrl,
       provenance: 'EXTERNAL_API_RESPONSE',
       fetchedAt: requestCompletedAt,
       effectiveAvailableAt: requestCompletedAt,
-      observedAt: null,
+      observedAt,
       publishedAt: record.publishedAt,
-      staleAfter: null,
+      staleAfter,
       rawOrDerived: 'RAW',
-      reason: record.reason,
+      reason,
       data: record,
-      evidenceType: 'NUMERIC',
+      evidenceType: observedAt ? 'MARKET_OBSERVATION' : 'NUMERIC',
       unit: record.unit,
       grain: 'macro_indicator',
+      entityRefs: [record.indicator],
+      fieldRefs: ['indicator', 'value', 'unit', 'observationPeriod', 'publishedAt', 'sourceField'],
+      requiredFor: [], inputRefs: [record.sourceUrl],
       qualityFlags: record.status === 'MISSING'
         ? ['SOURCE_FIELD_MISSING_OR_FETCH_FAILED', 'MISSING_OBSERVED_AT']
-        : (record.publishedAt ? [] : ['MISSING_SOURCE_PUBLICATION_TIME', 'MISSING_OBSERVED_AT']),
-    }));
+        : [
+          ...(record.publishedAt ? [] : ['MISSING_SOURCE_PUBLICATION_TIME', 'MISSING_OBSERVED_AT']),
+          ...(isStale ? ['MACRO_VALUE_STALE'] : []),
+        ],
+      });
+    });
     return {
       output: `【宏观经济指标快照】\n抓取开始=${fetchStartedAt} | 请求完成=${requestCompletedAt}\n\n${indicators.join('\n\n')}\n\n📌 CPI<2%=低通胀 | PMI>50=经济扩张`,
       pendingActions: [],
@@ -2622,6 +2787,8 @@ const parseMicrostructurePercent = value => {
   return Number.isFinite(parsed) ? `${parsed.toFixed(2)}%` : null;
 };
 
+const normalizeMicrostructureTimestamp = value => parseObservationDate(value);
+
 const normalizeMicrostructurePayload = payload => {
   const liquidity = payload?.liquidity || {};
   const normalizedLiquidity = {};
@@ -2667,12 +2834,28 @@ const normalizeMicrostructurePayload = payload => {
       : [];
   }));
 
+  const observedAt = normalizeMicrostructureTimestamp(payload?.observedAt || payload?.sourceObservedAt || payload?.timestamp);
+  const effectiveAvailableAt = normalizeMicrostructureTimestamp(payload?.effectiveAvailableAt);
+  const fetchedAt = normalizeMicrostructureTimestamp(payload?.fetchedAt);
+  const staleAfter = normalizeMicrostructureTimestamp(payload?.staleAfter);
+  const hasFreshnessContract = Boolean(observedAt && effectiveAvailableAt && staleAfter);
+  const signal = typeof payload?.overall_signal === 'string' && !/[\r\n]/.test(payload.overall_signal)
+    ? payload.overall_signal.trim()
+    : '';
+  const signalDetail = typeof payload?.signal_detail === 'string' && !/[\r\n]/.test(payload.signal_detail)
+    ? payload.signal_detail.trim()
+    : '';
+
   return {
     liquidity: normalizedLiquidity,
     repo_rates: repoRates,
     derivatives,
-    overall_signal: 'DATA_GAP',
-    signal_detail: 'MISSING_SOURCE_OBSERVED_AT_AND_REPLAY_CONTRACT',
+    overall_signal: hasFreshnessContract && signal ? signal : 'DATA_GAP',
+    signal_detail: hasFreshnessContract && signalDetail ? signalDetail : 'MISSING_SOURCE_OBSERVED_AT_AND_REPLAY_CONTRACT',
+    observedAt,
+    effectiveAvailableAt,
+    fetchedAt,
+    staleAfter,
   };
 };
 
@@ -2715,13 +2898,32 @@ const handleGetMarketMicrostructure = async (ctx) => {
     output += `\n\n📌 使用限制：GC001/GC007 是交易所回购代理，不是银行间 DR 利率。以上只是原始线索；没有可回放历史、合约口径或时间序列时，必须列为数据缺口，不能单独改变市场风险许可、触发熔断或强制减仓。`;
 
     const fetchedAt = evidenceNow();
+    const sourceUrl = `${base}/api/market-microstructure`;
+    const hasFreshnessContract = Boolean(data.observedAt && data.effectiveAvailableAt && data.staleAfter);
+    const stale = Boolean(data.staleAfter && fetchedAt >= data.staleAfter);
+    const status = !hasFreshnessContract ? 'DEGRADED' : (stale ? 'STALE' : 'READY');
+    const reason = !hasFreshnessContract
+      ? 'MISSING_SOURCE_OBSERVED_AT_AND_REPLAY_CONTRACT'
+      : (stale ? 'MICROSTRUCTURE_STALE' : null);
     return {
       output, pendingActions: [], evidence: [createStructuredEvidence({
-        status: 'DEGRADED', source: 'market microstructure worker', sourceKind: 'EXTERNAL',
-        sourceUrl: `${base}/api/market-microstructure`, provenance: 'EXTERNAL_API_RESPONSE',
-        fetchedAt, rawOrDerived: 'RAW', reason: 'MISSING_SOURCE_OBSERVED_AT_AND_REPLAY_CONTRACT',
-        data, evidenceType: 'NUMERIC', unit: 'declared_per_field', grain: 'intraday_microstructure_snapshot',
-        qualityFlags: ['MISSING_OBSERVED_AT', 'MISSING_REPLAY_CONTRACT'],
+        status, source: 'market microstructure worker', sourceKind: 'EXTERNAL', sourceUrl,
+        provenance: 'EXTERNAL_API_RESPONSE', fetchedAt, observedAt: data.observedAt,
+        effectiveAvailableAt: data.effectiveAvailableAt, staleAfter: data.staleAfter,
+        rawOrDerived: 'RAW', reason, data,
+        evidenceType: hasFreshnessContract ? 'MARKET_OBSERVATION' : 'NUMERIC',
+        unit: 'declared_per_field', grain: 'intraday_microstructure_snapshot',
+        inputRefs: [sourceUrl],
+        entityRefs: ['microstructure', ...Object.keys(data.derivatives || {}), ...Object.keys(data.repo_rates || {})],
+        fieldRefs: ['liquidity', 'repo_rates', 'derivatives', 'overall_signal', 'signal_detail', 'observedAt', 'effectiveAvailableAt', 'fetchedAt', 'staleAfter'],
+        requiredFor: [],
+        qualityFlags: [
+          ...(!data.observedAt ? ['MISSING_OBSERVED_AT'] : []),
+          ...(!data.effectiveAvailableAt ? ['MISSING_EFFECTIVE_AVAILABLE_AT'] : []),
+          ...(!data.staleAfter ? ['MISSING_STALE_AFTER'] : []),
+          ...(stale ? ['MICROSTRUCTURE_STALE'] : []),
+          'MISSING_REPLAY_CONTRACT',
+        ],
       })],
     };
   } catch (e) {

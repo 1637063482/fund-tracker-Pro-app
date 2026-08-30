@@ -46,7 +46,8 @@ async function fetchSinaFeed(settings, lid, limit, signal) {
     .map(item => ({
       title: (item.title || '').replace(/<[^>]+>/g, '').trim(),
       content: (item.intro || '').replace(/<[^>]+>/g, '').trim(),
-      time: item.ctime ? new Date(parseInt(item.ctime) * 1000).toISOString().replace('T', ' ').substring(0, 19) : '',
+      // 保留带 Z 的 ISO 时点；去掉时区会让后续规范化按运行环境本地时区再次偏移。
+      time: item.ctime ? new Date(parseInt(item.ctime) * 1000).toISOString() : '',
       ts: item.ctime ? parseInt(item.ctime) * 1000 : 0,
       source: '新浪',
       url: item.url || item.url_mobile || item.link || '',

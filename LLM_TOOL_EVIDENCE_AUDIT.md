@@ -47,7 +47,7 @@ Unit A 的 `STATIC_PASS` 只表示：定义名称、Handler 映射、注册中�
 
 ## 3. 27 项工具矩阵
 
-矩阵中的 `STATIC_PASS` 仅覆盖 Unit A 的静态契约。Unit B 已完成八个指定 Handler 的受控动态测试；其余 Unit B 工具及 Unit C-E 仍是后续实施单元，未执行项不能当作已验证结果。
+矩阵中的 `STATIC_PASS` 仅覆盖 Unit A 的静态契约。Unit B 已完成八个指定 Handler 的受控动态测试；Unit C 已完成下方 11 个工具的源级受控审计，其余 Unit B 工具及 Unit D-E 仍是后续实施单元，未执行项不能当作已验证结果。
 
 | # | 分类 | 工具 | Handler | LLM 可获得的能力/数据边界 | Unit A 静态状态 | Unit B：Handler/证据动态测试 | Unit C：源/存储动态测试 | Unit D：Provider/管道动态测试 | Unit E：浏览器/真实验收 |
 |---:|---|---|---|---|---|---|---|---|---|
@@ -147,7 +147,41 @@ Unit B 在执行基线 `f825444` 上完成，范围严格限定为以下八个�
 - `DEGRADED`/`MISSING`/`STALE`/`ERROR` 仍可能在真实运行中出现，但在本 Unit 已明确其对应的字段、样本、时间或外部源边界；这不是把缺口抹掉，也不是用自动化 fixture 证明生产源可用。
 - Unit B 只完成上述八个工具。其余 19 个工具仍未执行动态审计，不能由本 Unit 结论替代。
 
-## 7. 后续 Unit 的验收门
+## 7. Unit C：11 个工具源级证据动态审计
+
+本 Unit 以 `e9a612c` 为起点，逐项走过工具定义、`HANDLER_MAP`、受控原始响应、handler 输出和 `EvidenceEnvelope`。新增 `src/test/llmToolEvidenceUnitC.test.js`（12 项确定性测试）以及微观结构源级回归 fixture；先在旧实现上确认 RED，再实施最小修复并转为 GREEN。测试只使用受控响应、Worker mock 和 fake clock，没有真实 LLM、Provider 或 Firestore 写入。
+
+### 7.1 Unit C 矩阵
+
+| 工具 | 分类 | 已确认事实与修复 | 尚未验证边界 |
+|---|---|---|---|
+| `get_financial_news` | `CONTRACT_GAP`（已修复） | 保留正文、URL、publisher、发布时间，并补齐 `observedAt`/`effectiveAvailableAt`/`staleAfter`、实体和字段引用；修正新浪时间先转无时区字符串后被本地时区二次解释的问题。`NEWS_CONTEXT_ONLY` 仍为 `DEGRADED`，只限制硬结论，不抹掉正文。 | 新浪及搜索源生产可用性、部署后的聚合结果未做外部采样。 |
+| `search_fund_products` | `CONTRACT_GAP`（已修复） | 保留搜索源 URL/来源和候选代码引用；从 URL 行剔除六位数字提取，避免文章编号冒充基金代码；缺 key 明确为 `MISSING_SEARCH_PROVIDER_KEY`，候选仍保持 `UNVERIFIED_FUND_CANDIDATES`。 | 搜索源真实响应、候选基金后续净值核验和人工确认未验证。 |
+| `google_macro_search` | `CONTRACT_GAP`（已修复） | Serper 原始结果 URL 进入摘要及结构化证据；缺 key 为显式 capability gap；摘要不是原文，继续 `DEGRADED`，不升级为事实证据。 | Serper key、代理和真实搜索响应未验证。 |
+| `tavily_news_search` | `CONTRACT_GAP`（已修复） | 保留 Tavily URL、provider 和字段引用，明确搜索摘要只作上下文。 | Tavily key、代理和真实新闻时效未验证。 |
+| `exa_research` | `CONTRACT_GAP`（已修复） | Exa 长文结果补回 `url` 来源，结构化证据保留查询、摘要和 source refs；不把摘要升级为原始文档。 | Exa key、代理和真实长文响应未验证。 |
+| `generate_trend_chart` | `CONTRACT_GAP`（已修复） | 图表输出新增 `DERIVED`、`quickchart-config.v1` 的 `READY` 证据，仅标记为表达层，不声明市场事实；输入引用、实体/字段引用均保留。 | 未做浏览器图表渲染或 QuickChart 网络验证。 |
+| `execute_javascript` | `CONTRACT_GAP`（已修复） | 普通 Worker 结果标记为 `DERIVED`/`LLM_CALCULATION_ONLY`，不能成为市场原始证据；POC/VA/VPVR 等重建请求继续 `DISABLED_FINANCIAL_RECONSTRUCTION`。 | Worker 真实运行环境和复杂用户代码未验证。 |
+| `get_cross_asset_data` | `FALSE_DEGRADED`（已修复） | `previousClose` 缺失不再被源 `changePct` 掩盖；跨资产证据补齐 source、时间、单位、实体/字段引用。`FX_24X5`、`SGE`/`SHFE_OR_INE` 使用交易日历和各自开盘窗口计算 freshness，周末/节假日不硬编码为下一自然日。 | 腾讯/新浪真实响应、代理和部署时钟未验证。 |
+| `get_bond_market_data` | `PASS`（源失败仍显式降级） | 受控的中债同日同期限 AAA-国债利差以 `BASIS_POINTS` 产出，spread/maturity/asOf 引用完整；源失败路径保留真实 `ERROR`，不以指数涨跌替代信用利差。 | 未调用真实 CCDC 页面/代理，许可、源可用性和前后日方向仍是外部边界。 |
+| `get_macro_data` | `FALSE_DEGRADED`（已修复） | CPI/PMI 的 slash/date-time 发布时间可解析并进入 `observedAt`，计算 `staleAfter`；有效数值不再因发布时间解析失败而错误降级，缺发布时间仍显式 `DEGRADED`。 | Eastmoney 真实字段、发布时间语义和生产代理未验证。 |
+| `get_market_microstructure` | `FALSE_DEGRADED`（已修复） | Sina/Worker 完整响应不再被固定覆盖为 `DATA_GAP`；保留 `overall_signal` 和 freshness 时间戳，fresh 且完整时为 `READY`，过期为 `STALE`。历史回放/合约口径仍以 `MISSING_REPLAY_CONTRACT` 质量旗标保留，不能单独改变许可。 | 真实新浪行情、Cloudflare Worker 部署和历史回放契约未验证。 |
+
+### 7.2 自动验证与证据边界
+
+```text
+rtk vitest run src/test/llmToolEvidenceUnitC.test.js --no-file-parallelism --maxWorkers=1
+PASS (12) FAIL (0)
+
+rtk vitest run src/test/microstructureSource.test.js --no-file-parallelism --maxWorkers=1
+PASS (2) FAIL (0)
+```
+
+Unit C 的断言覆盖每个目标工具的定义→handler 连线，以及结果的 `status/reason/source/observedAt/fetchedAt/staleAfter/unit/entityRefs/fieldRefs/requiredFor`；另外覆盖新闻发布时间/URL、搜索 source URL 和 key 缺失、图表/JS 派生边界、跨资产 previous close 与交易时段 freshness、中债同日同期限 bp、宏观发布时间和微观结构源信号。
+
+未执行真实 Provider、真实外部公共源、真实 Cloudflare Worker、浏览器验收或生产 Firestore；因此本 Unit 不能宣称这些部署/网络边界已通过。没有安全且已配置的无密钥公共源可做一次样本调用，记录为 `PUBLIC_SAMPLE_NOT_RUN`。
+
+## 8. 后续 Unit 的验收门
 
 - **Unit C：数据源与持久化动态测试**：使用录制响应/代理 fixture 以及 Firestore emulator 或受控 store，验证原始响应到结构化证据、版本写入和读取的字段不丢失；失败时保留真实错误原因。Unit B 的八个工具应优先进入源级回归，其余 19 个工具仍待后续覆盖。
 - **Unit D：Provider 与 Pipeline 动态测试**：对每个工具构造 OpenAI-compatible、DeepSeek 和 Gemini 的 function-call 续轮，验证工具结果、证据引用、正文、ActionCard 和市场复核落地链路；不得用测试通过替代真实 Provider 结论。
