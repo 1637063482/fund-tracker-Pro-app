@@ -279,35 +279,68 @@ export async function handleLedgerTransaction({ action, formData, user, settings
   const todayStr = new Date().toISOString().split('T')[0];
 
   if (action.actionType === 'delete') {
+    const transactionId = typeof action.transactionId === 'string' ? action.transactionId.trim() : '';
+    if (!transactionId) {
+      const error = new Error('撤销交易必须提供原账本记录的 transactionId；真实账本写入已阻断。');
+      error.code = 'MISSING_TRANSACTION_ID';
+      throw error;
+    }
     if (querySnapshot.empty) throw new Error("未找到该基金的持仓记录。");
     const fundDoc = querySnapshot.docs[0];
     const fundData = fundDoc.data();
-    const transactions = fundData.transactions || [];
-    const targetIndex = transactions.slice().reverse().findIndex(t => Number(t.amountRaw) === parsedAmount);
-    if (targetIndex === -1) throw new Error(`未找到金额为 ${parsedAmount} 的记录。`);
+    const transactions = Array.isArray(fundData.transactions) ? fundData.transactions : [];
+    const targetIndex = transactions.findIndex(t => String(t?.id || '').trim() === transactionId);
+    if (targetIndex === -1) {
+      const error = new Error(`未找到 transactionId 为 ${transactionId} 的记录；真实账本写入已阻断。`);
+      error.code = 'TRANSACTION_NOT_FOUND';
+      throw error;
+    }
 
-    const realIndex = transactions.length - 1 - targetIndex;
-    const targetTx = transactions[realIndex];
-    transactions.splice(realIndex, 1);
+    const targetTx = transactions[targetIndex];
+    if (!['buy', 'sell'].includes(targetTx.type)) {
+      const error = new Error('目标交易类型无法核验；真实账本写入已阻断。');
+      error.code = 'INVALID_TRANSACTION_TYPE';
+      throw error;
+    }
 
-    const storedNav = Number(fundData.lastNav);
-    if (!Number.isFinite(storedNav) || storedNav <= 0) {
-      const error = new Error('无法核验删除交易所需的历史净值；真实账本写入已阻断。');
+    const targetAmount = Number(targetTx.amountRaw);
+    const targetUnitNav = Number(targetTx.unitNav);
+    const targetFee = targetTx.fee === undefined || targetTx.fee === null || targetTx.fee === ''
+      ? 0
+      : Number(targetTx.fee);
+    let sharesToRevert = Number(targetTx.sharesDelta);
+    if (!Number.isFinite(sharesToRevert) || sharesToRevert <= 0) {
+      if (!Number.isFinite(targetAmount) || targetAmount <= 0
+        || !Number.isFinite(targetUnitNav) || targetUnitNav <= 0
+        || !Number.isFinite(targetFee) || targetFee < 0) {
+        const error = new Error('无法核验删除交易所需的历史净值或份额；真实账本写入已阻断。');
+        error.code = 'MISSING_TRANSACTION_NAV';
+        throw error;
+      }
+      let netAmount = targetAmount;
+      if (targetTx.type === 'buy') netAmount -= targetFee;
+      if (targetTx.type === 'sell') netAmount += targetFee;
+      sharesToRevert = Number((netAmount / targetUnitNav).toFixed(2));
+    }
+    if (!Number.isFinite(targetAmount) || targetAmount <= 0
+      || !Number.isFinite(sharesToRevert) || sharesToRevert <= 0) {
+      const error = new Error('无法核验删除交易所需的历史净值或份额；真实账本写入已阻断。');
       error.code = 'MISSING_TRANSACTION_NAV';
       throw error;
     }
-    const sharesToRevert = Number((parsedAmount / storedNav).toFixed(2));
+
+    const updatedTransactions = transactions.filter((_, index) => index !== targetIndex);
     let newShares = Number(fundData.shares || 0);
     if (targetTx.type === 'buy') newShares = Math.max(0, newShares - sharesToRevert);
     if (targetTx.type === 'sell') newShares += sharesToRevert;
 
     throwIfAborted(signal);
-    await updateDoc(fundDoc.ref, { transactions, shares: Number(newShares.toFixed(2)) });
+    await updateDoc(fundDoc.ref, { transactions: updatedTransactions, shares: Number(newShares.toFixed(2)) });
 
     if (settings.idleFunds !== undefined) {
       let newIdle = Number(settings.idleFunds);
-      if (targetTx.type === 'buy') newIdle += parsedAmount;
-      if (targetTx.type === 'sell') newIdle = Math.max(0, newIdle - parsedAmount);
+      if (targetTx.type === 'buy') newIdle += targetAmount;
+      if (targetTx.type === 'sell') newIdle = Math.max(0, newIdle - targetAmount);
       throwIfAborted(signal);
       await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'settings', 'general'), { idleFunds: newIdle }, { merge: true });
     }
@@ -351,8 +384,12 @@ export async function handleLedgerTransaction({ action, formData, user, settings
       if (action.actionType === 'sell') netAmount += feeAmount;
       sharesDelta = Number((netAmount / currentNav).toFixed(2));
     }
+    sharesDelta = Number(sharesDelta.toFixed(2));
 
-    const newTx = { id: Date.now().toString(), date: txDate, amountRaw: parsedAmount.toString(), type: action.actionType };
+    const newTx = {
+      id: Date.now().toString(), date: txDate, amountRaw: parsedAmount.toString(), type: action.actionType,
+      unitNav: currentNav, sharesDelta, fee: feeAmount,
+    };
 
     if (!querySnapshot.empty) {
       const fundDoc = querySnapshot.docs[0];

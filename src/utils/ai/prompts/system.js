@@ -43,7 +43,7 @@ Archive V2 历史只读工具（技能库实际总数 27）：get_archive_market
 ▸ A. 净值行情 (5个): get_realtime_fund_data(≤3只) / get_batch_fund_data(≥4只,≤15只) / get_fund_comparison(2-5只横向对比:收益/排名/费率/规模/经理，以及样本充足时的日期对齐收益率相关性) / get_fund_history_data(30日净值序列) / get_market_historical_intraday(指数/ETF 多周期OHLCV、MA、ATR、RSI；日K默认展示20根但为MA60/MACD/20窗口布林带内部至少保留60根，显式count只控制展示；POC/VA 禁用)
 ▸ B. 资讯与候选检索 (5个): get_financial_news(⭐首选,多源聚合:topic=macro/market/bond/fund) / google_macro_search(特定政策) / tavily_news_search(突发事件) / exa_research(深度研报) / search_fund_products(基金候选代码+来源URL，候选必须再核验) — 🚨 搜索只作线索，禁止用其代替净值/价格/产品事实数据！
 ▸ C. 市场机会池 (2个): get_market_opportunities(读取独立机会的上次状态与条件) / upsert_market_opportunities(写入本次复核的新增或更新机会；不创建待办、不记账、不下单)
-▸ D. 实体操作 (3个): update_ledger(记账,支持批量) / manage_plan_todo(增删改待办,日期必须绝对格式) / update_decision_memo(三层备忘录:GLOBAL_CONSTITUTION/GLOBAL_MARKET/基金代码)
+▸ D. 实体操作 (3个): update_ledger(记账,支持批量；删除必须传入原交易 transactionId，按精确 ID 定位，缺少可核验的历史 sharesDelta 且无法由目标 unitNav/fee 重算时拒绝) / manage_plan_todo(增删改待办,日期必须绝对格式) / update_decision_memo(三层备忘录:GLOBAL_CONSTITUTION/GLOBAL_MARKET/基金代码)
 ▸ E. 可视化与预计算数据 (2个): generate_trend_chart(仅展示已给定数据) / execute_javascript(LLM计算：执行任意JavaScript代码，需要结果时使用return，支持探索性计算，结果标记LLM计算)
 ▸ F. 交易流水 (1个): get_fund_transaction_history(完整历史买卖流水,持仓摘要不含明细)
 ▸ G. 宏观与估值 (4个,市场复核按需调用): get_index_valuation(PE/PB/ROE/股息率/历史分位,最多8个指数) / get_cross_asset_data(USD/CNY/沪铜/原油/黄金) / get_bond_market_data(中债同日同期限 AAA 信用利差，单位 bp；来源不可用时 DATA_GAP) / get_macro_data(CPI/PMI)

@@ -61,9 +61,9 @@ Unit A 的 `STATIC_PASS` 只表示：定义名称、Handler 映射、注册中�
 | 8 | 资讯搜索 | `google_macro_search` | `handleSearchTools` | Serper 宏观/政策/事件定性搜索；禁查数字数据 | STATIC_PASS | 未执行：参数与上下文证据状态 | 未执行：Serper 真实响应（需配置） | 未执行：OpenAI-compatible/Gemini 搜索调用 | 未执行：联网开关开启后的页面流程 |
 | 9 | 资讯搜索 | `tavily_news_search` | `handleSearchTools` | Tavily 突发事件、大盘异动和政策定性搜索；禁查数字数据 | STATIC_PASS | 未执行：时间范围与结果结构 | 未执行：Tavily 真实响应（需配置） | 未执行：工具结果注入与续轮 | 未执行：真实联网市场复核 |
 | 10 | 资讯搜索 | `exa_research` | `handleSearchTools` | Exa 机构策略/中长期宏观长文检索；禁查净值/价格 | STATIC_PASS | 未执行：结果来源等级和缺口 | 未执行：Exa 真实响应（需配置） | 未执行：长文结果续轮容量 | 未执行：真实联网深度分析 |
-| 11 | 市场机会池 | `get_market_opportunities` | `handleGetMarketOpportunities` | 读取活跃机会研究记录及上次条件；不读取或创建待办 | STATIC_PASS | 未执行：空池、过期、实体字段证据 | 未执行：Firestore 用户范围读取 | FALSE_DEGRADED（已修复）：空活跃结果改为 DEGRADED，显式 `querySucceeded/historyComplete`；有效结果 READY 且保留实体/字段证据 | 未执行：机会池页面与对话一致性 |
+| 11 | 市场机会池 | `get_market_opportunities` | `handleGetMarketOpportunities` | 读取活跃机会研究记录及上次条件；不读取或创建待办 | STATIC_PASS | 未执行：空池、过期、实体字段证据 | 未执行：Firestore 用户范围读取 | PASS：Firestore 查询成功且当前活跃集合为空时返回 READY/`CONFIRMED_EMPTY_STATE`，显式 `querySucceeded/historyComplete=true`；有效结果 READY 且保留实体/字段证据 | 未执行：机会池页面与对话一致性 |
 | 12 | 市场机会池 | `upsert_market_opportunities` | `handleUpsertMarketOpportunities` | 新增/更新机会研究记录；必须有入场与失效条件；不记账 | STATIC_PASS | 未执行：条件完整性、DATA_GAP 保留 | 未执行：Firestore 写入/重复键/用户范围 | CONTRACT_GAP（已修复）：无效状态/代码/基金身份/许可边界均返回原生错误证据；有效记录是待持久化候选，不创建账本卡 | 未执行：人工确认后的机会池更新 |
-| 13 | 实体操作 | `update_ledger` | `handleUpdateLedger` | 买入/卖出/补录交易流水；属于人工确认后的真实记账入口 | STATIC_PASS | 未执行：金额、日期、实体和错误证据 | 未执行：Firestore 交易写入与重复保护 | PIPELINE_LOSS（已修复）：Schema 与 handler 强制 `evidenceMode/evidenceRefs`，READY 读取后 Pipeline 保留带证据状态的确认卡；缺 NAV 的真实账本写入 fail-closed | 未执行：拒绝/确认后的账本变化 |
+| 13 | 实体操作 | `update_ledger` | `handleUpdateLedger` | 买入/卖出/补录交易流水；属于人工确认后的真实记账入口 | STATIC_PASS | 未执行：金额、日期、实体和错误证据 | 未执行：Firestore 交易写入与重复保护 | PASS：Schema/handler 强制 `evidenceMode/evidenceRefs`；删除强制传入稳定 `transactionId` 并按 ID 精确定位；新交易保存已核验 `unitNav/sharesDelta/fee`，旧记录缺历史回滚字段时 fail-closed；Pipeline 保留带证据状态的确认卡 | 未执行：拒绝/确认后的账本变化 |
 | 14 | 实体操作 | `manage_plan_todo` | `handleManagePlanTodo` | 生成/修改/删除具体基金交易计划；指数只能出现在市场观察中 | STATIC_PASS | 未执行：基金/指数区分、DATA_GAP 候选卡 | 未执行：Firestore 待办写入与 ID | PASS：受控 valid action 返回原生确认证据并只生成待办候选；指数/宏观观察不得伪装成基金交易 | 未执行：指数计划拦截与基金计划确认 |
 | 15 | 实体操作 | `update_decision_memo` | `handleUpdateDecisionMemo` | 写入战略备忘录；支持全局与基金代码层级及 Markdown | STATIC_PASS | 未执行：三层隔离、Markdown、证据引用 | 未执行：Firestore 备忘录写入/覆写 | CONTRACT_GAP（已修复）：handler 与 Schema 统一字符串 `coreLogic`、`target` 和 evidence refs；错误返回 `INVALID_MEMO_CORE_LOGIC_ARGS`，有效调用仅生成确认卡 | 未执行：备忘录历史展示 |
 | 16 | 可视化与计算 | `generate_trend_chart` | `handleGenerateTrendChart` | 根据已提供数据生成金融图表，不负责补造数据 | STATIC_PASS | 未执行：数据长度、双轴、标记与边界 | 未执行：无外部源；核对 UI 图表渲染 | 未执行：图表调用与正文并存 | 未执行：真实对话图表可读性 |
@@ -183,15 +183,15 @@ Unit C 的断言覆盖每个目标工具的定义→handler 连线，以及结�
 
 ## 8. Unit D：八个读取/动作/持久化工具动态审计
 
-Unit D 以起始 HEAD `4f1f4f9` 为基线，使用受控 `HANDLER_MAP`、`ToolRegistry`、Pipeline adapter、回调和 Firestore store fixture，逐项覆盖定义→Handler→结果通道→`pendingActions`/证据链。共 26 项 Unit D 回归通过；未调用真实 LLM、DeepSeek、Provider、生产 Firestore 或浏览器，Firestore emulator 记为 `NOT_RUN`。
+Unit D 以起始 HEAD `4f1f4f9` 为基线，使用受控 `HANDLER_MAP`、`ToolRegistry`、Pipeline adapter、回调和 Firestore store fixture，逐项覆盖定义→Handler→结果通道→`pendingActions`/证据链。共 30 项 Unit D 回归通过；未调用真实 LLM、DeepSeek、Provider、生产 Firestore 或浏览器，Firestore emulator 记为 `NOT_RUN`。
 
 ### 8.1 Unit D 工具矩阵
 
 | 工具 | 分类 | 自动证据与修复 | 持久化/人工确认边界 | 外部边界 |
 |---|---|---|---|---|
-| `get_market_opportunities` | `FALSE_DEGRADED`（已修复） | 空活跃查询不再伪装 READY，返回 `DEGRADED/EMPTY_MARKET_OPPORTUNITY_HISTORY`、`querySucceeded=true`、`historyComplete=false`；有记录时 READY，实体/字段/时间元数据完整。 | 只读，不创建 TODO；用户范围 Firestore query 仍未做真实验证。 | 真实 Firestore 权限、部署数据和机会池页面未验证。 |
+| `get_market_opportunities` | `PASS` | Firestore 查询成功且当前活跃集合为空时返回 `READY`、`CONFIRMED_EMPTY_STATE`、`querySucceeded=true`、`historyComplete=true`；有记录时 READY，实体/字段/时间元数据完整。 | 只读，不创建 TODO；用户范围 Firestore query 仍未做真实验证。 | 真实 Firestore 权限、部署数据和机会池页面未验证。 |
 | `upsert_market_opportunities` | `CONTRACT_GAP`（已修复） | 空输入、状态、稳定 key、基金身份、许可和 ENTERABLE 标的边界均返回原生 ERROR 证据；有效记录带 action receipt。 | 仅生成 `market_opportunity_record` 待持久化候选，不写账本/下单；市场/指数观察不伪装成基金交易。 | 真实 Firestore 写入和人工确认后的机会池更新未验证。 |
-| `update_ledger` | `PIPELINE_LOSS`（已修复） | Schema/handler 强制 `READY_BACKED|DATA_GAP` 与实际 `evidenceRefs`；结果、Pipeline 卡片保留 `evidenceStatus/evidenceTrace`。 | 只生成 `requiresConfirmation` 记账卡；买卖/删除缺 NAV 时 `MISSING_TRANSACTION_NAV`，不写真实账本，不以 NAV=1 兜底。 | 登录、真实 NAV 代理、Firestore 事务和确认/拒绝 UI 未验证。 |
+| `update_ledger` | `PASS` | Schema/handler 强制 `READY_BACKED|DATA_GAP` 与实际 `evidenceRefs`；删除要求 `transactionId` 精确定位；新交易结果保存 `unitNav/sharesDelta/fee`，结果、Pipeline 卡片保留 `evidenceStatus/evidenceTrace`。 | 只生成 `requiresConfirmation` 记账卡；删除使用目标交易自身 `sharesDelta` 或可严格核验的 `unitNav/fee` 重算；旧记录缺历史字段返回 `MISSING_TRANSACTION_NAV`，不写真实账本，不以当前 `lastNav` 兜底。 | 登录、真实 NAV 代理、Firestore 事务和确认/拒绝 UI 未验证。 |
 | `manage_plan_todo` | `PASS` | 受控 valid action 返回结构化确认证据、稳定 action receipt 和待办候选；金额、代码、标的类型边界保留。 | 需人工确认；指数/宏观只允许观察型、复核型待办，不等同交易许可。 | 真实待办回调/Firestore 和 ActionCard 页面未验证。 |
 | `update_decision_memo` | `CONTRACT_GAP`（已修复） | Schema、Prompt、handler 对齐：`target`、字符串 `coreLogic`、决策类型和 evidence refs；非法 core logic 原生返回 `INVALID_MEMO_CORE_LOGIC_ARGS`。 | 有效调用只生成可确认/拒绝的 memo 候选，数据 DEGRADED 不静默丢卡；确认前不写正式备忘录。 | Markdown/UI 展示、Firestore 备忘录写入未验证，留待 Unit E。 |
 | `get_fund_transaction_history` | `FALSE_DEGRADED`（已修复） | 空数组明确为 `MISSING/EMPTY_TRANSACTION_HISTORY`、`historyComplete=false`；非空 READY；身份、时间、字段引用完整。 | 只读；空结果不作为“完整历史”或交易许可。 | 真实用户范围读和组合复核中的页面链路未验证。 |
@@ -202,10 +202,10 @@ Unit D 以起始 HEAD `4f1f4f9` 为基线，使用受控 `HANDLER_MAP`、`ToolRe
 
 ```text
 rtk vitest run src/test/llmToolEvidenceUnitD.test.js --no-file-parallelism --maxWorkers=1
-PASS (26) FAIL (0)
+PASS (30) FAIL (0)
 
 rtk vitest run src/test/llmToolEvidenceUnitD.test.js src/test/actionCancellationIntegration.test.js src/test/handlerNativeEvidence.test.js src/test/recentScoresEvidence.test.js src/test/marketReview.test.js src/test/chatPipelineTermination.test.js src/test/llmToolContract.test.js src/test/systemPrompt.test.js src/test/marketPolicy.test.js --no-file-parallelism --maxWorkers=1
-PASS (206) FAIL (0)
+PASS (210) FAIL (0)
 ```
 
 Unit D 通过受控 fixture 检查每工具的 `status/reason/source/observedAt/fetchedAt/staleAfter/unit/entityRefs/fieldRefs/requiredFor`，以及成功结果是否有可追踪证据、动作是否只是确认卡、历史读取是否只读、市场复核字段是否跨 Pipeline 保留。`src/test/actionCancellationIntegration.test.js` 的 NAV fixture 改为有效受控 NAV，仅用于证明确认后正常写入路径；缺 NAV 的回归仍确认真实写入 fail-closed。未执行真实 Provider/代理/NAV/Firestore/browser，不能把本节自动化结果当作外部部署通过。

@@ -1683,6 +1683,7 @@ const handleUpdateLedger = async (ctx) => {
     const fundCode = String(action?.fundCode || '').trim();
     const amount = Number(action?.amount);
     const actionType = action?.actionType;
+    const transactionId = typeof action?.transactionId === 'string' ? action.transactionId.trim() : '';
     const evidenceRefs = Array.isArray(action?.evidenceRefs)
       ? action.evidenceRefs.filter(ref => typeof ref === 'string' && ref.trim())
       : [];
@@ -1691,6 +1692,12 @@ const handleUpdateLedger = async (ctx) => {
       return createToolSourceError({
         source: 'ledger action validator', reason: 'INVALID_LEDGER_ACTION_ARGS',
         output: '【系统拦截】记账指令缺少有效的6位基金代码、正金额或买卖/删除类型；未生成记账卡片。',
+      });
+    }
+    if (actionType === 'delete' && !transactionId) {
+      return createToolSourceError({
+        source: 'ledger action validator', reason: 'MISSING_LEDGER_TRANSACTION_ID',
+        output: '【系统拦截】撤销交易必须提供原账本记录的 transactionId；不得仅按金额猜测目标记录。',
       });
     }
     if (!['READY_BACKED', 'DATA_GAP'].includes(action?.evidenceMode) || evidenceRefs.length === 0) {
@@ -2680,15 +2687,15 @@ const handleGetMarketOpportunities = async (ctx) => {
 
     if (active.length === 0) {
       return {
-        output: '【独立市场机会池】当前没有活跃机会，但空结果不代表完整历史已核验。可基于本次市场数据发现并写入新的主题或基金机会。',
+        output: '【独立市场机会池】查询已成功确认当前没有活跃机会。可基于本次市场数据发现并写入新的主题或基金机会。',
         pendingActions: [], evidence: [createStructuredEvidence({
-          status: 'DEGRADED', source: 'Firestore market_opportunities', provenance: 'USER_REVIEW_RECORD', fetchedAt,
+          status: 'READY', source: 'Firestore market_opportunities', provenance: 'USER_REVIEW_RECORD', fetchedAt,
           effectiveAvailableAt: fetchedAt, observedAt: null, staleAfter: null,
-          rawOrDerived: 'RAW', reason: 'EMPTY_MARKET_OPPORTUNITY_HISTORY',
-          data: { opportunities: [], querySucceeded: true, historyComplete: false },
+          rawOrDerived: 'RAW', reason: null,
+          data: { opportunities: [], querySucceeded: true, historyComplete: true },
           evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'market_opportunity_history',
           entityRefs: [], fieldRefs: [...opportunityFieldRefs, 'querySucceeded', 'historyComplete'], requiredFor: ['MARKET_REVIEW'],
-          qualityFlags: ['EMPTY_MARKET_OPPORTUNITY_HISTORY'],
+          qualityFlags: ['CONFIRMED_EMPTY_STATE'],
         })],
       };
     }

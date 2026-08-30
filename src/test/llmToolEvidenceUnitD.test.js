@@ -176,7 +176,7 @@ describe('Unit D: definition to handler dynamic inventory', () => {
 });
 
 describe('Unit D: market opportunity read and write', () => {
-  it('does not treat an empty active opportunity array as complete history', async () => {
+  it('confirms an empty active opportunity array as the current empty state', async () => {
     firestoreSpies.getDocs.mockResolvedValue({ empty: true, docs: [] });
 
     const result = await HANDLER_MAP.get('get_market_opportunities')({ firestoreContext });
@@ -184,13 +184,14 @@ describe('Unit D: market opportunity read and write', () => {
     expect(result.output).toContain('没有活跃机会');
     expect(result.pendingActions).toEqual([]);
     expect(result.evidence[0]).toMatchObject({
-      status: 'DEGRADED',
-      reason: 'EMPTY_MARKET_OPPORTUNITY_HISTORY',
-      data: { opportunities: [], querySucceeded: true, historyComplete: false },
+      status: 'READY',
+      reason: null,
+      data: { opportunities: [], querySucceeded: true, historyComplete: true },
       source: 'Firestore market_opportunities',
       unit: 'NOT_APPLICABLE',
       grain: 'market_opportunity_history',
       entityRefs: [],
+      qualityFlags: ['CONFIRMED_EMPTY_STATE'],
     });
     expectNativeEvidence(result);
     expect(firestoreSpies.collection).toHaveBeenCalledWith(
@@ -267,6 +268,26 @@ describe('Unit D: ledger action and NAV fail-closed boundary', () => {
     expect(ledgerSchema.properties.evidenceRefs.minItems).toBe(1);
   });
 
+  it('requires a stable transactionId when generating a deletion card', async () => {
+    const ledgerSchema = defineTools({}).find(item => item.function.name === 'update_ledger')
+      .function.parameters.properties.actions.items;
+    expect(ledgerSchema.properties.transactionId).toMatchObject({ type: 'string' });
+
+    const result = await HANDLER_MAP.get('update_ledger')({
+      args: {
+        actions: [{
+          fundCode: '000001', amount: 1000, actionType: 'delete',
+          evidenceMode: 'READY_BACKED', evidenceRefs: ['history-call'],
+        }],
+      },
+      toolCallId: 'ledger-delete',
+    });
+
+    expect(result.pendingActions).toEqual([]);
+    expect(result.evidence[0]).toMatchObject({ status: 'ERROR', reason: 'MISSING_LEDGER_TRANSACTION_ID' });
+    expectNativeEvidence(result);
+  });
+
   it('returns an action receipt and a user-confirmation ledger card', async () => {
     const result = await HANDLER_MAP.get('update_ledger')({
       args: {
@@ -288,6 +309,26 @@ describe('Unit D: ledger action and NAV fail-closed boundary', () => {
       grain: 'action_request',
     });
     expectNativeEvidence(result);
+  });
+
+  it('persists the verified unitNav, sharesDelta and fee on a new ledger transaction', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      json: async () => ({ contents: JSON.stringify({ data: { fund_derived: { unit_nav: '1.25' } } }) }),
+    }));
+
+    await handleLedgerTransaction({
+      action: {
+        fundCode: '000001', actionType: 'buy', amount: 1000,
+        evidenceMode: 'READY_BACKED', evidenceRefs: ['nav-read'],
+      },
+      formData: { date: '2026-08-30', fee: 12, shares: '4' },
+      user: { uid: 'user-1' }, settings: {},
+    });
+
+    const storedFund = firestoreSpies.setDoc.mock.calls[0][1];
+    expect(storedFund.transactions[0]).toMatchObject({
+      amountRaw: '1000', type: 'buy', unitNav: 1.25, sharesDelta: 4, fee: 12,
+    });
   });
 
   it('returns native evidence instead of silently producing a card without ledger dependencies', async () => {
@@ -332,21 +373,64 @@ describe('Unit D: ledger action and NAV fail-closed boundary', () => {
     expect(firestoreSpies.setDoc).not.toHaveBeenCalled();
   });
 
-  it('rejects deletion when stored NAV is missing instead of reverting shares at NAV=1', async () => {
+  it('rejects deletion when the target lacks historical NAV/shares instead of using lastNav', async () => {
     const fundRef = { id: 'fund-ref' };
     firestoreSpies.getDocs.mockResolvedValue({
       empty: false,
       docs: [{ ref: fundRef, data: () => ({
-        fundCode: '000001', transactions: [transaction], shares: 10, lastNav: null,
+        fundCode: '000001', transactions: [{ ...transaction, id: 'legacy-tx' }], shares: 10, lastNav: 9,
       }) }],
     });
 
     await expect(handleLedgerTransaction({
-      action: { fundCode: '000001', actionType: 'delete', amount: 1000 },
+      action: { fundCode: '000001', actionType: 'delete', transactionId: 'legacy-tx', amount: 1000 },
       formData: {}, user: { uid: 'user-1' }, settings: {},
     })).rejects.toMatchObject({ code: 'MISSING_TRANSACTION_NAV' });
     expect(firestoreSpies.updateDoc).not.toHaveBeenCalled();
     expect(firestoreSpies.setDoc).not.toHaveBeenCalled();
+  });
+
+  it('deletes the exact transactionId when transaction amounts repeat', async () => {
+    const fundRef = { id: 'fund-ref' };
+    const olderBuy = { id: 'tx-old', date: '2026-08-01', amountRaw: '1000', type: 'buy', unitNav: 2, sharesDelta: 500, fee: 0 };
+    const newerSell = { id: 'tx-new', date: '2026-08-02', amountRaw: '1000', type: 'sell', unitNav: 4, sharesDelta: 250, fee: 0 };
+    firestoreSpies.getDocs.mockResolvedValue({
+      empty: false,
+      docs: [{ ref: fundRef, data: () => ({
+        fundCode: '000001', transactions: [olderBuy, newerSell], shares: 750, lastNav: 99,
+      }) }],
+    });
+
+    await handleLedgerTransaction({
+      action: { fundCode: '000001', actionType: 'delete', transactionId: 'tx-old', amount: 1000 },
+      formData: {}, user: { uid: 'user-1' }, settings: {},
+    });
+
+    expect(firestoreSpies.updateDoc).toHaveBeenCalledWith(fundRef, {
+      transactions: [newerSell], shares: 250,
+    });
+  });
+
+  it('reverts a new transaction with its stored sharesDelta rather than current lastNav', async () => {
+    const fundRef = { id: 'fund-ref' };
+    const storedTransaction = {
+      id: 'tx-new', date: '2026-08-02', amountRaw: '1000', type: 'buy', unitNav: 2, sharesDelta: 500, fee: 10,
+    };
+    firestoreSpies.getDocs.mockResolvedValue({
+      empty: false,
+      docs: [{ ref: fundRef, data: () => ({
+        fundCode: '000001', transactions: [storedTransaction], shares: 500, lastNav: 99,
+      }) }],
+    });
+
+    await handleLedgerTransaction({
+      action: { fundCode: '000001', actionType: 'delete', transactionId: 'tx-new', amount: 1000 },
+      formData: {}, user: { uid: 'user-1' }, settings: {},
+    });
+
+    expect(firestoreSpies.updateDoc).toHaveBeenCalledWith(fundRef, {
+      transactions: [], shares: 0,
+    });
   });
 });
 
