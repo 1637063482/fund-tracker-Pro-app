@@ -47,7 +47,9 @@ beforeEach(() => {
   firestoreSpies.updateDoc.mockResolvedValue(undefined);
   firestoreSpies.getDoc.mockResolvedValue({ exists: () => false, data: () => ({}) });
   firestoreSpies.getDocs.mockResolvedValue({ empty: true, docs: [] });
-  vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({ contents: '{}' }) })));
+  vi.stubGlobal('fetch', vi.fn(async () => ({
+    json: async () => ({ contents: JSON.stringify({ data: { fund_derived: { unit_nav: '1' } } }) }),
+  })));
 });
 
 afterEach(() => vi.unstubAllGlobals());

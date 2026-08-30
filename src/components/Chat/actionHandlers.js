@@ -290,8 +290,13 @@ export async function handleLedgerTransaction({ action, formData, user, settings
     const targetTx = transactions[realIndex];
     transactions.splice(realIndex, 1);
 
-    const fallbackNav = fundData.lastNav || 1;
-    const sharesToRevert = Number((parsedAmount / fallbackNav).toFixed(2));
+    const storedNav = Number(fundData.lastNav);
+    if (!Number.isFinite(storedNav) || storedNav <= 0) {
+      const error = new Error('无法核验删除交易所需的历史净值；真实账本写入已阻断。');
+      error.code = 'MISSING_TRANSACTION_NAV';
+      throw error;
+    }
+    const sharesToRevert = Number((parsedAmount / storedNav).toFixed(2));
     let newShares = Number(fundData.shares || 0);
     if (targetTx.type === 'buy') newShares = Math.max(0, newShares - sharesToRevert);
     if (targetTx.type === 'sell') newShares += sharesToRevert;
@@ -307,7 +312,8 @@ export async function handleLedgerTransaction({ action, formData, user, settings
       await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'settings', 'general'), { idleFunds: newIdle }, { merge: true });
     }
   } else {
-    let currentNav = 1;
+    let currentNav = null;
+    let navFetchError = null;
     try {
       const targetUrl = `https://danjuanfunds.com/djapi/fund/${action.fundCode}`;
       const fetchUrl = settings.proxyMode === 'custom' && settings.customProxyUrl
@@ -320,7 +326,17 @@ export async function handleLedgerTransaction({ action, formData, user, settings
       const actualData = settings.proxyMode === 'custom' ? data : JSON.parse(data.contents);
       const fetchedNav = parseFloat(actualData?.data?.fund_derived?.unit_nav);
       if (!isNaN(fetchedNav) && fetchedNav > 0) currentNav = fetchedNav;
-    } catch { console.warn("净值抓取失败"); }
+    } catch (error) {
+      navFetchError = error;
+      console.warn("净值抓取失败");
+    }
+
+    if (!Number.isFinite(currentNav) || currentNav <= 0) {
+      const error = new Error('无法核验交易所需的最新净值；真实账本写入已阻断。');
+      error.code = 'MISSING_TRANSACTION_NAV';
+      if (navFetchError) error.cause = navFetchError;
+      throw error;
+    }
 
     throwIfAborted(signal);
     const txDate = formData.date || todayStr;
@@ -386,7 +402,11 @@ async function getLatestOfficialPermission(user, signal) {
 export async function handleScoreRecord({ action, user, signal }) {
   throwIfAborted(signal);
   assertActionEvidenceAllowed(action);
-  if (!user || !db) return;
+  if (!user || !db) {
+    const error = new Error('市场复核历史存储上下文缺失；本次记录未写入。');
+    error.code = 'MISSING_MARKET_REVIEW_STORE_CONTEXT';
+    throw error;
+  }
   const safeDate = getDailyMarketReviewId(action.date || new Date().toISOString().split('T')[0]);
   if (action.reviewType === 'DEGRADED_ATTEMPT') {
     const createdAt = action.createdAt || new Date().toISOString();
@@ -414,12 +434,17 @@ export async function handleScoreRecord({ action, user, signal }) {
       evidenceIssues,
       evidenceTrace: sanitizeEvidenceTrace(action.evidenceTrace),
       assessmentContext: {
-        dataAsOf: action.assessmentContext?.dataAsOf || null,
-        evidence: action.assessmentContext?.evidence || null,
-        counterEvidence: action.assessmentContext?.counterEvidence || null,
-        dataGaps: action.assessmentContext?.dataGaps || null,
-        recommendedPace: action.assessmentContext?.recommendedPace || null,
-        changeTriggers: action.assessmentContext?.changeTriggers || null,
+        previousPermission: action.assessmentContext?.previousPermission || action.previousPermission || null,
+        permission: action.assessmentContext?.permission || action.marketAssessment?.permission || null,
+        outlook7d: action.assessmentContext?.outlook7d || action.marketAssessment?.outlook7d || null,
+        outlook20d: action.assessmentContext?.outlook20d || action.marketAssessment?.outlook20d || null,
+        entryPlaybook: action.assessmentContext?.entryPlaybook || action.marketAssessment?.entryPlaybook || null,
+        dataAsOf: action.assessmentContext?.dataAsOf || action.marketAssessment?.dataAsOf || null,
+        evidence: action.assessmentContext?.evidence || action.marketAssessment?.evidence || null,
+        counterEvidence: action.assessmentContext?.counterEvidence || action.marketAssessment?.counterEvidence || null,
+        dataGaps: action.assessmentContext?.dataGaps || action.marketAssessment?.dataGaps || null,
+        recommendedPace: action.assessmentContext?.recommendedPace || action.marketAssessment?.recommendedPace || null,
+        changeTriggers: action.assessmentContext?.changeTriggers || action.marketAssessment?.changeTriggers || null,
       },
     };
     throwIfAborted(signal);
@@ -435,7 +460,12 @@ export async function handleScoreRecord({ action, user, signal }) {
     previousPermission,
     permissionChanged,
   }, previousPermission);
-  if (!review) throw new Error('市场复核快照不完整，或盘中预警试图提高风险许可。');
+  if (!review) {
+    const error = new Error('市场复核快照不完整，或盘中预警试图提高风险许可；本次记录未写入。');
+    error.code = 'INCOMPLETE_MARKET_REVIEW';
+    error.reason = 'MARKET_REVIEW_SCHEMA_INVALID_OR_PERMISSION_TRANSITION';
+    throw error;
+  }
   const createdAt = action.createdAt || new Date().toISOString();
   const snapRef = doc(db, 'artifacts', appId, 'users', user.uid, 'market_assessments', safeDate);
   const record = {

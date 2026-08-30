@@ -442,12 +442,17 @@ const createDegradedReviewAttempt = (action, evidenceRefs, evidenceRecords) => (
   evidenceIssues: collectReferencedEvidenceIssues(evidenceRefs, evidenceRecords),
   evidenceTrace: collectReferencedEvidenceTrace(evidenceRefs, evidenceRecords),
   assessmentContext: {
-    dataAsOf: action.marketAssessment?.dataAsOf || null,
-    evidence: action.marketAssessment?.evidence || null,
-    counterEvidence: action.marketAssessment?.counterEvidence || null,
-    dataGaps: action.marketAssessment?.dataGaps || null,
-    recommendedPace: action.marketAssessment?.recommendedPace || null,
-    changeTriggers: action.marketAssessment?.changeTriggers || null,
+    previousPermission: action.previousPermission || action.assessmentContext?.previousPermission || null,
+    permission: action.marketAssessment?.permission || action.assessmentContext?.permission || null,
+    outlook7d: action.marketAssessment?.outlook7d || action.assessmentContext?.outlook7d || null,
+    outlook20d: action.marketAssessment?.outlook20d || action.assessmentContext?.outlook20d || null,
+    entryPlaybook: action.marketAssessment?.entryPlaybook || action.assessmentContext?.entryPlaybook || null,
+    dataAsOf: action.marketAssessment?.dataAsOf || action.assessmentContext?.dataAsOf || null,
+    evidence: action.marketAssessment?.evidence || action.assessmentContext?.evidence || null,
+    counterEvidence: action.marketAssessment?.counterEvidence || action.assessmentContext?.counterEvidence || null,
+    dataGaps: action.marketAssessment?.dataGaps || action.assessmentContext?.dataGaps || null,
+    recommendedPace: action.marketAssessment?.recommendedPace || action.assessmentContext?.recommendedPace || null,
+    changeTriggers: action.marketAssessment?.changeTriggers || action.assessmentContext?.changeTriggers || null,
   },
 });
 
@@ -521,6 +526,16 @@ const resolvePendingActions = (actions, terminationReason, evidenceRecords) => a
 
   const requiresDeclaredEvidence = ['ledger', 'score_record'].includes(action?.toolType);
   const ledgerEvidenceIsReady = action?.toolType !== 'ledger' || refsAreReady;
+  if (action?.toolType === 'ledger' && terminationReason === 'NORMAL_COMPLETION'
+    && refsAreKnown && ledgerEvidenceIsReady) {
+    return [{
+      ...action,
+      evidenceRefs,
+      evidenceStatus: 'READY',
+      evidenceTrace: collectReferencedEvidenceTrace(evidenceRefs, evidenceRecords),
+      requiresConfirmation: true,
+    }];
+  }
   return terminationReason === 'NORMAL_COMPLETION' && (!requiresDeclaredEvidence || (refsAreKnown && ledgerEvidenceIsReady))
     ? [action]
     : [];

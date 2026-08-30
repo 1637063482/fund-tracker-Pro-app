@@ -198,7 +198,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "update_ledger",
-      description: "记录买入/卖出/补录交易，支持批量。",
+      description: "记录买入/卖出/补录交易，支持批量；仅在用户确认卡片后写入真实账本，必须引用本轮读取证据。",
       parameters: {
         type: "object",
         properties: {
@@ -212,9 +212,11 @@ export const defineTools = (settings) => {
                 fundName: { type: "string", description: "基金名称" },
                 amount: { type: "number", description: "交易金额(元)" },
                 actionType: { type: "string", enum: ["buy", "sell", "delete"] },
-                date: { type: "string", description: "交易日期 YYYY-MM-DD" }
+                date: { type: "string", description: "交易日期 YYYY-MM-DD" },
+                evidenceMode: { type: "string", enum: ["READY_BACKED", "DATA_GAP"], description: "本轮读取证据状态；DATA_GAP 不得直接写入真实账本" },
+                evidenceRefs: { type: "array", minItems: 1, items: { type: "string" }, description: "本轮实际依赖的读取类工具 call.id；不得填写写入工具自身 ID" }
               },
-              required: ["fundCode", "amount", "actionType"]
+              required: ["fundCode", "amount", "actionType", "evidenceMode", "evidenceRefs"]
             }
           }
         },

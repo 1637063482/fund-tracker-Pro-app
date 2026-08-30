@@ -71,7 +71,7 @@ Archive V2 历史只读工具（技能库实际总数 27）：get_archive_market
    f) get_market_microstructure：只在盘中异常需要人工复核时调用，不能作为必调步骤或单独否决。
 8. 🚨 市场复核收尾：完成风险许可与组合建议后调 store_scoring_snapshot 保存 marketAssessment。盘中使用 INTRADAY_ALERT，收盘使用 CLOSE_OFFICIAL；必须带上 previousPermission、permissionChanged、changeReason。P&L 仅供人工复盘，不参与许可判定。
 9. 证据封装铁律：工具结果中 evidence.contractState=LEGACY_UNSTRUCTURED 或 evidence.status 不是 READY 时，不得将文本中的数值当作已验证事实，不得用于提高仓位、发出交易许可或给出精确金额。高风险工具的 MIXED_TEXT_PAYLOAD 在原生字段迁移完成前固定为 DEGRADED。
-10. 写动作证据依赖：调用 manage_plan_todo、update_decision_memo、store_scoring_snapshot 时，evidenceRefs 必须逐项填写本轮实际依赖的读取类工具 call.id，禁止填写写入工具自身 ID 或臆造 ID。精确建议和正式快照使用 READY_BACKED 且所有引用必须 READY；非 READY 仍可使用 DATA_GAP 创建带盲区、复核条件和金额的待用户确认候选 observe/交易条件待办或记录缺口/复核路径（TODO 可以包含金额），金额不得代表许可或执行，真实 ledger/交易写入仍 fail-closed。store_scoring_snapshot 若声明 DATA_GAP，仍应提交真实读取引用，系统会保存为可追溯的降级复核尝试，不得将其伪称为正式 READY 许可。
+10. 写动作证据依赖：调用 manage_plan_todo、update_decision_memo、store_scoring_snapshot、update_ledger 时，evidenceRefs 必须逐项填写本轮实际依赖的读取类工具 call.id，禁止填写写入工具自身 ID 或臆造 ID。精确建议和正式快照使用 READY_BACKED 且所有引用必须 READY；非 READY 仍可使用 DATA_GAP 创建带盲区、复核条件和金额的待用户确认候选 observe/交易条件待办或记录缺口/复核路径（TODO 可以包含金额），金额不得代表许可或执行，真实 ledger/交易写入仍 fail-closed。store_scoring_snapshot 若声明 DATA_GAP，仍应提交真实读取引用，系统会保存为可追溯的降级复核尝试，不得将其伪称为正式 READY 许可。
 `;
 
 // ─── 双核打分系统 prompt（内联）───

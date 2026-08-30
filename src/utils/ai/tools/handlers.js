@@ -366,11 +366,18 @@ const createToolSourceError = ({ source, reason = 'SOURCE_FETCH_ERROR', output =
   })],
 });
 
-const createActionAcknowledgementEvidence = (actionType, data) => createStructuredEvidence({
-  status: 'READY', source: 'tool action validator', provenance: 'ACTION_REQUEST_VALIDATED',
-  fetchedAt: evidenceNow(), rawOrDerived: 'RAW', reason: null, data: { actionType, ...data },
-  evidenceType: 'TEXT', qualityFlags: ['PENDING_USER_CONFIRMATION'],
-});
+const createActionAcknowledgementEvidence = (actionType, data = {}) => {
+  const fetchedAt = evidenceNow();
+  return createStructuredEvidence({
+    status: 'READY', source: 'tool action validator', provenance: 'ACTION_REQUEST_VALIDATED',
+    fetchedAt, effectiveAvailableAt: fetchedAt, observedAt: null, staleAfter: null,
+    rawOrDerived: 'RAW', reason: null, data: { actionType, ...data },
+    evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'action_request',
+    entityRefs: Array.isArray(data.entityRefs) ? data.entityRefs : [],
+    fieldRefs: Object.keys(data), requiredFor: [],
+    qualityFlags: ['PENDING_USER_CONFIRMATION'],
+  });
+};
 
 // ============================================================================
 // 工具 1: 单基最新确认净值
@@ -1663,11 +1670,48 @@ const handleSearchFundProducts = async (ctx) => {
 // 工具 10: 记账
 // ============================================================================
 const handleUpdateLedger = async (ctx) => {
-  const actionsList = ctx.args.actions ? ctx.args.actions : (ctx.args.fundCode ? [ctx.args] : []);
+  const actionsList = Array.isArray(ctx.args.actions)
+    ? ctx.args.actions
+    : (ctx.args.fundCode ? [ctx.args] : []);
+  if (actionsList.length === 0) {
+    return createToolSourceError({
+      source: 'ledger action validator', reason: 'EMPTY_LEDGER_ACTIONS',
+      output: '【系统拦截】记账指令不能为空；未生成任何记账卡片。',
+    });
+  }
+  for (const action of actionsList) {
+    const fundCode = String(action?.fundCode || '').trim();
+    const amount = Number(action?.amount);
+    const actionType = action?.actionType;
+    const evidenceRefs = Array.isArray(action?.evidenceRefs)
+      ? action.evidenceRefs.filter(ref => typeof ref === 'string' && ref.trim())
+      : [];
+    if (!/^\d{6}$/.test(fundCode) || !Number.isFinite(amount) || amount <= 0
+      || !['buy', 'sell', 'delete'].includes(actionType)) {
+      return createToolSourceError({
+        source: 'ledger action validator', reason: 'INVALID_LEDGER_ACTION_ARGS',
+        output: '【系统拦截】记账指令缺少有效的6位基金代码、正金额或买卖/删除类型；未生成记账卡片。',
+      });
+    }
+    if (!['READY_BACKED', 'DATA_GAP'].includes(action?.evidenceMode) || evidenceRefs.length === 0) {
+      return createToolSourceError({
+        source: 'ledger action validator', reason: 'INVALID_LEDGER_EVIDENCE_ARGS',
+        output: '【系统拦截】真实记账必须声明本轮读取证据引用；缺少有效 evidenceMode/evidenceRefs，未生成记账卡片。',
+      });
+    }
+  }
   return {
-    output: `【系统提示】成功捕获 ${actionsList.length} 条记账指令，UI端将自动生成调仓卡片。🚨 强制指令：请你立刻继续完成刚才的宏观分析与调仓逻辑报告，并在报告末尾顺便告知用户调仓卡片已生成！`,
-    pendingActions: actionsList.map(act => ({ ...act, toolType: 'ledger' })),
-    evidence: [createActionAcknowledgementEvidence('ledger', { actionCount: actionsList.length })],
+    output: `【系统提示】已生成 ${actionsList.length} 条待用户确认的记账卡片；确认前不会写入真实账本。`,
+    pendingActions: actionsList.map(act => ({
+      ...act,
+      toolType: 'ledger',
+      requiresConfirmation: true,
+      actionReceipt: ctx.toolCallId || null,
+    })),
+    evidence: [createActionAcknowledgementEvidence('ledger', {
+      actionCount: actionsList.length,
+      callId: ctx.toolCallId || null,
+    })],
   };
 };
 
@@ -1713,16 +1757,36 @@ const handleManagePlanTodo = async (ctx) => {
 // 工具 12: 备忘录写入
 // ============================================================================
 const handleUpdateDecisionMemo = async (ctx) => {
-  if (ctx.args.coreLogic && RELATIVE_TIME_RE.test(ctx.args.coreLogic)) {
+  const args = ctx.args || {};
+  const decisionTypes = new Set(['BUY_STRATEGY', 'HOLD_STRATEGY', 'BLACK_LIST', 'WATCH_GRID', 'GLOBAL_MACRO']);
+  const target = String(args.target || '').trim();
+  const targetName = String(args.targetName || '').trim();
+  const coreLogic = args.coreLogic;
+  const evidenceRefs = Array.isArray(args.evidenceRefs)
+    ? args.evidenceRefs.filter(ref => typeof ref === 'string' && ref.trim())
+    : [];
+  if (!target || !targetName || !decisionTypes.has(args.decisionType)
+    || typeof coreLogic !== 'string' || !coreLogic.trim()
+    || !['GLOBAL_CONSTITUTION', 'GLOBAL_MARKET'].includes(target) && !/^\d{6}$/.test(target)
+    || !['READY_BACKED', 'DATA_GAP'].includes(args.evidenceMode) || evidenceRefs.length === 0) {
+    return createToolSourceError({
+      source: 'memo action validator', reason: typeof coreLogic !== 'string' || !coreLogic.trim()
+        ? 'INVALID_MEMO_CORE_LOGIC_ARGS' : 'INVALID_MEMO_CONTRACT_ARGS',
+      output: '【系统拦截】备忘录候选缺少符合 Schema 的目标、决策类型、核心逻辑或证据引用，未生成卡片。',
+    });
+  }
+  if (RELATIVE_TIME_RE.test(coreLogic)) {
     return createToolSourceError({
       source: 'memo action validator', reason: 'INVALID_MEMO_CORE_LOGIC_ARGS',
-      output: `【系统拦截】写入失败："${ctx.args.targetName||''}" 的 coreLogic 字段中检测到相对时间词。请转换为绝对物理日期后重新调用。违规内容："${ctx.args.coreLogic}"`,
+      output: `【系统拦截】写入失败："${targetName}" 的 coreLogic 字段中检测到相对时间词。请转换为绝对物理日期后重新调用。违规内容："${coreLogic}"`,
     });
   }
   return {
-    output: '【系统提示】该战略研判已成功生成记忆卡片。请继续回答用户的问题，并告知用户你已将此结论记录在备忘录中。',
-    pendingActions: [{ ...ctx.args, toolType: 'memo' }],
-    evidence: [createActionAcknowledgementEvidence('memo', { targetType: ctx.args.targetType || null })],
+    output: '【系统提示】已生成待用户确认的战略备忘录候选；确认前不会写入正式备忘录。',
+    pendingActions: [{ ...args, toolType: 'memo', requiresConfirmation: true }],
+    evidence: [createActionAcknowledgementEvidence('memo', {
+      target, targetName, decisionType: args.decisionType, callId: ctx.toolCallId || null,
+    })],
   };
 };
 
@@ -1738,18 +1802,49 @@ const handleGetFundTransactionHistory = async (ctx) => {
       output: `未找到代码为 ${fundCode} 的基金持仓记录。`, pendingActions: [],
       evidence: [createStructuredEvidence({
         status: 'MISSING', source: 'portfolio transaction ledger', provenance: 'USER_LEDGER', fetchedAt,
+        effectiveAvailableAt: fetchedAt, observedAt: null, staleAfter: null,
         rawOrDerived: 'RAW', reason: 'MISSING_FUND_LEDGER', data: { fundCode },
-        evidenceType: 'TEXT', qualityFlags: ['MISSING_FUND_LEDGER'],
+        evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'fund_transaction_ledger',
+        entityRefs: [fundCode].filter(Boolean), fieldRefs: ['fundCode', 'transactions'], requiredFor: ['TRANSACTION_HISTORY'],
+        qualityFlags: ['MISSING_FUND_LEDGER'],
       })],
     };
+    if (!Array.isArray(fund.transactions)) {
+      return createToolSourceError({
+        source: 'portfolio transaction ledger', reason: 'TRANSACTION_HISTORY_READ_FAILED',
+        output: '查询交易流水失败；流水字段格式异常，异常细节仅保留在本地日志。',
+      });
+    }
+    if (fund.transactions.length === 0) {
+      return {
+        output: `【${fund.name} (${fund.fundCode})】流水为空；当前持仓摘要不能证明完整历史交易。`,
+        pendingActions: [], evidence: [createStructuredEvidence({
+          status: 'MISSING', source: 'portfolio transaction ledger', provenance: 'USER_LEDGER', fetchedAt,
+          effectiveAvailableAt: fetchedAt, observedAt: null, staleAfter: null,
+          rawOrDerived: 'RAW', reason: 'EMPTY_TRANSACTION_HISTORY',
+          data: {
+            fundCode: fund.fundCode, fundName: fund.name, transactions: [], historyComplete: false,
+            currentValue: fund.currentValue, profit: fund.profit, netInvested: fund.netInvested,
+          },
+          evidenceType: 'NUMERIC', unit: 'CNY', grain: 'fund_transaction_ledger',
+          entityRefs: [fund.fundCode].filter(Boolean),
+          fieldRefs: ['fundCode', 'fundName', 'transactions', 'currentValue', 'profit', 'netInvested', 'historyComplete'],
+          requiredFor: ['TRANSACTION_HISTORY'], qualityFlags: ['EMPTY_TRANSACTION_HISTORY'],
+        })],
+      };
+    }
     const cashFlowStr = formatCashFlows(fund.transactions);
     return {
       output: `【${fund.name} (${fund.fundCode}) 完整历史交易流水】\n${cashFlowStr}\n\n当前持仓市值: ${fund.currentValue} 元 | 累计盈亏: ${fund.profit} 元 | 净本金: ${fund.netInvested} 元`,
       pendingActions: [], evidence: [createStructuredEvidence({
         status: 'READY', source: 'portfolio transaction ledger', provenance: 'USER_LEDGER', fetchedAt,
+        effectiveAvailableAt: fetchedAt, observedAt: null, staleAfter: null,
         rawOrDerived: 'RAW', reason: null,
-        data: { fundCode: fund.fundCode, fundName: fund.name, transactions: fund.transactions || [], currentValue: fund.currentValue, profit: fund.profit, netInvested: fund.netInvested },
-        evidenceType: 'NUMERIC', unit: 'CNY', grain: 'fund_transaction_ledger', qualityFlags: [],
+        data: { fundCode: fund.fundCode, fundName: fund.name, transactions: fund.transactions, historyComplete: true, currentValue: fund.currentValue, profit: fund.profit, netInvested: fund.netInvested },
+        evidenceType: 'NUMERIC', unit: 'CNY', grain: 'fund_transaction_ledger',
+        entityRefs: [fund.fundCode].filter(Boolean),
+        fieldRefs: ['fundCode', 'fundName', 'transactions', 'currentValue', 'profit', 'netInvested', 'historyComplete'],
+        requiredFor: ['TRANSACTION_HISTORY'], qualityFlags: [],
       })],
     };
   } catch (e) {
@@ -2394,7 +2489,11 @@ const handleGetRecentScores = async (ctx) => {
   const missingHistoryResult = (reason, output) => ({
     output, pendingActions: [], evidence: [createStructuredEvidence({
       status: 'MISSING', source: 'Firestore market_assessments', provenance: RESULT_PROVENANCE.HUMAN_REVIEW,
-      fetchedAt, rawOrDerived: 'RAW', reason, data: null, evidenceType: 'TEXT', qualityFlags: [reason],
+      fetchedAt, effectiveAvailableAt: fetchedAt, observedAt: null, staleAfter: null,
+      rawOrDerived: 'RAW', reason, data: null, evidenceType: 'TEXT', unit: 'NOT_APPLICABLE',
+      grain: 'market_review_history', entityRefs: [],
+      fieldRefs: ['reviews', 'previousPermission', 'querySucceeded'], requiredFor: ['MARKET_PERMISSION'],
+      qualityFlags: [reason],
     })],
   });
   if (!ctx.firestoreContext?.db || !ctx.firestoreContext?.userId || !ctx.firestoreContext?.appId) {
@@ -2417,7 +2516,9 @@ const handleGetRecentScores = async (ctx) => {
           status: 'READY', source: 'Firestore market_assessments', provenance: RESULT_PROVENANCE.HUMAN_REVIEW,
           fetchedAt, effectiveAvailableAt: fetchedAt, usage: 'CURRENT_DECISION', rawOrDerived: 'RAW',
           reason: null, data: { reviews: [], previousPermission: 'NONE', querySucceeded: true },
-          evidenceType: 'TEXT', qualityFlags: ['CONFIRMED_EMPTY_STATE'],
+          evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'market_review_history',
+          entityRefs: [], fieldRefs: ['reviews', 'previousPermission', 'querySucceeded'], requiredFor: ['MARKET_PERMISSION'],
+          qualityFlags: ['CONFIRMED_EMPTY_STATE'],
         })],
       };
     }
@@ -2483,7 +2584,9 @@ const handleGetRecentScores = async (ctx) => {
         evidence.push(createStructuredEvidence({
           status: 'MISSING', source: 'Firestore market_assessments', provenance: RESULT_PROVENANCE.HUMAN_REVIEW,
           fetchedAt, rawOrDerived: 'RAW', reason: 'MISSING_REVIEW_CREATED_AT', data: { id: review.id },
-          evidenceType: 'TEXT', qualityFlags: ['MISSING_EFFECTIVE_AVAILABLE_AT'],
+          evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'market_review_history',
+          entityRefs: [review.id].filter(Boolean), fieldRefs: ['id', 'createdAt'], requiredFor: ['MARKET_PERMISSION'],
+          qualityFlags: ['MISSING_EFFECTIVE_AVAILABLE_AT'],
         }));
         continue;
       }
@@ -2491,7 +2594,10 @@ const handleGetRecentScores = async (ctx) => {
       evidence.push(createStructuredEvidence({
         status: 'READY', source: 'Firestore market_assessments', provenance: RESULT_PROVENANCE.HUMAN_REVIEW,
         fetchedAt, effectiveAvailableAt, usage: 'HISTORICAL_REPLAY', rawOrDerived: 'RAW', reason: null,
-        data: reviewWithoutFutureOutcome, evidenceType: 'TEXT', qualityFlags: [],
+        data: reviewWithoutFutureOutcome, evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'market_review_history',
+        entityRefs: [review.id, review.date].filter(Boolean),
+        fieldRefs: ['date', 'reviewType', 'previousPermission', 'permissionChanged', 'changeReason', 'decisionSummary', 'marketAssessment'],
+        requiredFor: ['MARKET_PERMISSION'], qualityFlags: [],
       }));
       const computed = computedOutcomesById.get(review.id);
       const evidencedOutcomeRecord = computed || (
@@ -2508,7 +2614,8 @@ const handleGetRecentScores = async (ctx) => {
           effectiveAvailableAt: outcomeAvailableAt, usage: 'HISTORICAL_REPLAY', rawOrDerived: 'DERIVED',
           reason: null, data: { reviewId: review.id, outcomes: evidencedOutcomeRecord.outcomes }, evidenceType: 'NUMERIC',
           unit: 'percent', grain: 'T+7_and_T+20_trading_days', methodVersion: 'market-review-outcomes.v1',
-          inputRefs: [`review:${review.id}`, 'Tencent:sh000001:day'], qualityFlags: [],
+          inputRefs: [`review:${review.id}`, 'Tencent:sh000001:day'],
+          entityRefs: [review.id, 'sh000001'].filter(Boolean), fieldRefs: ['reviewId', 'outcomes'], requiredFor: [], qualityFlags: [],
         }));
       }
     }
@@ -2523,8 +2630,13 @@ const handleGetRecentScores = async (ctx) => {
 const handleStoreScoringSnapshot = async (ctx) => {
   return {
     output: '【系统提示】市场复核快照已生成待持久化记录，等待前端落库；本次调用不代表已经保存到云端。',
-    pendingActions: [{ ...ctx.args, toolType: 'score_record', createdAt: new Date().toISOString() }],
-    evidence: [createActionAcknowledgementEvidence('score_record', { reviewType: ctx.args.reviewType || null })],
+    pendingActions: [{
+      ...ctx.args, toolType: 'score_record', createdAt: new Date().toISOString(),
+      actionReceipt: ctx.toolCallId || null,
+    }],
+    evidence: [createActionAcknowledgementEvidence('score_record', {
+      reviewType: ctx.args.reviewType || null, callId: ctx.toolCallId || null,
+    })],
   };
 };
 
@@ -2540,14 +2652,21 @@ const getOpportunityStore = (firestoreContext) => {
 
 const handleGetMarketOpportunities = async (ctx) => {
   const fetchedAt = evidenceNow();
+  const opportunityFieldRefs = [
+    'opportunityKey', 'title', 'targetType', 'fundCode', 'fundName', 'status',
+    'entryTrigger', 'invalidation', 'dataAsOf', 'permissionAtDecision',
+  ];
   const opportunitiesRef = getOpportunityStore(ctx.firestoreContext);
   if (!opportunitiesRef) {
     return {
       output: '【系统提示】市场机会池存储未就绪；本轮不得假定存在历史机会，但仍必须基于当日行情完成“今日新机会扫描”。若发现机会，只能在最终回复列为“未保存候选”，不得伪称已保存。',
       pendingActions: [], evidence: [createStructuredEvidence({
         status: 'MISSING', source: 'Firestore market_opportunities', provenance: 'USER_REVIEW_RECORD', fetchedAt,
+        effectiveAvailableAt: fetchedAt, observedAt: null, staleAfter: null,
         rawOrDerived: 'RAW', reason: 'MISSING_FIRESTORE_CONTEXT', data: null,
-        evidenceType: 'TEXT', qualityFlags: ['MISSING_FIRESTORE_CONTEXT'],
+        evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'market_opportunity_history',
+        entityRefs: [], fieldRefs: opportunityFieldRefs, requiredFor: ['MARKET_REVIEW'],
+        qualityFlags: ['MISSING_FIRESTORE_CONTEXT'],
       })],
     };
   }
@@ -2561,11 +2680,15 @@ const handleGetMarketOpportunities = async (ctx) => {
 
     if (active.length === 0) {
       return {
-        output: '【独立市场机会池】当前没有活跃机会。可基于本次市场数据发现并写入新的主题或基金机会。',
+        output: '【独立市场机会池】当前没有活跃机会，但空结果不代表完整历史已核验。可基于本次市场数据发现并写入新的主题或基金机会。',
         pendingActions: [], evidence: [createStructuredEvidence({
-          status: 'READY', source: 'Firestore market_opportunities', provenance: 'USER_REVIEW_RECORD', fetchedAt,
-          rawOrDerived: 'RAW', reason: null, data: { opportunities: [] },
-          evidenceType: 'TEXT', qualityFlags: [],
+          status: 'DEGRADED', source: 'Firestore market_opportunities', provenance: 'USER_REVIEW_RECORD', fetchedAt,
+          effectiveAvailableAt: fetchedAt, observedAt: null, staleAfter: null,
+          rawOrDerived: 'RAW', reason: 'EMPTY_MARKET_OPPORTUNITY_HISTORY',
+          data: { opportunities: [], querySucceeded: true, historyComplete: false },
+          evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'market_opportunity_history',
+          entityRefs: [], fieldRefs: [...opportunityFieldRefs, 'querySucceeded', 'historyComplete'], requiredFor: ['MARKET_REVIEW'],
+          qualityFlags: ['EMPTY_MARKET_OPPORTUNITY_HISTORY'],
         })],
       };
     }
@@ -2582,8 +2705,11 @@ const handleGetMarketOpportunities = async (ctx) => {
       output: `【独立市场机会池：${active.length} 条活跃记录】\n${lines.join('\n')}`, pendingActions: [],
       evidence: [createStructuredEvidence({
         status: 'READY', source: 'Firestore market_opportunities', provenance: 'USER_REVIEW_RECORD', fetchedAt,
-        rawOrDerived: 'RAW', reason: null, data: { opportunities: active },
-        evidenceType: 'TEXT', qualityFlags: [],
+        effectiveAvailableAt: fetchedAt, observedAt: null, staleAfter: null,
+        rawOrDerived: 'RAW', reason: null, data: { opportunities: active, querySucceeded: true, historyComplete: true },
+        evidenceType: 'TEXT', unit: 'NOT_APPLICABLE', grain: 'market_opportunity_history',
+        entityRefs: active.map(item => item.opportunityKey || item.id).filter(Boolean),
+        fieldRefs: opportunityFieldRefs, requiredFor: ['MARKET_REVIEW'], qualityFlags: [],
       })],
     };
   } catch (error) {
@@ -2599,33 +2725,56 @@ const handleGetMarketOpportunities = async (ctx) => {
 const handleUpsertMarketOpportunities = async (ctx) => {
   const opportunities = Array.isArray(ctx.args.opportunities) ? ctx.args.opportunities : [];
   if (opportunities.length === 0) {
-    return { output: '【系统拦截】机会写入不能为空；没有需要更新的机会时无需调用此工具。', pendingActions: [] };
+    return createToolSourceError({
+      source: 'market opportunity validator', reason: 'EMPTY_MARKET_OPPORTUNITIES',
+      output: '【系统拦截】机会写入不能为空；没有需要更新的机会时无需调用此工具。',
+    });
   }
 
   for (const opportunity of opportunities) {
     if (!MARKET_OPPORTUNITY_STATUSES.has(opportunity.status)) {
-      return { output: '【系统拦截】市场机会状态不合法。', pendingActions: [] };
+      return createToolSourceError({
+        source: 'market opportunity validator', reason: 'INVALID_MARKET_OPPORTUNITY_STATUS',
+        output: '【系统拦截】市场机会状态不合法。',
+      });
     }
     if (!/^[A-Za-z0-9_-]{3,100}$/.test(opportunity.opportunityKey || '')) {
-      return { output: '【系统拦截】opportunityKey 必须是稳定的字母、数字、下划线或连字符。', pendingActions: [] };
+      return createToolSourceError({
+        source: 'market opportunity validator', reason: 'INVALID_MARKET_OPPORTUNITY_KEY',
+        output: '【系统拦截】opportunityKey 必须是稳定的字母、数字、下划线或连字符。',
+      });
     }
     if (opportunity.targetType === 'FUND' && (!opportunity.fundCode || !opportunity.fundName)) {
-      return { output: '【系统拦截】基金机会必须包含已核验的基金代码和名称；否则只能作为 THEME 观察。', pendingActions: [] };
+      return createToolSourceError({
+        source: 'market opportunity validator', reason: 'MISSING_MARKET_OPPORTUNITY_FUND_IDENTITY',
+        output: '【系统拦截】基金机会必须包含已核验的基金代码和名称；否则只能作为 THEME 观察。',
+      });
     }
     if (opportunity.status === 'ENTERABLE') {
       if (['BLOCK', 'DEFENSIVE'].includes(opportunity.permissionAtDecision)) {
-        return { output: '【系统拦截】BLOCK 或 DEFENSIVE 下不得把机会标为 ENTERABLE，只能持续观察或等待确认。', pendingActions: [] };
+        return createToolSourceError({
+          source: 'market opportunity validator', reason: 'MARKET_OPPORTUNITY_PERMISSION_BLOCKED',
+          output: '【系统拦截】BLOCK 或 DEFENSIVE 下不得把机会标为 ENTERABLE，只能持续观察或等待确认。',
+        });
       }
       if (opportunity.targetType !== 'FUND' || !opportunity.fundCode || !opportunity.fundName) {
-        return { output: '【系统拦截】ENTERABLE 必须指向已核验的具体基金，不得只用主题判断。', pendingActions: [] };
+        return createToolSourceError({
+          source: 'market opportunity validator', reason: 'MARKET_OPPORTUNITY_TARGET_NOT_FUND',
+          output: '【系统拦截】ENTERABLE 必须指向已核验的具体基金，不得只用主题判断。',
+        });
       }
     }
   }
 
   return {
-    output: `【系统提示】已生成 ${opportunities.length} 条独立市场机会复核记录，将自动保存；不会创建待办、记账或下单。`,
-    pendingActions: [{ opportunities, toolType: 'market_opportunity_record', createdAt: new Date().toISOString() }],
-    evidence: [createActionAcknowledgementEvidence('market_opportunity_record', { actionCount: opportunities.length })],
+    output: `【系统提示】已生成 ${opportunities.length} 条独立市场机会待持久化记录；不会创建待办、记账或下单。`,
+    pendingActions: [{
+      opportunities, toolType: 'market_opportunity_record', createdAt: new Date().toISOString(),
+      actionReceipt: ctx.toolCallId || null,
+    }],
+    evidence: [createActionAcknowledgementEvidence('market_opportunity_record', {
+      actionCount: opportunities.length, callId: ctx.toolCallId || null,
+    })],
   };
 };
 
