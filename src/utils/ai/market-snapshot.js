@@ -27,6 +27,15 @@ const PBC_LPR_INDEX_URL = 'https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/1
 
 const STATUS_VALUES = new Set(['READY', 'MISSING', 'STALE', 'DEGRADED', 'DEGRADED_CONTEXT_ONLY', 'DISABLED']);
 
+// 独立数据域并行预算；成交额依赖行情交易日，因此在行情完成后单独读取。
+const DEFAULT_QUANTITATIVE_TIMEOUTS = Object.freeze({
+  marketMs: 30_000,
+  turnoverMs: 10_000,
+  mainFundFlowMs: 10_000,
+  macroMs: 15_000,
+  sectorFlowMs: 10_000,
+});
+
 const createAbortError = reason => {
   if (reason?.name === 'AbortError') return reason;
   const error = new Error('请求已取消');
@@ -37,6 +46,98 @@ const createAbortError = reason => {
 
 const throwIfAborted = signal => {
   if (signal?.aborted) throw createAbortError(signal.reason);
+};
+
+const createQuantitativeDomainTimeoutError = (domain, timeoutMs) => {
+  const error = new Error(`量化数据域 ${domain} 超时（${timeoutMs}ms）`);
+  error.name = 'QuantitativeDomainTimeoutError';
+  error.code = 'QUANTITATIVE_DOMAIN_TIMEOUT';
+  error.domain = domain;
+  error.timeoutMs = timeoutMs;
+  return error;
+};
+
+const normalizeQuantitativeDomainKey = domain => String(domain)
+  .replace(/[A-Z]/g, character => `_${character}`)
+  .toUpperCase();
+
+const getQuantitativeDomainTimeout = (domain, quantitativeTimeouts = {}) => {
+  const key = `${domain}Ms`;
+  const configured = quantitativeTimeouts?.[key];
+  return Number.isFinite(configured) && configured > 0
+    ? configured
+    : DEFAULT_QUANTITATIVE_TIMEOUTS[key];
+};
+
+const runBoundedQuantitativeDomain = async (domain, operation, { signal, timeoutMs } = {}) => {
+  throwIfAborted(signal);
+  const effectiveTimeoutMs = Number.isFinite(timeoutMs) && timeoutMs > 0
+    ? timeoutMs
+    : getQuantitativeDomainTimeout(domain);
+  const domainController = new AbortController();
+  const timeoutError = createQuantitativeDomainTimeoutError(domain, effectiveTimeoutMs);
+  let callerAbortHandler;
+  let domainAbortHandler;
+  let timer;
+  let timedOut = false;
+
+  if (signal) {
+    callerAbortHandler = () => domainController.abort(signal.reason);
+    signal.addEventListener('abort', callerAbortHandler, { once: true });
+    if (signal.aborted) callerAbortHandler();
+  }
+
+  const operationPromise = Promise.resolve().then(() => {
+    throwIfAborted(domainController.signal);
+    return operation(domainController.signal);
+  });
+  const domainAbortPromise = new Promise((_, reject) => {
+    domainAbortHandler = () => reject(timedOut
+      ? timeoutError
+      : createAbortError(signal?.reason || domainController.signal.reason));
+    domainController.signal.addEventListener('abort', domainAbortHandler, { once: true });
+  });
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      domainController.abort(timeoutError);
+      reject(timeoutError);
+    }, effectiveTimeoutMs);
+  });
+
+  try {
+    const result = await Promise.race([operationPromise, timeoutPromise, domainAbortPromise]);
+    throwIfAborted(signal);
+    return result;
+  } catch (error) {
+    if (signal?.aborted || error?.code === 'AI_REQUEST_CANCELLED') {
+      throw createAbortError(signal?.reason || error);
+    }
+    if (timedOut) throw timeoutError;
+    if (error?.name === 'AbortError') throw createAbortError(error);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    if (callerAbortHandler) signal.removeEventListener('abort', callerAbortHandler);
+    domainController.signal.removeEventListener('abort', domainAbortHandler);
+  }
+};
+
+const runRecoverableQuantitativeDomain = async (
+  domain,
+  operation,
+  { signal, timeoutMs, fallback } = {},
+) => {
+  try {
+    return { value: await runBoundedQuantitativeDomain(domain, operation, { signal, timeoutMs }) };
+  } catch (error) {
+    if (signal?.aborted || error?.code === 'AI_REQUEST_CANCELLED') {
+      throw createAbortError(signal?.reason || error);
+    }
+    const suffix = error?.code === 'QUANTITATIVE_DOMAIN_TIMEOUT' ? 'TIMEOUT' : 'ERROR';
+    const reason = `QUANTITATIVE_${normalizeQuantitativeDomainKey(domain)}_${suffix}`;
+    return { value: fallback?.(reason, error) ?? null, reason };
+  }
 };
 
 const withAbort = (promise, signal) => {
@@ -1563,6 +1664,7 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
   const fetchStartedAt = new Date().toISOString();
   const fetchedAt = fetchStartedAt;
   const marketEnabled = options.marketEnabled !== false;
+  const quantitativeTimeouts = options.quantitativeTimeouts || {};
   const marketQuoteUrl = `https://qt.gtimg.cn/q=${buildMarketQuoteQuery()}`;
   const emptyMarket = createDatasetStatus(marketEnabled ? 'MISSING' : 'DISABLED', {
     source: 'Tencent/Eastmoney market radar',
@@ -1574,16 +1676,85 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
     reason: marketEnabled ? '行情快照尚未获取' : '用户关闭大盘雷达，本轮不抓取大盘数据',
   });
 
-  let marketResult = null;
-  try {
-    if (marketEnabled) {
-      marketResult = await fetchAdvancedMarketSnapshot(settings, options.depth || 'full', { signal });
+  const marketTask = runRecoverableQuantitativeDomain('market', async domainSignal => {
+    if (!marketEnabled) return null;
+    try {
+      return await fetchAdvancedMarketSnapshot(settings, options.depth || 'full', {
+        signal: signal || domainSignal,
+        ...(signal ? { timeoutSignal: domainSignal } : {}),
+      });
+    } catch {
+      if (domainSignal?.aborted) throw createAbortError(domainSignal.reason);
+      emptyMarket.reason = '行情雷达失败：SOURCE_FETCH_ERROR';
+      return null;
     }
-  } catch {
-    if (signal?.aborted) throw createAbortError(signal.reason);
-    emptyMarket.reason = '行情雷达失败：SOURCE_FETCH_ERROR';
-  }
+  }, {
+    signal,
+    timeoutMs: getQuantitativeDomainTimeout('market', quantitativeTimeouts),
+    fallback: reason => {
+      emptyMarket.reason = reason;
+      return null;
+    },
+  });
+  const mainFundFlowTask = runRecoverableQuantitativeDomain('mainFundFlow', async domainSignal => {
+    try {
+      throwIfAborted(domainSignal);
+      const result = await fetchJsonWithProxyFallback(settings, MAIN_FUND_FLOW_ENDPOINT, { signal: domainSignal });
+      return createMainFundFlowDataset(result.data, result.source, fetchedAt);
+    } catch {
+      if (domainSignal?.aborted) throw createAbortError(domainSignal.reason);
+      return {
+        ...createMainFundFlowDataset({}, 'Eastmoney source unavailable', fetchedAt),
+        source: 'Eastmoney push2delay + custom proxy + AllOrigins',
+        sourceUrl: MAIN_FUND_FLOW_ENDPOINT,
+        reason: 'MAIN_FUND_FLOW_SOURCE_FETCH_ERROR',
+      };
+    }
+  }, {
+    signal,
+    timeoutMs: getQuantitativeDomainTimeout('mainFundFlow', quantitativeTimeouts),
+    fallback: reason => ({
+      ...createMainFundFlowDataset({}, 'Eastmoney source unavailable', fetchedAt),
+      source: 'Eastmoney push2delay + custom proxy + AllOrigins',
+      sourceUrl: MAIN_FUND_FLOW_ENDPOINT,
+      reason,
+    }),
+  });
+  const macroTask = runRecoverableQuantitativeDomain('macro', domainSignal => (
+    fetchMacroSnapshot(settings, fetchedAt, domainSignal)
+  ), {
+    signal,
+    timeoutMs: getQuantitativeDomainTimeout('macro', quantitativeTimeouts),
+    fallback: reason => createDatasetStatus('MISSING', {
+      source: 'Eastmoney CPI/PMI + PBC official reports',
+      sourceUrls: [EASTMONEY_CPI_URL, EASTMONEY_PMI_URL, PBC_DATA_INDEX_URL, PBC_LPR_INDEX_URL],
+      fetchedAt,
+      reason,
+    }),
+  });
+  const sectorFlowTask = runRecoverableQuantitativeDomain('sectorFlow', domainSignal => (
+    fetchSectorFlowSnapshot(settings, fetchedAt, domainSignal)
+  ), {
+    signal,
+    timeoutMs: getQuantitativeDomainTimeout('sectorFlow', quantitativeTimeouts),
+    fallback: reason => createDatasetStatus('MISSING', {
+      source: 'Eastmoney push2delay sector flow + custom proxy + AllOrigins',
+      sourceUrl: SECTOR_FLOW_URL,
+      fetchedAt,
+      reason,
+    }),
+  });
 
+  const [marketOutcome, mainFundFlowOutcome, macroOutcome, sectorFlowOutcome] = await Promise.all([
+    marketTask,
+    mainFundFlowTask,
+    macroTask,
+    sectorFlowTask,
+  ]);
+  const marketResult = marketOutcome.value;
+  const mainFundFlow = mainFundFlowOutcome.value;
+  const macro = macroOutcome.value;
+  const sectorFlow = sectorFlowOutcome.value;
   const market = marketResult?.snapshot;
   const breadthFeatures = calculateBreadthFeatures(
     market?.upCount,
@@ -1597,13 +1768,20 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
   const archiveAsOf = options.archiveAsOf || market?.requestCompletedAt || market?.observedAt || fetchedAt;
   const turnoverFeatures = !marketEnabled
     ? { ...createTurnoverFeaturesWithHistoryContract(null), status: 'DISABLED', historyContractStatus: 'USER_RADAR_DISABLED', reason: '用户关闭大盘雷达，本轮不抓取成交额历史' }
-    : await readArchiveTurnoverFeatures({
+    : (await runRecoverableQuantitativeDomain('turnover', domainSignal => readArchiveTurnoverFeatures({
       firestoreContext: options.firestoreContext,
       todayDayKey: market?.tradingDate || null,
       asOf: archiveAsOf,
       todayTurnoverYi: todayTurnover,
+      signal: domainSignal,
+    }), {
       signal,
-    });
+      timeoutMs: getQuantitativeDomainTimeout('turnover', quantitativeTimeouts),
+      fallback: reason => ({
+        ...createTurnoverFeaturesWithHistoryContract(todayTurnover),
+        reason,
+      }),
+    })).value;
   const turnoverStatus = !marketEnabled ? 'DISABLED' : (turnoverFeatures.status === 'READY' ? 'READY' : 'MISSING');
   const turnoverObservedAt = turnoverFeatures.todaySource?.observedAt
     || turnoverFeatures.todaySource?.publishedAt
@@ -1622,23 +1800,6 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
     values: { ...turnoverFeatures, sourceStatus: turnoverFeatures.status },
   });
 
-  let mainFundFlow;
-  try {
-    throwIfAborted(signal);
-    const result = await fetchJsonWithProxyFallback(settings, MAIN_FUND_FLOW_ENDPOINT, { signal });
-    mainFundFlow = createMainFundFlowDataset(result.data, result.source, fetchedAt);
-  } catch {
-    if (signal?.aborted) throw createAbortError(signal.reason);
-    mainFundFlow = {
-      ...createMainFundFlowDataset({}, 'Eastmoney source unavailable', fetchedAt),
-      source: 'Eastmoney push2delay + custom proxy + AllOrigins',
-      sourceUrl: MAIN_FUND_FLOW_ENDPOINT,
-      reason: 'MAIN_FUND_FLOW_SOURCE_FETCH_ERROR',
-    };
-  }
-
-  const macro = await fetchMacroSnapshot(settings, fetchedAt, signal);
-  const sectorFlow = await fetchSectorFlowSnapshot(settings, fetchedAt, signal);
   throwIfAborted(signal);
 
   const marketDataset = marketResult

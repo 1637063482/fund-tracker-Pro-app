@@ -237,6 +237,14 @@ PASS (199) FAIL (0)
 
 本 Unit 的 `PASS` 仅表示受控 fixture 的跨层合同完整；真实 DeepSeek/OpenAI/Gemini、真实外部行情/搜索/代理、生产 Firestore、浏览器登录与 ActionCard 视觉/交互均为 `UNVERIFIED`。本 Unit 未写生产数据、未部署、未调用真实浏览器或 Provider。
 
+## 10.1 Unit F：量化雷达域级并行与超时降级修复
+
+本节基于 `feat/llm-data-audit-remediation` 基线 `8d283d5`，针对量化快照阶段的部分成功数据被整体丢弃缺陷。确认的调用链为 `orchestratorChat` 的单个量化阶段包裹完整 `fetchQuantitativeSnapshot`；快照内部原先串行等待行情、成交额、主力资金流、宏观和行业资金流，任一未完成请求会触发外层阶段超时并由 `createMissingQuantitativeSnapshot` 将五个域统一标记为 `MISSING`。
+
+修复涉及 `src/utils/ai/market-snapshot.js`、`src/utils/ai/market-data.js` 与 `src/test/quantitativeSnapshot.test.js`：行情、主力资金流、宏观和行业资金流按域并行，并分别采用明确的域级预算（market 30s、mainFundFlow 10s、macro 15s、sectorFlow 10s）；成交额在行情结果可用后以 10s 预算单独有界读取。域级超时只生成该域的 `MISSING`/上下文降级状态并保留其他域结果，调用方取消继续传播；行情域通过合并调用方与域超时 signal 保留内部请求中止能力。所有证据状态、快照汇总状态和持久化输入继续由原有结构生成，未将缺失数据伪装为 `READY`。
+
+回归测试先在旧实现上 RED（`PASS (18) FAIL (1)`）：主力资金流 fixture 永不完成时，快照在 25ms 内无法返回；修复后 GREEN（`PASS (19) FAIL (0)`），宏观与行业流仍分别保留 `DEGRADED`/`READY`，主力资金流仅自身为超时降级。受影响编排、取消、行情、证据与策略回归合计 `PASS (220) FAIL (0)`。这些均为本地 fake timer/fixture 自动化证据，不代表真实 Provider、外部行情代理、Firestore、浏览器或部署验收；本 Unit 未调用真实 Provider、未写生产数据、未部署。
+
 ## 10. 后续 Unit 的验收门
 
 - **Unit C：数据源与持久化动态测试**：使用录制响应/代理 fixture 以及 Firestore emulator 或受控 store，验证原始响应到结构化证据、版本写入和读取的字段不丢失；失败时保留真实错误原因。Unit B 的八个工具应优先进入源级回归，其余 19 个工具仍待后续覆盖。

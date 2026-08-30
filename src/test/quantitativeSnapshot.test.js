@@ -29,8 +29,8 @@ const wrappedJsonResponse = payload => ({
   text: async () => JSON.stringify({ contents: JSON.stringify(payload) }),
 });
 
-const stubQuantitativeSources = ({ includeSectorTimestamp = true } = {}) => {
-  const fetchSpy = vi.fn().mockImplementation(async url => {
+const stubQuantitativeSources = ({ includeSectorTimestamp = true, pendingMainFundFlow = false } = {}) => {
+  const fetchSpy = vi.fn().mockImplementation(async (url, init = {}) => {
     let target = url;
     try {
       target = new URL(url).searchParams.get('url') || url;
@@ -47,6 +47,15 @@ const stubQuantitativeSources = ({ includeSectorTimestamp = true } = {}) => {
       return wrappedJsonResponse({ data: { diff: [sector], total: 1 } });
     }
     if (target.includes('/api/qt/stock/get?')) {
+      if (pendingMainFundFlow && target.includes('secid=1.000001')) {
+        return new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => {
+            const error = new Error('main fund flow fixture aborted');
+            error.name = 'AbortError';
+            reject(error);
+          }, { once: true });
+        });
+      }
       return wrappedJsonResponse({ data: { f135: 1, f136: 2, f137: 3, f138: 4, f139: 5, f140: 6 } });
     }
     if (target.includes('RPT_ECONOMY_CPI')) {
@@ -113,6 +122,48 @@ describe('quantitative market snapshot', () => {
     expect(evidence).toMatchObject({
       status: 'DEGRADED', observedAt: null, reason: 'MISSING_OBSERVED_AT',
     });
+  });
+
+  it('retains completed domains when one quantitative domain exceeds its budget', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-13T07:00:00.000Z'));
+    const controller = new AbortController();
+    const fetchSpy = stubQuantitativeSources({ pendingMainFundFlow: true });
+    const pending = fetchQuantitativeSnapshot({}, {
+      marketEnabled: false,
+      signal: controller.signal,
+      quantitativeTimeouts: {
+        marketMs: 20,
+        turnoverMs: 20,
+        mainFundFlowMs: 20,
+        macroMs: 40,
+        sectorFlowMs: 40,
+      },
+    });
+    const outcomePromise = Promise.race([
+      pending.then(value => ({ kind: 'value', value }), error => ({ kind: 'error', error })),
+      new Promise(resolve => setTimeout(() => resolve({ kind: 'timeout' }), 25)),
+    ]);
+
+    await vi.advanceTimersByTimeAsync(25);
+    const outcome = await outcomePromise;
+    if (outcome.kind !== 'value') controller.abort();
+
+    expect(outcome.kind).toBe('value');
+    expect(outcome.value.datasets).toMatchObject({
+      market: { status: 'DISABLED' },
+      turnover: { status: 'DISABLED' },
+      mainFundFlow: {
+        status: 'DEGRADED_CONTEXT_ONLY',
+        reason: 'QUANTITATIVE_MAIN_FUND_FLOW_TIMEOUT',
+      },
+      macro: { status: 'DEGRADED' },
+      sectorFlow: { status: 'READY' },
+    });
+    expect(outcome.value.datasets.macro.values.cpiYoY).toBe(1);
+    expect(outcome.value.datasets.sectorFlow.values.totalSectors).toBe(1);
+    expect(outcome.value.status).toBe('DEGRADED');
+    expect(fetchSpy).toHaveBeenCalled();
   });
 
   it('keeps six raw main-flow amounts available for bounded context but excludes scores and actions', () => {

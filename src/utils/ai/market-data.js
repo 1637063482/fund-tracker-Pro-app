@@ -25,6 +25,22 @@ const throwIfAborted = signal => {
   if (signal?.aborted) throw createAbortError(signal.reason);
 };
 
+const combineAbortSignals = (callerSignal, timeoutSignal) => {
+  if (!timeoutSignal || callerSignal === timeoutSignal) return callerSignal || timeoutSignal;
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function') {
+    return AbortSignal.any([callerSignal, timeoutSignal]);
+  }
+  const controller = new AbortController();
+  const abort = source => {
+    if (!controller.signal.aborted) controller.abort(source.reason);
+  };
+  if (callerSignal.aborted) abort(callerSignal);
+  else callerSignal.addEventListener('abort', () => abort(callerSignal), { once: true });
+  if (timeoutSignal.aborted) abort(timeoutSignal);
+  else timeoutSignal.addEventListener('abort', () => abort(timeoutSignal), { once: true });
+  return controller.signal;
+};
+
 export const parseStrictMarketNumber = value => {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   const text = String(value ?? '').trim();
@@ -406,7 +422,7 @@ export const fetchMultiPeriodKLines = async (code, period = 'day', count = 20, s
 // 全息盘口探针：腾讯量价 + 多周期共振 + 东财情绪
 // depth='full' → 完整探针(含分时/多周期K线), depth='summary' → 仅核心行情摘要(零额外fetch)
 export const fetchAdvancedMarketSnapshot = async (settings, depth = 'full', options = {}) => {
-  const { signal } = options;
+  const signal = combineAbortSignals(options.signal, options.timeoutSignal);
   throwIfAborted(signal);
   const fetchStartedAt = new Date().toISOString();
   const marketAssets = DEFAULT_MARKET_ASSETS;
