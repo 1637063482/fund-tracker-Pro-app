@@ -382,6 +382,21 @@ const safeTelemetryReason = value => {
   return REASON_RE.test(normalized) ? normalized : 'UNSPECIFIED_REASON';
 };
 
+const emittedPermissionFailureWarnings = new Set();
+
+const warnTelemetryFailureOnce = code => {
+  const messageCode = String(code || 'TELEMETRY_WRITE_FAILED').trim();
+  if (!/^permission[-_.]?denied$/i.test(messageCode)) {
+    console.warn('[Evidence telemetry] persistence skipped:', messageCode);
+    return true;
+  }
+  const warningKey = messageCode.toLowerCase().replace(/[._]/g, '-');
+  if (emittedPermissionFailureWarnings.has(warningKey)) return false;
+  emittedPermissionFailureWarnings.add(warningKey);
+  console.warn('[Evidence telemetry] persistence skipped:', messageCode, '(further occurrences suppressed)');
+  return true;
+};
+
 /** Persist an event and its delta aggregate through the owner-scoped DAO. */
 export const persistEvidenceTelemetry = async ({
   firestoreContext,
@@ -408,8 +423,12 @@ export const emitEvidenceTelemetry = async options => {
     return await persistEvidenceTelemetry(options);
   } catch (error) {
     const code = error?.code || error?.name || 'TELEMETRY_WRITE_FAILED';
-    console.warn('[Evidence telemetry] persistence skipped:', String(code));
-    return { persisted: false, skipped: false, errorCode: String(code) };
+    return {
+      persisted: false,
+      skipped: false,
+      errorCode: String(code),
+      warningEmitted: warnTelemetryFailureOnce(code),
+    };
   }
 };
 

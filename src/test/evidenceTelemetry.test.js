@@ -246,16 +246,19 @@ describe('privacy-safe evidence telemetry', () => {
     const calls = [];
     console.warn = (...args) => calls.push(args);
     try {
-      const result = await emitEvidenceTelemetry({
+      const options = {
         firestoreContext: { db: {}, appId: 'test-app', userId: 'owner-1' },
         dao: {
-          recordEvent: vi.fn().mockRejectedValue(Object.assign(new Error('prompt must never log'), { code: 'PERMISSION_DENIED' })),
+          recordEvent: vi.fn().mockRejectedValue(Object.assign(new Error('prompt must never log'), { code: 'permission-denied' })),
           mergeDailyAggregate: vi.fn(),
           cleanupExpired: vi.fn(),
         },
         event: event(),
-      });
-      expect(result).toMatchObject({ persisted: false, errorCode: 'PERMISSION_DENIED' });
+      };
+      const result = await emitEvidenceTelemetry(options);
+      const repeatedResult = await emitEvidenceTelemetry(options);
+      expect(result).toMatchObject({ persisted: false, errorCode: 'permission-denied', warningEmitted: true });
+      expect(repeatedResult).toMatchObject({ persisted: false, errorCode: 'permission-denied', warningEmitted: false });
       expect(calls).toHaveLength(1);
       expect(JSON.stringify(calls)).not.toContain('prompt must never log');
     } finally {
