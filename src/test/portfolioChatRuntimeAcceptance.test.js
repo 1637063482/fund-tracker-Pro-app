@@ -6,6 +6,7 @@ import { createElement } from 'react';
 // ---
 import { chatWithPortfolioAI } from '../utils/ai/core';
 import { AnswerContractStatus } from '../components/Chat/PortfolioChat';
+import { buildAutomaticRecordFailureNotice } from '../components/Chat/actionHandlers';
 
 const MARKET_SNAPSHOT_TEXT = [
   '【STRUCTURED_MARKET_SNAPSHOT】',
@@ -147,6 +148,13 @@ const runProviderChat = async ({ providerCase, marketData = 'FETCH_NOW', runtime
 
 describe('PortfolioChat runtime acceptance', () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it('turns an automatic market-record persistence failure into a visible reply boundary', () => {
+    const notice = buildAutomaticRecordFailureNotice(new Error('firestore unavailable'));
+
+    expect(notice).toContain('市场复核历史写入失败');
+    expect(notice).toContain('firestore unavailable');
+  });
 
   it('shows answer mode and evidence status without replacing the full answer body', () => {
     render(createElement(AnswerContractStatus, { answerContract: {

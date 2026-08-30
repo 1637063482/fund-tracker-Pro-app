@@ -94,6 +94,78 @@ describe('tool evidence channel', () => {
     expect(geminiPayload).toEqual(openAiPayload);
   });
 
+  it('can compact only evidence data while preserving display text and decision metadata', () => {
+    const channel = new ToolResultChannel();
+    const largeData = {
+      quotes: Array.from({ length: 80 }, (_, index) => ({
+        observedAt: `2026-08-13T07:${String(index).padStart(2, '0')}:00.000Z`,
+        value: `raw-market-payload-${index}-${'x'.repeat(2400)}`,
+      })),
+    };
+    const evidence = createStructuredEvidence({
+      status: 'READY',
+      source: 'Eastmoney',
+      sourceKind: 'EXTERNAL',
+      sourceUrl: 'https://example.test/market',
+      provenance: 'EASTMONEY_MARKET',
+      publishedAt: '2026-08-13T06:59:00.000Z',
+      observedAt: '2026-08-13T07:00:00.000Z',
+      effectiveAvailableAt: '2026-08-13T07:00:00.000Z',
+      fetchedAt: '2026-08-13T07:00:01.000Z',
+      staleAfter: '2026-08-14T07:00:00.000Z',
+      expiresAt: '2026-08-14T07:00:00.000Z',
+      reason: null,
+      rawOrDerived: 'RAW',
+      evidenceType: 'MARKET_OBSERVATION',
+      unit: 'CNY',
+      grain: 'quote',
+      entityRefs: ['sh000001'],
+      fieldRefs: ['close', 'volume'],
+      requiredFor: ['market_review'],
+      methodVersion: 'market-v1',
+      inputRefs: ['request-1'],
+      qualityFlags: ['SOURCE_VERIFIED'],
+      data: largeData,
+    });
+    const displayText = '上证指数收盘 3912.52，趋势维持条件式观察。';
+    channel.record('call-compact', displayText, [], 'get_market_data', {
+      completedAt: '2026-08-13T07:00:02.000Z',
+      evidence: [evidence],
+    });
+
+    const full = JSON.parse(channel.getModelPayload('call-compact'));
+    const compact = JSON.parse(channel.getModelPayload('call-compact', { compactEvidence: true }));
+
+    expect(full.evidence[0].data).toEqual(largeData);
+    expect(compact.displayText).toBe(displayText);
+    expect(compact.evidence[0]).not.toHaveProperty('data');
+    expect(compact.evidence[0]).toMatchObject({
+      status: 'READY',
+      source: 'Eastmoney',
+      sourceKind: 'EXTERNAL',
+      sourceUrl: 'https://example.test/market',
+      provenance: 'EASTMONEY_MARKET',
+      observedAt: '2026-08-13T07:00:00.000Z',
+      effectiveAvailableAt: '2026-08-13T07:00:00.000Z',
+      fetchedAt: '2026-08-13T07:00:01.000Z',
+      staleAfter: '2026-08-14T07:00:00.000Z',
+      expiresAt: '2026-08-14T07:00:00.000Z',
+      reason: null,
+      rawOrDerived: 'RAW',
+      evidenceType: 'MARKET_OBSERVATION',
+      unit: 'CNY',
+      grain: 'quote',
+      entityRefs: ['sh000001'],
+      fieldRefs: ['close', 'volume'],
+      requiredFor: ['market_review'],
+      methodVersion: 'market-v1',
+      inputRefs: ['request-1'],
+      qualityFlags: ['SOURCE_VERIFIED'],
+    });
+    expect(compact.evidence[0].data).toBeUndefined();
+    expect(JSON.stringify(compact).length).toBeLessThan(JSON.stringify(full).length / 10);
+  });
+
   it('fails closed when a handler returns an invalid explicit envelope', async () => {
     const registry = new ToolRegistry({}, { provider: 'openai', useWebSearch: false });
     registry._handlers = new Map([['get_fund_risk_metrics', async () => ({

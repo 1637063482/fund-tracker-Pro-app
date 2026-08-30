@@ -97,8 +97,11 @@ describe('analysis single-shot dispatch', () => {
       top_p: 0.3,
       max_tokens: 256,
     });
+    const expectedSystem = settings.aiProvider === 'deepseek'
+      ? expect.stringContaining('本轮最终回答必须直接输出完整')
+      : 'system contract';
     expect(body.messages).toEqual([
-      { role: 'system', content: 'system contract' },
+      { role: 'system', content: expectedSystem },
       { role: 'user', content: 'user contract' },
     ]);
   });

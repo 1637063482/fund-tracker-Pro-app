@@ -1485,6 +1485,30 @@ export const createDisabledQuantitativeSnapshot = (reason = '本轮未开启大�
   return { ...snapshot, text: formatQuantitativeSnapshot(snapshot) };
 };
 
+export const createMissingQuantitativeSnapshot = (reason = '大盘雷达量化快照阶段超时') => {
+  const now = new Date().toISOString();
+  const datasets = Object.fromEntries(
+    ['market', 'turnover', 'mainFundFlow', 'macro', 'sectorFlow'].map(name => [name, createDatasetStatus('MISSING', {
+      source: 'radar preparation boundary',
+      fetchedAt: now,
+      reason,
+    })]),
+  );
+  const snapshot = {
+    schemaVersion: 'quantitative_snapshot.v2',
+    status: 'MISSING',
+    tradingDate: null,
+    observedAt: null,
+    fetchStartedAt: now,
+    requestCompletedAt: now,
+    asOf: null,
+    fetchedAt: now,
+    datasets,
+  };
+  snapshot.evidence = buildQuantitativeEvidenceEnvelopes(snapshot);
+  return { ...snapshot, text: formatQuantitativeSnapshot(snapshot) };
+};
+
 const fetchSectorFlowSnapshot = async (settings, fetchedAt, signal) => {
   try {
     throwIfAborted(signal);

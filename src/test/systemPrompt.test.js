@@ -4,7 +4,11 @@ import { describe, expect, it } from 'vitest';
 // ---
 import { buildFundAnalysisPrompt, buildPortfolioAnalysisPrompt } from '../utils/ai/prompts/analysis';
 import { buildInspectionPrompt } from '../utils/ai/prompts/inspection';
-import { buildFullSystemPrompt, buildMarketDecisionSystemPrompt } from '../utils/ai/prompts/system';
+import {
+  buildFullSystemPrompt,
+  buildMarketDecisionSystemPrompt,
+  buildProviderSystemPrompt,
+} from '../utils/ai/prompts/system';
 import { buildLatestStateWrapper } from '../utils/ai/prompts/wrapper';
 import { defineTools } from '../utils/ai/tools-definitions';
 import { TOOL_LABELS } from '../utils/ai/providers/shared';
@@ -64,6 +68,7 @@ describe('market review system prompt', () => {
   it('defines a readable, read-only market decision analysis contract', () => {
     const prompt = buildMarketDecisionSystemPrompt();
 
+    expect(prompt).toContain('优先于例行市场复核中的持久化、待办、备忘录和机会池条款');
     expect(prompt).toContain('MARKET_DECISION_ANALYSIS');
     expect(prompt).toContain('最小证据覆盖合同');
     expect(prompt).toContain('趋势（上证+成长代表，日/周结构）');
@@ -85,6 +90,20 @@ describe('market review system prompt', () => {
     expect(prompt).toContain('不得调用 update_ledger');
     expect(prompt).toContain('不得生成精确扣款/记账');
     expect(prompt).toContain('content 中不得出现 claims、proposedActions 或 evidenceRefs 字段');
+  });
+
+  it('gives DeepSeek direct GFM output instructions without the JSON envelope rule', () => {
+    const prompt = buildProviderSystemPrompt('deepseek');
+
+    expect(prompt).toContain('完整、可读的 GitHub-Flavored Markdown（GFM）');
+    expect(prompt).toContain('本轮最终回答必须直接输出完整');
+    expect(prompt).not.toContain('本轮最终回答必须是单个 JSON object');
+    expect(prompt).not.toContain('JSON object');
+
+    const analysisPrompt = buildProviderSystemPrompt('deepseek', '单基分析专用指令');
+    expect(analysisPrompt).toContain('单基分析专用指令');
+    expect(analysisPrompt).toContain('本轮最终回答必须直接输出完整');
+    expect(analysisPrompt).not.toContain('JSON object');
   });
 
   it('uses the risk-permission boundary instead of the legacy additive scorecard', () => {

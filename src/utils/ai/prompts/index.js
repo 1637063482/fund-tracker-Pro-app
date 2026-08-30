@@ -3,6 +3,7 @@ export {
   buildCoreSystemPrompt,
   buildFullSystemPrompt,
   buildMarketDecisionSystemPrompt,
+  buildProviderSystemPrompt,
 } from './system';
 export { buildSkillLibraryPrompt, buildScoringSystemPrompt } from './modules';
 export { buildFundAnalysisPrompt, buildPortfolioAnalysisPrompt } from './analysis';

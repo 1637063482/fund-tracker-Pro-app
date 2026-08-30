@@ -66,7 +66,7 @@ describe('provider answer-contract adapter boundary', () => {
       .toEqual(Object.keys(openAi.body.response_format.json_schema.schema.properties));
     expect(openAi.body.response_format.json_schema.schema.properties.claims.items.required)
       .toEqual(Object.keys(openAi.body.response_format.json_schema.schema.properties.claims.items.properties));
-    expect(deepSeek.body.response_format).toEqual({ type: 'json_object' });
+    expect(deepSeek.body).not.toHaveProperty('response_format');
     expect(siliconFlow.body.response_format).toEqual({ type: 'json_object' });
     expect(custom.body.response_format).toEqual({ type: 'json_object' });
     expect(openAi.body.tools).toHaveLength(1);
@@ -128,6 +128,37 @@ describe('provider answer-contract adapter boundary', () => {
     expect(adapter.parseAnswerContract(data)).toMatchObject({
       content: contract.content,
       claims: [expect.objectContaining({ id: 'claim-market-1', supportStatus: 'SUPPORTED' })],
+      proposedActions: [],
+    });
+  });
+
+  it('keeps ordinary DeepSeek Markdown visible through the pipeline without a contract envelope', async () => {
+    const adapter = new OpenAIAdapter('deepseek');
+    const markdown = [
+      '## 本周市场判断',
+      '',
+      '结论：当前证据只支持条件式观察。',
+      '',
+      '| 维度 | 状态 |',
+      '| --- | --- |',
+      '| 趋势 | DEGRADED |',
+    ].join('\n');
+    adapter.executeOnce = vi.fn(async () => openAiData(markdown));
+
+    const result = await runChatPipeline(adapter, {
+      ...context({ provider: { targetModel: 'deepseek-v4-pro' } }),
+      settings: { maxToolLoops: 1 },
+      toolRegistry: {
+        getDefinitions: () => [],
+        executeAll: vi.fn(),
+      },
+    });
+
+    expect(result.text).toBe(markdown);
+    expect(result.text).not.toContain('claims');
+    expect(result.answerContract).toMatchObject({
+      content: markdown,
+      evidenceStatus: 'UNSUPPORTED',
       proposedActions: [],
     });
   });

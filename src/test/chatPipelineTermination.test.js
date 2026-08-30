@@ -1585,6 +1585,75 @@ describe('chat pipeline termination', () => {
     expect(result.pendingActions[0]).not.toHaveProperty('previousPermission');
   });
 
+  it('keeps an official snapshot when its market call has only an expected disabled boundary', async () => {
+    const adapter = createAdapter([
+      toolResponse('market-call'),
+      toolResponse('write-review'),
+      finalResponse('完整市场复核。'),
+    ]);
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{
+        id: data.id,
+        name: data.id === 'write-review' ? 'store_scoring_snapshot' : 'get_market_historical_intraday',
+        args: data.id === 'write-review' ? {
+          reviewType: 'CLOSE_OFFICIAL',
+          evidenceRefs: ['market-call'],
+        } : {},
+      }]
+      : [];
+    const ctx = {
+      ...createCtx(3),
+      requestMode: 'FULL_REVIEW',
+      requiresMarketReviewSnapshot: true,
+    };
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      const call = calls[0];
+      const isWrite = call.id === 'write-review';
+      channel.record(call.id, isWrite ? 'snapshot queued' : 'market data', isWrite ? [{
+        toolType: 'score_record',
+        reviewType: 'CLOSE_OFFICIAL',
+        evidenceRefs: ['market-call'],
+      }] : [], call.function.name, {
+        evidence: isWrite
+          ? [createStructuredEvidence({
+            status: 'READY', source: 'action acknowledgement', provenance: 'TEST',
+            fetchedAt: '2026-08-29T07:00:00.000Z', rawOrDerived: 'RAW', reason: null,
+            data: { accepted: true }, evidenceType: 'TEXT', qualityFlags: [],
+          })]
+          : [
+          createStructuredEvidence({
+            status: 'READY', source: 'Tencent K-line', provenance: 'TEST',
+            fetchedAt: '2026-08-29T07:00:00.000Z', rawOrDerived: 'RAW', reason: null,
+            data: { close: 1 }, evidenceType: 'MARKET_OBSERVATION',
+            observedAt: '2026-08-29T07:00:00.000Z',
+            effectiveAvailableAt: '2026-08-29T07:00:00.000Z',
+            staleAfter: '2026-08-30T07:00:00.000Z',
+            unit: 'index points', grain: 'daily',
+            fieldRefs: ['close', 'ma', 'rsi'], requiredFor: ['MARKET_PERMISSION'], qualityFlags: [],
+          }),
+          createStructuredEvidence({
+            status: 'DISABLED', source: 'POC/VA unavailable', provenance: 'TEST',
+            fetchedAt: '2026-08-29T07:00:00.000Z', rawOrDerived: 'RAW',
+            reason: 'DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE', data: null,
+            unit: 'index points', grain: 'daily',
+            evidenceType: 'NUMERIC', fieldRefs: ['poc', 'va'], qualityFlags: ['DISABLED'],
+          }),
+          ],
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.pendingActions).toEqual([
+      expect.objectContaining({
+        toolType: 'score_record',
+        reviewType: 'CLOSE_OFFICIAL',
+        evidenceStatus: 'READY',
+        evidenceRefs: ['market-call'],
+      }),
+    ]);
+  });
+
   it('treats a tool-budget block as incomplete evidence instead of normal completion', async () => {
     const adapter = createAdapter([
       toolResponse('call-1'),

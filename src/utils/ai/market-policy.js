@@ -56,7 +56,11 @@ export const getDailyMarketReviewId = (date) => asText(date).replace(/\//g, '-')
 
 export const selectLatestMarketReviews = (reviews) => {
   const latestByDate = new Map();
-  for (const review of (Array.isArray(reviews) ? reviews : [])) {
+  // DEGRADED_ATTEMPT 是证据未完成的过程记录，不应覆盖同日可展示的正式复核。
+  // 正式历史只保留可生成 digest 的 CLOSE_OFFICIAL/INTRADAY_ALERT（及旧版无 reviewType 记录）。
+  const historyReviews = (Array.isArray(reviews) ? reviews : [])
+    .filter(review => review?.reviewType !== 'DEGRADED_ATTEMPT');
+  for (const review of historyReviews) {
     const date = asText(review?.date);
     if (!date) continue;
     const current = latestByDate.get(date);

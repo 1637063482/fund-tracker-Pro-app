@@ -1,6 +1,8 @@
 // OpenAI 兼容适配器响应处理与 DeepSeek 工具续轮回归测试
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OpenAIAdapter } from '../utils/ai/adapters/openai';
+import { ToolResultChannel } from '../utils/ai/tools/channel';
+import { createStructuredEvidence } from '../utils/ai/evidence/tool-result';
 
 const makeResponse = ({ status = 200, body = '', contentType = 'application/json' } = {}) => ({
   ok: status >= 200 && status < 300,
@@ -127,7 +129,7 @@ describe('OpenAI-compatible adapter response handling', () => {
 });
 
 describe('DeepSeek reasoning content in tool loops', () => {
-  it('keeps assistant reasoning_content when applying tool results for the next request', () => {
+  it('keeps DeepSeek assistant reasoning_content while replaying the native tool-call protocol', () => {
     const adapter = new OpenAIAdapter('deepseek');
     const nextRequest = request();
     const responseMsg = {
@@ -140,10 +142,13 @@ describe('DeepSeek reasoning content in tool loops', () => {
         function: { name: 'get_market_data', arguments: '{}' },
       }],
     };
+    const channel = {
+      getModelPayload: vi.fn(() => '{"ok":true}'),
+    };
 
     adapter.applyToolResults(
       nextRequest.body,
-      { getModelPayload: vi.fn(() => '{"ok":true}') },
+      channel,
       { choices: [{ message: responseMsg }] },
     );
 
@@ -155,5 +160,88 @@ describe('DeepSeek reasoning content in tool loops', () => {
       tool_call_id: 'call-1',
       content: '{"ok":true}',
     });
+  });
+
+  it('keeps the assistant/tool protocol unchanged for the official OpenAI provider', () => {
+    const adapter = new OpenAIAdapter('openai');
+    const nextRequest = adapter.buildRequest({
+      provider: { apiKey: 'secret-key', targetModel: 'gpt-test' },
+      settings: {}, systemPrompt: 'system', stateWrapper: 'state', history: [],
+      toolRegistry: { getDefinitions: () => [] },
+    });
+    const responseMsg = {
+      role: 'assistant',
+      content: null,
+      reasoning_content: 'provider-specific reasoning',
+      tool_calls: [{
+        id: 'call-openai',
+        type: 'function',
+        function: { name: 'get_market_data', arguments: '{}' },
+      }],
+    };
+
+    adapter.applyToolResults(
+      nextRequest.body,
+      { getModelPayload: vi.fn(() => '{"ok":true}') },
+      { choices: [{ message: responseMsg }] },
+    );
+
+    expect(nextRequest.body.messages.at(-2)).toEqual(responseMsg);
+    expect(nextRequest.body.messages.at(-1)).toEqual({
+      role: 'tool', tool_call_id: 'call-openai', content: '{"ok":true}',
+    });
+  });
+
+  it('compacts only DeepSeek evidence data and keeps it for other OpenAI-compatible providers', () => {
+    const responseMsg = {
+      role: 'assistant',
+      content: null,
+      tool_calls: [{
+        id: 'call-evidence',
+        type: 'function',
+        function: { name: 'get_market_data', arguments: '{}' },
+      }],
+    };
+    const data = { rawSeries: 'raw-series-payload-' + 'x'.repeat(4000) };
+    const makeChannel = () => {
+      const channel = new ToolResultChannel();
+      channel.record('call-evidence', 'visible market summary', [], 'get_market_data', {
+        completedAt: '2026-08-13T07:00:02.000Z',
+        evidence: [createStructuredEvidence({
+          status: 'READY', source: 'test', provenance: 'TEST',
+          observedAt: '2026-08-13T07:00:00.000Z',
+          effectiveAvailableAt: '2026-08-13T07:00:00.000Z',
+          fetchedAt: '2026-08-13T07:00:01.000Z', staleAfter: '2026-08-14T07:00:00.000Z',
+          rawOrDerived: 'RAW', reason: null, data, evidenceType: 'TEXT', qualityFlags: [],
+          entityRefs: ['sh000001'], fieldRefs: ['close'], requiredFor: ['market_review'],
+        })],
+      });
+      return channel;
+    };
+
+    const deepSeekRequest = request();
+    new OpenAIAdapter('deepseek').applyToolResults(
+      deepSeekRequest.body, makeChannel(), { choices: [{ message: responseMsg }] },
+    );
+    const deepSeekPayload = JSON.parse(deepSeekRequest.body.messages.at(-1).content);
+    expect(deepSeekRequest.body.messages.at(-2)).toEqual(responseMsg);
+    expect(deepSeekPayload.displayText).toContain('visible market summary');
+    expect(deepSeekPayload.evidence[0]).not.toHaveProperty('data');
+    expect(deepSeekPayload.evidence[0]).toMatchObject({
+      entityRefs: ['sh000001'],
+      fieldRefs: ['close'],
+      status: 'READY',
+    });
+
+    const openAiRequest = new OpenAIAdapter('openai').buildRequest({
+      provider: { apiKey: 'secret-key', targetModel: 'gpt-test' },
+      settings: {}, systemPrompt: 'system', stateWrapper: 'state', history: [],
+      toolRegistry: { getDefinitions: () => [] },
+    });
+    new OpenAIAdapter('openai').applyToolResults(
+      openAiRequest.body, makeChannel(), { choices: [{ message: responseMsg }] },
+    );
+    const openAiPayload = JSON.parse(openAiRequest.body.messages.at(-1).content);
+    expect(openAiPayload.evidence[0].data).toEqual(data);
   });
 });

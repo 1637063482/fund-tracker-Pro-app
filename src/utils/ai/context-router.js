@@ -3,8 +3,6 @@ const FORMAL_MARKET_REQUEST = /正式复核|收盘复核|更新市场历史|保�
 const DIRECT_TRADE_REQUEST = /买入|卖出|加仓|减仓|建仓|调仓/i;
 const NEGATED_TRADE_REQUEST = /(?:不|不要|无需|暂不|不建议|不宜|没有).{0,3}(?:买入|卖出|加仓|减仓|建仓|调仓|交易)/i;
 const NEGATED_WRITE_REQUEST = /(?:不|不要|无需|暂不|不需要|勿).{0,8}(?:保存|持久化|写入|记录|生成|创建|更新|修改|删除).{0,12}(?:待办|备忘录|卡片|记账|快照|机会池)?/i;
-const EXPLICIT_READ_ONLY_INTENT = /只读|仅(?:做|作|供)?(?:分析|研判|评估|解读)|(?:不|不要|无需|暂不|不需要|勿).{0,8}(?:保存|持久化|写入|记录|生成|创建|更新|修改|删除).{0,12}(?:待办|备忘录|卡片|记账|快照|机会池)?/i;
-
 const DECISION_ANALYSIS_VERBS = /分析|评价|研判|判断|评估|解读|推演|展望/i;
 const DECISION_MARKET_CONTEXT = /(?:近期|最近|当前|现在|近来|这段时间|本周|这周|本月).{0,8}(?:市场|行情|大盘|指数|走势)/i;
 const DECISION_ACTION_CONTEXT = /(?:后续|接下来|下一步|应对|策略|操作|怎么做|怎么办|如何安排|行动)/i;
@@ -24,10 +22,13 @@ export const isFormalMarketRequest = (message) => {
 export const isMarketDecisionAnalysis = (message) => {
   const msg = String(message || '').trim();
   if (!msg || isFormalMarketRequest(msg)) return false;
-  return EXPLICIT_READ_ONLY_INTENT.test(msg)
-    && DECISION_ANALYSIS_VERBS.test(msg)
-    && DECISION_MARKET_CONTEXT.test(msg)
-    && DECISION_ACTION_CONTEXT.test(msg);
+  // 普通市场分析默认走完整取证但不持久化的决策分析模式；只有显式复核、保存或交易请求才进入 FULL_REVIEW。
+  const hasMarketContext = MARKET_REVIEW_CONTEXT.test(msg) || DECISION_MARKET_CONTEXT.test(msg);
+  const hasDecisionIntent = MARKET_REVIEW_INTENT.test(msg)
+    || DECISION_ANALYSIS_VERBS.test(msg)
+    || DECISION_ACTION_CONTEXT.test(msg)
+    || /(?:如何|怎么|怎么办|怎么看|看法|影响)/i.test(msg);
+  return hasMarketContext && hasDecisionIntent;
 };
 
 export const isSubstantiveMarketRequest = (message) => {

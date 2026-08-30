@@ -8,6 +8,7 @@ import {
   selectLatestMarketReviews,
 } from '../utils/ai/market-policy';
 import { defineTools } from '../utils/ai/tools-definitions';
+import { HANDLER_MAP } from '../utils/ai/tools/handlers';
 
 const makeAssessment = (permission = 'NEUTRAL') => ({
   permission,
@@ -53,6 +54,26 @@ describe('market review metadata', () => {
     ]);
 
     expect(latest.map(review => review.id)).toEqual(['latest-close', 'prior-close']);
+  });
+
+  it('does not let a degraded attempt replace a same-day formal review in history', () => {
+    const latest = selectLatestMarketReviews([
+      {
+        id: 'official',
+        date: '2026-08-02',
+        createdAt: '2026-08-02T15:00:00+08:00',
+        reviewType: 'CLOSE_OFFICIAL',
+      },
+      {
+        id: 'degraded',
+        date: '2026-08-02',
+        createdAt: '2026-08-02T16:00:00+08:00',
+        reviewType: 'DEGRADED_ATTEMPT',
+        evidenceStatus: 'DEGRADED',
+      },
+    ]);
+
+    expect(latest.map(review => review.id)).toEqual(['official']);
   });
 
   it('projects a market review into a compact decision digest without source URLs or account totals', () => {
@@ -271,6 +292,18 @@ describe('market review metadata', () => {
       'reviewType', 'previousPermission', 'permissionChanged', 'changeReason', 'marketAssessment',
     ]));
     expect(tool.function.parameters.properties.marketAssessment.required).toContain('entryPlaybook');
+  });
+
+  it('reports a snapshot as pending persistence instead of claiming it is already saved', async () => {
+    const result = await HANDLER_MAP.get('store_scoring_snapshot')({
+      args: { reviewType: 'CLOSE_OFFICIAL' },
+    });
+
+    expect(result.output).toContain('待持久化');
+    expect(result.output).not.toContain('已自动保存');
+    expect(result.pendingActions).toEqual([
+      expect.objectContaining({ toolType: 'score_record', reviewType: 'CLOSE_OFFICIAL' }),
+    ]);
   });
 
   it('separates complete market reviews from legacy additive scorecards without deleting either', () => {

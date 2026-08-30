@@ -385,6 +385,19 @@ const getEvidenceRefs = action => Array.isArray(action?.evidenceRefs)
   ? [...new Set(action.evidenceRefs.filter(ref => typeof ref === 'string' && ref.trim()))]
   : [];
 
+const hasUsableEvidenceWithOnlyExpectedBoundaries = record => {
+  if (!record || record.status === 'ERROR') return false;
+  const evidence = Array.isArray(record.evidence) ? record.evidence : [];
+  const readyEvidence = evidence.filter(item => item?.status === 'READY');
+  const nonReadyEvidence = evidence.filter(item => item?.status !== 'READY');
+  if (readyEvidence.length === 0 || nonReadyEvidence.length === 0) return false;
+  return nonReadyEvidence.every(item => (
+    EXPECTED_NON_BLOCKING_EVIDENCE_REASONS.has(item?.reason)
+    && !(Array.isArray(item?.requiredFor)
+      && item.requiredFor.some(use => REQUIRED_EVIDENCE_USES.has(use)))
+  ));
+};
+
 const isSafeDataGapAction = action => {
   if (action?.evidenceMode !== 'DATA_GAP') return false;
   if (action?.toolType === 'memo') return true;
@@ -462,9 +475,12 @@ const resolvePendingActions = (actions, terminationReason, evidenceRecords) => a
   const refsAreReadEvidence = refsAreKnown
     && evidence.every(record => !WRITE_ACTION_TOOL_NAMES.has(record.toolName));
   const refsAreReady = refsAreReadEvidence && evidence.every(record => record.status === 'READY');
+  const refsAreReadyForScoreRecord = refsAreReadEvidence && evidence.every(record => (
+    record.status === 'READY' || hasUsableEvidenceWithOnlyExpectedBoundaries(record)
+  ));
 
   if (action?.toolType === 'score_record') {
-    if (refsAreReady) return [{
+    if (refsAreReadyForScoreRecord) return [{
       ...action,
       evidenceRefs,
       evidenceStatus: 'READY',

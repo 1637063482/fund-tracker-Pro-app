@@ -33,6 +33,19 @@ const redactRecovery = recovery => {
   };
 };
 
+const EVIDENCE_METADATA_KEYS = [
+  'schemaVersion', 'contractState', 'status', 'source', 'sourceKind', 'sourceUrl',
+  'provenance', 'publishedAt', 'observedAt', 'effectiveAvailableAt', 'fetchedAt',
+  'staleAfter', 'expiresAt', 'reason', 'rawOrDerived', 'evidenceType', 'unit',
+  'grain', 'entityRefs', 'fieldRefs', 'requiredFor', 'methodVersion', 'inputRefs',
+  'qualityFlags', 'usage', 'lineage',
+];
+
+const compactEvidenceEnvelope = evidence => EVIDENCE_METADATA_KEYS.reduce((summary, key) => {
+  if (Object.prototype.hasOwnProperty.call(evidence, key)) summary[key] = evidence[key];
+  return summary;
+}, {});
+
 export class ToolResultChannel {
   constructor({ signal = null } = {}) {
     this._results = new Map();
@@ -129,7 +142,7 @@ export class ToolResultChannel {
     return this._results.get(toolCallId) || null;
   }
 
-  getModelPayloadObject(toolCallId) {
+  getModelPayloadObject(toolCallId, { compactEvidence = false } = {}) {
     const result = this._results.get(toolCallId);
     if (!result) throw new Error(`MISSING_TOOL_RESULT:${toolCallId}`);
     return {
@@ -143,14 +156,16 @@ export class ToolResultChannel {
       },
       status: result.status,
       displayText: result.output,
-      evidence: result.evidence,
+      evidence: compactEvidence
+        ? result.evidence.map(compactEvidenceEnvelope)
+        : result.evidence,
       recovery: result.recovery,
       error: result.safeError,
     };
   }
 
-  getModelPayload(toolCallId) {
-    return JSON.stringify(this.getModelPayloadObject(toolCallId));
+  getModelPayload(toolCallId, options = {}) {
+    return JSON.stringify(this.getModelPayloadObject(toolCallId, options));
   }
 
   append(toolCallId, suffix) {

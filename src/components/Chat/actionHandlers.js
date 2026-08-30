@@ -579,3 +579,6 @@ export async function dispatchAction(action, formData, ctx) {
     return newMsgs;
   });
 }
+export const buildAutomaticRecordFailureNotice = (error) => (
+  `> ⚠️ 市场复核历史写入失败：${error?.message || '未知存储错误'}。本轮分析正文仍然有效，但此次记录未成为可读取的正式历史，请稍后重新执行正式复核。`
+);

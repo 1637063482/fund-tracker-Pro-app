@@ -270,15 +270,8 @@ export class OpenAIAdapter extends AIAdapter {
     // State wrapper — 永远在最末尾，前面全是可缓存的前缀
     messages.push({ role: 'user', content: ctx.stateWrapper });
 
-    const body = {
-      model: targetModel,
-      messages,
-      temperature: ctx.settings.temperature ?? 0.1,
-      top_p: ctx.settings.topP ?? 0.1,
-      max_tokens: ctx.settings.maxOutputTokens || 8192,
-      tools: ctx.toolRegistry?.getDefinitions() || [],
-      response_format: this.providerType === 'openai'
-        && (!apiBase || /^https:\/\/api\.openai\.com(?:\/|$)/i.test(apiBase))
+    const responseFormat = this.providerType === 'openai'
+      ? (!apiBase || /^https:\/\/api\.openai\.com(?:\/|$)/i.test(apiBase)
         ? {
           type: 'json_schema',
           json_schema: {
@@ -287,7 +280,19 @@ export class OpenAIAdapter extends AIAdapter {
             schema: buildAnswerContractSchema('openai'),
           },
         }
-        : { type: 'json_object' },
+        : { type: 'json_object' })
+      : this.providerType === 'siliconflow'
+        ? { type: 'json_object' }
+        : null;
+
+    const body = {
+      model: targetModel,
+      messages,
+      temperature: ctx.settings.temperature ?? 0.1,
+      top_p: ctx.settings.topP ?? 0.1,
+      max_tokens: ctx.settings.maxOutputTokens || 8192,
+      tools: ctx.toolRegistry?.getDefinitions() || [],
+      ...(responseFormat ? { response_format: responseFormat } : {}),
       ...((this.providerType === 'deepseek' || this.providerType === 'siliconflow') &&
         buildReasoningConfig(ctx.settings.reasoningEffort))
     };
@@ -341,7 +346,9 @@ export class OpenAIAdapter extends AIAdapter {
     // Push tool results
     if (responseMsg.tool_calls) {
       for (const tc of responseMsg.tool_calls) {
-        const output = channel.getModelPayload(tc.id) || '';
+        const output = channel.getModelPayload(tc.id, {
+          compactEvidence: this.providerType === 'deepseek',
+        }) || '';
         body.messages.push({
           role: 'tool',
           tool_call_id: tc.id,

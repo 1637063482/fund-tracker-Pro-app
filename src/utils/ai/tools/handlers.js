@@ -2253,7 +2253,7 @@ const handleGetRecentScores = async (ctx) => {
 
 const handleStoreScoringSnapshot = async (ctx) => {
   return {
-    output: '【系统提示】市场复核快照已自动保存到云端存储。',
+    output: '【系统提示】市场复核快照已生成待持久化记录，等待前端落库；本次调用不代表已经保存到云端。',
     pendingActions: [{ ...ctx.args, toolType: 'score_record', createdAt: new Date().toISOString() }],
     evidence: [createActionAcknowledgementEvidence('score_record', { reviewType: ctx.args.reviewType || null })],
   };

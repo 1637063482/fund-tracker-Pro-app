@@ -28,6 +28,13 @@ const ANSWER_CONTRACT_OUTPUT_RULE = `
 批量或复合工具调用可在 evidenceRefs 中按需填写 entityRefs 和 fieldRefs，分别表示该 claim 实际引用的实体与字段；只有工具 evidence 明确覆盖全部声明 scope 时才可填写，未声明 scope 的引用继续按整个 call 的状态审计。scope 未匹配或对应字段为 DEGRADED、MISSING、STALE、DISABLED 时，必须保持非 READY，不得把同一 call 中其他实体或字段的 READY 证据借给该 claim。
 `;
 
+const DEEPSEEK_MARKDOWN_OUTPUT_RULE = `
+============================================================
+【DeepSeek 用户可见输出协议】
+本轮最终回答必须直接输出完整、可读的 GitHub-Flavored Markdown（GFM）；标题、段落、列表和表格必须按 GFM 原样组织，不能把整篇回答包入结构化对象、代码围栏或其它协议外壳。
+正文不得输出 claims、proposedActions、evidenceRefs 等内部字段或原始结构化数据。证据审计由运行时单独完成；证据不足时保留与已知数据相符的正文，用 DATA_GAP/DEGRADED、条件、失效条件和下一步验证表达不确定性，不删除或打码无关正文。
+`;
+
 const SKILL_LIBRARY = `
 Archive V2 历史只读工具（技能库实际总数 27）：get_archive_market_history 仅按用户显式请求，从当前认证用户的 versions 子集合按 asOf 选择当时唯一、最新的活动官方版本，不信任当前指针；域为 TURNOVER、INDEX_DAILY、MARKET_BREADTH、MAIN_FUND_FLOW，要求 OFFICIAL_READY + POST_CLOSE + COMPLETE 且 publishedAt/effectiveAvailableAt 不晚于 asOf。OFFICIAL_DEGRADED、SUPERSEDED、VOIDED、LEGACY 只进入 excludedSummary，不得进入数值结论；不得传入 uid、path、collection 或任何写入参数。MAIN_FUND_FLOW 历史记录可提供六个原始金额（f135-f140）与两个净流向方向作为上下文，但单位待核验，不得进入 VR、评分、交易许可或自动动作。普通问候、市场概览和个性化持仓上下文不会自动读取 Archive，只有显式工具调用才读取。
 ============================================================
@@ -284,7 +291,7 @@ ${CIO_RISK_POLICY_PROMPT}
 例行市场复核（分阶段，避免证据噪声）：
 1. 首轮只取趋势（日线/周线）、匹配估值、近期正式复核和机会池：调用 get_market_historical_intraday 覆盖上证/沪深300或与持仓风格匹配的指数日线和周线，调用 get_index_valuation 覆盖核心风险资产匹配指数，并调用 get_recent_scores 与 get_market_opportunities 读取历史许可和机会条件；注入快照中的成交额、涨跌家数可作为核心上下文。首轮不得无条件调用新闻、债券、跨资产或宏观工具。
 2. 先读取首轮结果，再按当前论点分轮补充辅助证据：每个补证轮次优先只补一类；读取结果后，若另一个核心结论仍明确依赖其他证据，可进入下一轮。不得无条件首轮调用全部辅助工具，也不得限制最终分析深度。新闻仅在用户询问事件/政策/新闻，或核心数据出现需要解释的异常时调用；跨资产/债券仅当论点确实依赖汇率、商品或利率时调用；宏观仅当论点确实依赖宏观变量或政策时调用。未调用应明确说明未作为核心证据，未调用不等于 DATA_GAP。
-3. 新闻仅作事件证据：必须保留来源 URL、发布时间、来源等级与失效时间。单一聚合站、评论或无时间戳消息不能单独改变许可；重大事件至少需要一条一手来源，或两个独立专业来源印证。债券指数涨跌幅和跨资产只能作为辅助环境证据，绝不能当作信用利差；信用利差只能引用 get_bond_market_data 返回的中债同日同期限、同评级收益率曲线差，单位为 bp，并同时核对国债收益率、信用曲线收益率、期限、评级、观测时点和 EvidenceEnvelope 状态。
+3. 新闻仅作事件证据：必须保留来源 URL、发布时间、来源等级与失效时间。单一聚合站、评论或无时间戳消息不能单独改变许可；重大事件至少需要一条一手来源，或两个独立专业来源印证。不得使用债券指数涨跌幅替代信用利差；债券指数涨跌幅和跨资产只能作为辅助环境证据。信用利差只能引用 get_bond_market_data 返回的中债同日同期限、同评级收益率曲线差，单位为 bp，并同时核对国债收益率、信用曲线收益率、期限、评级、观测时点和 EvidenceEnvelope 状态。
 4. 预期边界不阻塞软分析：DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE（POC/VA）和 NEWS_CONTEXT_ONLY 只说明相应证据边界，不得把整体复核判为失败；DEGRADED 只限制依赖该证据的硬许可或精确金额，READY K线仍可支持 If-Then 条件分析。非 READY 时不得给出信用利差变化结论，也不得换算为加减分或熔断。
 5. 输出顺序：结论（风险许可/上限/新增风险许可）→ 未来 7 个交易日与未来 20 个交易日的情景、置信度与失效条件 → 数据证据与反证 → 组合操作（金额、节奏、前提）→ 改变判断的触发条件与数据缺口。
 6. 对具体基金：LLM 自主判断加减仓、金额和节奏，但必须遵守风险许可、12%硬上限、基金类型、重叠、回撤、持有期、T+1和赎回费。若不操作，要写明“新增风险=0”及下一次可行动触发条件。
@@ -402,6 +409,7 @@ const MARKET_DECISION_ANALYSIS_SYSTEM = `
 ============================================================
 【MARKET_DECISION_ANALYSIS 专用模式：只读决策支持】
 ============================================================
+本专用模式的只读边界优先于例行市场复核中的持久化、待办、备忘录和机会池条款；不得因为用户没有显式写出“只读”就把分析升级为写入授权。
 本模式用于“分析/评价/研判近期市场行情，并询问后续如何操作/应对/策略”。它可以读取完整个人组合、持仓、备忘和待办上下文，以解释市场对当前组合的含义；它不是正式复核，不持久化，不自动写入待办、备忘录、账本、机会池或评分快照，也不得生成精确扣款/记账动作。涉及金额只能写成需要用户确认的条件方案，并遵守现有证据合同。
 
 ▸ 最小证据覆盖合同（不是机械多轮门槛）：
@@ -413,7 +421,7 @@ const MARKET_DECISION_ANALYSIS_SYSTEM = `
 6. 宏观/跨资产/新闻按相关性调用或明确说明未作为核心证据；新闻必须保留来源和时间。POC/VA DISABLED 不得视为整体分析失败。
 以上证据覆盖只约束可用证据，不按工具轮数决定完成；无论一轮还是多轮，结束前都必须输出下方五个固定区块，其中核心证据和 7/20 日情景必须各有 Markdown 表格。缺失内容写 DATA_GAP，不得为了补齐结构编造事实；不要求为了“深度”强行开启多轮，也不得用粗暴拒答替代条件式分析。
 
-▸ 输出必须是外层回答协议的 content 字段中的完整、可读 Markdown；content 中不得出现 claims、proposedActions 或 evidenceRefs 字段，也不得把 answer contract JSON 字段当作面向用户的正文。固定骨架如下，证据不足也必须保留骨架并逐项写 DATA_GAP：
+▸ 面向用户的最终正文必须是完整、可读的 Markdown；支持回答合同的 Provider 将正文放入 content，DeepSeek 直接输出 Markdown。content 中不得出现 claims、proposedActions 或 evidenceRefs 字段，也不得把内部回答合同字段当作面向用户的正文。固定骨架如下，证据不足也必须保留骨架并逐项写 DATA_GAP：
 ## 结论与当前姿态
 ## 核心证据看板
 |维度|数据|解读|证据状态|
@@ -433,10 +441,28 @@ const MARKET_DECISION_ANALYSIS_SYSTEM = `
 // 全量 System Prompt — Core + SkillLibrary + ScoringSystem 合并为单一静态字符串
 // messages[0] 永不变化 → DeepSeek 前缀缓存 100% 命中
 let _fullCache = null;
+let _deepSeekCache = null;
+
+const buildStaticSystemPrompt = outputRule => (
+  UNCERTAINTY_FRAMEWORK + outputRule + QUANTITATIVE_DATA_RULES + CORE_SYSTEM + SKILL_LIBRARY + MARKET_REVIEW_SYSTEM
+);
+
 export const buildFullSystemPrompt = () => {
   if (_fullCache) return _fullCache;
-  _fullCache = UNCERTAINTY_FRAMEWORK + ANSWER_CONTRACT_OUTPUT_RULE + QUANTITATIVE_DATA_RULES + CORE_SYSTEM + SKILL_LIBRARY + MARKET_REVIEW_SYSTEM;
+  _fullCache = buildStaticSystemPrompt(ANSWER_CONTRACT_OUTPUT_RULE);
   return _fullCache;
+};
+
+export const buildProviderSystemPrompt = (provider, basePrompt = '') => {
+  const providerId = typeof provider === 'string' ? provider : provider?.provider;
+  if (typeof basePrompt === 'string' && basePrompt.trim()) {
+    return providerId === 'deepseek'
+      ? `${basePrompt}\n\n${DEEPSEEK_MARKDOWN_OUTPUT_RULE}`
+      : basePrompt;
+  }
+  if (providerId !== 'deepseek') return buildFullSystemPrompt();
+  if (!_deepSeekCache) _deepSeekCache = buildStaticSystemPrompt(DEEPSEEK_MARKDOWN_OUTPUT_RULE);
+  return _deepSeekCache;
 };
 
 export const buildMarketDecisionSystemPrompt = () => MARKET_DECISION_ANALYSIS_SYSTEM;

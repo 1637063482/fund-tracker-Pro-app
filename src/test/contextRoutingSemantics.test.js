@@ -218,7 +218,7 @@ describe('context routing semantics', () => {
     expect(archiveStore.get).not.toHaveBeenCalled();
   });
 
-  it('routes a casual market outlook through the full review context', async () => {
+  it('routes a casual market outlook through non-persistent decision analysis', async () => {
     const fetchSpy = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -243,7 +243,10 @@ describe('context routing semantics', () => {
     expect(providerToolNames).toContain('get_market_historical_intraday');
     expect(providerToolNames).toContain('get_cross_asset_data');
     expect(providerToolNames).toContain('get_batch_fund_data');
-    expect(providerToolNames).toContain('store_scoring_snapshot');
+    expect(providerToolNames).not.toContain('store_scoring_snapshot');
+    expect(providerToolNames).not.toContain('manage_plan_todo');
+    expect(providerToolNames).not.toContain('update_decision_memo');
+    expect(providerToolNames).not.toContain('upsert_market_opportunities');
     expect(promptText).not.toContain('LIGHT_MARKET_OUTLOOK');
     expect(promptText).toContain('SENSITIVE_TODO_MARKER');
     expect(promptText).toContain('SENSITIVE_MEMO_MARKER');
@@ -280,8 +283,8 @@ describe('context routing semantics', () => {
     '当前市场对我的组合影响如何',
     '近期行情下我的基金怎么办',
     '现在市场和我的持仓怎么操作',
-  ])('routes personalized market questions through FULL_REVIEW without explicit read-only intent: %s', (message) => {
-    expect(resolveContextMode(message)).toBe('FULL_REVIEW');
+  ])('routes personalized market questions through non-persistent decision analysis: %s', (message) => {
+    expect(resolveContextMode(message)).toBe('MARKET_DECISION_ANALYSIS');
   });
 
   it.each([
@@ -293,22 +296,31 @@ describe('context routing semantics', () => {
     expect(resolveContextMode(message)).toBe('MARKET_DECISION_ANALYSIS');
   });
 
-  it('routes a generic recent-market question through FULL_REVIEW', () => {
-    expect(resolveContextMode('近期行情怎么看')).toBe('FULL_REVIEW');
-    expect(isMarketDecisionAnalysis('近期行情怎么看')).toBe(false);
+  it('routes a generic recent-market question through non-persistent decision analysis', () => {
+    expect(resolveContextMode('近期行情怎么看')).toBe('MARKET_DECISION_ANALYSIS');
+    expect(isMarketDecisionAnalysis('近期行情怎么看')).toBe(true);
   });
 
   it.each([
     ['问候', '你好'],
     ['普通近期行情问题', '近期行情怎么看'],
     ['后续操作问题', '后续如何操作'],
-  ])('routes %s through FULL_REVIEW unless read-only intent is explicit', (_label, message) => {
-    expect(resolveContextMode(message)).toBe('FULL_REVIEW');
+  ])('routes %s through full context without persistence unless it is an explicit write request', (_label, message) => {
+    expect(resolveContextMode(message)).toBe(
+      ['问候', '后续操作问题'].includes(_label) ? 'FULL_REVIEW' : 'MARKET_DECISION_ANALYSIS',
+    );
   });
 
-  it('requires explicit read-only intent before selecting market decision analysis', () => {
-    expect(resolveContextMode('分析近期市场行情，后续如何操作')).toBe('FULL_REVIEW');
+  it('does not require explicit read-only wording before selecting market decision analysis', () => {
+    expect(resolveContextMode('分析近期市场行情，后续如何操作')).toBe('MARKET_DECISION_ANALYSIS');
     expect(resolveContextMode('只读分析近期市场行情，后续如何操作，不保存，不生成待办、备忘录或卡片')).toBe('MARKET_DECISION_ANALYSIS');
+  });
+
+  it('routes an ordinary market analysis question to non-persistent full-depth analysis', () => {
+    const message = '评价分析一下这周的大盘行情，后续怎么看';
+
+    expect(isMarketDecisionAnalysis(message)).toBe(true);
+    expect(resolveContextMode(message)).toBe('MARKET_DECISION_ANALYSIS');
   });
 
   it.each([
@@ -322,7 +334,7 @@ describe('context routing semantics', () => {
   });
 
   it('does not treat a negated trade phrase in a generic question as a write request', () => {
-    expect(resolveContextMode('近期行情怎么看？不建议买入，应该如何应对')).toBe('FULL_REVIEW');
+    expect(resolveContextMode('近期行情怎么看？不建议买入，应该如何应对')).toBe('MARKET_DECISION_ANALYSIS');
   });
 
   it('injects full personal context for decision analysis without formal snapshot persistence', async () => {

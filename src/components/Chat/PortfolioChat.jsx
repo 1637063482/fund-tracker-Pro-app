@@ -11,7 +11,13 @@ import { useModalAnimation } from '../../hooks/useModalAnimation';
 import { useFileUpload } from '../../hooks/useFileUpload';
 import { ActionCard } from './ActionCard';
 import { MarketOpportunityPool, getActiveMarketOpportunities } from './MarketOpportunityPool';
-import { dispatchAction, handleMarketOpportunityRecord, handleScoreRecord, migrateLegacySnapshots } from './actionHandlers';
+import {
+  buildAutomaticRecordFailureNotice,
+  dispatchAction,
+  handleMarketOpportunityRecord,
+  handleScoreRecord,
+  migrateLegacySnapshots,
+} from './actionHandlers';
 import { isRequestCancelled, releaseRequestController } from './requestController';
 import { ImageModal } from '../UI/ImageModal';
 import { AppleSelect } from '../UI/AppleSelect';
@@ -944,11 +950,23 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
             const pendingActions = getReplyPendingActions(reply);
             const automaticActs = pendingActions.filter(act => ['score_record', 'market_opportunity_record'].includes(act.toolType));
             const otherActs = pendingActions.filter(act => !['score_record', 'market_opportunity_record'].includes(act.toolType));
-            await persistAutomaticMarketRecords(automaticActs, user).catch(err => console.error('市场复核自动记录存储失败:', err));
+            let automaticRecordFailureNotice = '';
+            try {
+              await persistAutomaticMarketRecords(automaticActs, user);
+              if (automaticActs.some(action => action.toolType === 'score_record')) {
+                scoringCacheRef.current = { data: null, fetchedAt: 0 };
+              }
+            } catch (err) {
+              console.error('市场复核自动记录存储失败:', err);
+              automaticRecordFailureNotice = buildAutomaticRecordFailureNotice(err);
+            }
             const archiveActions = otherActs.map((act, idx) => ({ ...act, cardId: `act_${Date.now()}_${idx}`, status: 'pending' }));
           replyMessages = [...newMessages, {
             role: 'assistant',
-            content: getReplyText(reply) || (otherActs.length > 0 ? '已为您生成操作卡片' : ''),
+            content: [
+              getReplyText(reply) || (otherActs.length > 0 ? '已为您生成操作卡片' : ''),
+              automaticRecordFailureNotice,
+            ].filter(Boolean).join('\n\n'),
             reasoning: replyReasoning,
             pendingActions: otherActs,
             ...(getReplyAnswerContract(reply) ? { answerContract: getReplyAnswerContract(reply) } : {}),
@@ -989,7 +1007,16 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
           const pendingActions = getReplyPendingActions(reply);
           const automaticActions = pendingActions.filter(act => ['score_record', 'market_opportunity_record'].includes(act.toolType));
           const otherActions = pendingActions.filter(act => !['score_record', 'market_opportunity_record'].includes(act.toolType));
-          await persistAutomaticMarketRecords(automaticActions, user).catch(err => console.error('市场复核自动记录存储失败:', err));
+          let automaticRecordFailureNotice = '';
+          try {
+            await persistAutomaticMarketRecords(automaticActions, user);
+            if (automaticActions.some(action => action.toolType === 'score_record')) {
+              scoringCacheRef.current = { data: null, fetchedAt: 0 };
+            }
+          } catch (err) {
+            console.error('市场复核自动记录存储失败:', err);
+            automaticRecordFailureNotice = buildAutomaticRecordFailureNotice(err);
+          }
           const actionsWithStatus = otherActions.map((act, idx) => ({
               ...act,
               cardId: `act_${Date.now()}_${idx}`,
@@ -997,7 +1024,10 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
           }));
           finalMessages = [...newMessages, {
               role: 'assistant',
-              content: getReplyText(reply) || (otherActions.length > 0 ? `已为您生成以下操作卡片，请逐一核对：` : ''),
+              content: [
+                getReplyText(reply) || (otherActions.length > 0 ? `已为您生成以下操作卡片，请逐一核对：` : ''),
+                automaticRecordFailureNotice,
+              ].filter(Boolean).join('\n\n'),
               reasoning: replyReasoning,
               pendingActions: otherActions,
               ...(getReplyAnswerContract(reply) ? { answerContract: getReplyAnswerContract(reply) } : {}),
