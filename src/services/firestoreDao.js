@@ -41,6 +41,7 @@ const TELEMETRY_DAILY_FIELDS = [
 ];
 const TELEMETRY_CLEANUP_BATCH_SIZE = 50;
 const cleanupClaims = new Map();
+const dailyMergeQueues = new Map();
 const TELEMETRY_DAILY_COUNTER_FIELDS = [
   'eventCount', 'readyCount', 'mixedCount', 'degradedCount', 'missingCount',
   'errorCount', 'disabledCount', 'cancelledCount', 'nonTradingSkipCount',
@@ -177,7 +178,9 @@ export const evidenceTelemetryDao = {
       durationMsP50: null,
       durationMsP95: null,
     };
-    return runTransaction(db, async transaction => {
+    const key = `${owner}:${dayKey}`;
+    const previous = dailyMergeQueues.get(key) || Promise.resolve();
+    const current = previous.catch(() => {}).then(() => runTransaction(db, async transaction => {
       const reference = docRef(owner, TELEMETRY_DAILY_COLLECTION, dayKey);
       const currentSnap = await transaction.get(reference);
       const existing = currentSnap?.exists?.() ? (currentSnap.data() || {}) : {};
@@ -210,7 +213,13 @@ export const evidenceTelemetryDao = {
         ? merged.cancelledCount / merged.eventCount : null;
       transaction.set(reference, merged, { merge: true });
       return merged;
-    });
+    }, { maxAttempts: 20 }));
+    dailyMergeQueues.set(key, current);
+    try {
+      return await current;
+    } finally {
+      if (dailyMergeQueues.get(key) === current) dailyMergeQueues.delete(key);
+    }
   },
 
   async cleanupExpired(userId, now = new Date()) {

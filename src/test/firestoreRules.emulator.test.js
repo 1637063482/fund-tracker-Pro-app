@@ -1,6 +1,6 @@
 // Firestore Rules emulator public-boundary acceptance tests.
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/firestore';
 import {
@@ -186,6 +186,56 @@ describe('Firestore Rules emulator public boundary', () => {
     }));
     await assertFails(otherDb.doc(path).set(validDaily));
     await assertFails(unauthenticatedDb.doc(path).set(validDaily));
+  });
+
+  it('persists concurrent tool events through the owner-scoped telemetry DAO', async () => {
+    vi.resetModules();
+    vi.doMock('../config/firebase', () => ({ db: ownerDb._delegate, appId: APP_ID }));
+    const { evidenceTelemetryDao } = await import('../services/firestoreDao');
+    const event = {
+      route: 'chat.portfolio',
+      toolName: 'market.snapshot',
+      domain: 'market',
+      finalStatus: 'READY',
+      reasonCode: null,
+      source: 'emulator',
+      durationMs: 42,
+      attemptCount: 1,
+      retried: false,
+      fallbackUsed: false,
+      recovered: false,
+      cancelled: false,
+      createdAt: '2026-08-25T00:00:00.000Z',
+      expiresAt: '2026-09-24T00:00:00.000Z',
+    };
+    const delta = {
+      dayKey: '2026-08-25',
+      eventCount: 1,
+      readyCount: 1,
+      coreEligibleCount: 1,
+      coreReadyMixedCount: 1,
+      updatedAt: '2026-08-25T00:00:00.000Z',
+      expiresAt: '2027-02-21T00:00:00.000Z',
+    };
+
+    const writes = Array.from({ length: 32 }, async (_, index) => {
+      await evidenceTelemetryDao.recordEvent(OWNER_ID, event);
+      return evidenceTelemetryDao.mergeDailyAggregate(OWNER_ID, '2026-08-25', index === 0 ? {
+        ...delta,
+        updatedAt: '2026-08-25T02:00:00.000Z',
+        expiresAt: '2027-02-21T02:00:00.000Z',
+      } : delta);
+    });
+    await expect(Promise.all(writes)).resolves.toHaveLength(32);
+
+    const daily = await assertSucceeds(ownerDb.doc(userPath(OWNER_ID, 'ai_evidence_daily', '2026-08-25')).get());
+    expect(daily.data()).toMatchObject({
+      eventCount: 32,
+      readyCount: 32,
+      coreEligibleCount: 32,
+    });
+    expect(daily.data().updatedAt.toDate().toISOString()).toBe('2026-08-25T02:00:00.000Z');
+    expect(daily.data().expiresAt.toDate().toISOString()).toBe('2027-02-21T02:00:00.000Z');
   });
 
   it('allows owner reads of active/eligible archive V2 and legacy records but rejects other readers', async () => {

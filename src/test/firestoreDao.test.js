@@ -189,7 +189,7 @@ describe('firestoreDao', () => {
         createdAt: expect.objectContaining({ __type: 'firestore-timestamp' }),
         expiresAt: expect.objectContaining({ __type: 'firestore-timestamp' }),
       }));
-      expect(runTransaction).toHaveBeenCalledWith({}, expect.any(Function));
+      expect(runTransaction).toHaveBeenCalledWith({}, expect.any(Function), { maxAttempts: 20 });
       expect(transactionSet).toHaveBeenCalledWith('doc-ref', expect.objectContaining({
         updatedAt: expect.objectContaining({ __type: 'firestore-timestamp' }),
         expiresAt: expect.objectContaining({ __type: 'firestore-timestamp' }),
@@ -204,11 +204,15 @@ describe('firestoreDao', () => {
       vi.clearAllMocks();
       let stored = null;
       let version = 0;
+      let activeTransactions = 0;
+      let maxActiveTransactions = 0;
       runTransaction.mockImplementation(async (_db, callback) => {
         while (true) {
           const readVersion = version;
           const snapshot = stored ? { ...stored } : null;
           const transactionSet = vi.fn();
+          activeTransactions += 1;
+          maxActiveTransactions = Math.max(maxActiveTransactions, activeTransactions);
           await callback({
             get: vi.fn(async () => ({
               exists: () => Boolean(snapshot),
@@ -216,6 +220,7 @@ describe('firestoreDao', () => {
             })),
             set: transactionSet,
           });
+          activeTransactions -= 1;
           await Promise.resolve();
           if (readVersion !== version) continue;
           stored = { ...(stored || {}), ...transactionSet.mock.calls[0][1] };
@@ -234,6 +239,7 @@ describe('firestoreDao', () => {
       ]);
 
       expect(runTransaction).toHaveBeenCalledTimes(2);
+      expect(maxActiveTransactions).toBe(1);
       expect(stored.eventCount).toBe(2);
       expect(stored.readyCount).toBe(2);
     });
@@ -263,7 +269,7 @@ describe('firestoreDao', () => {
         expiresAt: expect.objectContaining({ __type: 'firestore-timestamp' }),
       }));
       expect(doc).toHaveBeenCalledWith({}, 'artifacts', 'test-app-id', 'users', 'owner-1', 'ai_evidence_daily', '2026-08-25');
-      expect(runTransaction).toHaveBeenCalledWith({}, expect.any(Function));
+      expect(runTransaction).toHaveBeenCalledWith({}, expect.any(Function), { maxAttempts: 20 });
     });
 
     it('rejects non-primitive or URL-bearing event fields at the DAO boundary', async () => {

@@ -266,6 +266,32 @@ describe('privacy-safe evidence telemetry', () => {
     }
   });
 
+  it.each([
+    ['recordEvent', Object.assign(new Error('prompt must never log'), { code: 'already-exists' })],
+    ['mergeDailyAggregate', Object.assign(new Error('answer must never log'), { code: 'failed-precondition' })],
+    ['cleanupExpired', Object.assign(new Error('raw payload must never log'), { code: 'failed-precondition' })],
+  ])('reports the failing persistence stage for %s', async (failureStage, error) => {
+    const dao = {
+      recordEvent: vi.fn().mockResolvedValue({ id: 'event-1' }),
+      mergeDailyAggregate: vi.fn().mockResolvedValue(undefined),
+      cleanupExpired: vi.fn().mockResolvedValue({ skipped: false }),
+    };
+    dao[failureStage].mockRejectedValue(error);
+
+    const result = await emitEvidenceTelemetry({
+      firestoreContext: { db: {}, appId: 'test-app', userId: 'owner-1' },
+      dao,
+      event: event(),
+    });
+
+    expect(result).toMatchObject({
+      persisted: false,
+      errorCode: error.code,
+      failureStage,
+    });
+    expect(JSON.stringify(result)).not.toMatch(/prompt|answer|raw payload/i);
+  });
+
   it('does not persist after caller cancellation', async () => {
     const controller = new AbortController();
     controller.abort(new DOMException('cancelled', 'AbortError'));

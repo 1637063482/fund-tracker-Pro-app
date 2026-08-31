@@ -384,17 +384,33 @@ const safeTelemetryReason = value => {
 
 const emittedPermissionFailureWarnings = new Set();
 
-const warnTelemetryFailureOnce = code => {
+const warnTelemetryFailureOnce = (code, failureStage = 'unknown') => {
   const messageCode = String(code || 'TELEMETRY_WRITE_FAILED').trim();
+  const stage = String(failureStage || 'unknown').trim();
   if (!/^permission[-_.]?denied$/i.test(messageCode)) {
-    console.warn('[Evidence telemetry] persistence skipped:', messageCode);
+    console.warn('[Evidence telemetry] persistence skipped:', messageCode, stage);
     return true;
   }
-  const warningKey = messageCode.toLowerCase().replace(/[._]/g, '-');
+  const warningKey = `${messageCode.toLowerCase().replace(/[._]/g, '-')}:${stage}`;
   if (emittedPermissionFailureWarnings.has(warningKey)) return false;
   emittedPermissionFailureWarnings.add(warningKey);
-  console.warn('[Evidence telemetry] persistence skipped:', messageCode, '(further occurrences suppressed)');
+  console.warn('[Evidence telemetry] persistence skipped:', messageCode, stage, '(further occurrences suppressed)');
   return true;
+};
+
+const createTelemetryFailure = (failureStage, cause) => {
+  const failure = new Error('TELEMETRY_PERSISTENCE_FAILED');
+  failure.code = String(cause?.code || cause?.name || 'TELEMETRY_WRITE_FAILED');
+  failure.failureStage = failureStage;
+  return failure;
+};
+
+const withTelemetryFailureStage = async (failureStage, operation) => {
+  try {
+    return await operation();
+  } catch (cause) {
+    throw createTelemetryFailure(failureStage, cause);
+  }
 };
 
 /** Persist an event and its delta aggregate through the owner-scoped DAO. */
@@ -408,12 +424,21 @@ export const persistEvidenceTelemetry = async ({
   if (signal?.aborted || !firestoreContext?.userId || !firestoreContext?.db || !firestoreContext?.appId) {
     return { persisted: false, skipped: true };
   }
-  const safeEvent = buildEvidenceTelemetryEvent(event, { now });
+  let safeEvent;
+  try {
+    safeEvent = buildEvidenceTelemetryEvent(event, { now });
+  } catch (cause) {
+    throw createTelemetryFailure('buildEvidenceTelemetryEvent', cause);
+  }
   const dayKeyValue = safeEvent.createdAt.slice(0, 10);
   const dailyDelta = reduceEvidenceDaily([safeEvent], { dayKey: dayKeyValue, now });
-  await dao.recordEvent(firestoreContext.userId, safeEvent);
-  await dao.mergeDailyAggregate(firestoreContext.userId, dayKeyValue, dailyDelta);
-  await dao.cleanupExpired(firestoreContext.userId, now);
+  await withTelemetryFailureStage('recordEvent', () => dao.recordEvent(firestoreContext.userId, safeEvent));
+  await withTelemetryFailureStage('mergeDailyAggregate', () => dao.mergeDailyAggregate(
+    firestoreContext.userId,
+    dayKeyValue,
+    dailyDelta,
+  ));
+  await withTelemetryFailureStage('cleanupExpired', () => dao.cleanupExpired(firestoreContext.userId, now));
   return { persisted: true, dayKey: dayKeyValue, event: safeEvent, daily: dailyDelta };
 };
 
@@ -423,11 +448,13 @@ export const emitEvidenceTelemetry = async options => {
     return await persistEvidenceTelemetry(options);
   } catch (error) {
     const code = error?.code || error?.name || 'TELEMETRY_WRITE_FAILED';
+    const failureStage = error?.failureStage || 'unknown';
     return {
       persisted: false,
       skipped: false,
       errorCode: String(code),
-      warningEmitted: warnTelemetryFailureOnce(code),
+      failureStage,
+      warningEmitted: warnTelemetryFailureOnce(code, failureStage),
     };
   }
 };
