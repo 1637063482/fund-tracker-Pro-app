@@ -32,7 +32,20 @@ const CONTRACT_TEXT_PREFIX = /^\s*\{\s*"content"\s*:/;
 
 const looksLikeContractText = text => typeof text === 'string' && CONTRACT_TEXT_PREFIX.test(text);
 
+const CONTENT_ONLY_CONTRACT = Symbol('contentOnlyContract');
 const RECOVERED_CONTENT = Symbol('recoveredContent');
+
+const isContentOnlyPayload = value => value && typeof value === 'object' && !Array.isArray(value)
+  && typeof value.content === 'string'
+  && (!Array.isArray(value.claims) || !Array.isArray(value.proposedActions)
+    || (value.claims.length === 0 && value.proposedActions.length === 0));
+
+const createContentOnlyContract = content => ({
+  content,
+  claims: [],
+  proposedActions: [],
+  [CONTENT_ONLY_CONTRACT]: true,
+});
 
 const escapeRawJsonControlsInStrings = text => {
   if (text.length > MAX_CONTRACT_REPAIR_LENGTH) return null;
@@ -78,15 +91,19 @@ const parseContractText = text => {
   if (!text || typeof text !== 'string') return null;
   try {
     const parsed = JSON.parse(text);
-    return isContractPayload(parsed) ? parsed : null;
+    if (isContentOnlyPayload(parsed)) return createContentOnlyContract(parsed.content);
+    if (isContractPayload(parsed)) return parsed;
+    return null;
   } catch {
     const repairedText = escapeRawJsonControlsInStrings(text);
     if (!repairedText) return null;
     try {
       const parsed = JSON.parse(repairedText);
-      return isContractPayload(parsed)
-        ? { ...parsed, [RECOVERED_CONTENT]: true }
-        : null;
+      if (isContentOnlyPayload(parsed)) return createRecoveredContract(parsed.content, parsed, true);
+      if (isContractPayload(parsed)) {
+        return { ...parsed, [RECOVERED_CONTENT]: true };
+      }
+      return null;
     } catch {
       return null;
     }
@@ -185,7 +202,11 @@ const recoverContractContent = text => {
 
   const valueStart = prefix[0].length;
   const completeContent = recoverCompleteContractContent(text, valueStart);
-  if (completeContent !== null) return createRecoveredContract(completeContent.content, completeContent.contract);
+  if (completeContent !== null) {
+    const { contract } = completeContent;
+    const contentOnly = contract.claims.length === 0 && contract.proposedActions.length === 0;
+    return createRecoveredContract(completeContent.content, contract, contentOnly);
+  }
 
   let escaped = false;
   let valueEnd = -1;
@@ -218,7 +239,7 @@ const recoverContractContent = text => {
   }
 };
 
-const createRecoveredContract = (content, recoveredFields = {}) => ({
+const createRecoveredContract = (content, recoveredFields = {}, contentOnly = false) => ({
   ...recoveredFields,
   content,
   claims: Array.isArray(recoveredFields.claims) ? recoveredFields.claims : [],
@@ -226,14 +247,20 @@ const createRecoveredContract = (content, recoveredFields = {}) => ({
   ...(Array.isArray(recoveredFields.claims) && Array.isArray(recoveredFields.proposedActions)
     ? {}
     : { evidenceStatus: 'UNSUPPORTED' }),
+  ...(contentOnly ? { [CONTENT_ONLY_CONTRACT]: true } : {}),
   [RECOVERED_CONTENT]: true,
 });
 
 const extractProviderPayload = data => {
   const message = data?.choices?.[0]?.message;
-  const direct = [message?.answerContract, message?.contract, message?.parsed]
+  const directValues = [message?.answerContract, message?.contract, message?.parsed];
+  const directContentOnly = directValues
+    .find(isContentOnlyPayload);
+  if (directContentOnly) return createContentOnlyContract(directContentOnly.content);
+  const direct = directValues
     .find(isContractPayload);
   if (direct) return direct;
+  if (isContentOnlyPayload(message?.content)) return createContentOnlyContract(message.content.content);
   if (isContractPayload(message?.content)) return message.content;
   const text = textFromContent(message?.content);
   const parsed = parseContractText(text);
@@ -314,7 +341,12 @@ export class OpenAIAdapter extends AIAdapter {
   parseAnswerContract(data) {
     const content = extractProviderText(data);
     const contract = extractProviderPayload(data);
-    if (contract?.[RECOVERED_CONTENT]) return createUnsupportedFallback(contract.content);
+    if (contract?.[RECOVERED_CONTENT]) {
+      return contract[CONTENT_ONLY_CONTRACT]
+        ? createUnassessedFallback(contract.content)
+        : createUnsupportedFallback(contract.content);
+    }
+    if (contract?.[CONTENT_ONLY_CONTRACT]) return createUnassessedFallback(contract.content);
     return contract
       ? normalizeAnswerContract(contract, content)
       : (looksLikeContractText(content)

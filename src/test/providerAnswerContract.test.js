@@ -122,7 +122,7 @@ describe('provider answer-contract adapter boundary', () => {
 
   it('hides a malformed Gemini contract while marking it unsupported', () => {
     const adapter = new GeminiAdapter();
-    const raw = '{"content":"incomplete","claims":[]}';
+    const raw = '{"content":"incomplete","claims":[';
     const data = geminiData(raw);
     const text = adapter.parseText(data);
 
@@ -183,6 +183,59 @@ describe('provider answer-contract adapter boundary', () => {
       content: markdown,
       evidenceStatus: 'UNASSESSED',
       proposedActions: [],
+    });
+  });
+
+  it('keeps valid content from a partial contract while clearing untrusted claims and actions', () => {
+    const adapter = new OpenAIAdapter('deepseek');
+    const content = '## 合法正文\n\n当前只保留条件式观察。';
+    const data = openAiData(JSON.stringify({
+      content,
+      claims: [{ id: 'untrusted-claim', text: '不应被采用' }],
+    }));
+
+    const text = adapter.parseText(data);
+    const parsed = adapter.parseAnswerContract(data);
+
+    expect(text).toBe(content);
+    expect(text).not.toContain('{"content"');
+    expect(parsed).toMatchObject({
+      content,
+      claims: [],
+      proposedActions: [],
+      evidenceStatus: 'UNASSESSED',
+      actionStatus: 'NONE',
+    });
+  });
+
+  it('marks an empty structured shell as unassessed content-only output', () => {
+    const adapter = new OpenAIAdapter('deepseek');
+    const content = '## 空结构壳\n\n正文完整，但没有可审计主张。';
+    const data = openAiData(JSON.stringify({ content, claims: [], proposedActions: [] }));
+
+    expect(adapter.parseText(data)).toBe(content);
+    expect(adapter.parseAnswerContract(data)).toMatchObject({
+      content,
+      claims: [],
+      proposedActions: [],
+      evidenceStatus: 'UNASSESSED',
+      actionStatus: 'NONE',
+    });
+  });
+
+  it('keeps Gemini content-only payloads unassessed without exposing contract fields', () => {
+    const adapter = new GeminiAdapter();
+    const content = '## Gemini 正文\n\n仅保留未审计的条件式观察。';
+    const data = geminiData(JSON.stringify({ content, proposedActions: 'incomplete' }));
+
+    expect(adapter.parseText(data)).toBe(content);
+    expect(adapter.parseText(data)).not.toContain('{"content"');
+    expect(adapter.parseAnswerContract(data)).toMatchObject({
+      content,
+      claims: [],
+      proposedActions: [],
+      evidenceStatus: 'UNASSESSED',
+      actionStatus: 'NONE',
     });
   });
 
@@ -263,6 +316,23 @@ describe('provider answer-contract adapter boundary', () => {
       content: '## 结论\n市场处于震荡。',
       claims: [],
       proposedActions: [],
+      evidenceStatus: 'UNASSESSED',
+      actionStatus: 'NONE',
+    });
+  });
+
+  it('keeps safely recovered content-only contracts unassessed', () => {
+    const adapter = new OpenAIAdapter('deepseek');
+    const raw = ['{"content":"## 内容优先', '当前只保留条件式观察。"}'].join('\n');
+    const data = openAiData(raw);
+
+    expect(adapter.parseText(data)).toBe('## 内容优先\n当前只保留条件式观察。');
+    expect(adapter.parseAnswerContract(data)).toMatchObject({
+      content: '## 内容优先\n当前只保留条件式观察。',
+      claims: [],
+      proposedActions: [],
+      evidenceStatus: 'UNASSESSED',
+      actionStatus: 'NONE',
     });
   });
 
@@ -329,19 +399,19 @@ describe('provider answer-contract adapter boundary', () => {
     });
   });
 
-  it('hides an invalid contract payload while marking it unsupported', () => {
+  it('keeps a valid content-only payload when contract fields are missing', () => {
     const adapter = new OpenAIAdapter('openai');
     const raw = '{"content":"不完整合同","claims":[]}';
     const data = openAiData(raw);
     const text = adapter.parseText(data);
 
-    expect(text).toBe('【安全提示】模型返回的回答格式不完整，已隐藏未确认内容，请重试。');
+    expect(text).toBe('不完整合同');
     expect(text).not.toContain(raw);
     expect(text).not.toContain('claims');
     expect(text).not.toContain('proposedActions');
     expect(adapter.parseAnswerContract(data)).toMatchObject({
-      content: text,
-      evidenceStatus: 'UNSUPPORTED',
+      content: '不完整合同',
+      evidenceStatus: 'UNASSESSED',
       proposedActions: [],
     });
   });

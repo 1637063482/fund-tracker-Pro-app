@@ -18,6 +18,10 @@ export const ACTION_TYPES = Object.freeze(['MEMO', 'TODO', 'LEDGER', 'REVIEW']);
 const hasValue = value => value !== null && value !== undefined && value !== '';
 const unique = values => [...new Set(values)];
 const asString = value => (typeof value === 'string' ? value : '');
+const isContentOnlyContract = value => value && typeof value === 'object' && !Array.isArray(value)
+  && typeof value.content === 'string'
+  && (!Array.isArray(value.claims) || !Array.isArray(value.proposedActions)
+    || (value.claims.length === 0 && value.proposedActions.length === 0));
 const normalizeScopeRefs = value => (Array.isArray(value)
   ? unique(value.map(asString).map(item => item.trim()).filter(Boolean))
   : []);
@@ -185,12 +189,14 @@ export const createUnassessedFallback = content => auditAnswerContract({
 
 export const parseAnswerContract = (input, fallbackContent = '') => {
   if (input && typeof input === 'object' && !Array.isArray(input)) {
+    if (isContentOnlyContract(input)) return createUnassessedFallback(input.content);
     return auditAnswerContract(input, fallbackContent);
   }
   if (typeof input === 'string') {
     try {
       const parsed = JSON.parse(input);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        if (isContentOnlyContract(parsed)) return createUnassessedFallback(parsed.content);
         return auditAnswerContract(parsed, fallbackContent);
       }
     } catch {

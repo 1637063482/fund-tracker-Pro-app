@@ -139,6 +139,22 @@ describe('answer contract', () => {
     })).toEqual({ allowed: false, reason: 'UNASSESSED_EVIDENCE' });
   });
 
+  it('keeps content-only object contracts unassessed and drops incomplete claims', () => {
+    const content = '## 内容优先\n\n合同字段不完整时正文仍可见。';
+    const result = parseAnswerContract({
+      content,
+      claims: [{ id: 'incomplete-claim', text: '不应被审计' }],
+    });
+
+    expect(result).toMatchObject({
+      content,
+      claims: [],
+      proposedActions: [],
+      evidenceStatus: 'UNASSESSED',
+      actionStatus: 'NONE',
+    });
+  });
+
   it('builds provider-compatible schemas without Gemini additionalProperties', () => {
     const gemini = buildAnswerContractSchema('gemini');
     const openAi = buildAnswerContractSchema('openai');

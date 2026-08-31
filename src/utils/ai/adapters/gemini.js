@@ -11,6 +11,19 @@ const UNSUPPORTED_CONTRACT_MESSAGE = '【安全提示】模型返回的回答格
 const CONTRACT_TEXT_PREFIX = /^\s*\{\s*"content"\s*:/;
 
 const looksLikeContractText = text => typeof text === 'string' && CONTRACT_TEXT_PREFIX.test(text);
+const CONTENT_ONLY_CONTRACT = Symbol('contentOnlyContract');
+
+const isContentOnlyPayload = value => value && typeof value === 'object' && !Array.isArray(value)
+  && typeof value.content === 'string'
+  && (!Array.isArray(value.claims) || !Array.isArray(value.proposedActions)
+    || (value.claims.length === 0 && value.proposedActions.length === 0));
+
+const createContentOnlyContract = content => ({
+  content,
+  claims: [],
+  proposedActions: [],
+  [CONTENT_ONLY_CONTRACT]: true,
+});
 
 export class GeminiAdapter extends AIAdapter {
   constructor() {
@@ -109,6 +122,7 @@ export class GeminiAdapter extends AIAdapter {
   parseAnswerContract(data) {
     const content = this.extractText(data);
     const contract = this.extractAnswerContractPayload(data);
+    if (contract?.[CONTENT_ONLY_CONTRACT]) return createUnassessedFallback(contract.content);
     return contract
       ? normalizeAnswerContract(contract, content)
       : (looksLikeContractText(content)
@@ -137,7 +151,10 @@ export class GeminiAdapter extends AIAdapter {
 
   extractAnswerContractPayload(data) {
     const candidate = data?.candidates?.[0];
-    const direct = [candidate?.answerContract, candidate?.contract, candidate?.parsed]
+    const directValues = [candidate?.answerContract, candidate?.contract, candidate?.parsed];
+    const directContentOnly = directValues.find(isContentOnlyPayload);
+    if (directContentOnly) return createContentOnlyContract(directContentOnly.content);
+    const direct = directValues
       .find(value => value && typeof value === 'object' && !Array.isArray(value)
         && typeof value.content === 'string'
         && Array.isArray(value.claims)
@@ -147,12 +164,12 @@ export class GeminiAdapter extends AIAdapter {
     if (!text) return null;
     try {
       const parsed = JSON.parse(text);
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      if (isContentOnlyPayload(parsed)) return createContentOnlyContract(parsed.content);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)
         && typeof parsed.content === 'string'
         && Array.isArray(parsed.claims)
-        && Array.isArray(parsed.proposedActions)
-        ? parsed
-        : null;
+        && Array.isArray(parsed.proposedActions)) return parsed;
+      return null;
     } catch {
       return null;
     }
