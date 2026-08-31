@@ -73,6 +73,13 @@ const OPTIONAL_CONTEXT_TOOL_NAMES = new Set([
 OPTIONAL_CONTEXT_TOOL_NAMES.add('get_archive_market_history');
 
 const REQUIRED_EVIDENCE_USES = new Set(['MARKET_PERMISSION', 'PRECISION_TRADE']);
+const OPTIONAL_EVIDENCE_USES = new Set(['OPTIONAL', 'OPTIONAL_CONTEXT']);
+
+const isExplicitOptionalContextEvidence = item => {
+  const requiredFor = Array.isArray(item?.requiredFor) ? item.requiredFor : [];
+  return requiredFor.length > 0
+    && requiredFor.every(use => OPTIONAL_EVIDENCE_USES.has(String(use).trim().toUpperCase()));
+};
 
 const EXPECTED_NON_BLOCKING_EVIDENCE_REASONS = new Set([
   'DAILY_OHLCV_CANNOT_RECONSTRUCT_VOLUME_AT_PRICE',
@@ -372,11 +379,13 @@ const hasUsableEvidenceWithOnlyExpectedBoundaries = record => {
   const evidence = Array.isArray(record.evidence) ? record.evidence : [];
   const readyEvidence = evidence.filter(item => item?.status === 'READY');
   const nonReadyEvidence = evidence.filter(item => item?.status !== 'READY');
-  if (readyEvidence.length === 0 || nonReadyEvidence.length === 0) return false;
+  if (nonReadyEvidence.length === 0) return false;
   return nonReadyEvidence.every(item => (
-    EXPECTED_NON_BLOCKING_EVIDENCE_REASONS.has(item?.reason)
-    && !(Array.isArray(item?.requiredFor)
-      && item.requiredFor.some(use => REQUIRED_EVIDENCE_USES.has(use)))
+    isExplicitOptionalContextEvidence(item)
+    || (readyEvidence.length > 0
+      && EXPECTED_NON_BLOCKING_EVIDENCE_REASONS.has(item?.reason)
+      && !(Array.isArray(item?.requiredFor)
+        && item.requiredFor.some(use => REQUIRED_EVIDENCE_USES.has(use))))
   ));
 };
 
@@ -450,6 +459,7 @@ const collectReferencedEvidenceTrace = (evidenceRefs, evidenceRecords) => eviden
     source: item.source || 'UNKNOWN_SOURCE',
     observedAt: item.observedAt || null,
     fetchedAt: item.fetchedAt || record.completedAt || null,
+    requiredFor: Array.isArray(item.requiredFor) ? item.requiredFor : [],
   }));
 });
 

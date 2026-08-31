@@ -602,7 +602,9 @@ describe('PortfolioChat non-fund market tool transport and freshness', () => {
 
     expect(result.output).toContain('美元人民币: 7.1800');
     expect(result.output).toContain('MISSING');
-    expect(result.evidence[0]).toMatchObject({ status: 'DEGRADED', reason: 'MISSING_PREVIOUS_CLOSE' });
+    expect(result.evidence[0]).toMatchObject({
+      status: 'DEGRADED', reason: 'MISSING_PREVIOUS_CLOSE', requiredFor: ['OPTIONAL_CONTEXT'],
+    });
     expect(result.evidence[0].data.changePct).toBeNull();
   });
 

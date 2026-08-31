@@ -1742,6 +1742,127 @@ describe('chat pipeline termination', () => {
     ]);
   });
 
+  it('keeps a complete market review when a referenced optional context call is non-ready', async () => {
+    const adapter = createAdapter([
+      toolResponse('market-call'),
+      toolResponse('cross-asset-call'),
+      toolResponse('write-review'),
+      finalResponse('核心市场复核仍然完整。'),
+    ]);
+    const toolNames = {
+      'market-call': 'get_market_historical_intraday',
+      'cross-asset-call': 'get_cross_asset_data',
+      'write-review': 'store_scoring_snapshot',
+    };
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: toolNames[data.id], args: {} }]
+      : [];
+    const ctx = createCtx(4);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      const call = calls[0];
+      if (call.id === 'write-review') {
+        channel.record(call.id, 'snapshot queued', [{
+          toolType: 'score_record',
+          date: '2026-08-29',
+          reviewType: 'CLOSE_OFFICIAL',
+          evidenceMode: 'READY_BACKED',
+          evidenceRefs: ['market-call', 'cross-asset-call'],
+        }], call.function.name, {
+          evidence: [createStructuredEvidence({
+            status: 'READY', source: 'action acknowledgement', provenance: 'TEST',
+            fetchedAt: '2026-08-29T07:00:00.000Z', rawOrDerived: 'RAW', reason: null,
+            data: { accepted: true }, evidenceType: 'TEXT', qualityFlags: [],
+          })],
+        });
+        return;
+      }
+      const isOptional = call.id === 'cross-asset-call';
+      channel.record(call.id, isOptional ? 'cross-asset context degraded' : 'market data', [], call.function.name, {
+        evidence: [createStructuredEvidence({
+          status: isOptional ? 'DEGRADED' : 'READY',
+          source: isOptional ? 'cross-asset fixture' : 'Tencent K-line', provenance: 'TEST',
+          fetchedAt: '2026-08-29T07:00:00.000Z', rawOrDerived: 'RAW',
+          reason: isOptional ? 'MISSING_PREVIOUS_CLOSE' : null,
+          data: isOptional ? { instrument: 'USD/CNY', previousClose: null } : { close: 1 },
+          evidenceType: isOptional ? 'NUMERIC' : 'MARKET_OBSERVATION',
+          ...(isOptional ? {} : {
+            observedAt: '2026-08-29T07:00:00.000Z',
+            effectiveAvailableAt: '2026-08-29T07:00:00.000Z',
+            staleAfter: '2026-09-30T07:00:00.000Z',
+          }),
+          unit: isOptional ? 'declared_per_asset' : 'index points',
+          grain: isOptional ? 'cross_asset_quote' : 'daily',
+          requiredFor: [isOptional ? 'OPTIONAL_CONTEXT' : 'MARKET_PERMISSION'],
+          qualityFlags: isOptional ? ['MISSING_PREVIOUS_CLOSE'] : [],
+        })],
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.pendingActions).toEqual([
+      expect.objectContaining({
+        toolType: 'score_record',
+        reviewType: 'CLOSE_OFFICIAL',
+        evidenceStatus: 'READY',
+        evidenceRefs: ['market-call', 'cross-asset-call'],
+        evidenceTrace: expect.arrayContaining([
+          expect.objectContaining({
+            callId: 'cross-asset-call', status: 'DEGRADED', requiredFor: ['OPTIONAL_CONTEXT'],
+          }),
+        ]),
+      }),
+    ]);
+  });
+
+  it('degrades a market review when a referenced core market call is non-ready', async () => {
+    const adapter = createAdapter([
+      toolResponse('market-call'),
+      toolResponse('write-review'),
+      finalResponse('核心市场证据缺失。'),
+    ]);
+    const toolNames = {
+      'market-call': 'get_market_historical_intraday',
+      'write-review': 'store_scoring_snapshot',
+    };
+    adapter.extractToolCalls = data => data?.kind === 'tool'
+      ? [{ id: data.id, name: toolNames[data.id], args: {} }]
+      : [];
+    const ctx = createCtx(3);
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      const call = calls[0];
+      const isWrite = call.id === 'write-review';
+      channel.record(call.id, isWrite ? 'snapshot queued' : 'market data unavailable', isWrite ? [{
+        toolType: 'score_record',
+        date: '2026-08-29',
+        reviewType: 'CLOSE_OFFICIAL',
+        evidenceMode: 'READY_BACKED',
+        evidenceRefs: ['market-call'],
+      }] : [], call.function.name, {
+        evidence: [createStructuredEvidence({
+          status: isWrite ? 'READY' : 'MISSING',
+          source: isWrite ? 'action acknowledgement' : 'market fixture', provenance: 'TEST',
+          fetchedAt: '2026-08-29T07:00:00.000Z', rawOrDerived: 'RAW',
+          reason: isWrite ? null : 'MISSING_MARKET', data: isWrite ? { accepted: true } : null,
+          evidenceType: 'TEXT', requiredFor: isWrite ? [] : ['MARKET_PERMISSION'],
+          qualityFlags: isWrite ? [] : ['MISSING_MARKET'],
+        })],
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result.pendingActions).toEqual([
+      expect.objectContaining({
+        toolType: 'score_record',
+        reviewType: 'DEGRADED_ATTEMPT',
+        requestedReviewType: 'CLOSE_OFFICIAL',
+        evidenceStatus: 'DEGRADED',
+        evidenceRefs: ['market-call'],
+      }),
+    ]);
+  });
+
   it('downgrades a snapshot explicitly marked DATA_GAP even when referenced reads are READY', async () => {
     const adapter = createAdapter([
       toolResponse('market-call'),

@@ -2137,7 +2137,7 @@ const handleGetCrossAssetData = async (ctx) => {
         data: item, evidenceType: 'NUMERIC', unit: item.unit, grain: 'cross_asset_quote',
         entityRefs: [item.instrument].filter(Boolean),
         fieldRefs: ['instrument', 'name', 'value', 'previousClose', 'changePct', 'observedAt', 'tradingCalendar', 'unit'],
-        requiredFor: [],
+        requiredFor: ['OPTIONAL_CONTEXT'],
         qualityFlags: [
           ...(!item.observedAt ? ['MISSING_OBSERVED_AT'] : []),
           ...(missingEffectiveAvailableAt ? ['MISSING_EFFECTIVE_AVAILABLE_AT'] : []),
@@ -2153,7 +2153,7 @@ const handleGetCrossAssetData = async (ctx) => {
         observedAt: null, effectiveAvailableAt, staleAfter: null,
         reason: 'MISSING_CROSS_ASSET_QUOTES', data: { observations: [] }, evidenceType: 'NUMERIC',
         unit: 'declared_per_asset', grain: 'cross_asset_quote',
-        entityRefs: [], fieldRefs: ['observations'], requiredFor: [], inputRefs: [fxUrl],
+        entityRefs: [], fieldRefs: ['observations'], requiredFor: ['OPTIONAL_CONTEXT'], inputRefs: [fxUrl],
         qualityFlags: ['MISSING_CROSS_ASSET_QUOTES'],
       }));
     }

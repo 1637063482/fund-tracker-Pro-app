@@ -34,7 +34,9 @@ describe('evidence provenance', () => {
         contractState: 'STRUCTURED', status: 'MISSING',
         reason: 'MISSING_CROSS_ASSET_QUOTES',
       });
-      expect(result.evidence[0]).toMatchObject({ unit: 'declared_per_asset', grain: 'cross_asset_quote' });
+      expect(result.evidence[0]).toMatchObject({
+        unit: 'declared_per_asset', grain: 'cross_asset_quote', requiredFor: ['OPTIONAL_CONTEXT'],
+      });
     } finally {
       vi.unstubAllGlobals();
     }

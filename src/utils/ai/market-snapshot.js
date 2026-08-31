@@ -21,7 +21,7 @@ const TURNOVER_INSTRUMENTS = Object.freeze([
   { key: 'sz', secid: '0.399001', code: '399001' },
 ]);
 const MAIN_FUND_FLOW_ENDPOINT = MAIN_FUND_FLOW_URL;
-export const SECTOR_FLOW_URL = 'https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=100&po=1&np=1&ut=b2884a393a59ad64002292a3e90d46a5&fltt=2&invt=2&fid=f62&fs=m%3A90%2Bt%3A2&stat=1&fields=f12%2Cf14%2Cf2%2Cf3%2Cf62%2Cf184%2Cf204%2Cf205%2Cf206%2Cf124';
+export const SECTOR_FLOW_URL = 'https://push2delay.eastmoney.com/api/qt/clist/get?pn=1&pz=100&po=1&np=1&ut=b2884a393a59ad64002292a3e90d46a5&fltt=2&invt=2&fid=f62&fs=m%3A90%2Bt%3A2&stat=1&fields=f12%2Cf14%2Cf2%2Cf3%2Cf62%2Cf184%2Cf204%2Cf205%2Cf206%2Cf124';
 const PBC_DATA_INDEX_URL = 'https://www.pbc.gov.cn/diaochatongjisi/116219/116225/index.html';
 const PBC_LPR_INDEX_URL = 'https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125440/3876551/index.html';
 
@@ -30,10 +30,10 @@ const STATUS_VALUES = new Set(['READY', 'MISSING', 'STALE', 'DEGRADED', 'DEGRADE
 // 独立数据域并行预算；成交额依赖行情交易日，因此在行情完成后单独读取。
 const DEFAULT_QUANTITATIVE_TIMEOUTS = Object.freeze({
   marketMs: 30_000,
-  turnoverMs: 10_000,
+  turnoverMs: 20_000,
   mainFundFlowMs: 10_000,
   macroMs: 15_000,
-  sectorFlowMs: 10_000,
+  sectorFlowMs: 20_000,
 });
 
 const createAbortError = reason => {

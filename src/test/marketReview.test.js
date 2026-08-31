@@ -78,6 +78,40 @@ describe('market review metadata', () => {
     expect(review).toMatchObject({ date: '2026-08-28', reviewType: 'DEGRADED_ATTEMPT' });
   });
 
+  it('keeps a close review official when non-ready evidence is explicitly optional context', () => {
+    const review = normalizeMarketReviewTiming({
+      date: '2026-08-28', reviewType: 'CLOSE_OFFICIAL',
+      evidenceMode: 'READY_BACKED', evidenceStatus: 'READY',
+      evidenceTrace: [
+        { status: 'READY', requiredFor: ['MARKET_PERMISSION'], observedAt: '2026-08-28T07:00:00.000Z' },
+        {
+          status: 'DEGRADED', requiredFor: ['OPTIONAL_CONTEXT'], reason: 'MISSING_PREVIOUS_CLOSE',
+          observedAt: '2026-08-28T07:00:00.000Z',
+        },
+      ],
+      marketAssessment: { dataAsOf: '2026-08-28T07:00:00.000Z' },
+    }, new Date('2026-08-28T08:00:00.000Z'));
+
+    expect(review).toMatchObject({ date: '2026-08-28', reviewType: 'CLOSE_OFFICIAL' });
+  });
+
+  it('degrades a close review when non-ready core market evidence is referenced', () => {
+    const review = normalizeMarketReviewTiming({
+      date: '2026-08-28', reviewType: 'CLOSE_OFFICIAL',
+      evidenceMode: 'READY_BACKED', evidenceStatus: 'READY',
+      evidenceTrace: [
+        { status: 'READY', requiredFor: ['MARKET_PERMISSION'], observedAt: '2026-08-28T07:00:00.000Z' },
+        {
+          status: 'DEGRADED', requiredFor: ['MARKET_PERMISSION'], reason: 'MISSING_MARKET',
+          observedAt: '2026-08-28T07:00:00.000Z',
+        },
+      ],
+      marketAssessment: { dataAsOf: '2026-08-28T07:00:00.000Z' },
+    }, new Date('2026-08-28T08:00:00.000Z'));
+
+    expect(review).toMatchObject({ date: '2026-08-28', reviewType: 'DEGRADED_ATTEMPT' });
+  });
+
   it('uses the review date as the single document ID for both intraday and close reviews', () => {
     expect(getDailyMarketReviewId('2026-08-03')).toBe('2026-08-03');
   });

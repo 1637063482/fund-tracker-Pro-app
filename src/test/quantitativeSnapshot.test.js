@@ -110,7 +110,8 @@ describe('quantitative market snapshot', () => {
   });
 
   it('uses the primary Eastmoney sector ordering parameter and preserves diagnostic empty-row reasons', async () => {
-    expect(SECTOR_FLOW_URL).toContain('push2.eastmoney.com');
+    expect(SECTOR_FLOW_URL).toContain('push2delay.eastmoney.com');
+    expect(SECTOR_FLOW_URL).not.toContain('push2.eastmoney.com');
     expect(SECTOR_FLOW_URL).toContain('fid=f62');
     expect(SECTOR_FLOW_URL).not.toContain('fid0=f62');
 

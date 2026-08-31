@@ -157,4 +157,127 @@ describe('analysis market prefetch cancellation', () => {
     expect(archiveHistoryReader).toHaveBeenCalledOnce();
     expect(turnoverHistoryFetcher).toHaveBeenCalledOnce();
   });
+
+  it('allows the delayed Archive V2 turnover fallback to finish within the default domain budget', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-13T07:00:00.000Z'));
+    marketDataSpies.fetchAdvancedMarketSnapshot.mockResolvedValue({
+      text: 'market snapshot',
+      snapshot: {
+        status: 'READY',
+        tradingDate: '2026-08-13',
+        asOf: '2026-08-13T07:00:00.000Z',
+        observedAt: '2026-08-13T07:00:00.000Z',
+        requestCompletedAt: '2026-08-13T07:00:01.000Z',
+        todayTurnoverYi: 100,
+      },
+    });
+    const archiveHistoryReader = vi.fn().mockResolvedValue({
+      status: 'MISSING',
+      methodVersion: 'archive-v2-history-reader.v2',
+      asOf: '2026-08-13T07:00:01.000Z',
+      eligibleRecords: [],
+      excludedSummary: [],
+    });
+    const rows = [
+      ['2026-08-13', 100],
+      ['2026-08-12', 90],
+      ['2026-08-11', 80],
+      ['2026-08-10', 70],
+      ['2026-08-07', 60],
+      ['2026-08-06', 50],
+    ].map(([date, turnoverYi]) => ({ date, turnoverYi, observedAt: `${date}T07:00:00.000Z` }));
+    const turnoverHistoryFetcher = vi.fn().mockImplementation((_settings, { signal }) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => resolve({
+        status: 'READY',
+        source: 'Eastmoney historical daily turnover (delayed test fixture)',
+        sourceUrl: 'https://push2delay.eastmoney.com/api/qt/stock/kline/get',
+        fetchedAt: '2026-08-13T07:00:01.000Z',
+        values: { rows },
+      }), 11_500);
+      signal?.addEventListener('abort', () => {
+        clearTimeout(timer);
+        const error = new Error('delayed turnover fixture aborted');
+        error.name = 'AbortError';
+        reject(error);
+      }, { once: true });
+    }));
+
+    try {
+      const pending = fetchQuantitativeSnapshot({}, {
+        marketEnabled: true,
+        firestoreContext: { appId: 'fund-tracker', userId: 'owner-user' },
+        archiveHistoryReader,
+        turnoverHistoryFetcher,
+      });
+
+      await vi.advanceTimersByTimeAsync(11_500);
+      const result = await pending;
+
+      expect(result.datasets.turnover).toMatchObject({
+        status: 'DEGRADED',
+        source: 'Eastmoney historical daily turnover (delayed test fixture)',
+        values: {
+          historyContractStatus: 'EXTERNAL_EASTMONEY_DAILY_KLINE',
+          vr: 1.4286,
+        },
+      });
+      expect(result.datasets.turnover.reason).not.toBe('QUANTITATIVE_TURNOVER_TIMEOUT');
+      expect(archiveHistoryReader).toHaveBeenCalledOnce();
+      expect(turnoverHistoryFetcher).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps an explicit turnover timeout override fail-fast', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-13T07:00:00.000Z'));
+    marketDataSpies.fetchAdvancedMarketSnapshot.mockResolvedValue({
+      text: 'market snapshot',
+      snapshot: {
+        status: 'READY',
+        tradingDate: '2026-08-13',
+        asOf: '2026-08-13T07:00:00.000Z',
+        observedAt: '2026-08-13T07:00:00.000Z',
+        requestCompletedAt: '2026-08-13T07:00:01.000Z',
+        todayTurnoverYi: 100,
+      },
+    });
+    const archiveHistoryReader = vi.fn().mockResolvedValue({
+      status: 'MISSING',
+      methodVersion: 'archive-v2-history-reader.v2',
+      asOf: '2026-08-13T07:00:01.000Z',
+      eligibleRecords: [],
+      excludedSummary: [],
+    });
+    const turnoverHistoryFetcher = vi.fn().mockImplementation((_settings, { signal }) => new Promise((_resolve, reject) => {
+      signal?.addEventListener('abort', () => {
+        const error = new Error('explicit timeout fixture aborted');
+        error.name = 'AbortError';
+        reject(error);
+      }, { once: true });
+    }));
+
+    try {
+      const pending = fetchQuantitativeSnapshot({}, {
+        marketEnabled: true,
+        firestoreContext: { appId: 'fund-tracker', userId: 'owner-user' },
+        archiveHistoryReader,
+        turnoverHistoryFetcher,
+        quantitativeTimeouts: { turnoverMs: 20 },
+      });
+
+      await vi.advanceTimersByTimeAsync(25);
+      const result = await pending;
+
+      expect(result.datasets.turnover).toMatchObject({
+        status: 'MISSING',
+        reason: 'QUANTITATIVE_TURNOVER_TIMEOUT',
+      });
+      expect(turnoverHistoryFetcher).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

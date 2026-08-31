@@ -50,8 +50,15 @@ const ENTRY_PLAYBOOK_POSTURES = new Set(['ACT_NOW', 'WAIT_FOR_TRIGGER', 'NO_CHAS
 const ENTRY_PLAN_TARGET_TYPES = new Set(['MARKET']);
 const ENTRY_PLAN_ACTIONS = new Set(['BUY', 'ADD', 'REENTER', 'WAIT', 'REDUCE', 'SELL', 'NO_CHASE']);
 const FUTURE_ENTRY_ACTIONS = new Set(['BUY', 'ADD', 'REENTER', 'WAIT', 'NO_CHASE']);
+const OPTIONAL_EVIDENCE_USES = new Set(['OPTIONAL', 'OPTIONAL_CONTEXT']);
 
 const asText = (value) => (typeof value === 'string' ? value.trim() : '');
+
+const isOptionalContextEvidence = entry => {
+  const requiredFor = Array.isArray(entry?.requiredFor) ? entry.requiredFor : [];
+  return requiredFor.length > 0
+    && requiredFor.every(use => OPTIONAL_EVIDENCE_USES.has(asText(use).toUpperCase()));
+};
 
 const SHANGHAI_TIME_ZONE = 'Asia/Shanghai';
 const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -165,10 +172,13 @@ const hasReadyReviewEvidence = (review, readyEntries) => {
   const evidenceMode = asText(review?.evidenceMode).toUpperCase();
   const evidenceStatus = asText(review?.evidenceStatus).toUpperCase();
   if (evidenceMode === 'DATA_GAP' || ['DEGRADED', 'MISSING', 'STALE', 'ERROR', 'DISABLED'].includes(evidenceStatus)) return false;
-  const statuses = [
+  const entries = [
     ...(Array.isArray(review?.evidenceTrace) ? review.evidenceTrace : []),
     ...(Array.isArray(review?.evidence) ? review.evidence : []),
-  ].map(entry => asText(entry?.status).toUpperCase()).filter(Boolean);
+  ];
+  const statuses = entries
+    .filter(entry => !isOptionalContextEvidence(entry))
+    .map(entry => asText(entry?.status).toUpperCase()).filter(Boolean);
   if (statuses.some(status => !['READY', 'DISABLED'].includes(status))) return false;
   if (evidenceStatus === 'READY') return true;
   return evidenceMode === 'READY_BACKED' && readyEntries.length > 0;
