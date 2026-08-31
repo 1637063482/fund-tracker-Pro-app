@@ -102,4 +102,59 @@ describe('analysis market prefetch cancellation', () => {
     expect(firestoreSpies.getDocsFromCache).not.toHaveBeenCalled();
     expect(firestoreSpies.getDocs).not.toHaveBeenCalled();
   });
+
+  it('carries external turnover fallback into the quantitative snapshot dataset', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-13T07:00:00.000Z'));
+    marketDataSpies.fetchAdvancedMarketSnapshot.mockResolvedValue({
+      text: 'market snapshot',
+      snapshot: {
+        status: 'READY',
+        tradingDate: '2026-08-13',
+        asOf: '2026-08-13T07:00:00.000Z',
+        observedAt: '2026-08-13T07:00:00.000Z',
+        requestCompletedAt: '2026-08-13T07:00:01.000Z',
+        todayTurnoverYi: 100,
+      },
+    });
+    const archiveHistoryReader = vi.fn().mockResolvedValue({
+      status: 'MISSING',
+      methodVersion: 'archive-v2-history-reader.v2',
+      asOf: '2026-08-13T07:00:01.000Z',
+      eligibleRecords: [],
+      excludedSummary: [],
+    });
+    const rows = ['2026-08-13', '2026-08-12', '2026-08-11', '2026-08-10', '2026-08-07', '2026-08-06']
+      .map((date, index) => ({
+        date,
+        turnoverYi: 100 + index,
+        observedAt: `${date}T07:00:00.000Z`,
+      }));
+    const turnoverHistoryFetcher = vi.fn().mockResolvedValue({
+      status: 'READY',
+      source: 'Eastmoney historical daily turnover (test proxy)',
+      sourceUrl: 'https://push2delay.eastmoney.com/api/qt/stock/kline/get',
+      sourceUrls: ['https://push2delay.eastmoney.com/api/qt/stock/kline/get'],
+      values: { rows },
+    });
+
+    const result = await fetchQuantitativeSnapshot({}, {
+      marketEnabled: true,
+      firestoreContext: { appId: 'fund-tracker', userId: 'owner-user' },
+      archiveHistoryReader,
+      turnoverHistoryFetcher,
+    });
+
+    expect(result.datasets.turnover).toMatchObject({
+      status: 'DEGRADED',
+      source: 'Eastmoney historical daily turnover (test proxy)',
+      observedAt: '2026-08-13T07:00:00.000Z',
+      values: {
+        historyContractStatus: 'EXTERNAL_EASTMONEY_DAILY_KLINE',
+        vr: 0.9709,
+      },
+    });
+    expect(archiveHistoryReader).toHaveBeenCalledOnce();
+    expect(turnoverHistoryFetcher).toHaveBeenCalledOnce();
+  });
 });

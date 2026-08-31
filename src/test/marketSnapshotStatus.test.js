@@ -615,6 +615,56 @@ describe('market snapshot status and time contracts', () => {
     ]));
   });
 
+  it('does not promote a report period into macro publication evidence', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => ({
+      text: async () => JSON.stringify({
+        contents: JSON.stringify(url.includes('CPI')
+          ? { result: { data: [{ NATIONAL_SAME: 1.8, report_date: '2026-07-01' }] } }
+          : { result: { data: [{ PMI: 50.2, report_date: '2026-07-01' }] } }),
+      }),
+    })));
+
+    const result = await HANDLER_MAP.get('get_macro_data')({
+      args: {},
+      settings: { proxyMode: 'allorigins' },
+    });
+
+    result.evidence.forEach(item => expect(item).toMatchObject({
+      status: 'DEGRADED',
+      publishedAt: null,
+      observedAt: null,
+      reason: 'MISSING_SOURCE_PUBLICATION_TIME',
+    }));
+  });
+
+  it('preserves date-only publication granularity in CPI and PMI evidence', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async url => ({
+      text: async () => JSON.stringify({
+        contents: JSON.stringify(url.includes('CPI')
+          ? { result: { data: [{ NATIONAL_SAME: 1.8, REPORT_DATE: '2026-07-01', PUBLISH_DATE: '2026-08-09' }] } }
+          : { result: { data: [{ PMI: 50.2, REPORT_DATE: '2026-07-01', PUBLISH_DATE: '2026-08-01' }] } }),
+      }),
+    })));
+
+    const result = await HANDLER_MAP.get('get_macro_data')({
+      args: {},
+      settings: { proxyMode: 'allorigins' },
+    });
+
+    expect(result.evidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        status: 'READY',
+        data: expect.objectContaining({ indicator: 'CPI', publicationTimeGranularity: 'DATE' }),
+        qualityFlags: expect.arrayContaining(['SOURCE_PUBLICATION_DATE_ONLY']),
+      }),
+      expect.objectContaining({
+        status: 'READY',
+        data: expect.objectContaining({ indicator: 'PMI', publicationTimeGranularity: 'DATE' }),
+        qualityFlags: expect.arrayContaining(['SOURCE_PUBLICATION_DATE_ONLY']),
+      }),
+    ]));
+  });
+
   it('keeps failed CPI/PMI requests as explicit MISSING field evidence', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network down')));
 

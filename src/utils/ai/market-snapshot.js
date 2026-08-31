@@ -197,6 +197,7 @@ const round = (value, digits = 4) => {
 };
 
 export const ARCHIVE_VR_METHOD_VERSION = 'archive-v2-strict-vr.v1';
+export const EXTERNAL_TURNOVER_METHOD_VERSION = 'external-eastmoney-daily-kline.v1';
 
 const ISO_DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T/;
@@ -729,6 +730,7 @@ export const buildTurnoverFeaturesFromExternalHistory = (rows, currentDate) => {
       vr: null,
       volumeRatio: null,
       currentDate,
+      methodVersion: EXTERNAL_TURNOVER_METHOD_VERSION,
       historyContractStatus: 'EXTERNAL_EASTMONEY_DAILY_KLINE',
       reason: 'CURRENT_TURNOVER_HISTORY_NOT_ALIGNED',
     };
@@ -736,6 +738,7 @@ export const buildTurnoverFeaturesFromExternalHistory = (rows, currentDate) => {
   return {
     ...calculateTurnoverFeatures(current.turnoverYi, prior.map(row => row.turnoverYi)),
     currentDate,
+    methodVersion: EXTERNAL_TURNOVER_METHOD_VERSION,
     observedAt: current.observedAt || dateAtShanghaiClose(current.date),
     historyContractStatus: 'EXTERNAL_EASTMONEY_DAILY_KLINE',
   };
@@ -756,6 +759,7 @@ export const fetchEastmoneyTurnoverHistory = async (settings = {}, { signal, fet
     const observedAt = merged.rows[0]?.observedAt || null;
     return createDatasetStatus(merged.status, {
       source: `Eastmoney historical daily turnover (${responses.map(item => item.source).join(',')})`,
+      provenance: 'EXTERNAL_API_RESPONSE',
       sourceUrl: sourceUrls[0],
       sourceUrls,
       asOf: merged.rows[0]?.date || null,
@@ -774,6 +778,7 @@ export const fetchEastmoneyTurnoverHistory = async (settings = {}, { signal, fet
     console.warn('[Eastmoney turnover history] internal source error', toSafeErrorMeta(error));
     return createDatasetStatus('MISSING', {
       source: 'Eastmoney historical daily turnover + proxy rotation',
+      provenance: 'EXTERNAL_API_RESPONSE',
       sourceUrls,
       fetchedAt,
       effectiveAvailableAt: fetchedAt,
@@ -783,16 +788,130 @@ export const fetchEastmoneyTurnoverHistory = async (settings = {}, { signal, fet
   }
 };
 
-export const readArchiveTurnoverFeatures = async ({ firestoreContext, todayDayKey, asOf, todayTurnoverYi, signal } = {}) => {
-  if (!todayDayKey) return createTurnoverFeaturesWithHistoryContract(todayTurnoverYi);
-  if (!firestoreContext?.userId || !firestoreContext?.appId || (!firestoreContext.db && !firestoreContext.archiveStore)) {
+const createExternalTurnoverMissingResult = ({
+  todayDayKey,
+  asOf,
+  fetchedAt,
+  externalResult = null,
+  reasonCode = 'TURNOVER_HISTORY_EXTERNAL_UNAVAILABLE',
+  reason = reasonCode,
+} = {}) => ({
+  ...createArchiveTurnoverMissingResult({ reasonCode, reason, todayDayKey, asOf }),
+  methodVersion: EXTERNAL_TURNOVER_METHOD_VERSION,
+  readerMethodVersion: null,
+  historyContractStatus: 'EXTERNAL_EASTMONEY_DAILY_KLINE_UNAVAILABLE',
+  source: externalResult?.source || 'Eastmoney historical daily turnover + proxy rotation',
+  sourceUrl: externalResult?.sourceUrl || null,
+  sourceUrls: Array.isArray(externalResult?.sourceUrls) ? externalResult.sourceUrls : [],
+  fetchedAt: externalResult?.fetchedAt || fetchedAt || null,
+  effectiveAvailableAt: externalResult?.effectiveAvailableAt || externalResult?.fetchedAt || fetchedAt || null,
+  provenance: 'EXTERNAL_API_RESPONSE',
+});
+
+const fetchExternalTurnoverFallback = async ({
+  externalHistoryFetcher,
+  externalSettings,
+  todayDayKey,
+  asOf,
+  fetchedAt,
+  signal,
+} = {}) => {
+  if (typeof externalHistoryFetcher !== 'function') return null;
+  try {
+    const externalResult = await externalHistoryFetcher(externalSettings, {
+      signal,
+      fetchedAt,
+      tradingDate: todayDayKey,
+    });
+    throwIfAborted(signal);
+    const externalFeatures = buildTurnoverFeaturesFromExternalHistory(
+      externalResult?.values?.rows || externalResult?.rows || [],
+      todayDayKey,
+    );
+    if (externalFeatures.status === 'MISSING') {
+      return createExternalTurnoverMissingResult({
+        todayDayKey,
+        asOf,
+        fetchedAt,
+        externalResult,
+        reasonCode: 'TURNOVER_HISTORY_EXTERNAL_INCOMPLETE',
+        reason: externalFeatures.reason || '东方财富成交额历史不足，无法计算 VR。',
+      });
+    }
+    const sourceUrls = Array.isArray(externalResult?.sourceUrls)
+      ? externalResult.sourceUrls
+      : (externalResult?.sourceUrl ? [externalResult.sourceUrl] : []);
+    const effectiveAvailableAt = externalResult?.effectiveAvailableAt
+      || externalResult?.fetchedAt
+      || fetchedAt
+      || null;
+    const observedAt = externalFeatures.observedAt || null;
+    return {
+      ...externalFeatures,
+      asOf: observedAt || asOf || null,
+      source: externalResult?.source || 'Eastmoney historical daily turnover',
+      sourceUrl: externalResult?.sourceUrl || sourceUrls[0] || null,
+      sourceUrls,
+      fetchedAt: externalResult?.fetchedAt || fetchedAt || null,
+      effectiveAvailableAt,
+      provenance: 'EXTERNAL_API_RESPONSE',
+      inputRefs: sourceUrls,
+      externalSourceStatus: externalResult?.status || null,
+      todaySource: {
+        dayKey: todayDayKey,
+        inputRef: sourceUrls[0] || `external:${todayDayKey}`,
+        observedAt,
+        fetchedAt: externalResult?.fetchedAt || fetchedAt || null,
+        publishedAt: externalResult?.publishedAt || null,
+        effectiveAvailableAt,
+      },
+    };
+  } catch (error) {
+    if (signal?.aborted) throw createAbortError(signal.reason);
+    console.warn('[Turnover external fallback] internal source error', toSafeErrorMeta(error));
+    return createExternalTurnoverMissingResult({
+      todayDayKey,
+      asOf,
+      fetchedAt,
+      reasonCode: 'TURNOVER_HISTORY_EXTERNAL_SOURCE_ERROR',
+    });
+  }
+};
+
+export const readArchiveTurnoverFeatures = async ({
+  firestoreContext,
+  todayDayKey,
+  asOf,
+  todayTurnoverYi,
+  signal,
+  archiveHistoryReader = readArchiveMarketHistory,
+  externalHistoryFetcher = null,
+  externalSettings = {},
+  fetchedAt = null,
+} = {}) => {
+  const externalFallback = () => fetchExternalTurnoverFallback({
+    externalHistoryFetcher,
+    externalSettings,
+    todayDayKey,
+    asOf,
+    fetchedAt,
+    signal,
+  });
+  if (!todayDayKey) {
+    // Without a trading-day key the external series cannot be aligned safely.
     return createTurnoverFeaturesWithHistoryContract(todayTurnoverYi);
+  }
+  const hasArchiveContext = firestoreContext?.userId
+    && firestoreContext?.appId
+    && (firestoreContext.db || firestoreContext.archiveStore || archiveHistoryReader !== readArchiveMarketHistory);
+  if (!hasArchiveContext) {
+    return (await externalFallback()) || createTurnoverFeaturesWithHistoryContract(todayTurnoverYi);
   }
   const priorDayKeys = getPreviousTradingDayKeys(todayDayKey, 20, isTradingDayKey);
   const startDay = priorDayKeys.at(-1) || todayDayKey;
   try {
     throwIfAborted(signal);
-    const historyResult = await readArchiveMarketHistory({
+    const historyResult = await archiveHistoryReader({
       db: firestoreContext.db,
       store: firestoreContext.archiveStore,
       appId: firestoreContext.appId,
@@ -804,24 +923,27 @@ export const readArchiveTurnoverFeatures = async ({ firestoreContext, todayDayKe
       limit: 60,
     });
     throwIfAborted(signal);
-    return buildTurnoverFeaturesFromArchiveHistory({
+    const archiveFeatures = buildTurnoverFeaturesFromArchiveHistory({
       todayDayKey,
       historyResult,
       asOf,
       userId: firestoreContext.userId,
     });
+    if (archiveFeatures.status === 'READY') return archiveFeatures;
+    return (await externalFallback()) || archiveFeatures;
   } catch (error) {
     if (signal?.aborted) throw createAbortError(signal.reason);
     // Keep the raw exception in the local diagnostic channel only. The returned
     // result is serialized into the quantitative snapshot and provider prompt.
     console.warn('[Archive V2 turnover reader] internal error', toSafeErrorMeta(error));
-    return createArchiveTurnoverMissingResult({
+    const archiveFailure = createArchiveTurnoverMissingResult({
       reasonCode: 'ARCHIVE_READER_ERROR',
       reason: 'Archive V2 成交额 reader 失败，已按安全策略隐藏内部错误细节。',
       todayDayKey,
       asOf,
       historyResult: { methodVersion: ARCHIVE_HISTORY_METHOD_VERSION },
     });
+    return (await externalFallback()) || archiveFailure;
   }
 };
 
@@ -879,26 +1001,50 @@ export const finalizeDatasetFreshness = (dataset, {
   };
 };
 
-const parseMacroPublicationTime = item => {
+export const parseMacroPublication = item => {
   const fields = [
     'PUBLISH_DATE', 'PUBLISH_TIME', 'PUBLICATION_TIME', 'PUBLISHED_AT',
-    'publish_date', 'publish_time', 'publication_time', 'published_at',
+    'PUBLICATION_DATE', 'PUB_DATE', 'PUB_TIME',
+    'publish_date', 'publishDate', 'publish_time', 'publication_time', 'publicationTime',
+    'published_at', 'publishedAt', 'publication_date', 'publicationDate',
   ];
+  let dateOnlyPublication = null;
   for (const field of fields) {
     const raw = String(item?.[field] ?? '').trim();
     if (!raw) continue;
     const timestamp = parseTencentQuoteTimestamp(raw)?.observedAt;
-    if (timestamp) return timestamp;
-    const dateOnly = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (timestamp) return { publishedAt: timestamp, publicationTimeGranularity: 'TIMESTAMP' };
+    const localDateTime = raw.match(/^(\d{4})[-/](\d{2})[-/](\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/);
+    if (localDateTime) {
+      const [, year, month, day, hour, minute, second = '00'] = localDateTime;
+      const normalized = `${year}${month}${day}${hour}${minute}${second}`;
+      const localTimestamp = parseTencentQuoteTimestamp(normalized)?.observedAt;
+      if (localTimestamp) return { publishedAt: localTimestamp, publicationTimeGranularity: 'TIMESTAMP' };
+    }
+    const dateOnly = raw.match(/^(\d{4})[-/](\d{2})[-/](\d{2})$/);
     if (dateOnly) {
-      const date = new Date(`${raw}T15:00:00+08:00`);
-      if (!Number.isNaN(date.getTime())) return date.toISOString();
+      const calendarCheck = new Date(Date.UTC(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3])));
+      if (
+        calendarCheck.getUTCFullYear() !== Number(dateOnly[1])
+        || calendarCheck.getUTCMonth() !== Number(dateOnly[2]) - 1
+        || calendarCheck.getUTCDate() !== Number(dateOnly[3])
+      ) continue;
+      const normalized = `${dateOnly[1]}-${dateOnly[2]}-${dateOnly[3]}`;
+      const date = new Date(`${normalized}T15:00:00+08:00`);
+      if (!Number.isNaN(date.getTime())) {
+        dateOnlyPublication ||= { publishedAt: date.toISOString(), publicationTimeGranularity: 'DATE' };
+      }
+      continue;
     }
     const iso = new Date(raw);
-    if (!Number.isNaN(iso.getTime()) && /T|Z|[+-]\d{2}:?\d{2}$/.test(raw)) return iso.toISOString();
+    if (!Number.isNaN(iso.getTime()) && /T|Z|[+-]\d{2}:?\d{2}$/.test(raw)) {
+      return { publishedAt: iso.toISOString(), publicationTimeGranularity: 'TIMESTAMP' };
+    }
   }
-  return null;
+  return dateOnlyPublication;
 };
+
+export const parseMacroPublicationTime = item => parseMacroPublication(item)?.publishedAt || null;
 
 const parseMacroSourceDate = sourceDate => {
   const raw = String(sourceDate || '').trim();
@@ -928,26 +1074,46 @@ const parseMacroSourceDate = sourceDate => {
     return { sourceDate: raw, publishedAt: null, publicationTimeGranularity: null };
   }
 
-  const publishedAt = parseMacroPublicationTime({ PUBLISH_DATE: raw });
+  const publication = parseMacroPublication({ PUBLISH_DATE: raw });
   return {
     sourceDate: raw,
-    publishedAt,
-    publicationTimeGranularity: publishedAt ? 'TIMESTAMP' : null,
+    publishedAt: publication?.publishedAt || null,
+    publicationTimeGranularity: publication?.publicationTimeGranularity || null,
   };
 };
 
 const extractMacroSourceDate = title => String(title || '').match(/(?:20\d{2}-\d{2}-\d{2}|20\d{2}年\d{1,2}月\d{1,2}日)/)?.[0] || null;
+
+const extractPbcPublicationTiming = html => {
+  const explicitValues = [];
+  const timeElement = String(html || '').match(/<[^>]+\bid=["']shijian["'][^>]*>\s*([^<]+?)\s*<\/[^>]+>/i)?.[1];
+  if (timeElement) explicitValues.push(timeElement);
+  const metaTags = String(html || '').match(/<meta\b[^>]*>/gi) || [];
+  metaTags.forEach((tag) => {
+    const name = tag.match(/\bname=["']([^"']+)["']/i)?.[1];
+    if (!['createdate', 'publishtime', 'publicationtime', 'publishedat'].includes(String(name || '').toLowerCase())) return;
+    const content = tag.match(/\bcontent=["']([^"']+)["']/i)?.[1];
+    if (content) explicitValues.push(content);
+  });
+  for (const value of explicitValues) {
+    const publication = parseMacroPublication({ PUBLISH_DATE: value });
+    if (publication?.publicationTimeGranularity === 'TIMESTAMP') return publication;
+  }
+  return null;
+};
 
 const parseMacroReport = (payload, source, fieldCandidates, valueLabel) => {
   const item = payload?.result?.data?.[0];
   if (!item) throw new Error(`${valueLabel} 返回空记录`);
   const key = fieldCandidates.find(candidate => finiteNumber(item[candidate]) != null);
   if (!key) throw new Error(`${valueLabel} 缺少数值字段`);
+  const publication = parseMacroPublication(item);
   return {
     value: finiteNumber(item[key]),
     label: valueLabel,
     reportDate: item.REPORT_DATE || item.DATE || item.STAT_DATE || null,
-    publishedAt: parseMacroPublicationTime(item),
+    publishedAt: publication?.publishedAt || null,
+    publicationTimeGranularity: publication?.publicationTimeGranularity || null,
     field: key,
     source,
   };
@@ -977,11 +1143,13 @@ export const parsePbcMacroReport = (html, source, title, sourceDate = null) => {
   }
 
   const timing = parseMacroSourceDate(sourceDate || extractMacroSourceDate(title));
+  const articlePublication = extractPbcPublicationTiming(html);
   return {
     source,
     reportTitle: title,
     reportDate: (title.match(/20\d{2}年[^ ]{0,12}/) || [])[0] || null,
     ...timing,
+    ...(articlePublication || {}),
     values,
   };
 };
@@ -1003,11 +1171,13 @@ export const parseLprReport = (html, source, title, sourceDate = null) => {
   const fiveYear = text.match(/5年期以上LPR为\s*([0-9]+(?:\.[0-9]+)?)[%％]/);
   if (!oneYear || !fiveYear) throw new Error('央行LPR公告缺少1年期或5年期以上数值');
   const timing = parseMacroSourceDate(sourceDate || extractMacroSourceDate(title));
+  const articlePublication = extractPbcPublicationTiming(html);
   return {
     source,
     reportTitle: title,
     reportDate: (title.match(/20\d{2}年[^ ]{0,12}/) || [])[0] || null,
     ...timing,
+    ...(articlePublication || {}),
     values: { lpr1Y: Number(oneYear[1]), lpr5Y: Number(fiveYear[1]) },
   };
 };
@@ -1813,6 +1983,10 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
       asOf: archiveAsOf,
       todayTurnoverYi: todayTurnover,
       signal: domainSignal,
+      archiveHistoryReader: options.archiveHistoryReader,
+      externalHistoryFetcher: options.turnoverHistoryFetcher || fetchEastmoneyTurnoverHistory,
+      externalSettings: settings,
+      fetchedAt,
     }), {
       signal,
       timeoutMs: getQuantitativeDomainTimeout('turnover', quantitativeTimeouts),
@@ -1821,21 +1995,30 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
         reason,
       }),
     })).value;
-  const turnoverStatus = !marketEnabled ? 'DISABLED' : (turnoverFeatures.status === 'READY' ? 'READY' : 'MISSING');
-  const turnoverObservedAt = turnoverFeatures.todaySource?.observedAt
+  const turnoverStatus = !marketEnabled
+    ? 'DISABLED'
+    : (['READY', 'DEGRADED'].includes(turnoverFeatures.status) ? turnoverFeatures.status : 'MISSING');
+  const turnoverObservedAt = turnoverFeatures.observedAt
+    || turnoverFeatures.todaySource?.observedAt
     || turnoverFeatures.todaySource?.publishedAt
     || turnoverFeatures.todaySource?.effectiveAvailableAt
     || null;
   const turnover = createDatasetStatus(turnoverStatus, {
-    source: marketEnabled ? 'Archive V2 official turnover reader' : 'user-controlled radar switch',
-    sourceUrls: turnoverFeatures.inputRefs || [],
+    source: marketEnabled
+      ? (turnoverFeatures.source || 'Archive V2 official turnover reader')
+      : 'user-controlled radar switch',
+    sourceUrl: turnoverFeatures.sourceUrl || null,
+    sourceUrls: turnoverFeatures.sourceUrls || turnoverFeatures.inputRefs || [],
     asOf: turnoverFeatures.asOf || market?.asOf || null,
     tradingDate: turnoverFeatures.currentDate || market?.tradingDate || null,
     observedAt: turnoverObservedAt,
-    fetchedAt,
+    fetchedAt: turnoverFeatures.fetchedAt || fetchedAt,
     publishedAt: turnoverFeatures.todaySource?.publishedAt || null,
-    effectiveAvailableAt: turnoverFeatures.todaySource?.effectiveAvailableAt || null,
+    effectiveAvailableAt: turnoverFeatures.effectiveAvailableAt
+      || turnoverFeatures.todaySource?.effectiveAvailableAt
+      || null,
     reason: turnoverFeatures.reason,
+    provenance: turnoverFeatures.provenance || RESULT_PROVENANCE.PROGRAM_PRECOMPUTED,
     values: { ...turnoverFeatures, sourceStatus: turnoverFeatures.status },
   });
 

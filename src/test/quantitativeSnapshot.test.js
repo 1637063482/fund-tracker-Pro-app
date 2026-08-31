@@ -17,6 +17,7 @@ import {
   finalizeDatasetFreshness,
   formatQuantitativeSnapshot,
   parseLprReport,
+  parseMacroPublication,
   parsePbcMacroReport,
 } from '../utils/ai/market-snapshot';
 import { createMainFundFlowDataset } from '../utils/ai/main-fund-flow';
@@ -502,6 +503,42 @@ describe('quantitative market snapshot', () => {
       qualityFlags: expect.arrayContaining(['MISSING_SOURCE_PUBLICATION_TIME']),
     });
     expect(indicator.publishedAt).not.toBe(indicator.effectiveAvailableAt);
+  });
+
+  it('reads explicit PBC article publication timestamps for macro and LPR reports', () => {
+    const macro = parsePbcMacroReport(
+      '<head><meta name="createDate" content="2026-08-14 16:32:18" /></head><span id="shijian">2026-08-14 16:30:05</span><p>社会融资规模存量为463.27万亿元，同比增长7.4%。社会融资规模增量累计为22.25万亿元。广义货币(M2)余额356.71万亿元,同比增长8%。</p>',
+      'PBC official',
+      '2026年7月金融统计数据报告',
+      '2026-08-14',
+    );
+    const lpr = parseLprReport(
+      '<head><meta name="createDate" content="2026-08-20 09:00:14" /></head><span id="shijian">2026-08-20 09:00:00</span><p>2026年8月20日，1年期LPR为3.0%，5年期以上LPR为3.5%。</p>',
+      'PBC official LPR',
+      '2026年8月20日贷款市场报价利率（LPR）公告',
+      '2026-08-20',
+    );
+
+    expect(macro).toMatchObject({
+      sourceDate: '2026-08-14',
+      publishedAt: '2026-08-14T08:30:05.000Z',
+      publicationTimeGranularity: 'TIMESTAMP',
+    });
+    expect(lpr).toMatchObject({
+      sourceDate: '2026-08-20',
+      publishedAt: '2026-08-20T01:00:00.000Z',
+      publicationTimeGranularity: 'TIMESTAMP',
+    });
+  });
+
+  it('prefers a timestamped publication field over a date-only publication field', () => {
+    expect(parseMacroPublication({
+      PUBLISH_DATE: '2026-08-09',
+      PUBLISH_TIME: '2026-08-09 09:30:00',
+    })).toEqual({
+      publishedAt: '2026-08-09T01:30:00.000Z',
+      publicationTimeGranularity: 'TIMESTAMP',
+    });
   });
 
   it('labels every quantitative domain when the user disables the radar', () => {

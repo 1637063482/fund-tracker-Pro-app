@@ -21,6 +21,7 @@ import {
   CHINABOND_PUBLIC_CURVE_URL,
   CREDIT_SPREAD_MATURITIES,
 } from '../bond-credit-spread';
+import { parseMacroPublication } from '../market-snapshot';
 import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import { themeColors, getThemeColor } from './colors';
 
@@ -2369,14 +2370,14 @@ const handleGetMacroData = async (ctx) => {
   try {
     const indicators = [];
     const fieldRecords = [];
-    const recordField = ({ indicator, label, value, unit, source, sourceUrl, sourceField = null, observationPeriod = null, publishedAt = null, reason = null }) => {
+    const recordField = ({ indicator, label, value, unit, source, sourceUrl, sourceField = null, observationPeriod = null, publishedAt = null, publicationTimeGranularity = null, reason = null }) => {
       const missing = value == null;
       const fieldReason = missing
         ? (reason || 'SOURCE_FIELD_MISSING_OR_FETCH_FAILED')
         : (publishedAt ? null : 'MISSING_SOURCE_PUBLICATION_TIME');
       const record = {
         indicator, label, value, unit, frequency: 'MONTHLY', source, sourceUrl,
-        sourceField, observationPeriod, publishedAt,
+        sourceField, observationPeriod, publishedAt, publicationTimeGranularity,
         status: missing ? 'MISSING' : (publishedAt ? 'READY' : 'DEGRADED'),
         reason: fieldReason,
       };
@@ -2395,11 +2396,13 @@ const handleGetMacroData = async (ctx) => {
       const { data: d } = await fetchJsonWithProxyFallback(ctx.settings, cpiUrl, { signal: ctx.signal });
       const item = d?.result?.data?.[0];
       const observationPeriod = item?.REPORT_DATE || null;
-      const publishedAt = parseValuationObservedAt(item);
+      const publication = parseMacroPublication(item);
       const sourceField = ['NATIONAL_SAME', 'CPI_GR', 'CPI_SAME'].find(field => parseStrictMarketNumber(item?.[field]) != null) || null;
       recordField({
         indicator: 'CPI', label: 'CPI同比', value: parseStrictMarketNumber(item?.[sourceField]), unit: '%',
-        source: 'Eastmoney RPT_ECONOMY_CPI', sourceUrl: cpiUrl, sourceField, observationPeriod, publishedAt,
+        source: 'Eastmoney RPT_ECONOMY_CPI', sourceUrl: cpiUrl, sourceField, observationPeriod,
+        publishedAt: publication?.publishedAt || null,
+        publicationTimeGranularity: publication?.publicationTimeGranularity || null,
       });
     } catch (error) {
       throwIfCancelled(ctx, error);
@@ -2414,11 +2417,13 @@ const handleGetMacroData = async (ctx) => {
       const { data: d } = await fetchJsonWithProxyFallback(ctx.settings, pmiUrl, { signal: ctx.signal });
       const item = d?.result?.data?.[0];
       const observationPeriod = item?.REPORT_DATE || null;
-      const publishedAt = parseValuationObservedAt(item);
+      const publication = parseMacroPublication(item);
       const sourceField = ['PMI_GR', 'PMI', 'MAKE_INDEX', 'MANUFACTURING_PMI'].find(field => parseStrictMarketNumber(item?.[field]) != null) || null;
       recordField({
         indicator: 'PMI', label: '制造业PMI', value: parseStrictMarketNumber(item?.[sourceField]), unit: 'INDEX_POINT',
-        source: 'Eastmoney RPT_ECONOMY_PMI', sourceUrl: pmiUrl, sourceField, observationPeriod, publishedAt,
+        source: 'Eastmoney RPT_ECONOMY_PMI', sourceUrl: pmiUrl, sourceField, observationPeriod,
+        publishedAt: publication?.publishedAt || null,
+        publicationTimeGranularity: publication?.publicationTimeGranularity || null,
       });
     } catch (error) {
       throwIfCancelled(ctx, error);
@@ -2453,12 +2458,14 @@ const handleGetMacroData = async (ctx) => {
       unit: record.unit,
       grain: 'macro_indicator',
       entityRefs: [record.indicator],
-      fieldRefs: ['indicator', 'value', 'unit', 'observationPeriod', 'publishedAt', 'sourceField'],
+      fieldRefs: ['indicator', 'value', 'unit', 'observationPeriod', 'publishedAt', 'publicationTimeGranularity', 'sourceField'],
       requiredFor: [], inputRefs: [record.sourceUrl],
       qualityFlags: record.status === 'MISSING'
         ? ['SOURCE_FIELD_MISSING_OR_FETCH_FAILED', 'MISSING_OBSERVED_AT']
         : [
-          ...(record.publishedAt ? [] : ['MISSING_SOURCE_PUBLICATION_TIME', 'MISSING_OBSERVED_AT']),
+          ...(record.publishedAt
+            ? (record.publicationTimeGranularity === 'DATE' ? ['SOURCE_PUBLICATION_DATE_ONLY'] : [])
+            : ['MISSING_SOURCE_PUBLICATION_TIME', 'MISSING_OBSERVED_AT']),
           ...(isStale ? ['MACRO_VALUE_STALE'] : []),
         ],
       });
