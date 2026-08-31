@@ -3,6 +3,7 @@ export const EVIDENCE_SCHEMA_VERSION = 'evidence.v1';
 
 export const EVIDENCE_STATUSES = Object.freeze([
   'READY',
+  'CONFIRMED_FLAT',
   'DEGRADED',
   'STALE',
   'MISSING',

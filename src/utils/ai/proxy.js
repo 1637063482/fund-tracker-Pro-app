@@ -74,6 +74,16 @@ const unwrapJsonPayload = payload => {
   return payload;
 };
 
+const isProxyErrorPayload = payload => Boolean(
+  payload
+  && typeof payload === 'object'
+  && (
+    payload.success === false
+    || (typeof payload.error === 'string' && payload.error.length > 0)
+    || (payload.rc === undefined && Number.isFinite(Number(payload.status)) && Number(payload.status) >= 400)
+  ),
+);
+
 export const fetchJsonWithProxyFallback = async (
   settings,
   targetUrl,
@@ -94,13 +104,21 @@ export const fetchJsonWithProxyFallback = async (
       else payload = JSON.parse(await response.text());
       const data = unwrapJsonPayload(payload);
       if (data == null) throw new Error('代理响应为空');
+      if (isProxyErrorPayload(data)) {
+        const error = new Error(typeof data.message === 'string' ? data.message : '代理返回错误响应');
+        error.code = 'PROXY_ERROR_RESPONSE';
+        throw error;
+      }
       return { data, source: candidate.source, proxyUrl: candidate.url };
     } catch (error) {
       if (signal?.aborted || error?.name === 'AbortError') throw error;
       errors.push(`${candidate.source}: ${error.message}`);
     }
   }
-  throw new Error(`全部 CORS 代理均失败：${errors.join(' | ')}`);
+  const error = new Error(`全部 CORS 代理均失败：${errors.join(' | ')}`);
+  error.code = 'PROXY_FALLBACK_EXHAUSTED';
+  error.causes = errors;
+  throw error;
 };
 
 // 智能前缀：000001 和 5 开头(沪市 ETF)加 sh，其他加 sz

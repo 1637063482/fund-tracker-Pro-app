@@ -81,4 +81,79 @@ describe('MAIN_FUND_FLOW evidence', () => {
     expect(dataset.values.superLargeOutflow).toBe(expectedRaw(fields.f139));
     expect(dataset.values.superLargeNetInflow).toBe(expectedRaw(fields.f140));
   });
+
+  it('promotes a complete, timestamped trading-day quote and exposes CNY plus CNY-yuan derived amounts', () => {
+    const dataset = createMainFundFlowDataset({
+      data: { ...completeFields, f86: 1787900400 },
+    }, 'proxy-a', fetchedAt);
+
+    expect(dataset).toMatchObject({
+      status: 'READY',
+      observedAt: '2026-08-28T07:00:00.000Z',
+      tradingDate: '2026-08-28',
+      amountContextUsable: true,
+      actionUsable: false,
+      rawAmountUnit: 'CNY',
+      derivedAmountUnit: 'CNY_YI',
+      sourceProvenance: expect.objectContaining({
+        provider: 'EASTMONEY',
+        observedAtField: 'f86',
+        rawAmountUnit: 'CNY',
+      }),
+      values: expect.objectContaining({
+        mainInflow: 150,
+        mainInflowYi: 0.0000015,
+        mainOutflowYi: 0.000001,
+        mainNetInflowYi: 0.00000003,
+        superLargeNetInflowYi: -0.00000002,
+      }),
+    });
+  });
+
+  it('derives only the missing f135 field when the confirmed same-scope identity is enabled', () => {
+    const dataset = createMainFundFlowDataset({
+      data: { f135: null, f136: 100, f137: 3, f138: 60, f139: 40, f140: -2, f86: 1787900400 },
+    }, 'proxy-a', fetchedAt, { identityConfirmed: true });
+
+    expect(dataset).toMatchObject({
+      status: 'DEGRADED',
+      raw: expect.objectContaining({ f135: null }),
+      values: expect.objectContaining({ mainInflow: 103, mainInflowYi: 0.00000103 }),
+      fieldProvenance: expect.objectContaining({
+        mainInflow: expect.objectContaining({ rawOrDerived: 'DERIVED', inputFields: ['f136', 'f137'] }),
+      }),
+      qualityFlags: expect.arrayContaining(['DERIVED_MAIN_INFLOW']),
+    });
+  });
+
+  it('does not derive a missing f135 field when the identity is not confirmed', () => {
+    const dataset = createMainFundFlowDataset({
+      data: { f135: null, f136: 100, f137: 3, f138: 60, f139: 40, f140: -2, f86: 1787900400 },
+    }, 'proxy-a', fetchedAt, { identityConfirmed: false });
+
+    expect(dataset).toMatchObject({
+      status: 'MISSING',
+      raw: expect.objectContaining({ f135: null }),
+      values: expect.objectContaining({ mainInflow: null, mainInflowYi: null }),
+    });
+    expect(dataset.fieldProvenance.mainInflow.rawOrDerived).toBe('MISSING');
+    expect(dataset.qualityFlags).toContain('MISSING_RAW_F135');
+  });
+
+  it('distinguishes confirmed flat from zero data without a valid trading observation', () => {
+    const flat = createMainFundFlowDataset({
+      data: { f135: 0, f136: 0, f137: 0, f138: 0, f139: 0, f140: 0, f86: 1787900400 },
+    }, 'proxy-a', fetchedAt);
+    const noTime = createMainFundFlowDataset({
+      data: { f135: 0, f136: 0, f137: 0, f138: 0, f139: 0, f140: 0 },
+    }, 'proxy-a', fetchedAt);
+    const weekend = createMainFundFlowDataset({
+      data: { f135: 0, f136: 0, f137: 0, f138: 0, f139: 0, f140: 0, f86: 1787414400 },
+    }, 'proxy-a', fetchedAt);
+
+    expect(flat).toMatchObject({ status: 'CONFIRMED_FLAT', mainNetDirection: 'FLAT' });
+    expect(noTime).toMatchObject({ status: 'MISSING', mainNetDirection: 'MISSING' });
+    expect(weekend).toMatchObject({ status: 'MISSING', mainNetDirection: 'MISSING' });
+    expect(weekend.reason).toBe('MAIN_FUND_FLOW_NON_TRADING_DAY');
+  });
 });

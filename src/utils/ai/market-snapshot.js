@@ -21,11 +21,11 @@ const TURNOVER_INSTRUMENTS = Object.freeze([
   { key: 'sz', secid: '0.399001', code: '399001' },
 ]);
 const MAIN_FUND_FLOW_ENDPOINT = MAIN_FUND_FLOW_URL;
-const SECTOR_FLOW_URL = 'https://push2delay.eastmoney.com/api/qt/clist/get?pn=1&pz=100&po=1&np=1&ut=b2884a393a59ad64002292a3e90d46a5&fltt=2&invt=2&fid0=f62&fs=m%3A90%2Bt%3A2&stat=1&fields=f12%2Cf14%2Cf2%2Cf3%2Cf62%2Cf184%2Cf204%2Cf205%2Cf206%2Cf124';
+export const SECTOR_FLOW_URL = 'https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=100&po=1&np=1&ut=b2884a393a59ad64002292a3e90d46a5&fltt=2&invt=2&fid=f62&fs=m%3A90%2Bt%3A2&stat=1&fields=f12%2Cf14%2Cf2%2Cf3%2Cf62%2Cf184%2Cf204%2Cf205%2Cf206%2Cf124';
 const PBC_DATA_INDEX_URL = 'https://www.pbc.gov.cn/diaochatongjisi/116219/116225/index.html';
 const PBC_LPR_INDEX_URL = 'https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125440/3876551/index.html';
 
-const STATUS_VALUES = new Set(['READY', 'MISSING', 'STALE', 'DEGRADED', 'DEGRADED_CONTEXT_ONLY', 'DISABLED']);
+const STATUS_VALUES = new Set(['READY', 'CONFIRMED_FLAT', 'MISSING', 'STALE', 'DEGRADED', 'DEGRADED_CONTEXT_ONLY', 'DISABLED']);
 
 // 独立数据域并行预算；成交额依赖行情交易日，因此在行情完成后单独读取。
 const DEFAULT_QUANTITATIVE_TIMEOUTS = Object.freeze({
@@ -1227,12 +1227,10 @@ export const formatQuantitativeSnapshot = (snapshot) => {
       }
     }
     if (dataset?.reason) lines.push(`  ${provenanceLabel}DATA_GAP=${dataset.reason}`);
-    if (['MISSING', 'STALE', 'DEGRADED', 'DEGRADED_CONTEXT_ONLY', 'DISABLED'].includes(status)) {
-      if (name === 'mainFundFlow' && status !== 'DISABLED') {
-        lines.push('  LLM_CONTEXT=MAIN_FUND_FLOW_CONTEXT_ONLY | 可用于带盲区的上下文分析；不可用于评分、交易动作、单因子许可或精确交易金额。');
-      } else {
-        lines.push(`  LLM_ACTION=${status === 'DISABLED' ? '不要读取该数据域' : '明确声明缺失或降级，不得猜测或补齐'}`);
-      }
+    if (name === 'mainFundFlow' && status !== 'DISABLED') {
+      lines.push('  LLM_CONTEXT=MAIN_FUND_FLOW_CONTEXT_ONLY | actionUsable=false | 不可由单一主力资金数据决定评分、许可或精确交易金额。');
+    } else if (['MISSING', 'STALE', 'DEGRADED', 'DEGRADED_CONTEXT_ONLY', 'DISABLED'].includes(status)) {
+      lines.push(`  LLM_ACTION=${status === 'DISABLED' ? '不要读取该数据域' : '明确声明缺失或降级，不得猜测或补齐'}`);
     }
   }
 
@@ -1301,6 +1299,10 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
     rawOrDerived, reason: missingFreshness ? missingFreshnessReason : (dataset.reason || null),
     data: { dataset: name, values: dataset.values || {} }, evidenceType,
     unit: unitByDataset[name] || 'declared_per_field', grain: grainByDataset[name] || 'dataset_snapshot',
+    ...(name === 'mainFundFlow' ? {
+      rawAmountUnit: dataset.rawAmountUnit || dataset.values?.rawAmountUnit || 'CNY',
+      derivedAmountUnit: dataset.derivedAmountUnit || dataset.values?.derivedAmountUnit || 'CNY_YI',
+    } : {}),
     ...(rawOrDerived === 'DERIVED' ? {
       methodVersion: derivedMethodVersion,
       inputRefs: derivedInputRefs,
@@ -1610,11 +1612,28 @@ export const createMissingQuantitativeSnapshot = (reason = '大盘雷达量化�
   return { ...snapshot, text: formatQuantitativeSnapshot(snapshot) };
 };
 
-const fetchSectorFlowSnapshot = async (settings, fetchedAt, signal) => {
+export const fetchSectorFlowSnapshot = async (settings, fetchedAt, signal) => {
   try {
     throwIfAborted(signal);
     const result = await fetchJsonWithProxyFallback(settings, SECTOR_FLOW_URL, { signal });
-    const rows = result.data?.data?.diff || [];
+    const response = result.data || {};
+    if (response.rc !== undefined && Number(response.rc) !== 0) {
+      const error = new Error('SECTOR_FLOW_SOURCE_RESPONSE_ERROR');
+      error.code = 'SECTOR_FLOW_SOURCE_RESPONSE_ERROR';
+      throw error;
+    }
+    const rawRows = response.data?.diff;
+    const rows = Array.isArray(rawRows)
+      ? rawRows
+      : (rawRows && typeof rawRows === 'object' ? Object.values(rawRows) : []);
+    if (rows.length === 0) {
+      return createDatasetStatus('MISSING', {
+        source: `Eastmoney sector flow (${result.source})`,
+        sourceUrl: SECTOR_FLOW_URL,
+        fetchedAt,
+        reason: 'SECTOR_FLOW_EMPTY_ROWS',
+      });
+    }
     const observedAts = rows.map(row => parseEastmoneyEpochSeconds(row.f124));
     const observedAt = observedAts.length > 0
       && observedAts.every(timestamp => timestamp && timestamp === observedAts[0])
@@ -1629,31 +1648,41 @@ const fetchSectorFlowSnapshot = async (settings, fetchedAt, signal) => {
       leaderName: row.f204 || null,
       leaderCode: row.f205 || null,
     })).filter(row => row.name && row.mainNetInflowYi != null);
-    if (parsed.length === 0) throw new Error('行业资金流返回空列表');
+    if (parsed.length === 0) {
+      return createDatasetStatus('MISSING', {
+        source: `Eastmoney sector flow (${result.source})`,
+        sourceUrl: SECTOR_FLOW_URL,
+        fetchedAt,
+        reason: 'SECTOR_FLOW_INVALID_ROWS',
+      });
+    }
 
     const descending = [...parsed].sort((a, b) => b.mainNetInflowYi - a.mainNetInflowYi);
     const ascending = [...parsed].sort((a, b) => a.mainNetInflowYi - b.mainNetInflowYi);
-    return createDatasetStatus('READY', {
-      source: `Eastmoney push2delay sector flow (${result.source})`,
+    const status = observedAt ? 'READY' : 'DEGRADED';
+    return createDatasetStatus(status, {
+      source: `Eastmoney push2 sector flow (${result.source})`,
       sourceUrl: SECTOR_FLOW_URL,
       fetchedAt,
       observedAt,
       effectiveAvailableAt: fetchedAt,
+      reason: observedAt ? null : 'MISSING_OBSERVED_AT',
       values: {
         indicator: '今日',
         sectorType: '行业资金流',
         totalSectors: result.data?.data?.total || parsed.length,
         topInflow: descending.slice(0, 10),
         topOutflow: ascending.slice(0, 10),
+        observedAtField: 'f124',
       },
     });
-  } catch {
+  } catch (error) {
     if (signal?.aborted) throw createAbortError(signal.reason);
     return createDatasetStatus('MISSING', {
-      source: 'Eastmoney push2delay sector flow + custom proxy + AllOrigins',
+      source: 'Eastmoney sector flow + proxy fallback',
       sourceUrl: SECTOR_FLOW_URL,
       fetchedAt,
-      reason: '行业资金流获取失败：SOURCE_FETCH_ERROR',
+      reason: error?.code || 'SECTOR_FLOW_SOURCE_FETCH_ERROR',
     });
   }
 };
@@ -1700,14 +1729,20 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
     try {
       throwIfAborted(domainSignal);
       const result = await fetchJsonWithProxyFallback(settings, MAIN_FUND_FLOW_ENDPOINT, { signal: domainSignal });
+      const response = result.data || {};
+      if (response.rc !== undefined && Number(response.rc) !== 0) {
+        const error = new Error('MAIN_FUND_FLOW_SOURCE_RESPONSE_ERROR');
+        error.code = 'MAIN_FUND_FLOW_SOURCE_RESPONSE_ERROR';
+        throw error;
+      }
       return createMainFundFlowDataset(result.data, result.source, fetchedAt);
-    } catch {
+    } catch (error) {
       if (domainSignal?.aborted) throw createAbortError(domainSignal.reason);
       return {
         ...createMainFundFlowDataset({}, 'Eastmoney source unavailable', fetchedAt),
         source: 'Eastmoney push2delay + custom proxy + AllOrigins',
         sourceUrl: MAIN_FUND_FLOW_ENDPOINT,
-        reason: 'MAIN_FUND_FLOW_SOURCE_FETCH_ERROR',
+        reason: error?.code || 'MAIN_FUND_FLOW_SOURCE_FETCH_ERROR',
       };
     }
   }, {
@@ -1738,7 +1773,7 @@ export const fetchQuantitativeSnapshot = async (settings = {}, options = {}) => 
     signal,
     timeoutMs: getQuantitativeDomainTimeout('sectorFlow', quantitativeTimeouts),
     fallback: reason => createDatasetStatus('MISSING', {
-      source: 'Eastmoney push2delay sector flow + custom proxy + AllOrigins',
+      source: 'Eastmoney push2 sector flow + custom proxy + AllOrigins',
       sourceUrl: SECTOR_FLOW_URL,
       fetchedAt,
       reason,

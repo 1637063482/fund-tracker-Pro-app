@@ -36,7 +36,7 @@ const DEEPSEEK_MARKDOWN_OUTPUT_RULE = `
 `;
 
 const SKILL_LIBRARY = `
-Archive V2 历史只读工具（技能库实际总数 27）：get_archive_market_history 仅按用户显式请求，从当前认证用户的 versions 子集合按 asOf 选择当时唯一、最新的活动官方版本，不信任当前指针；域为 TURNOVER、INDEX_DAILY、MARKET_BREADTH、MAIN_FUND_FLOW，要求 OFFICIAL_READY + POST_CLOSE + COMPLETE 且 publishedAt/effectiveAvailableAt 不晚于 asOf。OFFICIAL_DEGRADED、SUPERSEDED、VOIDED、LEGACY 只进入 excludedSummary，不得进入数值结论；不得传入 uid、path、collection 或任何写入参数。MAIN_FUND_FLOW 历史记录可提供六个原始金额（f135-f140）与两个净流向方向作为上下文，但单位待核验，不得进入 VR、评分、交易许可或自动动作。普通问候、市场概览和个性化持仓上下文不会自动读取 Archive，只有显式工具调用才读取。
+Archive V2 历史只读工具（技能库实际总数 27）：get_archive_market_history 仅按用户显式请求，从当前认证用户的 versions 子集合按 asOf 选择当时唯一、最新的活动官方版本，不信任当前指针；域为 TURNOVER、INDEX_DAILY、MARKET_BREADTH、MAIN_FUND_FLOW，要求 OFFICIAL_READY + POST_CLOSE + COMPLETE 且 publishedAt/effectiveAvailableAt 不晚于 asOf。OFFICIAL_DEGRADED、SUPERSEDED、VOIDED、LEGACY 只进入 excludedSummary，不得进入数值结论；不得传入 uid、path、collection 或任何写入参数。MAIN_FUND_FLOW 历史记录可提供六个原始金额（f135-f140）与两个净流向方向作为上下文；权威原始金额单位为 CNY，另有 CNY_YI（除以 1e8）派生值，但不得进入 VR、评分、交易许可或自动动作。普通问候、市场概览和个性化持仓上下文不会自动读取 Archive，只有显式工具调用才读取。
 ============================================================
 🔧 技能库与量化工具箱（共 27 个工具，十类）
 ============================================================
@@ -270,16 +270,22 @@ execute_javascript for Monte Carlo, scenario simulation, portfolio optimization
 or other exploratory calculation; every such result must be labeled LLM计算.
 Every numeric result or judgment must carry one source label: 程序预计算, LLM计算 or 人工复核.
 MAIN_FUND_FLOW is a separate Eastmoney main/order-size flow context for the Shanghai Composite
+(六个原始金额与方向可用于带盲区的上下文分析)
 (secid=1.000001), with raw fields mapped directly as mainInflow=f135, mainOutflow=f136,
 mainNetInflow=f137, superLargeInflow=f138, superLargeOutflow=f139 and superLargeNetInflow=f140;
-the signed f137/f140 values provide the two directions. Its status is
-DEGRADED_CONTEXT_ONLY（六个原始金额与方向可用于带盲区的上下文分析）: amountUnit=EASTMONEY_RAW_UNVERIFIED,
-amountContextUsable=true only when all six fields are finite; raw units, observedAt, algorithm thresholds,
-revision policy and licence are not verified. Do not derive, fill or relabel any field. MAIN_FUND_FLOW
+the signed f137/f140 values provide the two directions. Raw amounts are CNY and the explicit
+CNY_YI fields are derived by dividing by 1e8. READY requires all six raw fields plus a valid
+observedAt/trading date; CONFIRMED_FLAT means all six raw fields are zero under that valid
+observation. If f135 is missing, derive it only from the confirmed same-scope identity
+f135=f136+f137, keep raw.f135 null and label the derived field DERIVED; otherwise keep it MISSING.
+amountContextUsable=true only when every context amount is finite (and any derivation is explicitly labelled).
+DEGRADED/DEGRADED_CONTEXT_ONLY means the exact DATA_GAP (such as derived field or missing time)
+must remain visible. The legacy amountUnit=EASTMONEY_RAW_UNVERIFIED label is compatibility metadata,
+not a reason to discard the CNY contract. Do not guess, fill or relabel any raw field. MAIN_FUND_FLOW
 is unavailable for scoring（不可用于评分）, trading actions（不可用于交易动作）, a single-factor permission or an exact trading amount.
 The calculation tool cannot invent missing inputs, silently fill DATA_GAP, or overwrite raw data
-and program-precomputed values. Every dataset has a status: READY, DEGRADED, STALE, MISSING or DISABLED.
-If a dataset is not READY, explicitly report its DATA_GAP, source and timestamp, and do not infer
+and program-precomputed values. Every dataset has a status: READY, CONFIRMED_FLAT, DEGRADED, STALE, MISSING or DISABLED.
+If a dataset is DEGRADED, STALE or MISSING, explicitly report its DATA_GAP, source and timestamp, and do not infer
 a numeric substitute from news, a chart label, or a qualitative phrase. Missing data is a risk
 condition to disclose, not permission to assume neutral or fabricate a value.
 `;
@@ -401,7 +407,7 @@ const CORE_SYSTEM = `
     卖+T+N: manage_plan_todo(add, 007362, 易方达美元债, sell, 669, 黑名单清仓 | QDII赎回T+4~T+7到账, high)
 
 ⚙️ 系统变量与场景注入说明
-▸ 大盘雷达数据：仅当本轮雷达开启且对应 EvidenceEnvelope 为 READY 时，末尾才可使用当日 OHLC/分时路径/多周期 K 线及均线/成交额/涨跌家数；必须同时核对 observedAt/effectiveAvailableAt/fetchedAt/staleAfter。MAIN_FUND_FLOW 的六个原始金额和方向只作带盲区的上下文，单位、观测时间和方法仍须标注 DEGRADED，不得单因子评分、产生交易动作、许可或精确金额。雷达关闭时，用户询问行情必须主动调用可用工具，未取得 READY 证据不得给出市场结论。历史 OHLC 逐根细节需通过 get_market_historical_intraday 获取
+▸ 大盘雷达数据：仅当本轮雷达开启且对应 EvidenceEnvelope 为 READY 时，末尾才可使用当日 OHLC/分时路径/多周期 K 线及均线/成交额/涨跌家数；必须同时核对 observedAt/effectiveAvailableAt/fetchedAt/staleAfter。MAIN_FUND_FLOW 的六个原始金额和方向只作带盲区的上下文；核对 rawAmountUnit=CNY、derivedAmountUnit=CNY_YI、来源和 observedAt，READY/CONFIRMED_FLAT 可如实引用，DEGRADED/MISSING 必须保留 DATA_GAP，不得单因子评分、产生交易动作、许可或精确金额。雷达关闭时，用户询问行情必须主动调用可用工具，未取得 READY 证据不得给出市场结论。历史 OHLC 逐根细节需通过 get_market_historical_intraday 获取
 ▸ 持仓明细表格中的市值/盈亏率为快照概览,非权威净值。严禁用快照反推净值或计算日收益,必须调用工具
 `;
 
@@ -416,7 +422,7 @@ const MARKET_DECISION_ANALYSIS_SYSTEM = `
 1. 趋势（上证+成长代表，日/周结构）：至少覆盖上证或沪深300，并在组合显著偏成长时覆盖创业板或科创代表；缺失时写 DATA_GAP。
 2. 估值：至少覆盖与核心风险资产匹配的指数，注明代理关系、数据日期和证据状态。
 3. 量价与宽度：优先读取注入快照中的成交额、近5日均量、涨跌家数和覆盖时间；没有就明确 DATA_GAP。
-4. 主力资金上下文：核心证据看板可引用注入快照或只读工具提供的六个原始金额（f135-f140）与两个净流向方向；必须标注 amountUnit=EASTMONEY_RAW_UNVERIFIED、来源、时间和 DEGRADED_CONTEXT_ONLY 边界。缺少 observedAt 或原始单位时，保留带盲区的上下文分析并标记 DEGRADED，不得屏蔽整个分析，也不得用于评分、交易动作、单因子许可或精确交易金额；没有字段就明确 DATA_GAP。
+4. 主力资金上下文：核心证据看板可引用注入快照或只读工具提供的六个原始金额（f135-f140）与两个净流向方向；必须标注 rawAmountUnit=CNY、derivedAmountUnit=CNY_YI、来源、时间和证据状态。缺少 observedAt、字段或有效交易日时，保留可用的带盲区上下文并标记 DEGRADED/MISSING 与 DATA_GAP；不得屏蔽整个分析，也不得用于评分、交易动作、单因子许可或精确交易金额；没有字段就明确 DATA_GAP。
 5. 近期正式复核历史：按需读取 get_recent_scores 或 Archive，区分正式历史摘要与本轮事实。
 6. 宏观/跨资产/新闻按相关性调用或明确说明未作为核心证据；新闻必须保留来源和时间。POC/VA DISABLED 不得视为整体分析失败。
 以上证据覆盖只约束可用证据，不按工具轮数决定完成；无论一轮还是多轮，结束前都必须输出下方五个固定区块，其中核心证据和 7/20 日情景必须各有 Markdown 表格。缺失内容写 DATA_GAP，不得为了补齐结构编造事实；不要求为了“深度”强行开启多轮，也不得用粗暴拒答替代条件式分析。

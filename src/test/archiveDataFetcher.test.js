@@ -44,9 +44,10 @@ describe('archive data pipeline boundary', () => {
     });
 
     expect(snapshot.datasets.mainFundFlow).toMatchObject({
-      status: 'READY',
+      status: 'DEGRADED',
       observedAt: null,
       capturePhase: 'POST_CLOSE_OFFICIAL',
+      reason: 'MAIN_FUND_FLOW_OBSERVED_AT_MISSING',
       values: {
         raw: { f135: 150, f136: 100, f137: 3, f138: 60, f139: 40, f140: -2 },
         rawFieldRefs: ['f135', 'f136', 'f137', 'f138', 'f139', 'f140'],
@@ -85,10 +86,136 @@ describe('archive data pipeline boundary', () => {
 
     expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('fields=f135,f136,f137,f138,f139,f140'))).toBe(true);
     expect(snapshot.datasets.mainFundFlow).toMatchObject({
-      status: 'READY',
+      status: 'DEGRADED',
       capturePhase: 'POST_CLOSE_OFFICIAL',
+      reason: 'MAIN_FUND_FLOW_OBSERVED_AT_MISSING',
     });
     expect(snapshot.datasets.mainFundFlow.reason).not.toBe('MAIN_FUND_FLOW_POST_CLOSE_REQUIRED');
+  });
+
+  it('records the Eastmoney quote observation time and both raw CNY and derived Yi amounts', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      const target = String(url);
+      if (target.includes('qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => quoteLine(), arrayBuffer: async () => new TextEncoder().encode(quoteLine()).buffer };
+      }
+      if (target.includes('stock/get?secid=1.000001')) {
+        return { ok: true, text: async () => JSON.stringify({ data: {
+          f135: 150, f136: 100, f137: 3, f138: 60, f139: 40, f140: -2, f86: 1787900400,
+        } }) };
+      }
+      throw new Error('test source unavailable');
+    });
+
+    const snapshot = await fetchArchiveSnapshot({}, {
+      fetchImpl,
+      currentTime: '2026-08-28T07:00:00.000Z',
+      capturePhase: 'POST_CLOSE_OFFICIAL',
+      loadPriorTurnover: async () => [],
+    });
+
+    expect(snapshot.datasets.mainFundFlow).toMatchObject({
+      status: 'READY',
+      observedAt: '2026-08-28T07:00:00.000Z',
+      tradingDate: '2026-08-28',
+      values: {
+        rawAmountUnit: 'CNY',
+        derivedAmountUnit: 'CNY_YI',
+        mainInflow: 150,
+        mainInflowYi: 0.0000015,
+        mainNetInflowYi: 0.00000003,
+      },
+    });
+  });
+
+  it('derives only a confirmed missing f135 archive field and preserves raw null provenance', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      const target = String(url);
+      if (target.includes('qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => quoteLine(), arrayBuffer: async () => new TextEncoder().encode(quoteLine()).buffer };
+      }
+      if (target.includes('stock/get?secid=1.000001')) {
+        return { ok: true, text: async () => JSON.stringify({ data: {
+          f135: null, f136: 100, f137: 3, f138: 60, f139: 40, f140: -2, f86: 1787900400,
+        } }) };
+      }
+      throw new Error('test source unavailable');
+    });
+
+    const snapshot = await fetchArchiveSnapshot({}, {
+      fetchImpl,
+      currentTime: '2026-08-28T07:00:00.000Z',
+      capturePhase: 'POST_CLOSE_OFFICIAL',
+      loadPriorTurnover: async () => [],
+    });
+
+    expect(snapshot.datasets.mainFundFlow).toMatchObject({
+      status: 'DEGRADED',
+      values: {
+        raw: expect.objectContaining({ f135: null }),
+        mainInflow: 103,
+        fieldProvenance: {
+          mainInflow: expect.objectContaining({ rawOrDerived: 'DERIVED', inputFields: ['f136', 'f137'] }),
+        },
+      },
+      qualityFlags: expect.arrayContaining(['DERIVED_MAIN_INFLOW']),
+    });
+  });
+
+  it('does not classify an un-timestamped all-zero archive response as flat', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      const target = String(url);
+      if (target.includes('qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => quoteLine(), arrayBuffer: async () => new TextEncoder().encode(quoteLine()).buffer };
+      }
+      if (target.includes('stock/get?secid=1.000001')) {
+        return { ok: true, text: async () => JSON.stringify({ data: {
+          f135: 0, f136: 0, f137: 0, f138: 0, f139: 0, f140: 0,
+        } }) };
+      }
+      throw new Error('test source unavailable');
+    });
+
+    const snapshot = await fetchArchiveSnapshot({}, {
+      fetchImpl,
+      currentTime: '2026-08-28T07:00:00.000Z',
+      capturePhase: 'POST_CLOSE_OFFICIAL',
+      loadPriorTurnover: async () => [],
+    });
+
+    expect(snapshot.datasets.mainFundFlow.status).toBe('MISSING');
+    expect(snapshot.datasets.mainFundFlow.values.mainNetDirection).toBe('MISSING');
+    expect(snapshot.datasets.mainFundFlow.reason).toBe('MAIN_FUND_FLOW_OBSERVED_AT_MISSING');
+  });
+
+  it('keeps a timestamped all-zero archive response as a confirmed flat observation', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      const target = String(url);
+      if (target.includes('qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => quoteLine(), arrayBuffer: async () => new TextEncoder().encode(quoteLine()).buffer };
+      }
+      if (target.includes('stock/get?secid=1.000001')) {
+        return { ok: true, text: async () => JSON.stringify({ data: {
+          f135: 0, f136: 0, f137: 0, f138: 0, f139: 0, f140: 0, f86: 1787900400,
+        } }) };
+      }
+      throw new Error('test source unavailable');
+    });
+
+    const snapshot = await fetchArchiveSnapshot({}, {
+      fetchImpl,
+      currentTime: '2026-08-28T07:00:00.000Z',
+      capturePhase: 'POST_CLOSE_OFFICIAL',
+      loadPriorTurnover: async () => [],
+    });
+
+    expect(snapshot.datasets.mainFundFlow).toMatchObject({
+      status: 'READY',
+      observedAt: '2026-08-28T07:00:00.000Z',
+      tradingDate: '2026-08-28',
+      qualityFlags: ['CONFIRMED_FLAT'],
+      values: { mainNetDirection: 'FLAT', superLargeNetDirection: 'FLAT' },
+    });
   });
 
   it('keeps main fund flow missing and does not request it before 15:00 Asia/Shanghai', async () => {

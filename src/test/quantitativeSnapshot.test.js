@@ -11,6 +11,8 @@ import {
   createDatasetStatus,
   deriveDatasetStaleAfter,
   fetchMacroSnapshot,
+  fetchSectorFlowSnapshot,
+  SECTOR_FLOW_URL,
   fetchQuantitativeSnapshot,
   finalizeDatasetFreshness,
   formatQuantitativeSnapshot,
@@ -18,6 +20,7 @@ import {
   parsePbcMacroReport,
 } from '../utils/ai/market-snapshot';
 import { createMainFundFlowDataset } from '../utils/ai/main-fund-flow';
+import { fetchJsonWithProxyFallback } from '../utils/ai/proxy';
 import { HANDLER_MAP } from '../utils/ai/tools/handlers';
 
 const SECTOR_OBSERVED_AT = '2026-08-13T06:59:58.000Z';
@@ -105,6 +108,46 @@ describe('quantitative market snapshot', () => {
     ))).toBe(true);
   });
 
+  it('uses the primary Eastmoney sector ordering parameter and preserves diagnostic empty-row reasons', async () => {
+    expect(SECTOR_FLOW_URL).toContain('push2.eastmoney.com');
+    expect(SECTOR_FLOW_URL).toContain('fid=f62');
+    expect(SECTOR_FLOW_URL).not.toContain('fid0=f62');
+
+    const fetchSpy = vi.fn().mockImplementation(async url => {
+      let target = url;
+      try {
+        target = new URL(url).searchParams.get('url') || url;
+      } catch {
+        target = url;
+      }
+      if (target.includes('/api/qt/clist/get?')) {
+        return wrappedJsonResponse({ data: { diff: [], total: 0 } });
+      }
+      return { ok: false, status: 404 };
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await fetchSectorFlowSnapshot({}, '2026-08-28T07:00:00.000Z');
+    expect(result).toMatchObject({ status: 'MISSING', reason: 'SECTOR_FLOW_EMPTY_ROWS' });
+  });
+
+  it('skips error-shaped proxy JSON and continues to the next fallback', async () => {
+    const fetchImpl = vi.fn(async url => {
+      if (String(url).includes('allorigins.win')) {
+        return { ok: true, json: async () => ({ contents: JSON.stringify({ success: false, error: 'keyless_legacy_url' }) }) };
+      }
+      if (String(url).includes('corsproxy.io')) {
+        return { ok: true, json: async () => ({ success: false, error: 'forbidden' }) };
+      }
+      return { ok: true, json: async () => ({ rc: 0, data: { diff: [] } }) };
+    });
+
+    const result = await fetchJsonWithProxyFallback({}, 'https://example.test/source', { fetchImpl });
+    expect(result.source).toBe('codetabs-raw');
+    expect(result.data).toMatchObject({ rc: 0, data: { diff: [] } });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
   it('keeps sector flow degraded when Eastmoney omits f124', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-08-13T07:00:00.000Z'));
@@ -154,7 +197,7 @@ describe('quantitative market snapshot', () => {
       market: { status: 'DISABLED' },
       turnover: { status: 'DISABLED' },
       mainFundFlow: {
-        status: 'DEGRADED_CONTEXT_ONLY',
+        status: 'MISSING',
         reason: 'QUANTITATIVE_MAIN_FUND_FLOW_TIMEOUT',
       },
       macro: { status: 'DEGRADED' },

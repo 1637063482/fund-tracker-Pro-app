@@ -7,8 +7,9 @@ const EASTMONEY_BREADTH_URL = 'https://push2delay.eastmoney.com/api/qt/ulist.np/
 const EASTMONEY_STOCK_COUNT_CHANGES_URL = 'https://push2ex.eastmoney.com/getStockCountChanges?type=4,8,16,32,64,128,8193,8194,8201,8202,8203,8204,8207,8208,8209,8210,8211,8212,8213,8214,8215,8216&ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wzchanges';
 const EASTMONEY_CPI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_CPI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
 const EASTMONEY_PMI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
-const MAIN_FUND_FLOW_URL = 'https://push2delay.eastmoney.com/api/qt/stock/get?secid=1.000001&fields=f135,f136,f137,f138,f139,f140';
-const SECTOR_FLOW_URL = 'https://push2delay.eastmoney.com/api/qt/clist/get?pn={page}&pz={pageSize}&po=1&np=1&ut=b2884a393a59ad64002292a3e90d46a5&fltt=2&invt=2&fid0=f62&fs=m%3A90%2Bt%3A2&stat=1&fields=f12%2Cf14%2Cf2%2Cf3%2Cf62%2Cf184%2Cf204%2Cf205%2Cf206';
+const MAIN_FUND_FLOW_FIELDS = Object.freeze(['f135', 'f136', 'f137', 'f138', 'f139', 'f140']);
+const MAIN_FUND_FLOW_URL = 'https://push2delay.eastmoney.com/api/qt/stock/get?secid=1.000001&fields=f135,f136,f137,f138,f139,f140,f86,f124';
+const SECTOR_FLOW_URL = 'https://push2.eastmoney.com/api/qt/clist/get?pn={page}&pz={pageSize}&po=1&np=1&ut=b2884a393a59ad64002292a3e90d46a5&fltt=2&invt=2&fid=f62&fs=m%3A90%2Bt%3A2&stat=1&fields=f12%2Cf14%2Cf2%2Cf3%2Cf62%2Cf184%2Cf204%2Cf205%2Cf206%2Cf124';
 const PBC_DATA_INDEX_URL = 'https://www.pbc.gov.cn/diaochatongjisi/116219/116225/index.html';
 const PBC_LPR_INDEX_URL = 'https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125440/3876551/index.html';
 
@@ -97,6 +98,15 @@ const createDataset = (status, fields = {}) => ({
   observedAt: fields.observedAt || null,
   effectiveAvailableAt: fields.effectiveAvailableAt || null,
   fetchedAt: fields.fetchedAt || null,
+  tradingDate: fields.tradingDate || null,
+  amountUnit: fields.amountUnit || null,
+  rawAmountUnit: fields.rawAmountUnit || null,
+  derivedAmountUnit: fields.derivedAmountUnit || null,
+  ...(fields.actionUsable === undefined ? {} : { actionUsable: fields.actionUsable }),
+  ...(fields.scoreUsable === undefined ? {} : { scoreUsable: fields.scoreUsable }),
+  ...(fields.amountContextUsable === undefined ? {} : { amountContextUsable: fields.amountContextUsable }),
+  ...(fields.fieldProvenance === undefined ? {} : { fieldProvenance: fields.fieldProvenance }),
+  qualityFlags: fields.qualityFlags || [],
   capturePhase: fields.capturePhase || null,
   reason: fields.reason || null,
   values: fields.values || {},
@@ -560,6 +570,22 @@ const fetchBreadth = async (settings, fetchedAt, fetchImpl) => {
 };
 
 const asYi = value => finiteNumber(value) === null ? null : round(Number(value) / 1e8, 4);
+const asYiExact = value => finiteNumber(value) === null ? null : Number(value) / 1e8;
+const parseEastmoneyEpochSeconds = value => {
+  const number = finiteNumber(value);
+  if (number === null || !Number.isSafeInteger(number) || number <= 0 || !/^\d{10}$/.test(String(number))) return null;
+  const observedAt = new Date(number * 1000);
+  return Number.isNaN(observedAt.getTime()) ? null : observedAt.toISOString();
+};
+const toShanghaiDay = value => {
+  if (!value) return null;
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date(value));
+};
+const isTradingWeekday = dayKey => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dayKey || ''))) return false;
+  const date = new Date(`${dayKey}T12:00:00+08:00`);
+  return !Number.isNaN(date.getTime()) && date.getUTCDay() !== 0 && date.getUTCDay() !== 6;
+};
 const directionFromSignedValue = value => {
   const number = finiteNumber(value);
   if (number === null) return 'MISSING';
@@ -568,16 +594,23 @@ const directionFromSignedValue = value => {
   return 'FLAT';
 };
 
-const mapMainFundFlowAmounts = (data) => ({
-  mainInflow: finiteNumber(data.f135),
-  mainOutflow: finiteNumber(data.f136),
-  mainNetInflow: finiteNumber(data.f137),
-  superLargeInflow: finiteNumber(data.f138),
-  superLargeOutflow: finiteNumber(data.f139),
-  superLargeNetInflow: finiteNumber(data.f140),
-});
+const mapMainFundFlowAmounts = (data, mainInflowOverride = undefined) => {
+  const amounts = {
+    mainInflow: mainInflowOverride === undefined ? finiteNumber(data.f135) : mainInflowOverride,
+    mainOutflow: finiteNumber(data.f136),
+    mainNetInflow: finiteNumber(data.f137),
+    superLargeInflow: finiteNumber(data.f138),
+    superLargeOutflow: finiteNumber(data.f139),
+    superLargeNetInflow: finiteNumber(data.f140),
+  };
+  return {
+    ...amounts,
+    ...Object.fromEntries(Object.entries(amounts).map(([key, value]) => [`${key}Cny`, value])),
+    ...Object.fromEntries(Object.entries(amounts).map(([key, value]) => [`${key}Yi`, asYiExact(value)])),
+  };
+};
 
-const fetchMainFundFlow = async (settings, fetchedAt, fetchImpl, capturePhase = 'INTRADAY') => {
+const fetchMainFundFlowLegacy = async (settings, fetchedAt, fetchImpl, capturePhase = 'INTRADAY') => {
   if (capturePhase !== 'POST_CLOSE_OFFICIAL') {
     return createDataset('MISSING', {
       source: '东方财富主力资金流（仅收盘后正式快照）',
@@ -601,7 +634,7 @@ const fetchMainFundFlow = async (settings, fetchedAt, fetchImpl, capturePhase = 
       capturePhase,
       values: {
         provider: 'EASTMONEY', methodLabel: '东方财富口径', entityId: '1.000001', entityName: '上证指数',
-        rawFieldRefs: fields,
+        rawFieldRefs: MAIN_FUND_FLOW_FIELDS,
         mainNetDirection: directionFromSignedValue(data.f137),
         superLargeNetDirection: directionFromSignedValue(data.f140),
         amountUnit: 'EASTMONEY_RAW_UNVERIFIED',
@@ -614,12 +647,146 @@ const fetchMainFundFlow = async (settings, fetchedAt, fetchImpl, capturePhase = 
   }
 };
 
+const fetchMainFundFlow = async (settings, fetchedAt, fetchImpl, capturePhase = 'INTRADAY') => {
+  if (capturePhase !== 'POST_CLOSE_OFFICIAL') {
+    return fetchMainFundFlowLegacy(settings, fetchedAt, fetchImpl, capturePhase);
+  }
+  try {
+    const result = await fetchJson(settings, MAIN_FUND_FLOW_URL, fetchImpl);
+    const response = result.data || {};
+    if (response.rc !== undefined && Number(response.rc) !== 0) {
+      const error = new Error('MAIN_FUND_FLOW_SOURCE_RESPONSE_ERROR');
+      error.code = 'MAIN_FUND_FLOW_SOURCE_RESPONSE_ERROR';
+      throw error;
+    }
+    const data = response.data || response;
+    const raw = Object.fromEntries(MAIN_FUND_FLOW_FIELDS.map(field => [field, finiteNumber(data?.[field])]));
+    const allRawFieldsFinite = MAIN_FUND_FLOW_FIELDS.every(field => raw[field] !== null);
+    const canDeriveMainInflow = raw.f135 === null
+      && raw.f136 !== null
+      && raw.f137 !== null
+      && Number.isFinite(raw.f136 + raw.f137);
+    const observedAt = parseEastmoneyEpochSeconds(data.f86) || parseEastmoneyEpochSeconds(data.f124);
+    const tradingDate = toShanghaiDay(observedAt);
+    const amounts = mapMainFundFlowAmounts(data || {}, canDeriveMainInflow ? raw.f136 + raw.f137 : undefined);
+    const allRawFieldsZero = allRawFieldsFinite && MAIN_FUND_FLOW_FIELDS.every(field => raw[field] === 0);
+    const tradingDayValid = Boolean(observedAt && isTradingWeekday(tradingDate));
+    const invalidTradingObservation = Boolean(observedAt && !tradingDayValid);
+    const invalidFlatObservation = allRawFieldsZero && !tradingDayValid;
+    const allAmountsAvailable = MAIN_FUND_FLOW_FIELDS
+      .map(field => field === 'f135' ? amounts.mainInflow : raw[field])
+      .every(value => value !== null);
+    const status = invalidTradingObservation
+      ? 'MISSING'
+      : invalidFlatObservation
+        ? 'MISSING'
+        : allRawFieldsZero
+          ? 'READY'
+          : observedAt
+            ? (tradingDayValid ? (allRawFieldsFinite ? 'READY' : (allAmountsAvailable ? 'DEGRADED' : 'MISSING')) : 'MISSING')
+            : (allAmountsAvailable ? 'DEGRADED' : 'MISSING');
+    const mainNetDirection = invalidTradingObservation || invalidFlatObservation
+      ? 'MISSING'
+      : directionFromSignedValue(raw.f137);
+    const superLargeNetDirection = invalidTradingObservation || invalidFlatObservation
+      ? 'MISSING'
+      : directionFromSignedValue(raw.f140);
+    const observedAtField = parseEastmoneyEpochSeconds(data?.f86)
+      ? 'f86'
+      : (parseEastmoneyEpochSeconds(data?.f124) ? 'f124' : null);
+    const fieldNameBySourceField = {
+      f135: 'mainInflow', f136: 'mainOutflow', f137: 'mainNetInflow',
+      f138: 'superLargeInflow', f139: 'superLargeOutflow', f140: 'superLargeNetInflow',
+    };
+    const fieldProvenance = Object.fromEntries(MAIN_FUND_FLOW_FIELDS.map(field => {
+      const fieldName = fieldNameBySourceField[field];
+      if (field === 'f135' && canDeriveMainInflow) {
+        return [fieldName, {
+          sourceField: field,
+          rawOrDerived: 'DERIVED',
+          inputFields: ['f136', 'f137'],
+          methodVersion: 'main-fund-flow.inflow-identity.v1',
+        }];
+      }
+      return [fieldName, { sourceField: field, rawOrDerived: raw[field] === null ? 'MISSING' : 'RAW' }];
+    }));
+    const qualityFlags = [
+      ...MAIN_FUND_FLOW_FIELDS.filter(field => raw[field] === null).map(field => `MISSING_RAW_${field.toUpperCase()}`),
+      ...(canDeriveMainInflow ? ['DERIVED_MAIN_INFLOW', 'MAIN_FUND_FLOW_IDENTITY_CONFIRMED'] : []),
+      ...(observedAt ? [] : ['MISSING_OBSERVED_AT']),
+      ...(invalidTradingObservation ? ['NON_TRADING_DAY_OBSERVATION'] : []),
+      ...(allRawFieldsZero && tradingDayValid ? ['CONFIRMED_FLAT'] : []),
+    ];
+    const reason = invalidTradingObservation
+      ? 'MAIN_FUND_FLOW_NON_TRADING_DAY'
+      : invalidFlatObservation
+        ? 'MAIN_FUND_FLOW_OBSERVED_AT_MISSING'
+        : !allAmountsAvailable
+          ? 'MAIN_FUND_FLOW_FIELDS_MISSING'
+          : !observedAt
+            ? 'MAIN_FUND_FLOW_OBSERVED_AT_MISSING'
+            : (!allRawFieldsFinite ? 'MAIN_FUND_FLOW_FIELDS_MISSING' : null);
+    return createDataset(status, {
+      source: `东方财富主力资金流 (${result.source})`,
+      sourceUrl: MAIN_FUND_FLOW_URL,
+      fetchedAt,
+      observedAt,
+      effectiveAvailableAt: fetchedAt,
+      tradingDate,
+      capturePhase,
+      amountUnit: 'EASTMONEY_RAW_UNVERIFIED',
+      rawAmountUnit: 'CNY',
+      derivedAmountUnit: 'CNY_YI',
+      amountContextUsable: allAmountsAvailable,
+      actionUsable: false,
+      scoreUsable: false,
+      reason,
+      qualityFlags,
+      fieldProvenance,
+      values: {
+        provider: 'EASTMONEY', methodLabel: '东方财富口径', entityId: '1.000001', entityName: '上证指数',
+        rawFieldRefs: MAIN_FUND_FLOW_FIELDS,
+        mainNetDirection,
+        superLargeNetDirection,
+        amountUnit: 'EASTMONEY_RAW_UNVERIFIED',
+        rawAmountUnit: 'CNY',
+        derivedAmountUnit: 'CNY_YI',
+        amountContextUsable: allAmountsAvailable,
+        fieldProvenance,
+        ...amounts,
+        raw,
+        sourceProvenance: {
+          provider: 'EASTMONEY', source: result.source, sourceUrl: MAIN_FUND_FLOW_URL,
+          observedAtField, rawFieldRefs: MAIN_FUND_FLOW_FIELDS,
+          rawAmountUnit: 'CNY', derivedAmountUnit: 'CNY_YI',
+          identityConfirmed: true,
+          identityMethodVersion: 'main-fund-flow.inflow-identity.v1',
+        },
+      },
+    });
+  } catch (error) {
+    return createDataset('MISSING', {
+      source: '东方财富主力资金流',
+      sourceUrl: MAIN_FUND_FLOW_URL,
+      fetchedAt,
+      capturePhase,
+      reason: error?.code || error?.message || 'MAIN_FUND_FLOW_SOURCE_FETCH_ERROR',
+    });
+  }
+};
+
 const fetchSectorFlow = async (settings, fetchedAt, fetchImpl) => {
   try {
     const pageSize = 100;
     const firstUrl = buildSectorFlowUrl(1, pageSize);
     const firstResult = await fetchJson(settings, firstUrl, fetchImpl);
-    const firstData = firstResult.data?.data || {};
+    const firstResponse = firstResult.data || {};
+    if (firstResponse.rc !== undefined && Number(firstResponse.rc) !== 0) {
+      const error = new Error('SECTOR_FLOW_SOURCE_RESPONSE_ERROR');
+      error.code = 'SECTOR_FLOW_SOURCE_RESPONSE_ERROR';
+      throw error;
+    }
+    const firstData = firstResponse.data || {};
     const totalSectors = Number(firstData.total) || (Array.isArray(firstData.diff) ? firstData.diff.length : 0);
     const pageCount = Math.max(1, Math.ceil(totalSectors / pageSize));
     const pageResults = await Promise.all(Array.from({ length: pageCount - 1 }, async (_, index) => {
@@ -645,27 +812,46 @@ const fetchSectorFlow = async (settings, fetchedAt, fetchImpl) => {
       leaderName: row.f204 || null,
       leaderCode: row.f205 || null,
     })).filter(row => row.name && row.mainNetInflowYi !== null);
-    if (sectors.length === 0) throw new Error('行业资金流返回空数据');
+    if (sectors.length === 0) {
+      const error = new Error('SECTOR_FLOW_EMPTY_ROWS');
+      error.code = 'SECTOR_FLOW_EMPTY_ROWS';
+      throw error;
+    }
+    const observedAts = rows.map(row => parseEastmoneyEpochSeconds(row.f124));
+    const observedAt = observedAts.length > 0
+      && observedAts.every(timestamp => timestamp && timestamp === observedAts[0])
+      ? observedAts[0]
+      : null;
     const complete = pageErrors.length === 0 && sectors.length >= totalSectors;
+    const datasetStatus = complete && observedAt ? 'READY' : 'DEGRADED';
     const sourceUrls = [firstUrl, ...pageResults.map(page => page.url)];
-    return createDataset(complete ? 'READY' : 'DEGRADED', {
+    return createDataset(datasetStatus, {
       source: `东方财富行业资金流 (${firstResult.source})`,
       sourceUrl: firstUrl,
       sourceUrls,
       fetchedAt,
-      reason: complete ? null : `行业列表未完整获取：已获取${sectors.length}/${totalSectors}个行业${pageErrors.length > 0 ? `，${pageErrors.length}页失败` : ''}`,
+      observedAt,
+      reason: !complete
+        ? `SECTOR_FLOW_PARTIAL_ROWS_${sectors.length}_OF_${totalSectors}`
+        : (!observedAt ? 'SECTOR_FLOW_OBSERVED_AT_MISSING' : null),
       values: {
         indicator: '今日',
         totalSectors,
         sectorSnapshotCount: sectors.length,
         sectorSnapshotComplete: complete,
+        observedAtField: 'f124',
         sectors,
         topInflow: [...sectors].sort((a, b) => b.mainNetInflowYi - a.mainNetInflowYi).slice(0, 10),
         topOutflow: [...sectors].sort((a, b) => a.mainNetInflowYi - b.mainNetInflowYi).slice(0, 10),
       },
     });
   } catch (error) {
-    return createDataset('MISSING', { source: '东方财富行业资金流', sourceUrl: SECTOR_FLOW_URL, fetchedAt, reason: `行业资金流获取失败：${error.message}` });
+    return createDataset('MISSING', {
+      source: '东方财富行业资金流',
+      sourceUrl: SECTOR_FLOW_URL,
+      fetchedAt,
+      reason: error?.code || 'SECTOR_FLOW_SOURCE_FETCH_ERROR',
+    });
   }
 };
 
