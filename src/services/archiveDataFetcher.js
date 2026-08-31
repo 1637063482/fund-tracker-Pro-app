@@ -102,6 +102,7 @@ const createDataset = (status, fields = {}) => ({
   amountUnit: fields.amountUnit || null,
   rawAmountUnit: fields.rawAmountUnit || null,
   derivedAmountUnit: fields.derivedAmountUnit || null,
+  ...(fields.valueState ? { valueState: fields.valueState } : {}),
   ...(fields.actionUsable === undefined ? {} : { actionUsable: fields.actionUsable }),
   ...(fields.scoreUsable === undefined ? {} : { scoreUsable: fields.scoreUsable }),
   ...(fields.amountContextUsable === undefined ? {} : { amountContextUsable: fields.amountContextUsable }),
@@ -685,6 +686,7 @@ const fetchMainFundFlow = async (settings, fetchedAt, fetchImpl, capturePhase = 
           : observedAt
             ? (tradingDayValid ? (allRawFieldsFinite ? 'READY' : (allAmountsAvailable ? 'DEGRADED' : 'MISSING')) : 'MISSING')
             : (allAmountsAvailable ? 'DEGRADED' : 'MISSING');
+    const valueState = allRawFieldsZero && tradingDayValid ? 'CONFIRMED_FLAT' : null;
     const mainNetDirection = invalidTradingObservation || invalidFlatObservation
       ? 'MISSING'
       : directionFromSignedValue(raw.f137);
@@ -740,6 +742,7 @@ const fetchMainFundFlow = async (settings, fetchedAt, fetchImpl, capturePhase = 
       amountContextUsable: allAmountsAvailable,
       actionUsable: false,
       scoreUsable: false,
+      valueState,
       reason,
       qualityFlags,
       fieldProvenance,
@@ -748,6 +751,7 @@ const fetchMainFundFlow = async (settings, fetchedAt, fetchImpl, capturePhase = 
         rawFieldRefs: MAIN_FUND_FLOW_FIELDS,
         mainNetDirection,
         superLargeNetDirection,
+        valueState,
         amountUnit: 'EASTMONEY_RAW_UNVERIFIED',
         rawAmountUnit: 'CNY',
         derivedAmountUnit: 'CNY_YI',

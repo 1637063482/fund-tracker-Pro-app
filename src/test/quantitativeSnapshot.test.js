@@ -230,6 +230,31 @@ describe('quantitative market snapshot', () => {
     expect(output).not.toMatch(/mainNetAmount|superLargeNetAmount/);
   });
 
+  it('publishes confirmed-flat main flow as READY evidence with explicit value semantics', () => {
+    const dataset = createMainFundFlowDataset({ data: {
+      f135: 0, f136: 0, f137: 0, f138: 0, f139: 0, f140: 0, f86: 1787900400,
+    } }, 'proxy-a', '2026-08-28T07:00:01.000Z');
+    const [evidence] = buildQuantitativeEvidenceEnvelopes({
+      requestCompletedAt: '2026-08-28T07:00:01.000Z',
+      datasets: {
+        mainFundFlow: {
+          ...dataset,
+          staleAfter: '2026-08-28T07:15:00.000Z',
+        },
+      },
+    });
+
+    expect(evidence).toMatchObject({
+      status: 'READY',
+      valueState: 'CONFIRMED_FLAT',
+      qualityFlags: ['CONFIRMED_FLAT'],
+      data: {
+        dataset: 'mainFundFlow',
+        values: { valueState: 'CONFIRMED_FLAT', mainNetDirection: 'FLAT' },
+      },
+    });
+  });
+
   it('LLM采集链路不依赖数据归档中心代码或归档集合', () => {
     for (const path of ['src/utils/ai/market-data.js', 'src/utils/ai/market-snapshot.js']) {
       const source = readFileSync(resolve('.', path), 'utf8');

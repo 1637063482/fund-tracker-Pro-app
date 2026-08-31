@@ -38,7 +38,7 @@ const EVIDENCE_METADATA_KEYS = [
   'provenance', 'publishedAt', 'observedAt', 'effectiveAvailableAt', 'fetchedAt',
   'staleAfter', 'expiresAt', 'reason', 'rawOrDerived', 'evidenceType', 'unit',
   'grain', 'entityRefs', 'fieldRefs', 'requiredFor', 'methodVersion', 'inputRefs',
-  'qualityFlags', 'usage', 'lineage',
+  'qualityFlags', 'valueState', 'usage', 'lineage',
 ];
 
 const compactEvidenceEnvelope = evidence => EVIDENCE_METADATA_KEYS.reduce((summary, key) => {

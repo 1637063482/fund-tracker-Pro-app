@@ -211,10 +211,15 @@ describe('archive data pipeline boundary', () => {
 
     expect(snapshot.datasets.mainFundFlow).toMatchObject({
       status: 'READY',
+      valueState: 'CONFIRMED_FLAT',
       observedAt: '2026-08-28T07:00:00.000Z',
       tradingDate: '2026-08-28',
       qualityFlags: ['CONFIRMED_FLAT'],
-      values: { mainNetDirection: 'FLAT', superLargeNetDirection: 'FLAT' },
+      values: {
+        valueState: 'CONFIRMED_FLAT',
+        mainNetDirection: 'FLAT',
+        superLargeNetDirection: 'FLAT',
+      },
     });
   });
 

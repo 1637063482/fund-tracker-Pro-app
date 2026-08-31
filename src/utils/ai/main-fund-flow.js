@@ -147,7 +147,7 @@ export const createMainFundFlowDataset = (
 
   let status = 'MISSING';
   if (invalidTradingObservation) status = 'MISSING';
-  else if (observationValid && allRawFieldsZero) status = 'CONFIRMED_FLAT';
+  else if (observationValid && allRawFieldsZero) status = 'READY';
   else if (observationValid && allRawFieldsFinite) status = 'READY';
   else if (!observed.observedAt && allAmountsAvailable && !invalidFlatObservation) status = 'DEGRADED_CONTEXT_ONLY';
   else if (observed.observedAt && allAmountsAvailable) status = 'DEGRADED';
@@ -158,6 +158,7 @@ export const createMainFundFlowDataset = (
   const superLargeNetDirection = invalidFlatObservation || invalidTradingObservation
     ? 'MISSING'
     : directionFromSignedValue(raw.f140);
+  const valueState = allRawFieldsZero && observationValid ? 'CONFIRMED_FLAT' : null;
   const fieldProvenance = createFieldProvenance({ raw, values: amountValues, identityConfirmed });
   const amountsYi = Object.fromEntries(Object.entries(amountValues).map(([key, value]) => [`${key}Yi`, toYi(value)]));
   const sourceProvenance = {
@@ -209,6 +210,7 @@ export const createMainFundFlowDataset = (
     ...amountsYi,
     mainNetDirection,
     superLargeNetDirection,
+    ...(valueState ? { valueState } : {}),
     amountUnit: MAIN_FUND_FLOW_AMOUNT_UNIT,
     rawAmountUnit: MAIN_FUND_FLOW_RAW_AMOUNT_UNIT,
     derivedAmountUnit: MAIN_FUND_FLOW_DERIVED_AMOUNT_UNIT,
@@ -246,6 +248,7 @@ export const createMainFundFlowDataset = (
     sourceProvenance,
     mainNetDirection,
     superLargeNetDirection,
+    ...(valueState ? { valueState } : {}),
     licenseReview: 'PENDING',
     reason,
     provenance: '程序预计算',

@@ -25,7 +25,7 @@ export const SECTOR_FLOW_URL = 'https://push2.eastmoney.com/api/qt/clist/get?pn=
 const PBC_DATA_INDEX_URL = 'https://www.pbc.gov.cn/diaochatongjisi/116219/116225/index.html';
 const PBC_LPR_INDEX_URL = 'https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125440/3876551/index.html';
 
-const STATUS_VALUES = new Set(['READY', 'CONFIRMED_FLAT', 'MISSING', 'STALE', 'DEGRADED', 'DEGRADED_CONTEXT_ONLY', 'DISABLED']);
+const STATUS_VALUES = new Set(['READY', 'MISSING', 'STALE', 'DEGRADED', 'DEGRADED_CONTEXT_ONLY', 'DISABLED']);
 
 // 独立数据域并行预算；成交额依赖行情交易日，因此在行情完成后单独读取。
 const DEFAULT_QUANTITATIVE_TIMEOUTS = Object.freeze({
@@ -174,6 +174,7 @@ export const createDatasetStatus = (status, fields = {}) => ({
   effectiveAvailableAt: fields.effectiveAvailableAt || null,
   staleAfter: fields.staleAfter || null,
   expiresAt: fields.expiresAt || null,
+  ...(fields.valueState ? { valueState: fields.valueState } : {}),
   reason: fields.reason || null,
   provenance: fields.provenance || RESULT_PROVENANCE.PROGRAM_PRECOMPUTED,
   values: fields.values || {},
@@ -1299,6 +1300,9 @@ export const buildQuantitativeEvidenceEnvelopes = snapshot => Object.entries(sna
     rawOrDerived, reason: missingFreshness ? missingFreshnessReason : (dataset.reason || null),
     data: { dataset: name, values: dataset.values || {} }, evidenceType,
     unit: unitByDataset[name] || 'declared_per_field', grain: grainByDataset[name] || 'dataset_snapshot',
+    ...((dataset.valueState || dataset.values?.valueState)
+      ? { valueState: dataset.valueState || dataset.values.valueState }
+      : {}),
     ...(name === 'mainFundFlow' ? {
       rawAmountUnit: dataset.rawAmountUnit || dataset.values?.rawAmountUnit || 'CNY',
       derivedAmountUnit: dataset.derivedAmountUnit || dataset.values?.derivedAmountUnit || 'CNY_YI',

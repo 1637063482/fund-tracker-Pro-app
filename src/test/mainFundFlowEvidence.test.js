@@ -5,6 +5,7 @@ import {
   MAIN_FUND_FLOW_URL,
   createMainFundFlowDataset,
 } from '../utils/ai/main-fund-flow';
+import { EVIDENCE_STATUSES } from '../utils/ai/evidence/schema';
 
 const fetchedAt = '2026-08-24T07:00:00.000Z';
 const completeFields = {
@@ -17,6 +18,10 @@ const completeFields = {
 };
 
 describe('MAIN_FUND_FLOW evidence', () => {
+  it('keeps confirmed-flat out of the top-level evidence status enum', () => {
+    expect(EVIDENCE_STATUSES).not.toContain('CONFIRMED_FLAT');
+  });
+
   it('requests and exposes all six Eastmoney raw fields with signed directions', () => {
     expect(MAIN_FUND_FLOW_URL).toContain('fields=f135,f136,f137,f138,f139,f140');
 
@@ -140,7 +145,7 @@ describe('MAIN_FUND_FLOW evidence', () => {
     expect(dataset.qualityFlags).toContain('MISSING_RAW_F135');
   });
 
-  it('distinguishes confirmed flat from zero data without a valid trading observation', () => {
+  it('keeps confirmed flat as READY while exposing zero-value semantics', () => {
     const flat = createMainFundFlowDataset({
       data: { f135: 0, f136: 0, f137: 0, f138: 0, f139: 0, f140: 0, f86: 1787900400 },
     }, 'proxy-a', fetchedAt);
@@ -151,7 +156,14 @@ describe('MAIN_FUND_FLOW evidence', () => {
       data: { f135: 0, f136: 0, f137: 0, f138: 0, f139: 0, f140: 0, f86: 1787414400 },
     }, 'proxy-a', fetchedAt);
 
-    expect(flat).toMatchObject({ status: 'CONFIRMED_FLAT', mainNetDirection: 'FLAT' });
+    expect(flat).toMatchObject({
+      status: 'READY',
+      valueState: 'CONFIRMED_FLAT',
+      mainNetDirection: 'FLAT',
+      superLargeNetDirection: 'FLAT',
+      qualityFlags: ['CONFIRMED_FLAT'],
+      values: { valueState: 'CONFIRMED_FLAT' },
+    });
     expect(noTime).toMatchObject({ status: 'MISSING', mainNetDirection: 'MISSING' });
     expect(weekend).toMatchObject({ status: 'MISSING', mainNetDirection: 'MISSING' });
     expect(weekend.reason).toBe('MAIN_FUND_FLOW_NON_TRADING_DAY');

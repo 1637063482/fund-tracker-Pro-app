@@ -6,6 +6,8 @@ import { ToolResultChannel } from '../utils/ai/tools/channel';
 import { LEGACY_UNSTRUCTURED_TOOL_WHITELIST, ToolRegistry } from '../utils/ai/tools/registry';
 import { validateEvidenceEnvelope } from '../utils/ai/evidence/normalize';
 import { createStructuredEvidence } from '../utils/ai/evidence/tool-result';
+import { buildQuantitativeEvidenceEnvelopes } from '../utils/ai/market-snapshot';
+import { createMainFundFlowDataset } from '../utils/ai/main-fund-flow';
 
 describe('tool evidence channel', () => {
   it('preserves call identity, arguments, timing and a valid structured envelope', async () => {
@@ -26,6 +28,31 @@ describe('tool evidence channel', () => {
     expect(record.evidence[0].contractState).toBe('STRUCTURED');
     expect(validateEvidenceEnvelope(record.evidence[0])).toEqual({ valid: true, errors: [] });
     expect(JSON.parse(channel.getModelPayload('call-7')).evidence[0].schemaVersion).toBe('evidence.v1');
+  });
+
+  it('keeps confirmed-flat quantitative evidence READY in the result channel', () => {
+    const dataset = createMainFundFlowDataset({ data: {
+      f135: 0, f136: 0, f137: 0, f138: 0, f139: 0, f140: 0, f86: 1787900400,
+    } }, 'proxy-a', '2026-08-28T07:00:01.000Z');
+    const [evidence] = buildQuantitativeEvidenceEnvelopes({
+      requestCompletedAt: '2026-08-28T07:00:01.000Z',
+      datasets: {
+        mainFundFlow: { ...dataset, staleAfter: '2026-08-28T07:15:00.000Z' },
+      },
+    });
+    const channel = new ToolResultChannel();
+
+    channel.record('call-flat', 'flat observation', [], 'get_macro_data', {
+      completedAt: '2026-08-28T07:00:01.000Z', evidence: [evidence],
+    });
+
+    expect(channel.getRecord('call-flat').status).toBe('READY');
+    expect(channel.getRecord('call-flat').evidence[0]).toMatchObject({
+      status: 'READY', valueState: 'CONFIRMED_FLAT', qualityFlags: ['CONFIRMED_FLAT'],
+    });
+    expect(channel.hasIncompleteEvidence()).toBe(false);
+    expect(JSON.parse(channel.getModelPayload('call-flat', { compactEvidence: true })).evidence[0])
+      .toMatchObject({ status: 'READY', valueState: 'CONFIRMED_FLAT' });
   });
 
   it('marks a whitelisted legacy text handler explicitly without promoting it to structured READY', async () => {

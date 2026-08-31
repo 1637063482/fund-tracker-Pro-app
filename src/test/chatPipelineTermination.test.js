@@ -8,6 +8,8 @@ import { runChatPipeline } from '../utils/ai/pipelines/chat-pipeline';
 import { getEffectiveToolLoopLimit } from '../utils/ai/tool-budget';
 import { createStructuredEvidence } from '../utils/ai/evidence/tool-result';
 import { debugLog } from '../utils/debugLog';
+import { buildQuantitativeEvidenceEnvelopes } from '../utils/ai/market-snapshot';
+import { createMainFundFlowDataset } from '../utils/ai/main-fund-flow';
 
 const toolResponse = id => ({ kind: 'tool', id });
 const finalResponse = text => ({ kind: 'final', text });
@@ -111,6 +113,30 @@ describe('chat pipeline termination', () => {
 
     expect(result).toMatchObject({ terminationReason: 'NORMAL_COMPLETION', text: 'done', roundNum: 1 });
     expect(statuses.at(-1)).toMatchObject({ type: 'termination', reason: 'NORMAL_COMPLETION' });
+  });
+
+  it('does not turn a confirmed-flat main-flow observation into a pipeline evidence gap', async () => {
+    const adapter = createAdapter([toolResponse('flat-call'), finalResponse('done')]);
+    const ctx = createCtx(2);
+    const dataset = createMainFundFlowDataset({ data: {
+      f135: 0, f136: 0, f137: 0, f138: 0, f139: 0, f140: 0, f86: 1787900400,
+    } }, 'proxy-a', '2026-08-28T07:00:01.000Z');
+    const [evidence] = buildQuantitativeEvidenceEnvelopes({
+      requestCompletedAt: '2026-08-28T07:00:01.000Z',
+      datasets: {
+        mainFundFlow: { ...dataset, staleAfter: '2026-08-28T07:15:00.000Z' },
+      },
+    });
+    ctx.toolRegistry.executeAll = async (calls, _ctx, channel) => {
+      channel.record(calls[0].id, 'flat observation', [], calls[0].function.name, {
+        completedAt: '2026-08-28T07:00:01.000Z', evidence: [evidence],
+      });
+    };
+
+    const result = await runChatPipeline(adapter, ctx);
+
+    expect(result).toMatchObject({ terminationReason: 'NORMAL_COMPLETION', text: 'done' });
+    expect(result.evidenceIssues).toEqual([]);
   });
 
   it('requests one score snapshot completion for substantive full review text', async () => {

@@ -275,7 +275,7 @@ MAIN_FUND_FLOW is a separate Eastmoney main/order-size flow context for the Shan
 mainNetInflow=f137, superLargeInflow=f138, superLargeOutflow=f139 and superLargeNetInflow=f140;
 the signed f137/f140 values provide the two directions. Raw amounts are CNY and the explicit
 CNY_YI fields are derived by dividing by 1e8. READY requires all six raw fields plus a valid
-observedAt/trading date; CONFIRMED_FLAT means all six raw fields are zero under that valid
+observedAt/trading date; valueState=CONFIRMED_FLAT means all six raw fields are zero under that valid
 observation. If f135 is missing, derive it only from the confirmed same-scope identity
 f135=f136+f137, keep raw.f135 null and label the derived field DERIVED; otherwise keep it MISSING.
 amountContextUsable=true only when every context amount is finite (and any derivation is explicitly labelled).
@@ -284,7 +284,7 @@ must remain visible. The legacy amountUnit=EASTMONEY_RAW_UNVERIFIED label is com
 not a reason to discard the CNY contract. Do not guess, fill or relabel any raw field. MAIN_FUND_FLOW
 is unavailable for scoring（不可用于评分）, trading actions（不可用于交易动作）, a single-factor permission or an exact trading amount.
 The calculation tool cannot invent missing inputs, silently fill DATA_GAP, or overwrite raw data
-and program-precomputed values. Every dataset has a status: READY, CONFIRMED_FLAT, DEGRADED, STALE, MISSING or DISABLED.
+and program-precomputed values. Every dataset has a status: READY, DEGRADED, STALE, MISSING or DISABLED. For MAIN_FUND_FLOW, a READY dataset with valueState=CONFIRMED_FLAT and qualityFlags containing CONFIRMED_FLAT is a confirmed zero-value observation.
 If a dataset is DEGRADED, STALE or MISSING, explicitly report its DATA_GAP, source and timestamp, and do not infer
 a numeric substitute from news, a chart label, or a qualitative phrase. Missing data is a risk
 condition to disclose, not permission to assume neutral or fabricate a value.
@@ -407,7 +407,7 @@ const CORE_SYSTEM = `
     卖+T+N: manage_plan_todo(add, 007362, 易方达美元债, sell, 669, 黑名单清仓 | QDII赎回T+4~T+7到账, high)
 
 ⚙️ 系统变量与场景注入说明
-▸ 大盘雷达数据：仅当本轮雷达开启且对应 EvidenceEnvelope 为 READY 时，末尾才可使用当日 OHLC/分时路径/多周期 K 线及均线/成交额/涨跌家数；必须同时核对 observedAt/effectiveAvailableAt/fetchedAt/staleAfter。MAIN_FUND_FLOW 的六个原始金额和方向只作带盲区的上下文；核对 rawAmountUnit=CNY、derivedAmountUnit=CNY_YI、来源和 observedAt，READY/CONFIRMED_FLAT 可如实引用，DEGRADED/MISSING 必须保留 DATA_GAP，不得单因子评分、产生交易动作、许可或精确金额。雷达关闭时，用户询问行情必须主动调用可用工具，未取得 READY 证据不得给出市场结论。历史 OHLC 逐根细节需通过 get_market_historical_intraday 获取
+▸ 大盘雷达数据：仅当本轮雷达开启且对应 EvidenceEnvelope 为 READY 时，末尾才可使用当日 OHLC/分时路径/多周期 K 线及均线/成交额/涨跌家数；必须同时核对 observedAt/effectiveAvailableAt/fetchedAt/staleAfter。MAIN_FUND_FLOW 的六个原始金额和方向只作带盲区的上下文；核对 rawAmountUnit=CNY、derivedAmountUnit=CNY_YI、来源和 observedAt，READY 且 valueState=CONFIRMED_FLAT 时可如实引用确认零值，DEGRADED/MISSING 必须保留 DATA_GAP，不得单因子评分、产生交易动作、许可或精确金额。雷达关闭时，用户询问行情必须主动调用可用工具，未取得 READY 证据不得给出市场结论。历史 OHLC 逐根细节需通过 get_market_historical_intraday 获取
 ▸ 持仓明细表格中的市值/盈亏率为快照概览,非权威净值。严禁用快照反推净值或计算日收益,必须调用工具
 `;
 
