@@ -4,7 +4,15 @@ import { doc, setDoc, getDoc, getDocs, collection, query, where, orderBy, limit,
 // ---
 import { db, appId } from '../../config/firebase';
 import { chatWithPortfolioAI } from '../../utils/ai';
-import { buildMarketReviewDigest, classifySnapshotForArchive, getDailyMarketReviewId, NO_PREVIOUS_PERMISSION, normalizeMarketReview } from '../../utils/ai/market-policy';
+import {
+  buildMarketReviewDigest,
+  classifySnapshotForArchive,
+  getDailyMarketReviewId,
+  NO_PREVIOUS_PERMISSION,
+  normalizeMarketAssessment,
+  normalizeMarketReview,
+  normalizeMarketReviewTiming,
+} from '../../utils/ai/market-policy';
 import { buildConversationPatch } from '../../utils/conversationMeta';
 import { buildOcrEvidenceContext } from '../../utils/ai/context-manager';
 import { evaluateActionGate } from '../../utils/ai/answer-contract';
@@ -444,11 +452,14 @@ export async function handleScoreRecord({ action, user, signal }) {
     error.code = 'MISSING_MARKET_REVIEW_STORE_CONTEXT';
     throw error;
   }
-  const safeDate = getDailyMarketReviewId(action.date || new Date().toISOString().split('T')[0]);
-  if (action.reviewType === 'DEGRADED_ATTEMPT') {
-    const createdAt = action.createdAt || new Date().toISOString();
+  const normalizedAction = normalizeMarketAssessment(action.marketAssessment)
+    ? normalizeMarketReviewTiming(action)
+    : action;
+  const safeDate = getDailyMarketReviewId(normalizedAction.date || new Date().toISOString().split('T')[0]);
+  if (normalizedAction.reviewType === 'DEGRADED_ATTEMPT') {
+    const createdAt = normalizedAction.createdAt || new Date().toISOString();
     const attemptId = `${safeDate}__degraded__${createdAt.replace(/[^0-9A-Za-z]/g, '')}`;
-    const evidenceIssues = Array.isArray(action.evidenceIssues) ? action.evidenceIssues.map(issue => ({
+    const evidenceIssues = Array.isArray(normalizedAction.evidenceIssues) ? normalizedAction.evidenceIssues.map(issue => ({
       callId: issue.callId || null,
       toolName: issue.toolName || null,
       status: issue.status || issue.toolStatus || 'DEGRADED',
@@ -461,27 +472,27 @@ export async function handleScoreRecord({ action, user, signal }) {
       date: safeDate,
       createdAt,
       reviewType: 'DEGRADED_ATTEMPT',
-      requestedReviewType: action.requestedReviewType || null,
+      requestedReviewType: normalizedAction.requestedReviewType || null,
       previousPermission: null,
       permissionChanged: false,
-      changeReason: action.changeReason || '依赖证据未达到 READY',
+      changeReason: normalizedAction.changeReason || '依赖证据未达到 READY',
       evidenceMode: 'DATA_GAP',
       evidenceStatus: 'DEGRADED',
-      evidenceRefs: Array.isArray(action.evidenceRefs) ? action.evidenceRefs : [],
+      evidenceRefs: Array.isArray(normalizedAction.evidenceRefs) ? normalizedAction.evidenceRefs : [],
       evidenceIssues,
-      evidenceTrace: sanitizeEvidenceTrace(action.evidenceTrace),
+      evidenceTrace: sanitizeEvidenceTrace(normalizedAction.evidenceTrace),
       assessmentContext: {
-        previousPermission: action.assessmentContext?.previousPermission || action.previousPermission || null,
-        permission: action.assessmentContext?.permission || action.marketAssessment?.permission || null,
-        outlook7d: action.assessmentContext?.outlook7d || action.marketAssessment?.outlook7d || null,
-        outlook20d: action.assessmentContext?.outlook20d || action.marketAssessment?.outlook20d || null,
-        entryPlaybook: action.assessmentContext?.entryPlaybook || action.marketAssessment?.entryPlaybook || null,
-        dataAsOf: action.assessmentContext?.dataAsOf || action.marketAssessment?.dataAsOf || null,
-        evidence: action.assessmentContext?.evidence || action.marketAssessment?.evidence || null,
-        counterEvidence: action.assessmentContext?.counterEvidence || action.marketAssessment?.counterEvidence || null,
-        dataGaps: action.assessmentContext?.dataGaps || action.marketAssessment?.dataGaps || null,
-        recommendedPace: action.assessmentContext?.recommendedPace || action.marketAssessment?.recommendedPace || null,
-        changeTriggers: action.assessmentContext?.changeTriggers || action.marketAssessment?.changeTriggers || null,
+        previousPermission: normalizedAction.assessmentContext?.previousPermission || normalizedAction.previousPermission || null,
+        permission: normalizedAction.assessmentContext?.permission || normalizedAction.marketAssessment?.permission || null,
+        outlook7d: normalizedAction.assessmentContext?.outlook7d || normalizedAction.marketAssessment?.outlook7d || null,
+        outlook20d: normalizedAction.assessmentContext?.outlook20d || normalizedAction.marketAssessment?.outlook20d || null,
+        entryPlaybook: normalizedAction.assessmentContext?.entryPlaybook || normalizedAction.marketAssessment?.entryPlaybook || null,
+        dataAsOf: normalizedAction.assessmentContext?.dataAsOf || normalizedAction.marketAssessment?.dataAsOf || null,
+        evidence: normalizedAction.assessmentContext?.evidence || normalizedAction.marketAssessment?.evidence || null,
+        counterEvidence: normalizedAction.assessmentContext?.counterEvidence || normalizedAction.marketAssessment?.counterEvidence || null,
+        dataGaps: normalizedAction.assessmentContext?.dataGaps || normalizedAction.marketAssessment?.dataGaps || null,
+        recommendedPace: normalizedAction.assessmentContext?.recommendedPace || normalizedAction.marketAssessment?.recommendedPace || null,
+        changeTriggers: normalizedAction.assessmentContext?.changeTriggers || normalizedAction.marketAssessment?.changeTriggers || null,
       },
     };
     throwIfAborted(signal);
@@ -491,9 +502,9 @@ export async function handleScoreRecord({ action, user, signal }) {
   }
   const previousPermission = await getLatestOfficialPermission(user, signal);
   const permissionChanged = previousPermission !== NO_PREVIOUS_PERMISSION
-    && previousPermission !== action.marketAssessment?.permission;
+    && previousPermission !== normalizedAction.marketAssessment?.permission;
   const review = normalizeMarketReview({
-    ...action,
+    ...normalizedAction,
     previousPermission,
     permissionChanged,
   }, previousPermission);
@@ -512,17 +523,17 @@ export async function handleScoreRecord({ action, user, signal }) {
     previousPermission: review.previousPermission,
     permissionChanged: review.permissionChanged,
     changeReason: review.changeReason,
-    ...buildActionEvidenceAudit(action),
+    ...buildActionEvidenceAudit(normalizedAction),
     decisionSummary: buildMarketReviewDigest({ ...review, date: safeDate, createdAt }),
     audit: {
       ...review,
-      ...buildActionEvidenceAudit(action),
+      ...buildActionEvidenceAudit(normalizedAction),
       date: safeDate,
       createdAt,
-      verdict: action.verdict || null,
-      totalValue: action.totalValue ?? null,
-      totalProfit: action.totalProfit ?? null,
-      overallXirr: action.overallXirr ?? null,
+      verdict: normalizedAction.verdict || null,
+      totalValue: normalizedAction.totalValue ?? null,
+      totalProfit: normalizedAction.totalProfit ?? null,
+      overallXirr: normalizedAction.overallXirr ?? null,
     },
   };
   throwIfAborted(signal);

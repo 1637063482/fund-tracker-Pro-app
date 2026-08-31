@@ -92,18 +92,19 @@ describe('Unit E: market-review and opportunity action dispatch', () => {
 
   it('preserves the complete market-review field chain through the score dispatcher', async () => {
     const { setMessages } = createSetMessages([]);
+    const reviewAssessment = { ...assessment, dataAsOf: '2026-08-28T07:00:00.000Z' };
     const action = {
-      toolType: 'score_record', date: '2026-08-30', reviewType: 'CLOSE_OFFICIAL',
+      toolType: 'score_record', date: '2026-08-28', reviewType: 'CLOSE_OFFICIAL',
       evidenceMode: 'READY_BACKED', evidenceStatus: 'READY', evidenceRefs: ['market-read'],
       previousPermission: 'DEFENSIVE', permissionChanged: true, changeReason: '许可恢复',
-      marketAssessment: assessment,
+      marketAssessment: reviewAssessment,
       evidenceTrace: [{ callId: 'market-read', status: 'READY', reason: null, source: 'fixture' }],
     };
 
     await dispatchAction(action, null, { setMessages, user, signal: null, activeConvId: 'unit-e-conv' });
 
     const assessmentWrite = firestoreSpies.setDoc.mock.calls.find(call => (
-      String(call[0]?.path || '').includes('market_assessments/2026-08-30')
+      String(call[0]?.path || '').includes('market_assessments/2026-08-28')
     ));
     expect(assessmentWrite).toBeTruthy();
     expect(assessmentWrite[1]).toMatchObject({
@@ -114,13 +115,78 @@ describe('Unit E: market-review and opportunity action dispatch', () => {
       evidenceRefs: ['market-read'],
       decisionSummary: expect.objectContaining({
         permission: 'NEUTRAL', previousPermission: 'NONE',
-        outlook7d: assessment.outlook7d, outlook20d: assessment.outlook20d,
-        entryPlaybook: assessment.entryPlaybook, dataAsOf: assessment.dataAsOf,
-        evidence: assessment.evidence, counterEvidence: assessment.counterEvidence,
-        dataGaps: assessment.dataGaps, recommendedPace: assessment.recommendedPace,
-        changeTriggers: assessment.changeTriggers,
+        outlook7d: reviewAssessment.outlook7d, outlook20d: reviewAssessment.outlook20d,
+        entryPlaybook: reviewAssessment.entryPlaybook, dataAsOf: reviewAssessment.dataAsOf,
+        evidence: reviewAssessment.evidence, counterEvidence: reviewAssessment.counterEvidence,
+        dataGaps: reviewAssessment.dataGaps, recommendedPace: reviewAssessment.recommendedPace,
+        changeTriggers: reviewAssessment.changeTriggers,
       }),
     });
+  });
+
+  it('normalizes a non-trading-day intraday request to the latest ready close before persistence', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-30T02:00:00.000Z'));
+
+    try {
+      await handleScoreRecord({
+        action: {
+          toolType: 'score_record', date: '2026-08-30', reviewType: 'INTRADAY_ALERT',
+          evidenceMode: 'READY_BACKED', evidenceStatus: 'READY', evidenceRefs: ['market-read'],
+          previousPermission: 'NONE', permissionChanged: false, changeReason: '周末复核',
+          evidenceTrace: [{
+            callId: 'market-read', toolName: 'get_market_historical_intraday', status: 'READY',
+            observedAt: '2026-08-28T07:00:00.000Z',
+          }],
+          marketAssessment: { ...assessment, dataAsOf: '2026-08-28T07:00:00.000Z' },
+        },
+        user,
+      });
+
+      const assessmentWrite = firestoreSpies.setDoc.mock.calls.find(call => (
+        String(call[0]?.path || '').includes('market_assessments/')
+      ));
+      expect(assessmentWrite).toBeTruthy();
+      expect(assessmentWrite[0].path).toContain('market_assessments/2026-08-28');
+      expect(assessmentWrite[1]).toMatchObject({
+        date: '2026-08-28',
+        reviewType: 'CLOSE_OFFICIAL',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('downgrades a formally requested close when runtime evidence is degraded', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-30T02:00:00.000Z'));
+
+    try {
+      await handleScoreRecord({
+        action: {
+          toolType: 'score_record', date: '2026-08-30', reviewType: 'CLOSE_OFFICIAL',
+          evidenceMode: 'READY_BACKED', evidenceStatus: 'DEGRADED', evidenceRefs: ['missing-market'],
+          previousPermission: 'NONE', permissionChanged: false, changeReason: '关键行情缺失',
+          evidenceTrace: [{ callId: 'missing-market', status: 'MISSING', reason: 'SOURCE_UNAVAILABLE' }],
+          marketAssessment: { ...assessment, dataAsOf: '2026-08-28T07:00:00.000Z' },
+        },
+        user,
+      });
+
+      const assessmentWrite = firestoreSpies.setDoc.mock.calls.find(call => (
+        String(call[0]?.path || '').includes('market_assessments/')
+      ));
+      expect(assessmentWrite).toBeTruthy();
+      expect(assessmentWrite[0].path).toContain('market_assessments/2026-08-30__degraded__');
+      expect(assessmentWrite[1]).toMatchObject({
+        date: '2026-08-30',
+        reviewType: 'DEGRADED_ATTEMPT',
+        requestedReviewType: 'CLOSE_OFFICIAL',
+        evidenceStatus: 'DEGRADED',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('stores a degraded score attempt without promoting it to official permission history', async () => {

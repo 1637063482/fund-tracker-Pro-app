@@ -4,6 +4,8 @@ import {
   buildMarketReviewDigest,
   classifySnapshotForArchive,
   getDailyMarketReviewId,
+  isActiveMarketSession,
+  normalizeMarketReviewTiming,
   normalizeMarketReview,
   selectLatestMarketReviews,
 } from '../utils/ai/market-policy';
@@ -42,6 +44,40 @@ const makeAssessment = (permission = 'NEUTRAL') => ({
 });
 
 describe('market review metadata', () => {
+  it('allows intraday alerts only during an active A-share session', () => {
+    expect(isActiveMarketSession(new Date('2026-08-28T02:00:00.000Z'))).toBe(true);
+    expect(isActiveMarketSession(new Date('2026-08-28T04:00:00.000Z'))).toBe(false);
+    expect(isActiveMarketSession(new Date('2026-08-30T02:00:00.000Z'))).toBe(false);
+  });
+
+  it('keeps an intraday alert during an active session but converts it to the latest close afterwards', () => {
+    const activeReview = normalizeMarketReviewTiming({
+      date: '2026-08-28', reviewType: 'INTRADAY_ALERT',
+      evidenceMode: 'READY_BACKED', evidenceStatus: 'READY',
+      evidenceTrace: [{ status: 'READY', observedAt: '2026-08-28T02:00:00.000Z' }],
+      marketAssessment: { dataAsOf: '2026-08-28T02:00:00.000Z' },
+    }, new Date('2026-08-28T02:30:00.000Z'));
+    expect(activeReview).toMatchObject({ date: '2026-08-28', reviewType: 'INTRADAY_ALERT' });
+
+    const afterCloseReview = normalizeMarketReviewTiming({
+      date: '2026-08-28', reviewType: 'INTRADAY_ALERT',
+      evidenceMode: 'READY_BACKED', evidenceStatus: 'READY',
+      evidenceTrace: [{ status: 'READY', observedAt: '2026-08-28T07:00:00.000Z' }],
+      marketAssessment: { dataAsOf: '2026-08-28T07:00:00.000Z' },
+    }, new Date('2026-08-28T08:00:00.000Z'));
+    expect(afterCloseReview).toMatchObject({ date: '2026-08-28', reviewType: 'CLOSE_OFFICIAL' });
+  });
+
+  it('degrades an after-hours intraday request when no READY close evidence exists', () => {
+    const review = normalizeMarketReviewTiming({
+      date: '2026-08-28', reviewType: 'INTRADAY_ALERT',
+      evidenceMode: 'READY_BACKED', evidenceStatus: 'READY',
+      evidenceTrace: [{ status: 'READY', observedAt: '2026-08-28T06:00:00.000Z' }],
+      marketAssessment: { dataAsOf: '2026-08-28T06:00:00.000Z' },
+    }, new Date('2026-08-28T08:00:00.000Z'));
+    expect(review).toMatchObject({ date: '2026-08-28', reviewType: 'DEGRADED_ATTEMPT' });
+  });
+
   it('uses the review date as the single document ID for both intraday and close reviews', () => {
     expect(getDailyMarketReviewId('2026-08-03')).toBe('2026-08-03');
   });

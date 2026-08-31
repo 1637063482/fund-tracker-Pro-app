@@ -64,7 +64,7 @@ const validAssessment = {
   equityCeilingPct: 8,
   currentEquityPct: 6,
   allowNewRisk: true,
-  dataAsOf: '2026-08-30T07:00:00.000Z',
+  dataAsOf: '2026-08-28T07:00:00.000Z',
   outlook7d: { scenario: 'RANGE', confidence: 'MEDIUM', rationale: '区间震荡', invalidation: '放量破位' },
   outlook20d: { scenario: 'RISK_ON', confidence: 'LOW', rationale: '估值改善', invalidation: '趋势转弱' },
   evidence: '日线与广度',
@@ -88,7 +88,7 @@ const validAssessment = {
       expiry: '2026-09-01 收盘前',
     }],
   },
-  evidenceSources: [{ source: '行情 fixture', asOf: '2026-08-30T07:00:00.000Z', url: '', role: 'SUPPORT' }],
+  evidenceSources: [{ source: '行情 fixture', asOf: '2026-08-28T07:00:00.000Z', url: '', role: 'SUPPORT' }],
 };
 
 const validSnapshotArgs = {
@@ -569,6 +569,7 @@ describe('Unit D: scoring snapshot persistence and degraded trace', () => {
     expect(firestoreSpies.setDoc).toHaveBeenCalledOnce();
     const stored = firestoreSpies.setDoc.mock.calls[0][1];
     expect(stored).toMatchObject({
+      date: '2026-08-28',
       reviewType: 'CLOSE_OFFICIAL', previousPermission: 'NONE', permissionChanged: false,
       decisionSummary: expect.objectContaining({
         permission: 'NEUTRAL', previousPermission: 'NONE',
