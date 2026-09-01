@@ -442,6 +442,59 @@ describe('archive data pipeline boundary', () => {
     expect(snapshot.datasets.sectorFlow.values.sectors[0]).toMatchObject({ code: 'BK01', name: '电子', mainNetInflowYi: 8.6 });
   });
 
+  it('使用支持跨域的延迟行业资金流端点进行收盘归档采集', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      const target = String(url);
+      if (target.includes('qt.gtimg.cn/q=')) {
+        const quote = quoteLine();
+        return {
+          ok: true,
+          text: async () => quote,
+          arrayBuffer: async () => new TextEncoder().encode(quote).buffer,
+        };
+      }
+      if (target.includes('/api/qt/clist/get?')) {
+        if (target.includes('push2delay.eastmoney.com')) {
+          return {
+            ok: true,
+            text: async () => JSON.stringify({
+              rc: 0,
+              data: {
+                total: 1,
+                diff: [{
+                  f12: 'BK01',
+                  f14: '电子',
+                  f3: 1.2,
+                  f62: 860000000,
+                  f184: 1.2,
+                  f204: '某公司',
+                  f205: '000001',
+                  f124: 1788252000,
+                }],
+              },
+            }),
+          };
+        }
+        return { ok: false, status: 502, text: async () => '' };
+      }
+      throw new Error('test source unavailable');
+    });
+
+    const snapshot = await fetchArchiveSnapshot({}, {
+      fetchImpl,
+      currentTime: '2026-09-01T10:54:04.000Z',
+      capturePhase: 'POST_CLOSE_OFFICIAL',
+      loadPriorTurnover: async () => [],
+    });
+
+    expect(snapshot.datasets.sectorFlow).toMatchObject({
+      status: 'READY',
+      values: { totalSectors: 1, sectorSnapshotComplete: true },
+    });
+    expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('push2delay.eastmoney.com/api/qt/clist/get'))).toBe(true);
+    expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('push2.eastmoney.com/api/qt/clist/get'))).toBe(false);
+  });
+
   it('保留成交额历史日期并按时间正序生成详情趋势序列', async () => {
     const fetchImpl = vi.fn(async (url) => {
       if (String(url).includes('qt.gtimg.cn/q=')) {

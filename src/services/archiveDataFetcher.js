@@ -9,7 +9,7 @@ const EASTMONEY_CPI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?
 const EASTMONEY_PMI_URL = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageNumber=1&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1';
 const MAIN_FUND_FLOW_FIELDS = Object.freeze(['f135', 'f136', 'f137', 'f138', 'f139', 'f140']);
 const MAIN_FUND_FLOW_URL = 'https://push2delay.eastmoney.com/api/qt/stock/get?secid=1.000001&fields=f135,f136,f137,f138,f139,f140,f86,f124';
-const SECTOR_FLOW_URL = 'https://push2.eastmoney.com/api/qt/clist/get?pn={page}&pz={pageSize}&po=1&np=1&ut=b2884a393a59ad64002292a3e90d46a5&fltt=2&invt=2&fid=f62&fs=m%3A90%2Bt%3A2&stat=1&fields=f12%2Cf14%2Cf2%2Cf3%2Cf62%2Cf184%2Cf204%2Cf205%2Cf206%2Cf124';
+const SECTOR_FLOW_URL = 'https://push2delay.eastmoney.com/api/qt/clist/get?pn={page}&pz={pageSize}&po=1&np=1&ut=b2884a393a59ad64002292a3e90d46a5&fltt=2&invt=2&fid=f62&fs=m%3A90%2Bt%3A2&stat=1&fields=f12%2Cf14%2Cf2%2Cf3%2Cf62%2Cf184%2Cf204%2Cf205%2Cf206%2Cf124';
 const PBC_DATA_INDEX_URL = 'https://www.pbc.gov.cn/diaochatongjisi/116219/116225/index.html';
 const PBC_LPR_INDEX_URL = 'https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125440/3876551/index.html';
 
