@@ -1,0 +1,191 @@
+[
+  {
+    "name": "get_realtime_fund_data",
+    "handler": "handleGetRealtimeFundData",
+    "category": "基金行情与净值",
+    "snippetLength": 2500,
+    "snippet": "const handleGetRealtimeFundData = async (ctx) => {\n  const fetchedAt = evidenceNow();\n  const targetUrl = `https://danjuanfunds.com/djapi/fund/${ctx.args.fundCode}`;\n  try {\n    const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });\n    if (actualData?.data) {\r\n      const fd = actualData.data;\r\n      const der = fd.fund_derived || {};\r\n      // 基金元数据（零额外 HTTP 成本，API 已返回）\r\n      const typeDesc = fd.type_desc || '';\r\n      const riskLevel = fd.risk_level || '';\r\n      const totShare = fd.totshare || '';\r\n      const manager = fd.manager_name || '';\r\n      // 最大回撤（从 sec_header_base_data 提取）\r\n      const secData = fd.sec_header_base_data || [];\r\n      const maxDrawdown = secData.find(d => d.data_name?.includes('回撤'))?.data_value_str || "
+  },
+  {
+    "name": "get_batch_fund_data",
+    "handler": "handleGetBatchFundData",
+    "category": "基金行情与净值",
+    "snippetLength": 2500,
+    "snippet": "const handleGetBatchFundData = async (ctx) => {\n  const fetchedAt = evidenceNow();\n  try {\n    const promises = (ctx.args.fundCodes || []).map(code => fetchBatchFundProfile(ctx, code));\n    const results = await Promise.all(promises);\n    let output = `【批量基金最新确认净值】\\n来源：蛋卷基金公开接口；单只失败时切换东方财富 FundMNNBasicInformation；抓取时间：${fetchedAt}\\n`;\n    const evidence = [];\n    results.forEach(item => {\n      if (item.success && item.actualData?.data) {\n        const fd = item.actualData.data;\r\n        const der = fd.fund_derived || {};\r\n        const typeDesc = fd.type_desc || '';\r\n        const riskLevel = fd.risk_level || '';\r\n        const totShare = fd.totshare || '';\r\n        const secData = fd.sec_header_base_data || [];\n        const maxDrawdown = secData.find(d => d.data_name?.includes('回撤'))?.d"
+  },
+  {
+    "name": "get_fund_comparison",
+    "handler": "handleGetFundComparison",
+    "category": "基金对比与分析",
+    "snippetLength": 2500,
+    "snippet": "const handleGetFundComparison = async (ctx) => {\n  const fetchedAt = evidenceNow();\n  const fundCodes = (ctx.args.fundCodes || []).slice(0, 5);\n  if (fundCodes.length < 2) return createToolSourceError({\n    source: 'fund comparison input', reason: 'INSUFFICIENT_FUND_CODES', output: '至少需要2只基金代码才能对比。',\n  });\n  try {\r\n    const fundDataList = await Promise.all(fundCodes.map(async (code) => {\n      const targetUrl = `https://danjuanfunds.com/djapi/fund/${code}`;\n      try {\n        const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });\n        if (!actualData?.data) return null;\r\n        const d = actualData.data;\r\n        const der = d.fund_derived || {};\r\n        const rates = d.fund_rates || {};\r\n        const shareStr = d.totshare =="
+  },
+  {
+    "name": "get_fund_history_data",
+    "handler": "handleGetFundHistoryData",
+    "category": "基金行情与净值",
+    "snippetLength": 2500,
+    "snippet": "const handleGetFundHistoryData = async (ctx) => {\n  const fetchedAt = evidenceNow();\n  const targetUrl = `https://api.fund.eastmoney.com/f10/lsjz?fundCode=${ctx.args.fundCode}&pageIndex=1&pageSize=30`;\n  try {\n    const { data: actualData } = await fetchJsonWithProxyFallback(ctx.settings, targetUrl, { signal: ctx.signal });\n    if (actualData?.Data?.LSJZList) {\n      const list = [...actualData.Data.LSJZList].reverse();\n      const normalized = normalizeHistoricalNavRows(list);\n      const fullDates = normalized.rows.map(item => item.date);\n      const dates = fullDates.map(date => date.substring(5));\n      const navs = normalized.rows.map(item => item.valid ? item.value : null);\n      const latestNavDate = fullDates.at(-1) || null;\n      const timing = buildConfirmedNavTiming(latestNavDat"
+  },
+  {
+    "name": "get_fund_risk_metrics",
+    "handler": "handleGetFundRiskMetrics",
+    "category": "基金风险与量化指标",
+    "snippetLength": 2500,
+    "snippet": "const handleGetFundRiskMetrics = async (ctx) => {\n  const fundCode = String(ctx.args.fundCode || '').trim();\n  const formatMetric = (value, digits = 4) => Number.isFinite(value) ? value.toFixed(digits) : 'MISSING';\n  const missingRiskResult = (reason, output) => ({\n    output, pendingActions: [],\n    evidence: [createStructuredEvidence({\n      status: 'MISSING', source: 'fund risk metric prerequisites', provenance: 'PROGRAM_PRECOMPUTED',\n      fetchedAt: evidenceNow(), rawOrDerived: 'DERIVED', reason, data: { fundCode },\n      evidenceType: 'NUMERIC', unit: 'mixed_risk_metric_units', grain: 'daily_aligned_returns',\n      methodVersion: 'benchmark-risk.v1', inputRefs: [`fund:${fundCode}`], qualityFlags: [reason],\n    })],\n  });\n  const portfolioFund = (ctx.portfolioStats?.computedFundsWithM"
+  },
+  {
+    "name": "get_fund_transaction_history",
+    "handler": "handleGetFundTransactionHistory",
+    "category": "用户资产与流水",
+    "snippetLength": 2500,
+    "snippet": "const handleGetFundTransactionHistory = async (ctx) => {\n  const fetchedAt = evidenceNow();\n  try {\r\n    const fundCode = (ctx.args.fundCode || '').trim();\r\n    const fund = (ctx.portfolioStats?.computedFundsWithMetrics || []).find(f => (f.fundCode || '').trim() === fundCode);\r\n    if (!fund) return {\n      output: `未找到代码为 ${fundCode} 的基金持仓记录。`, pendingActions: [],\n      evidence: [createStructuredEvidence({\n        status: 'MISSING', source: 'portfolio transaction ledger', provenance: 'USER_LEDGER', fetchedAt,\n        rawOrDerived: 'RAW', reason: 'MISSING_FUND_LEDGER', data: { fundCode },\n        evidenceType: 'TEXT', qualityFlags: ['MISSING_FUND_LEDGER'],\n      })],\n    };\n    const cashFlowStr = formatCashFlows(fund.transactions);\n    return {\n      output: `【${fund.name} (${fund.fundCo"
+  },
+  {
+    "name": "get_market_historical_intraday",
+    "handler": "handleGetMarketHistoricalIntraday",
+    "category": "大盘与指数行情",
+    "snippetLength": 2500,
+    "snippet": "const handleGetMarketHistoricalIntraday = async (ctx) => {\n  const fetchedAt = evidenceNow();\n  try {\n    let code = (ctx.args.code || '').toLowerCase();\r\n    if (/^\\d{6}$/.test(code)) code = (code === '000001' || code.startsWith('5')) ? 'sh'+code : 'sz'+code;\r\n    const period = (ctx.args.period || 'day').toLowerCase();\r\n    const count = Math.min(ctx.args.count || (period === 'day' ? 60 : period === 'week' ? 20 : 12), 250);\r\n    const targetUrl = `https://ifzq.gtimg.cn/appstock/app/kline/kline?param=${code},${period},,,${count},`;\r\n    const klineFetch = await fetchJsonWithHandlerRecovery(ctx, targetUrl, {\n      entity: `market-kline:${code}:${period}`,\n      fields: ['open', 'close', 'high', 'low', 'volume', 'observedAt'],\n      unit: 'price_and_volume_native_units',\n      observedAt: '"
+  },
+  {
+    "name": "get_index_valuation",
+    "handler": "handleGetIndexValuation",
+    "category": "大盘与指数估值",
+    "snippetLength": 2500,
+    "snippet": "const handleGetIndexValuation = async (ctx) => {\n  const fetchedAt = evidenceNow();\n  try {\n    const codes = (ctx.args.codes || '000300').split(',').map(c => c.trim()).filter(Boolean);\r\n    if (codes.length === 0 || codes.length > 8) return { output: codes.length === 0 ? '请指定指数代码。' : '单次最多查询8个指数。', pendingActions: [] };\r\n    const nameMap = { '000300':'沪深300','000016':'上证50','000905':'中证500','399006':'创业板指','000922':'中证红利','000001':'上证指数','399001':'深证成指','000688':'科创50','399673':'创业板50','000852':'中证1000','000903':'中证100','931009':'全指消费' };\r\n    const evaUrl = `https://danjuanfunds.com/djapi/index_eva/dj?page=1&size=200`;\r\n    let evaItems = [];\n    try {\n      const { data } = await fetchJsonWithProxyFallback(ctx.settings, evaUrl, { signal: ctx.signal });\n      evaItems = data?.data?.item"
+  },
+  {
+    "name": "get_cross_asset_data",
+    "handler": "handleGetCrossAssetData",
+    "category": "宏观与跨资产",
+    "snippetLength": 2500,
+    "snippet": "const handleGetCrossAssetData = async (ctx) => {\n  const fetchedAt = evidenceNow();\n  const effectiveAvailableAt = parseObservationDate(fetchedAt);\n  try {\n    const fxUrl = `https://qt.gtimg.cn/q=fxUSDCNY,fxEURCNY,spAU9999`;\n    const { text } = await fetchTextWithProxyFallback(ctx.settings, fxUrl, { signal: ctx.signal, encoding: 'gbk' });\n    const parts = [];\n    const observations = [];\n    const tencentContract = {\n      fxUSDCNY: { instrument: 'USD/CNY', assetClass: 'FX', unit: 'CNY_PER_USD', currency: 'USD', quoteCurrency: 'CNY', tradingCalendar: 'FX_24X5', timeZone: 'Asia/Shanghai' },\n      fxEURCNY: { instrument: 'EUR/CNY', assetClass: 'FX', unit: 'CNY_PER_EUR', currency: 'EUR', quoteCurrency: 'CNY', tradingCalendar: 'FX_24X5', timeZone: 'Asia/Shanghai' },\n      spAU9999: { instru"
+  },
+  {
+    "name": "get_bond_market_data",
+    "handler": "handleGetBondMarketData",
+    "category": "宏观与固收利差",
+    "snippetLength": 2500,
+    "snippet": "const handleGetBondMarketData = async (ctx) => {\n  const fetchedAt = evidenceNow();\n  try {\n    const payload = await fetchBondCreditSpreadWorker(ctx.settings, ctx.signal);\n    const sourceUrl = payload.sourceUrl || CHINABOND_PUBLIC_CURVE_URL;\n    const observedAt = payload.observedAt || null;\n    const staleAfter = payload.staleAfter || addMilliseconds(observedAt, 96 * 60 * 60 * 1000);\n    const stale = Boolean(staleAfter && fetchedAt >= staleAfter);\n    const overallStatus = payload.status === 'MISSING'\n      ? 'MISSING'\n      : (stale ? 'STALE' : payload.status);\n    const overallReason = overallStatus === 'STALE' ? 'CHINABOND_CURVE_STALE' : payload.reason;\n    const observations = Array.isArray(payload.spreads) ? payload.spreads : [];\n    const lines = observations.map(item => (\n      "
+  },
+  {
+    "name": "get_macro_data",
+    "handler": "handleGetMacroData",
+    "category": "宏观与经济指标",
+    "snippetLength": 2500,
+    "snippet": "const handleGetMacroData = async (ctx) => {\n  const fetchStartedAt = new Date().toISOString();\n  try {\n    const indicators = [];\n    const fieldRecords = [];\n    const recordField = ({ indicator, label, value, unit, source, sourceUrl, sourceField = null, observationPeriod = null, publishedAt = null, reason = null }) => {\n      const missing = value == null;\n      const fieldReason = missing\n        ? (reason || 'SOURCE_FIELD_MISSING_OR_FETCH_FAILED')\n        : (publishedAt ? null : 'MISSING_SOURCE_PUBLICATION_TIME');\n      const record = {\n        indicator, label, value, unit, frequency: 'MONTHLY', source, sourceUrl,\n        sourceField, observationPeriod, publishedAt,\n        status: missing ? 'MISSING' : (publishedAt ? 'READY' : 'DEGRADED'),\n        reason: fieldReason,\n      };\n      "
+  },
+  {
+    "name": "get_market_microstructure",
+    "handler": "handleGetMarketMicrostructure",
+    "category": "市场微观流动性",
+    "snippetLength": 2500,
+    "snippet": "const handleGetMarketMicrostructure = async (ctx) => {\n  const { settings } = ctx;\n  const cfUrl = (settings?.cfWorkerUrl || '').trim();\n  const workerSecret = (settings?.cfWorkerSecret || '').trim();\n  if (!cfUrl || !workerSecret) {\n    return createToolSourceError({\n      source: 'market microstructure worker', reason: 'MISSING_WORKER_URL',\n      output: '❌ 未配置固定 Worker URL 或鉴权密钥，无法查询微观结构数据。',\n    });\n  }\n  try {\n    const base = cfUrl.split('?')[0].replace(/\\/+$/, '');\n    const res = await fetch(base + '/api/market-microstructure', {\n      signal: ctx.signal,\n      headers: { Authorization: `Bearer ${workerSecret}`, Accept: 'application/json' },\n    });\n    if (!res.ok) throw new Error('Worker returned ' + res.status);\r\n    const rawData = await res.json();\n    const data = normalizeMi"
+  },
+  {
+    "name": "get_financial_news",
+    "handler": "handleGetFinancialNews",
+    "category": "新闻资讯与研报",
+    "snippetLength": 2500,
+    "snippet": "const handleGetFinancialNews = async (ctx) => {\n  try {\r\n    const topic = ctx.args.topic || 'market';\r\n    const { source, fetchedAt: newsFetchedAt, items, actionableClusters = [] } = await fetchFinancialNews(ctx.settings, topic, 12, ctx.signal);\n    if (items.length === 0) return { output: '新浪财经快讯API暂不可用。请改用搜索工具获取资讯。', pendingActions: [] };\r\n    const formatted = items.map(n => {\r\n      const provenance = '  来源=' + (n.source || '未知') + ' | 等级=' + (n.sourceTier || 'context')\n        + ' | 证据形态=' + (n.evidenceForm || 'SYNDICATED_OR_UNKNOWN')\n        + ' | URL=' + (n.url || '缺失') + ' | 发布=' + (n.publishedAt || '未知')\n        + ' | 首次观测=' + (n.firstSeenAt || '未知') + ' | 有效至=' + (n.expiresAt || '未知');\n      const searchBoundary = n.evidenceForm === 'SEARCH_SUMMARY'\n        ? '  边界=搜索摘要，不是原始公告/"
+  },
+  {
+    "name": "search_fund_products",
+    "handler": "handleSearchFundProducts",
+    "category": "基金检索",
+    "snippetLength": 2500,
+    "snippet": "const handleSearchFundProducts = async (ctx) => {\n  const fetchedAt = evidenceNow();\n  const searchSource = ctx.settings.serperApiKey\n    ? { source: 'Google Search via Serper', sourceUrl: 'https://google.serper.dev/search' }\n    : { source: 'Exa search', sourceUrl: 'https://api.exa.ai/search' };\n  const searchEvidenceResult = ({ output, searchRes = null, candidateCodes = [], reason }) => ({\n    output,\n    pendingActions: [],\n    evidence: [createStructuredEvidence({\n      status: 'DEGRADED', source: searchSource.source, sourceKind: 'EXTERNAL', sourceUrl: searchSource.sourceUrl,\n      provenance: 'SEARCH_SUMMARY', fetchedAt, effectiveAvailableAt: fetchedAt, rawOrDerived: 'RAW',\n      reason, data: { query: (ctx.args.query || '').trim(), summary: searchRes, candidateCodes, originalDocument"
+  },
+  {
+    "name": "google_macro_search",
+    "handler": "handleSearchTools",
+    "category": "联网搜索",
+    "snippetLength": 2500,
+    "snippet": "const handleSearchTools = async (ctx) => {\n  const fetchedAt = evidenceNow();\n  try {\n    const toolName = ctx.toolName;\r\n    let rawQuery = (ctx.args.query || '').trim();\r\n    let finalQuery = rawQuery.replace(/202\\d年/g,'').replace(/\\d{1,2}月\\d{1,2}日/g,'').replace(/今天|今日|昨天|最新|近期/g,'').trim();\r\n    let searchRes = '';\r\n    if (toolName === 'google_macro_search') {\r\n      const tr = ctx.args.timeRange || 'qdr:w';\r\n      searchRes = await fetchSerperSearch(ctx.settings.serperApiKey, finalQuery + ' (site:cls.cn OR site:wallstreetcn.com OR site:jin10.com OR site:yicai.com)', tr, ctx.settings.searchResultCount, ctx.settings, ctx.signal);\n    } else if (toolName === 'tavily_news_search') {\r\n      const recency = ctx.args.recency || 'd1';\r\n      if (!/快讯|突发|政策|新闻|异动/.test(finalQuery)) finalQuery "
+  },
+  {
+    "name": "tavily_news_search",
+    "handler": "handleSearchTools",
+    "category": "联网搜索",
+    "snippetLength": 2500,
+    "snippet": "const handleSearchTools = async (ctx) => {\n  const fetchedAt = evidenceNow();\n  try {\n    const toolName = ctx.toolName;\r\n    let rawQuery = (ctx.args.query || '').trim();\r\n    let finalQuery = rawQuery.replace(/202\\d年/g,'').replace(/\\d{1,2}月\\d{1,2}日/g,'').replace(/今天|今日|昨天|最新|近期/g,'').trim();\r\n    let searchRes = '';\r\n    if (toolName === 'google_macro_search') {\r\n      const tr = ctx.args.timeRange || 'qdr:w';\r\n      searchRes = await fetchSerperSearch(ctx.settings.serperApiKey, finalQuery + ' (site:cls.cn OR site:wallstreetcn.com OR site:jin10.com OR site:yicai.com)', tr, ctx.settings.searchResultCount, ctx.settings, ctx.signal);\n    } else if (toolName === 'tavily_news_search') {\r\n      const recency = ctx.args.recency || 'd1';\r\n      if (!/快讯|突发|政策|新闻|异动/.test(finalQuery)) finalQuery "
+  },
+  {
+    "name": "exa_research",
+    "handler": "handleSearchTools",
+    "category": "联网搜索与深度研报",
+    "snippetLength": 2500,
+    "snippet": "const handleSearchTools = async (ctx) => {\n  const fetchedAt = evidenceNow();\n  try {\n    const toolName = ctx.toolName;\r\n    let rawQuery = (ctx.args.query || '').trim();\r\n    let finalQuery = rawQuery.replace(/202\\d年/g,'').replace(/\\d{1,2}月\\d{1,2}日/g,'').replace(/今天|今日|昨天|最新|近期/g,'').trim();\r\n    let searchRes = '';\r\n    if (toolName === 'google_macro_search') {\r\n      const tr = ctx.args.timeRange || 'qdr:w';\r\n      searchRes = await fetchSerperSearch(ctx.settings.serperApiKey, finalQuery + ' (site:cls.cn OR site:wallstreetcn.com OR site:jin10.com OR site:yicai.com)', tr, ctx.settings.searchResultCount, ctx.settings, ctx.signal);\n    } else if (toolName === 'tavily_news_search') {\r\n      const recency = ctx.args.recency || 'd1';\r\n      if (!/快讯|突发|政策|新闻|异动/.test(finalQuery)) finalQuery "
+  },
+  {
+    "name": "get_market_opportunities",
+    "handler": "handleGetMarketOpportunities",
+    "category": "市场复核与机会池",
+    "snippetLength": 2500,
+    "snippet": "const handleGetMarketOpportunities = async (ctx) => {\n  const fetchedAt = evidenceNow();\n  const opportunitiesRef = getOpportunityStore(ctx.firestoreContext);\n  if (!opportunitiesRef) {\n    return {\n      output: '【系统提示】市场机会池存储未就绪；本轮不得假定存在历史机会，但仍必须基于当日行情完成“今日新机会扫描”。若发现机会，只能在最终回复列为“未保存候选”，不得伪称已保存。',\n      pendingActions: [], evidence: [createStructuredEvidence({\n        status: 'MISSING', source: 'Firestore market_opportunities', provenance: 'USER_REVIEW_RECORD', fetchedAt,\n        rawOrDerived: 'RAW', reason: 'MISSING_FIRESTORE_CONTEXT', data: null,\n        evidenceType: 'TEXT', qualityFlags: ['MISSING_FIRESTORE_CONTEXT'],\n      })],\n    };\n  }\r\n\r\n  try {\r\n    const snapshot = await getDocs(opportunitiesRef);\r\n    const active = snapshot.docs\r\n      .map(item => ({ id: item.id, ...item.dat"
+  },
+  {
+    "name": "upsert_market_opportunities",
+    "handler": "handleUpsertMarketOpportunities",
+    "category": "市场复核与机会池",
+    "snippetLength": 2500,
+    "snippet": "const handleUpsertMarketOpportunities = async (ctx) => {\r\n  const opportunities = Array.isArray(ctx.args.opportunities) ? ctx.args.opportunities : [];\r\n  if (opportunities.length === 0) {\r\n    return { output: '【系统拦截】机会写入不能为空；没有需要更新的机会时无需调用此工具。', pendingActions: [] };\r\n  }\r\n\r\n  for (const opportunity of opportunities) {\r\n    if (!MARKET_OPPORTUNITY_STATUSES.has(opportunity.status)) {\r\n      return { output: '【系统拦截】市场机会状态不合法。', pendingActions: [] };\r\n    }\r\n    if (!/^[A-Za-z0-9_-]{3,100}$/.test(opportunity.opportunityKey || '')) {\r\n      return { output: '【系统拦截】opportunityKey 必须是稳定的字母、数字、下划线或连字符。', pendingActions: [] };\r\n    }\r\n    if (opportunity.targetType === 'FUND' && (!opportunity.fundCode || !opportunity.fundName)) {\r\n      return { output: '【系统拦截】基金机会必须包含已核验的基金代码和名称；否则只能作为 THEME 观察。"
+  },
+  {
+    "name": "get_recent_scores",
+    "handler": "handleGetRecentScores",
+    "category": "市场复核与机会池",
+    "snippetLength": 2500,
+    "snippet": "const handleGetRecentScores = async (ctx) => {\n  const days = ctx.args.days || 5;\n  const fetchedAt = evidenceNow();\n  const asIso = value => {\n    const resolved = value?.toDate ? value.toDate() : new Date(value);\n    return Number.isNaN(resolved.getTime()) ? null : resolved.toISOString();\n  };\n  const missingHistoryResult = (reason, output) => ({\n    output, pendingActions: [], evidence: [createStructuredEvidence({\n      status: 'MISSING', source: 'Firestore market_assessments', provenance: RESULT_PROVENANCE.HUMAN_REVIEW,\n      fetchedAt, rawOrDerived: 'RAW', reason, data: null, evidenceType: 'TEXT', qualityFlags: [reason],\n    })],\n  });\n  if (!ctx.firestoreContext?.db || !ctx.firestoreContext?.userId || !ctx.firestoreContext?.appId) {\n    return missingHistoryResult('MISSING_FIRESTORE_"
+  },
+  {
+    "name": "store_scoring_snapshot",
+    "handler": "handleStoreScoringSnapshot",
+    "category": "市场复核与机会池",
+    "snippetLength": 2500,
+    "snippet": "const handleStoreScoringSnapshot = async (ctx) => {\n  return {\n    output: '【系统提示】市场复核快照已自动保存到云端存储。',\n    pendingActions: [{ ...ctx.args, toolType: 'score_record', createdAt: new Date().toISOString() }],\n    evidence: [createActionAcknowledgementEvidence('score_record', { reviewType: ctx.args.reviewType || null })],\n  };\r\n};\r\n\r\nconst MARKET_OPPORTUNITY_STATUSES = new Set(['WATCHING', 'ARMED', 'ENTERABLE', 'INVALIDATED', 'DISMISSED']);\r\n\r\nconst getOpportunityStore = (firestoreContext) => {\r\n  if (!firestoreContext?.db || !firestoreContext?.userId || !firestoreContext?.appId) return null;\r\n  return collection(\r\n    firestoreContext.db,\r\n    'artifacts', firestoreContext.appId, 'users', firestoreContext.userId, 'market_opportunities',\r\n  );\r\n};\r\n\r\nconst handleGetMarketOpportunities = async (c"
+  },
+  {
+    "name": "get_archive_market_history",
+    "handler": "handleGetArchiveMarketHistory",
+    "category": "市场复核与机会池",
+    "snippetLength": 2500,
+    "snippet": "const handleGetArchiveMarketHistory = async (ctx) => {\n  const runtime = ctx?.firestoreContext || {};\n  const runtimeUserId = String(runtime.userId || '').trim();\n  if (!runtimeUserId) {\n    return createToolSourceError({\n      source: 'Archive V2 read-only history',\n      reason: 'AUTH_CONTEXT_REQUIRED',\n      output: '归档历史查询需要已认证用户上下文；未读取任何归档路径。',\n    });\n  }\n\n  const args = ctx?.args || {};\n  const request = {\n    domain: args.domain,\n    startDay: args.startDay,\n    endDay: args.endDay,\n    asOf: args.asOf,\n    limit: args.limit,\n  };\n  try {\n    const result = await readArchiveMarketHistory({\n      db: runtime.db,\n      store: runtime.archiveStore,\n      appId: runtime.appId,\n      userId: runtimeUserId,\n      ...request,\n    });\n    const fetchedAt = evidenceNow();\n    const safeOutp"
+  },
+  {
+    "name": "update_ledger",
+    "handler": "handleUpdateLedger",
+    "category": "记账与账户管理",
+    "snippetLength": 2500,
+    "snippet": "const handleUpdateLedger = async (ctx) => {\r\n  const actionsList = ctx.args.actions ? ctx.args.actions : (ctx.args.fundCode ? [ctx.args] : []);\r\n  return {\n    output: `【系统提示】成功捕获 ${actionsList.length} 条记账指令，UI端将自动生成调仓卡片。🚨 强制指令：请你立刻继续完成刚才的宏观分析与调仓逻辑报告，并在报告末尾顺便告知用户调仓卡片已生成！`,\n    pendingActions: actionsList.map(act => ({ ...act, toolType: 'ledger' })),\n    evidence: [createActionAcknowledgementEvidence('ledger', { actionCount: actionsList.length })],\n  };\r\n};\r\n\r\n// ============================================================================\r\n// 工具 11: 待办管理\r\n// ============================================================================\r\nconst handleManagePlanTodo = async (ctx) => {\r\n  const plansList = ctx.args.plans || [];\r\n  for (const plan of plansList) {\r\n    if (plan.marketOpportunity ="
+  },
+  {
+    "name": "manage_plan_todo",
+    "handler": "handleManagePlanTodo",
+    "category": "交易计划与待办",
+    "snippetLength": 2500,
+    "snippet": "const handleManagePlanTodo = async (ctx) => {\r\n  const plansList = ctx.args.plans || [];\r\n  for (const plan of plansList) {\r\n    if (plan.marketOpportunity === true && plan.tradeDirection !== 'observe') {\r\n      return { output: '【系统拦截】市场机会只能创建观察计划（tradeDirection=observe），不得直接生成买入、卖出或记账动作。', pendingActions: [] };\r\n    }\r\n    if (plan.marketOpportunity === true && (!plan.fundCode || !plan.fundName)) {\r\n      return { output: '【系统拦截】市场机会缺少可核验的基金代码或名称，必须标记 DATA_GAP，不得创建观察计划。', pendingActions: [] };\r\n    }\r\n    if (plan.condition && RELATIVE_TIME_RE.test(plan.condition)) {\r\n      return { output: `【系统拦截】写入失败：\"${plan.fundName||'未命名'}\" 的 condition 字段中检测到相对时间词。请转换为绝对物理日期（如\"5/28\"）后重新调用。违规内容：\"${plan.condition}\"`, pendingActions: [] };\r\n    }\r\n  }\r\n  return {\n    output: `【系统提示】成功捕获 ${plansList.leng"
+  },
+  {
+    "name": "update_decision_memo",
+    "handler": "handleUpdateDecisionMemo",
+    "category": "战略备忘录",
+    "snippetLength": 2500,
+    "snippet": "const handleUpdateDecisionMemo = async (ctx) => {\r\n  if (ctx.args.coreLogic && RELATIVE_TIME_RE.test(ctx.args.coreLogic)) {\r\n    return { output: `【系统拦截】写入失败：\"${ctx.args.targetName||''}\" 的 coreLogic 字段中检测到相对时间词。请转换为绝对物理日期后重新调用。违规内容：\"${ctx.args.coreLogic}\"`, pendingActions: [] };\r\n  }\r\n  return {\n    output: '【系统提示】该战略研判已成功生成记忆卡片。请继续回答用户的问题，并告知用户你已将此结论记录在备忘录中。',\n    pendingActions: [{ ...ctx.args, toolType: 'memo' }],\n    evidence: [createActionAcknowledgementEvidence('memo', { targetType: ctx.args.targetType || null })],\n  };\r\n};\r\n\r\n// ============================================================================\r\n// 工具 15: 交易流水查询\r\n// ============================================================================\r\nconst handleGetFundTransactionHistory = async (ctx) => {\n  const fetchedAt = evid"
+  },
+  {
+    "name": "generate_trend_chart",
+    "handler": "handleGenerateTrendChart",
+    "category": "图表与可视化",
+    "snippetLength": 2500,
+    "snippet": "const handleGenerateTrendChart = async (ctx) => {\r\n  try {\r\n    const cleanTitle = (ctx.args.title || '').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');\r\n    let rawLabels = ctx.args.labels || [];\r\n    if (typeof rawLabels === 'string') { try { rawLabels = JSON.parse(rawLabels.replace(/'/g,'\"')); } catch { rawLabels = rawLabels.replaceAll('[', '').replaceAll(']', '').split(','); } }\n    const safeLabels = (Array.isArray(rawLabels) ? rawLabels : []).map(l => String(l).trim().substring(0,16));\r\n    const globalChartType = ctx.args.chartType || 'line';\r\n    const enableDualAxis = ctx.args.enableDualAxis === true;\r\n    let rawDatasets = ctx.args.datasets || [];\r\n    if (typeof rawDatasets === 'string') { try { rawDatasets = JSON.parse(rawDatasets.replace(/'/g,'\"')); } catch {"
+  },
+  {
+    "name": "execute_javascript",
+    "handler": "handleExecuteJavascript",
+    "category": "数学与算法沙箱",
+    "snippetLength": 2500,
+    "snippet": "const handleExecuteJavascript = async (ctx) => {\r\n  try {\r\n    const workerCode = `self.onmessage = function(e) {\r\n      try { const result = (function() { ${ctx.args.code} })(); self.postMessage({ success: true, result: result }); }\r\n      catch (err) { self.postMessage({ success: false, error: err.message }); }\r\n    };`;\r\n    const blob = new Blob([workerCode], { type: 'application/javascript' });\r\n    const workerUrl = URL.createObjectURL(blob);\r\n    const worker = new Worker(workerUrl);\r\n    const finalResult = await new Promise((resolve, reject) => {\r\n      const timeout = setTimeout(() => {\r\n        worker.terminate();\r\n        URL.revokeObjectURL(workerUrl);\r\n        reject(new Error('超时(5s)'));\r\n      }, 5000);\r\n      worker.onmessage = (event) => {\r\n        clearTimeout(timeout);\r"
+  }
+]

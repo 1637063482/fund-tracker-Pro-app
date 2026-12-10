@@ -1,0 +1,281 @@
+{
+  "schemaVersion": "ai-audit-receipt.v1",
+  "auditScope": "AI runtime, prompt assembly, tool definitions/exposure, history/context, and action permissions in the current working tree",
+  "repository": "C:/Users/王豪6207.KEYLIGHTS/fund-tracker-pro",
+  "generatedAtLocal": "2026-12-10",
+  "scopeConstraints": {
+    "businessSourceEdited": false,
+    "writesOutsideDotMigrationExport": false,
+    "gitHistoryConsulted": false,
+    "providerNetworkOrDatabaseCalled": false
+  },
+  "files_reviewed": [
+    "AGENTS.md",
+    "C:/Users/王豪6207.KEYLIGHTS/.codex/RTK.md",
+    "DEVELOPMENT.md",
+    "package.json",
+    "dot-migration-export/audit/baseline.json",
+    "dot-migration-export/audit/generate_ai_export.mjs",
+    "dot-migration-export/audit/ai_receipt.json",
+    "dot-migration-export/07_TOOL_CATALOG.json",
+    "dot-migration-export/prompts/active/source/ui-file-prompt-fragments.md",
+    "src/components/Chat/PortfolioChat.jsx",
+    "src/components/Chat/ActionCard.jsx",
+    "src/components/Chat/actionHandlers.js",
+    "src/services/fileParser.js",
+    "src/utils/ai/orchestrator.js",
+    "src/utils/ai/core.js",
+    "src/utils/ai/tool-budget.js",
+    "src/utils/ai/tools/registry.js",
+    "src/utils/ai/tools/channel.js",
+    "src/utils/ai/tool-handlers.js",
+    "src/utils/ai/tools/handlers.js",
+    "src/utils/ai/tools-definitions.js",
+    "src/utils/ai/pipelines/chat-pipeline.js",
+    "src/utils/ai/pipelines/analysis-pipeline.js",
+    "src/utils/ai/adapters/base.js",
+    "src/utils/ai/adapters/openai.js",
+    "src/utils/ai/adapters/gemini.js",
+    "src/utils/ai/adapters/index.js",
+    "src/utils/ai/providers.js",
+    "src/utils/ai/providers/shared.js",
+    "src/utils/ai/prompts/system.js",
+    "src/utils/ai/prompts/wrapper.js",
+    "src/utils/ai/prompts/analysis.js",
+    "src/utils/ai/prompts/inspection.js",
+    "src/utils/ai/prompts/modules.js",
+    "src/utils/ai/prompts/index.js",
+    "src/utils/ai/market-decision-mode.js",
+    "src/utils/ai/market-policy.js",
+    "src/utils/ai/evidence/schema.js",
+    "src/utils/ai/evidence/normalize.js",
+    "src/utils/ai/evidence/tool-result.js",
+    "src/utils/ai/context-router.js",
+    "src/utils/ai/context/history.js",
+    "src/utils/ai/context-manager.js",
+    "src/utils/ai/precompute.js",
+    "src/utils/ai/answer-contract.js",
+    "src/utils/ai/benchmark-contract.js"
+  ],
+  "searchOnlyFiles": [
+    {
+      "path": "src/worker.js",
+      "purpose": "Checked for AI/prompt invocation; none found in the searched source surface."
+    }
+  ],
+  "counts": {
+    "toolDefinitionsMax": 27,
+    "toolDefinitionsWithoutSearchKeys": 24,
+    "conditionalSchemaNames": [
+      "google_macro_search",
+      "tavily_news_search",
+      "exa_research"
+    ],
+    "toolHandlers": 27,
+    "missingHandlers": 0,
+    "unadvertisedHandlers": 0,
+    "runtimeExposureScenarios": 5,
+    "promptArtifactsActive": 20,
+    "promptArtifactsLegacy": 4,
+    "targetedTestFilesPassed": 9,
+    "targetedTestsPassed": 120
+  },
+  "source_refs": [
+    "src/components/Chat/PortfolioChat.jsx:handleSend:854-942",
+    "src/utils/ai/core.js:analyzeFundWithAI:61-80,analyzePortfolioWithAI:83-102,chatWithPortfolioAI:105-113",
+    "src/utils/ai/orchestrator.js:orchestratorChat:390-571",
+    "src/utils/ai/prompts/system.js:buildProviderSystemPrompt:452-474",
+    "src/utils/ai/prompts/wrapper.js:buildLatestStateWrapper:20-88",
+    "src/utils/ai/context-router.js:isMarketDecisionAnalysis:20-23,resolveContextMode:32-35,shouldSuppressProposalCards:38-41",
+    "src/utils/ai/context/history.js:selectPriorChatHistory:27-31,downsampleHistory:61-140",
+    "src/utils/ai/context-manager.js:createContextFreshness:11-66,ContextManager._buildFreshness:132-136",
+    "src/utils/ai/evidence/schema.js:evidence.v1:2-40; evidence/normalize.js:validateEvidenceEnvelope:27-77,normalizeEvidenceEnvelope:79-100,isEvidenceDecisionReady:102-113; evidence/tool-result.js:deriveToolResultStatus:47-53",
+    "src/utils/ai/tools/channel.js:append:77-114,hasIncompleteEvidence:181-190",
+    "src/utils/ai/tools/registry.js:resolveToolExposure:50-68,ToolRegistry.getDefinitions:83-90,getPromptCapabilityNotice:97-104",
+    "src/utils/ai/pipelines/chat-pipeline.js:resolvePendingActions:493-595,runChatPipeline:599-1034",
+    "src/components/Chat/PortfolioChat.jsx:persistAutomaticMarketRecords:111-117,951-962,1012-1024; src/components/Chat/actionHandlers.js:handleScoreRecord:458-553,handleMarketOpportunityRecord:556-583",
+    "src/utils/ai/market-policy.js:normalizeMarketAssessment:487-529,normalizeMarketReview:532-557,CIO_RISK_POLICY_PROMPT:569-599"
+  ],
+  "traceability": [
+    {
+      "feature": "Ordinary chat request and prompt assembly",
+      "category": "runtime",
+      "status": "verified_from_current_source",
+      "source": "src/utils/ai/orchestrator.js",
+      "function": "orchestratorChat",
+      "line": "390-571",
+      "tests": [
+        "src/test/systemPrompt.test.js",
+        "src/test/contextRoutingSemantics.test.js"
+      ],
+      "validation": "Runtime branch order traced; offline prompt builder snapshot generated.",
+      "notes": "Normal chat appends the actual ToolRegistry capability notice to the static provider prompt, then assembles a dynamic state wrapper and downsampled history."
+    },
+    {
+      "feature": "Single-shot fund and portfolio analysis mode",
+      "category": "runtime",
+      "status": "verified_from_current_source",
+      "source": "src/utils/ai/core.js and src/utils/ai/orchestrator.js",
+      "function": "analyzeFundWithAI; analyzePortfolioWithAI; orchestratorChat",
+      "line": "core.js:61-102; orchestrator.js:407-436",
+      "tests": [
+        "src/test/analysisPrompt.test.js",
+        "src/test/analysisDispatch.test.js"
+      ],
+      "validation": "Analysis mode has no ToolRegistry, no history, and no web search; one analysis pipeline request is used.",
+      "notes": "Quantitative snapshot readiness is checked before dispatch by the caller."
+    },
+    {
+      "feature": "Static and dynamic prompt inventory",
+      "category": "prompts",
+      "status": "exported_exact_text_and_source",
+      "source": "src/utils/ai/prompts/system.js; wrapper.js; analysis.js; inspection.js; market-decision-mode.js; services/fileParser.js",
+      "function": "buildProviderSystemPrompt; buildLatestStateWrapper; buildInspectionPrompt; buildMarketReviewSnapshotCompletionPrompt",
+      "line": "system.js:452-474; wrapper.js:20-88; inspection.js; market-decision-mode.js:102-121; fileParser.js:52-69",
+      "tests": [
+        "src/test/systemPrompt.test.js",
+        "src/test/analysisPrompt.test.js"
+      ],
+      "validation": "Generated provider prompt snapshots and inline prompt source fragments from the current working tree.",
+      "notes": "Dynamic state values were not exported; source template code is retained instead."
+    },
+    {
+      "feature": "Tool schema and handler completeness",
+      "category": "tool_catalog",
+      "status": "verified_no_mismatch",
+      "source": "src/utils/ai/tools-definitions.js; src/utils/ai/tools/handlers.js",
+      "function": "defineTools; HANDLER_MAP",
+      "line": "tools-definitions.js:4-144; tools/handlers.js:3191-3219",
+      "tests": [
+        "src/test/toolCapabilityPolicy.test.js",
+        "src/test/toolResultChannel.test.js"
+      ],
+      "validation": "Offline Vite SSR export found 27 maximal definitions and 27 handlers; missingHandlers=[]; unadvertisedHandlers=[].",
+      "notes": "Base schema count is 24. The 3 additional definitions are search-key conditional. Full schemas and five exposure simulations are in 07_TOOL_CATALOG.json."
+    },
+    {
+      "feature": "History selection and context freshness",
+      "category": "context",
+      "status": "verified_from_current_source",
+      "source": "src/utils/ai/context/history.js; src/utils/ai/context-manager.js; src/utils/ai/precompute.js",
+      "function": "selectPriorChatHistory; downsampleHistory; createContextFreshness; assessContextFreshness; getDataCache",
+      "line": "history.js:27-140; context-manager.js:11-66,132-136; precompute.js:14-121",
+      "tests": [
+        "src/test/contextRoutingSemantics.test.js"
+      ],
+      "validation": "Code path traced; no external data fetched during audit.",
+      "notes": "History compression changes the model request only; Firestore conversation persistence remains separate."
+    },
+    {
+      "feature": "EvidenceEnvelope validation and tool-result gating",
+      "category": "evidence_contract",
+      "status": "verified_from_current_source",
+      "source": "src/utils/ai/evidence/schema.js; normalize.js; tool-result.js; src/utils/ai/tools/channel.js",
+      "function": "validateEvidenceEnvelope; normalizeEvidenceEnvelope; isEvidenceDecisionReady; deriveToolResultStatus; ToolResultChannel.append",
+      "line": "schema.js:2-40; normalize.js:27-113; tool-result.js:17-53; channel.js:77-114,181-190",
+      "tests": [
+        "src/test/toolEvidenceChannel.test.js",
+        "src/test/answerContractEvidenceBinding.test.js"
+      ],
+      "validation": "Reviewed evidence status/type/contract enums, freshness checks, tool-result status derivation, and pending-action removal for non-ready/invalid results.",
+      "notes": "Legacy unstructured evidence is degraded; decision-ready evidence must be structured, valid, READY, and not past staleAfter."
+    },
+    {
+      "feature": "Read-only and no-proposal request gating",
+      "category": "permissions",
+      "status": "gap_documented",
+      "source": "src/utils/ai/context-router.js; src/utils/ai/orchestrator.js; src/utils/ai/pipelines/chat-pipeline.js",
+      "function": "shouldSuppressMarketPersistence; shouldSuppressProposalCards; orchestratorChat; runChatPipeline",
+      "line": "context-router.js:32-41; orchestrator.js:446-512; chat-pipeline.js:1040-1045",
+      "tests": [
+        "src/test/contextRoutingSemantics.test.js"
+      ],
+      "validation": "Compared schema exposure, prefetch persistence branch, and final pending-action filters.",
+      "notes": "Read-only does not remove write schemas; TODO/memo suppression uses a separate phrase pattern; ledger cards are not filtered by these gates."
+    },
+    {
+      "feature": "Manual action confirmation versus automatic records",
+      "category": "permissions",
+      "status": "contradiction_documented",
+      "source": "src/components/Chat/PortfolioChat.jsx; src/components/Chat/actionHandlers.js; src/utils/ai/pipelines/chat-pipeline.js",
+      "function": "persistAutomaticMarketRecords; handleScoreRecord; handleMarketOpportunityRecord; dispatchAction",
+      "line": "PortfolioChat.jsx:111-117,951-962,1012-1024; actionHandlers.js:458-583,640-673; chat-pipeline.js:493-595",
+      "tests": [
+        "src/test/answerContractEvidenceBinding.test.js",
+        "src/test/toolResultChannel.test.js"
+      ],
+      "validation": "Compared generated action paths to active prompt claims in system.js and wrapper.js.",
+      "notes": "Ledger, TODO, memo use confirmation cards; score and opportunity records are auto-persisted after pipeline output, despite prompt wording describing confirmation."
+    },
+    {
+      "feature": "Current market risk permission versus legacy score prompt",
+      "category": "risk_permission",
+      "status": "verified_for_runtime_boundary_scoring_detail_deferred",
+      "source": "src/utils/ai/market-policy.js; src/utils/ai/prompts/system.js",
+      "function": "normalizeMarketAssessment; normalizeMarketReview; buildProviderSystemPrompt",
+      "line": "market-policy.js:487-599; system.js:294-313,452-474",
+      "tests": [
+        "src/test/marketPolicy.test.js",
+        "src/test/marketReview.test.js"
+      ],
+      "validation": "Confirmed current builder includes CIO_RISK_POLICY_PROMPT and excludes LEGACY_SCORING_SYSTEM.",
+      "notes": "Detailed score-rule review is outside this agent's assigned domain."
+    },
+    {
+      "feature": "Local prompt archive availability",
+      "category": "archive",
+      "status": "current_worktree_only",
+      "source": "DEVELOPMENT.md; src/utils/ai/prompts/system.js",
+      "function": "N/A",
+      "line": "DEVELOPMENT.md:101-126,214-223,249-266,318-339; system.js:77-80,225-228",
+      "tests": [],
+      "validation": "Reviewed current documentation and retained legacy constants only.",
+      "notes": "No Git history or external backup was searched; older documentation is not treated as proof of runtime behavior."
+    }
+  ],
+  "validation": {
+    "commands": [
+      {
+        "command": "rtk node dot-migration-export/audit/generate_ai_export.mjs",
+        "result": "PASS",
+        "outputSummary": "definitionCount=27; handlerCount=27; missingHandlers=[]; unadvertisedHandlers=[]"
+      },
+      {
+        "command": "rtk node -e \"const fs=require('node:fs'); const p='dot-migration-export/'; const c=JSON.parse(fs.readFileSync(p+'07_TOOL_CATALOG.json','utf8')); const r=JSON.parse(fs.readFileSync(p+'audit/ai_receipt.json','utf8')); if(c.definitionCount!==27||c.handlerCount!==27||c.missingHandlers.length||c.unadvertisedHandlers.length) process.exit(1); if(r.counts.targetedTestFilesPassed!==9||r.counts.targetedTestsPassed!==120) process.exit(2); console.log(JSON.stringify({catalogDefinitions:c.definitionCount,handlers:c.handlerCount,scenarioCounts:c.runtimeExposure.scenarios.map(x=>[x.id,x.availableTools.length]),reviewedFiles:r.files_reviewed.length,traceability:r.traceability.length,testCounts:[r.counts.targetedTestFilesPassed,r.counts.targetedTestsPassed]},null,2))\"",
+        "result": "PASS",
+        "outputSummary": "Both JSON files parse; catalog 27 definitions/27 handlers; exposure counts 22, 27, 22, 27, 23; receipt 46 reviewed files/10 traceability entries; tests 9 files/120 tests."
+      },
+      {
+        "command": "rtk npm exec -- vitest run src/test/systemPrompt.test.js src/test/analysisPrompt.test.js src/test/contextRoutingSemantics.test.js src/test/toolCapabilityPolicy.test.js src/test/toolBudget.test.js src/test/toolResultChannel.test.js src/test/answerContractEvidenceBinding.test.js src/test/analysisDispatch.test.js",
+        "result": "PASS",
+        "outputSummary": "Test Files 8 passed (8); Tests 107 passed (107); duration 4.99s."
+      },
+      {
+        "command": "rtk npm exec -- vitest run src/test/toolEvidenceChannel.test.js",
+        "result": "PASS",
+        "outputSummary": "Test Files 1 passed (1); Tests 13 passed (13); duration 3.69s."
+      }
+    ],
+    "networkOrDatabase": "NOT_CALLED",
+    "productionData": "NOT_ACCESSED"
+  },
+  "redactions": [
+    {
+      "artifact": "prompts/active/source/ui-file-prompt-fragments.md",
+      "source": "src/services/fileParser.js",
+      "line": "46",
+      "reason": "Fallback credential declaration excluded; only prompt-related lines 52-69 were extracted."
+    },
+    {
+      "artifact": "audit/generate_ai_export.mjs",
+      "source": "ToolRegistry simulation inputs",
+      "line": "scenarios configuration",
+      "reason": "Search keys are the literal placeholder REDACTED_AUDIT_PLACEHOLDER; the placeholder values are not included in exported settings, only schemas and capability output."
+    }
+  ],
+  "contradictionsOrGaps": [
+    "Active prompt language says review/score records wait for user confirmation, while score and market opportunity records auto-persist after chat pipeline completion.",
+    "Read-only wording does not remove write-capable schemas; TODO/memo cards use a separate suppression pattern, and ledger cards are not filtered by those gates.",
+    "Market opportunity write validation checks its action receipt but does not independently require source read evidenceRefs."
+  ]
+}

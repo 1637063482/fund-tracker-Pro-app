@@ -1,0 +1,468 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "Fund Tracker Pro：从投资记录到可审计 AI 决策系统",
+    "description": "面向产品决策者的全项目审计、目标架构与分阶段路线图。",
+    "generatedAt": "2026-08-26T17:08:00+09:00",
+    "filters": [],
+    "cards": [
+      {
+        "id": "scope_card",
+        "description": "从共同基点到最终审计终点的提交与文件范围。",
+        "dataset": "audit_baseline",
+        "sourceId": "audit_notes",
+        "metrics": [
+          { "label": "审计提交", "field": "commits", "format": "number" },
+          { "label": "变更文件", "field": "changed_files", "format": "number" }
+        ]
+      },
+      {
+        "id": "tools_card",
+        "description": "当前工具注册表中的实际 Function Calling 工具数。",
+        "dataset": "audit_baseline",
+        "sourceId": "tool_definitions",
+        "metrics": [
+          { "label": "已注册工具", "field": "tool_count", "format": "number" },
+          { "label": "文档最高声明", "field": "documented_tool_count", "format": "number" }
+        ]
+      },
+      {
+        "id": "tests_card",
+        "description": "最终 HEAD 的串行 Vitest 结果，不含独立 Firestore 模拟器套件。",
+        "dataset": "audit_baseline",
+        "sourceId": "validation_notes",
+        "metrics": [
+          { "label": "通过测试", "field": "tests_passed", "format": "number" },
+          { "label": "通过文件", "field": "test_files_passed", "format": "number" }
+        ]
+      },
+      {
+        "id": "archive_card",
+        "description": "Archive V2 当前领域模型和市场资产配置。",
+        "dataset": "audit_baseline",
+        "sourceId": "archive_domain",
+        "metrics": [
+          { "label": "归档数据域", "field": "archive_domains", "format": "number" },
+          { "label": "市场资产", "field": "archive_assets", "format": "number" }
+        ]
+      }
+    ],
+    "charts": [
+      {
+        "id": "maturity_chart",
+        "title": "能力成熟度分布",
+        "subtitle": "9 个审计能力域；按可使用、可追溯和可验证分类。",
+        "type": "bar",
+        "dataset": "maturity_status_counts",
+        "sourceId": "audit_notes",
+        "valueFormat": "number",
+        "encodings": {
+          "x": { "field": "status", "type": "nominal", "label": "成熟度" },
+          "y": { "field": "count", "type": "quantitative", "label": "能力域数量" },
+          "tooltip": [
+            { "field": "meaning", "type": "nominal", "label": "解释" }
+          ]
+        }
+      }
+    ],
+    "tables": [
+      {
+        "id": "maturity_table",
+        "title": "当前能力成熟度",
+        "subtitle": "以可实际使用、可追溯和可验证为判断标准，不以文件或测试数量代替产品闭环。",
+        "dataset": "maturity",
+        "sourceId": "audit_notes",
+        "defaultSort": { "field": "order", "direction": "asc" },
+        "columns": [
+          { "field": "order", "label": "序", "format": "number" },
+          { "field": "area", "label": "能力域", "type": "text" },
+          { "field": "status", "label": "成熟度", "type": "text" },
+          { "field": "what_exists", "label": "已存在", "type": "text" },
+          { "field": "missing_link", "label": "关键缺口", "type": "text" }
+        ]
+      },
+      {
+        "id": "gemini_table",
+        "title": "Gemini 愿景校正",
+        "subtitle": "保留方向正确的部分，同时纠正会造成错误责任分配或过度建设的表述。",
+        "dataset": "gemini_review",
+        "sourceId": "audit_notes",
+        "defaultSort": { "field": "order", "direction": "asc" },
+        "columns": [
+          { "field": "order", "label": "序", "format": "number" },
+          { "field": "idea", "label": "原始主张", "type": "text" },
+          { "field": "verdict", "label": "判断", "type": "text" },
+          { "field": "correction", "label": "建议改写", "type": "text" }
+        ]
+      },
+      {
+        "id": "risk_table",
+        "title": "优先风险登记",
+        "subtitle": "只列会改变真实资金数据、建议可信度或生产判断的现实风险。",
+        "dataset": "risks",
+        "sourceId": "audit_notes",
+        "defaultSort": { "field": "rank", "direction": "asc" },
+        "columns": [
+          { "field": "rank", "label": "序", "format": "number" },
+          { "field": "priority", "label": "优先级", "type": "text" },
+          { "field": "issue", "label": "问题", "type": "text" },
+          { "field": "evidence", "label": "代码事实", "type": "text" },
+          { "field": "action", "label": "最小必要动作", "type": "text" }
+        ]
+      },
+      {
+        "id": "architecture_table",
+        "title": "目标架构职责",
+        "subtitle": "每层只有一个主要责任，避免 LLM 同时充当数据源、计算器、风控器和执行器。",
+        "dataset": "architecture_layers",
+        "sourceId": "implementation_plan",
+        "defaultSort": { "field": "order", "direction": "asc" },
+        "columns": [
+          { "field": "order", "label": "序", "format": "number" },
+          { "field": "layer", "label": "层", "type": "text" },
+          { "field": "owner", "label": "责任主体", "type": "text" },
+          { "field": "responsibility", "label": "职责", "type": "text" },
+          { "field": "must_not", "label": "禁止越界", "type": "text" }
+        ]
+      },
+      {
+        "id": "data_model_table",
+        "title": "建议的数据与记忆对象",
+        "subtitle": "先建立可关联的决策账本，再决定是否需要图数据库或向量数据库。",
+        "dataset": "data_model",
+        "sourceId": "audit_notes",
+        "defaultSort": { "field": "order", "direction": "asc" },
+        "columns": [
+          { "field": "order", "label": "序", "format": "number" },
+          { "field": "object", "label": "对象", "type": "text" },
+          { "field": "purpose", "label": "用途", "type": "text" },
+          { "field": "storage", "label": "首选存储", "type": "text" },
+          { "field": "key_fields", "label": "关键字段", "type": "text" }
+        ]
+      },
+      {
+        "id": "evaluation_table",
+        "title": "后验评估指标",
+        "subtitle": "指标必须能追溯到建议、用户实际执行和相同时间点可得的市场数据。",
+        "dataset": "evaluation_metrics",
+        "sourceId": "market_outcomes",
+        "defaultSort": { "field": "order", "direction": "asc" },
+        "columns": [
+          { "field": "order", "label": "序", "format": "number" },
+          { "field": "metric", "label": "指标", "type": "text" },
+          { "field": "definition", "label": "定义", "type": "text" },
+          { "field": "current", "label": "当前状态", "type": "text" },
+          { "field": "recommended", "label": "建议口径", "type": "text" }
+        ]
+      },
+      {
+        "id": "roadmap_table",
+        "title": "分阶段路线图",
+        "subtitle": "先封住真实资金与建议责任边界，再扩大数据规模和自动化。",
+        "dataset": "roadmap",
+        "sourceId": "audit_notes",
+        "defaultSort": { "field": "order", "direction": "asc" },
+        "columns": [
+          { "field": "order", "label": "序", "format": "number" },
+          { "field": "phase", "label": "阶段", "type": "text" },
+          { "field": "window", "label": "建议窗口", "type": "text" },
+          { "field": "objective", "label": "目标", "type": "text" },
+          { "field": "deliverables", "label": "交付物", "type": "text" },
+          { "field": "exit", "label": "退出门", "type": "text" }
+        ]
+      },
+      {
+        "id": "decision_table",
+        "title": "创始人决策门",
+        "subtitle": "这些不是代码能替你决定的问题；表中给出默认建议，便于后续逐项确认。",
+        "dataset": "decision_gates",
+        "sourceId": "audit_notes",
+        "defaultSort": { "field": "order", "direction": "asc" },
+        "columns": [
+          { "field": "order", "label": "序", "format": "number" },
+          { "field": "decision", "label": "需要拍板", "type": "text" },
+          { "field": "recommendation", "label": "建议默认值", "type": "text" },
+          { "field": "why", "label": "原因", "type": "text" }
+        ]
+      },
+      {
+        "id": "validation_table",
+        "title": "验证与发布边界",
+        "subtitle": "2026 年 8 月 26 日最终 HEAD；测试、浏览器和生产验证分别陈述。",
+        "dataset": "validation",
+        "sourceId": "validation_notes",
+        "defaultSort": { "field": "order", "direction": "asc" },
+        "columns": [
+          { "field": "order", "label": "序", "format": "number" },
+          { "field": "gate", "label": "门", "type": "text" },
+          { "field": "result", "label": "结果", "type": "text" },
+          { "field": "status", "label": "状态", "type": "text" },
+          { "field": "meaning", "label": "能证明什么", "type": "text" }
+        ]
+      }
+    ],
+    "sources": [
+      { "id": "audit_notes", "label": "综合审计结构化快照", "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/audit-model.sql" },
+      { "id": "validation_notes", "label": "最终 HEAD 验证快照", "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/audit-model.sql" },
+      { "id": "implementation_plan", "label": "目标架构审计模型", "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/audit-model.sql" },
+      { "id": "tool_definitions", "label": "AI 工具注册表审计快照", "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/audit-model.sql" },
+      { "id": "chat_pipeline", "label": "AI 工具循环与证据门", "path": "src/utils/ai/pipelines/chat-pipeline.js" },
+      { "id": "market_decision", "label": "市场决策分析模式合同", "path": "src/utils/ai/market-decision-mode.js" },
+      { "id": "market_outcomes", "label": "市场复核与后验审计模型", "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/audit-model.sql" },
+      { "id": "archive_domain", "label": "Archive V2 审计快照", "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/audit-model.sql" },
+      { "id": "firestore_dao", "label": "Firestore 数据访问层", "path": "src/services/firestoreDao.js" },
+      { "id": "action_handlers", "label": "用户确认后的动作处理", "path": "src/components/Chat/actionHandlers.js" },
+      { "id": "worker_boundary", "label": "Cloudflare Worker", "path": "src/worker.js" },
+      { "id": "proxy_boundary", "label": "独立 CORS/量化代理 Worker", "path": "src/my-cors-proxy.js" }
+    ],
+    "blocks": [
+      {
+        "id": "title",
+        "type": "markdown",
+        "body": "# Fund Tracker Pro：从投资记录到可审计 AI 决策系统"
+      },
+      {
+        "id": "executive_summary",
+        "type": "markdown",
+        "body": "## Executive Summary\n\n- **项目已经越过‘记账工具 + 聊天机器人’阶段。** 当前系统拥有持仓与流水、27 个 AI 工具、证据状态与调用 ID、用户确认后的待办/备忘录/记账、正式市场复核、Archive V2 和 T+7/T+20 市场后验；它已经是一个有实质基础的个人投资 Copilot。\n- **但它还不是完整的‘个人量化 AI 基金合伙人大脑’。** 最大缺口不是再接一个模型，而是缺少结构化决策账本、基金建议与实际执行的关联、T+5/T+20/T+60 后验、Alpha/胜率/校准、自动归档与统一历史查询。没有这些，LLM 只能记住文本，不能真正检验自己。\n- **Gemini 的方向大体正确，但责任分配需要改写。** LLM 应负责提出假设、解释证据、构造情景和反证；精确金额、目标仓位、费率、现金、赎回惩罚和风险上限必须由确定性决策编译器计算。向量检索适合新闻与备忘录语义，不应成为数值事实源。\n- **未来 90 天应先修‘资金事实与建议责任边界’，再扩数仓。** 第一优先级是阻断净值失败时按 1 元记账、持久化手续费、统一 ledger evidenceRefs、把建议/执行/结果建成可关联对象；之后才是自动采集、Parquet/R2、历史相似场景与自我校准。"
+      },
+      { "id": "baseline_metrics", "type": "metric-strip", "cardIds": ["scope_card", "tools_card", "tests_card", "archive_card"] },
+      {
+        "id": "product_identity",
+        "type": "markdown",
+        "body": "## 你真正要构建的不是自动交易，而是个人投资决策操作系统\n\n**最准确的产品定义是：一个以用户资产事实为核心、以可审计证据为输入、以确定性约束为计算边界、由 LLM 负责解释与情景推演、由用户负责最终授权的个人投资决策操作系统。**\n\n它应该持续完成四件事：\n\n1. 把持仓、现金、交易、费率、权益暴露、市场结构、新闻与历史归档还原成同一时间点可得的事实。\n2. 让 LLM 写出可证伪的判断：依据、反证、失效条件、复核日期和置信等级。\n3. 把判断编译成受现金、仓位、费率、风险预算和 T+1 约束的行动候选，而不是让模型凭文本心算金额。\n4. 在 T+5/T+20/T+60 将建议、实际执行与基准表现重新关联，形成可复现的校准记录。\n\n**产品北极星不应是‘建议越具体越好’，而应是‘在固定风险预算下，提高决策一致性、证据覆盖率和事后可验证性’。**"
+      },
+      {
+        "id": "system_flow",
+        "type": "html",
+        "body": "<section style=\"padding:24px;border-radius:24px;background:linear-gradient(135deg,rgba(0,122,255,.12),rgba(175,82,222,.10));border:1px solid rgba(120,120,128,.18);box-shadow:0 18px 50px rgba(0,0,0,.08)\"><div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:stretch\"><div style=\"padding:16px;border-radius:18px;background:rgba(255,255,255,.72);color:#111\"><strong>事实层</strong><br><small>持仓 · 流水 · 市场 · 新闻 · 费率</small></div><div style=\"padding:16px;border-radius:18px;background:rgba(255,255,255,.72);color:#111\"><strong>证据层</strong><br><small>来源 · 时间 · 状态 · 调用 ID</small></div><div style=\"padding:16px;border-radius:18px;background:rgba(255,255,255,.72);color:#111\"><strong>分析层</strong><br><small>假设 · 情景 · 反证 · 不确定性</small></div><div style=\"padding:16px;border-radius:18px;background:rgba(255,255,255,.72);color:#111\"><strong>编译层</strong><br><small>金额 · 仓位 · 费率 · 风险预算</small></div><div style=\"padding:16px;border-radius:18px;background:rgba(255,255,255,.72);color:#111\"><strong>授权层</strong><br><small>用户确认 · 记账 · 待办 · 备忘录</small></div><div style=\"padding:16px;border-radius:18px;background:rgba(255,255,255,.72);color:#111\"><strong>后验层</strong><br><small>T+5/20/60 · Alpha · MAE · 校准</small></div></div></section>"
+      },
+      {
+        "id": "current_state",
+        "type": "markdown",
+        "body": "## 当前系统的地基已经成形，但闭环只完成了一半\n\n**强项集中在‘当轮回答如何有证据、动作如何等待用户确认’。** `PortfolioChat → orchestrator → ContextManager → ToolRegistry/ToolResultChannel → provider` 的主链已经能注入持仓、备忘录、待办、市场快照和工具结果；Gemini 与 OpenAI 兼容协议都有工具调用 ID，证据状态可区分 READY、DEGRADED、STALE、MISSING、ERROR 与 DISABLED。\n\n**缺口集中在‘跨轮决策如何成为可计算对象、以后如何证明对错’。** 当前文本报告、备忘录和待办能帮助模型回忆，但它们没有统一 decisionId，也没有把建议、用户是否执行、执行价、费率、持仓变化、基准和后验结果连接起来。"
+      },
+      {
+        "id": "maturity_visual_note",
+        "type": "markdown",
+        "sourceId": "audit_notes",
+        "body": "九个能力域中只有两个达到‘已成形’；五个仍处于部分闭环或早期。图中的‘明确非目标’是自动交易，代表有意保留的安全边界，不是待补功能。"
+      },
+      { "id": "maturity_visual", "type": "chart", "chartId": "maturity_chart" },
+      { "id": "maturity", "type": "table", "tableId": "maturity_table" },
+      {
+        "id": "gemini_assessment",
+        "type": "markdown",
+        "body": "## Gemini 描述了正确的终局，却把两个关键部件说反了\n\n**正确的部分**是全维认知、具体可执行输出、工具闭环、长期记忆和事后回测。**需要修正的部分**是：第一，精确金额不应由 LLM 自由生成，而应由确定性编译器从持仓、现金、费率和风险预算计算；第二，工业级向量数仓不是数值分析的中心，时序/列式事实层才是，向量层只解决文本语义检索。\n\n这两处校正会让系统更接近投资决策工程，而不是更像一个会写得很像 CIO 的聊天机器人。"
+      },
+      { "id": "gemini_review", "type": "table", "tableId": "gemini_table" },
+      {
+        "id": "risk_takeaway",
+        "type": "markdown",
+        "body": "## 最危险的不是能力少，而是责任边界仍有三处穿孔\n\n**第一处是资金事实。** AI 记账在净值抓取失败时仍可使用 1 元净值，并且新交易未保存手续费；这是会真实改变份额与收益口径的数据风险。\n\n**第二处是建议证据。** 当前产品决策允许非 READY 证据相关的精确金额正文继续可见，只把主张在结构化合同中降级；这对审计友好，但对用户行为未必足够安全。\n\n**第三处是动作证据。** ledger schema 与 handler 不携带读取证据引用，而 pipeline 又要求 ledger 动作具有已知证据，导致合同与执行门不一致。\n\n这三项应先于‘更多新闻源’、‘知识图谱’或‘自动反思’。"
+      },
+      { "id": "risks", "type": "table", "tableId": "risk_table" },
+      {
+        "id": "target_architecture",
+        "type": "markdown",
+        "body": "## 目标架构应把 LLM 从计算中心移到解释中心\n\n**推荐采用十一段职责链：数据适配 → 原始证据 → 特征计算 → 组合事实 → LLM 分析 → 决策编译 → 动作候选 → 用户授权 → 决策账本 → 后验评估 → 校准反馈。**\n\n这里最重要的新部件不是另一个 Agent，而是 `Decision Compiler`：它输入模型提出的方向和强度，再结合可用现金、基金最小金额、单基金上限、权益风险预算、目标仓位、赎回费率、在途交易和 T+1 规则，输出金额与仓位变化。LLM 可以解释为什么，但不能改写计算结果。"
+      },
+      { "id": "architecture", "type": "table", "tableId": "architecture_table" },
+      {
+        "id": "storage_strategy",
+        "type": "markdown",
+        "body": "## 数据架构不需要一步跳到‘工业级’，先把事实与记忆分层\n\n**Firestore 继续负责用户域和决策账本。** 持仓、交易、设置、待办、备忘录、决策案例、用户授权和小规模结果都适合保留在现有 Firebase 路径。\n\n**高频与大对象进入不可变原始层和列式层。** 分时、K 线、资金流、新闻原文与原始响应先按日期/来源写入 R2 或本地对象文件，再标准化为 Parquet；早期用 DuckDB 查询即可，只有数据量和并发证明需要时再上 ClickHouse。\n\n**向量索引只索引文本语义。** 新闻、公告、研究摘要、备忘录和反思可以做 embedding；净值、成交额、VR、仓位和收益必须从结构化事实层读取，不能从相似文本中反推。"
+      },
+      { "id": "data_model", "type": "table", "tableId": "data_model_table" },
+      {
+        "id": "evaluation_engine",
+        "type": "markdown",
+        "body": "## ‘LLM 不忘记’的真正实现是事件关联，不是无限上下文\n\n每一次正式建议都应生成不可变 `decision_case`，其中包含模型、Prompt 版本、输入快照、证据引用、主张、情景、失效条件和建议动作。用户确认、修改或拒绝后生成独立 `action_execution`；后验任务只根据交易日历在 T+5/T+20/T+60 生成 `outcome_observation`。\n\n随后才能计算胜率、相对基准 Alpha、最大不利变动 MAE、建议后最大有利变动 MFE、费率拖累和置信校准。自我反思只能提出新假设或规则候选，不能自动修改风控阈值或 Prompt；任何策略更新都要有版本、回测窗口和人工批准。"
+      },
+      { "id": "evaluation", "type": "table", "tableId": "evaluation_table" },
+      {
+        "id": "roadmap_takeaway",
+        "type": "markdown",
+        "body": "## 路线图：六个阶段，先让每一笔建议可追责\n\n**建议顺序是安全闭环 → 决策账本 → 后验评估 → 自动归档 → 历史研究 → 校准反馈。** 这比先建设知识图谱或接更多模型更快产生真实价值，也能防止以后在错误数据模型上重复迁移。"
+      },
+      { "id": "roadmap", "type": "table", "tableId": "roadmap_table" },
+      {
+        "id": "first_90_days",
+        "type": "markdown",
+        "body": "## 接下来 90 天只做三条主线\n\n1. **资金数据主线：** 净值失败即阻断记账；fee、份额、成交净值和来源时间全部持久化；撤销交易按原交易份额与费用逆操作。\n2. **决策账本主线：** 新建 decision case / claim / proposal / execution / outcome 五个对象；所有备忘录、待办和正式复核携带 decisionId 与 evidenceRefs。\n3. **后验评估主线：** 先支持基金级 T+5/T+20/T+60、基准 Alpha、MAE/MFE 和‘建议 vs 实际执行’差异；每周生成只读校准摘要，不自动改 Prompt。\n\n自动归档只做最小可用版本：收盘后定时采集、目标日回补、不可变原始对象和 Parquet 日分区。先用 10 个真实交易日测容量与稳定性，再决定 R2/ClickHouse。"
+      },
+      {
+        "id": "founder_decisions",
+        "type": "markdown",
+        "body": "## 创始人决策门：默认答案已经给出，但仍需要你最终确认\n\n这些问题决定产品边界，不能靠代码自行推断。报告采用保守默认值来形成可执行路线；后续实施前应逐项确认，尤其是非 READY 证据下精确金额是否仍允许显示、风险预算如何定义，以及哪些建议才算进入正式后验样本。"
+      },
+      { "id": "decisions", "type": "table", "tableId": "decision_table" },
+      {
+        "id": "validation_boundary",
+        "type": "markdown",
+        "body": "## 自动化证据很强，但生产可用性仍未被证明\n\n最终 HEAD 的 117 个 Vitest 文件、873 项测试、应用构建、Worker 构建、LLM 增量质量门与 `git diff --check` 都通过。这个结果足以证明当前源码在本地自动化边界内自洽。\n\n它不能证明真实 Provider 输出、生产 Firebase Rules、真实 Firestore 写入、已部署 Worker/代理版本、移动端网络与 PWA 缓存行为。Firestore 模拟器在本轮两次因 Java/Netty loopback 初始化失败而未进入断言；此前 7/7 只能作为历史证据。"
+      },
+      { "id": "validation", "type": "table", "tableId": "validation_table" },
+      {
+        "id": "further_questions",
+        "type": "markdown",
+        "body": "## Further Questions\n\n- 哪些输出算‘正式建议’并进入后验样本：只有用户点击确认的动作，还是所有满足五区块合同的分析？建议只纳入用户明确标记为正式的 decision case，并同时保留未执行建议用于模型判断力评估。\n- 对不同基金采用什么基准：上证、沪深 300、债基指数、同类基金指数还是用户自定义？建议使用基金类型映射的分层基准，并保留组合级策略基准。\n- 非 READY 证据下是否继续显示具体基金和金额？建议正文可保留逻辑，但金额与交易许可改为‘待编译/待补证’，不显示可直接执行的数值。\n- 自我反思能否改规则？建议只能生成版本化候选，由人工批准并在独立回测窗口验证。\n- 归档存储预算和保留期是多少？建议先采集 10 个真实交易日，测算原始响应、分时与列式文件的日增长后再定。"
+      },
+      {
+        "id": "caveats",
+        "type": "markdown",
+        "body": "## Caveats and Assumptions\n\n- 本报告基于本地仓库、Git 历史、当前代码、项目文档、三个已完成子任务和本轮自动化验证；没有使用真实投资账户凭据，也没有进行任何部署或生产写入。\n- 初始审计终点为 `3f13008`，最终交付终点为 `e8a180b`；中间三个提交已纳入当前能力判断。\n- 完整仓库 ESLint 在中断任务中存在既有债务，但本轮只刷新了项目定义的 LLM 基线回归门与增量行门；不能声称全仓 lint 为绿。\n- 本报告是产品与技术路线图，不是投资建议。系统即使未来能输出具体金额，也应保持用户确认和不可自动下单的边界。"
+      }
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "generatedAt": "2026-08-26T17:08:00+09:00",
+    "status": "partial",
+    "datasets": {
+      "audit_baseline": [
+        {
+          "base": "d321069",
+          "initial_audit_head": "3f13008",
+          "final_head": "e8a180b",
+          "commits": 200,
+          "changed_files": 246,
+          "insertions": 66636,
+          "deletions": 4456,
+          "reachable_commits": 326,
+          "root_histories": 3,
+          "tool_count": 27,
+          "documented_tool_count": 26,
+          "tests_passed": 873,
+          "test_files_passed": 117,
+          "tests_skipped": 1,
+          "archive_domains": 6,
+          "archive_assets": 13
+        }
+      ],
+      "maturity": [
+        { "order": 1, "area": "持仓、流水与组合统计", "status": "已成形", "what_exists": "基金持仓、交易流水、现金、XIRR、收益与组合统计", "missing_link": "AI 记账净值失败仍可按 1 元继续；fee 未写入交易记录" },
+        { "order": 2, "area": "LLM 工具与多 Provider", "status": "已成形", "what_exists": "Gemini/OpenAI 兼容适配、27 工具、调用 ID、最多 6 轮工具循环", "missing_link": "文档数量漂移；部分工具读写职责混杂" },
+        { "order": 3, "area": "证据与回答合同", "status": "部分闭环", "what_exists": "证据状态、来源、时间、调用关联、恢复、遥测、终止原因", "missing_link": "非 READY 相关精确金额正文仍可见；主张降级不等于行为阻断" },
+        { "order": 4, "area": "动作与用户确认", "status": "部分闭环", "what_exists": "待办、备忘录、记账、复核和市场机会卡片", "missing_link": "ledger evidenceRefs 合同不一致；没有统一 decisionId" },
+        { "order": 5, "area": "长期决策记忆", "status": "早期", "what_exists": "备忘录、待办、聊天、分析报告和复核历史", "missing_link": "没有结构化 decision case、claim、execution 关系或知识图谱" },
+        { "order": 6, "area": "后验与校准", "status": "早期", "what_exists": "上证指数 T+7/T+20 收益和最大逆向回撤", "missing_link": "没有基金级 T+5/T+60、Alpha、费率、胜率、置信校准和自我反思版本" },
+        { "order": 7, "area": "Archive V2", "status": "部分闭环", "what_exists": "六域、13 资产、版本/质量门、草稿、不可物理删除、VR reader", "missing_link": "仍为手工收盘后采集；LLM 历史读取域很窄" },
+        { "order": 8, "area": "Worker / 代理 / Firebase", "status": "本地可构建", "what_exists": "两个 Worker 边界、Firebase SDK、用户级 Rules、KV 同步", "missing_link": "真实 Provider、生产 Rules、部署版本和浏览器运行未验收" },
+        { "order": 9, "area": "自动交易", "status": "明确非目标", "what_exists": "只生成候选与确认卡片", "missing_link": "不应接入真实下单、扣款或无确认执行" }
+      ],
+      "maturity_status_counts": [
+        { "status": "已成形", "count": 2, "meaning": "持仓流水；LLM 工具与多 Provider" },
+        { "status": "部分闭环", "count": 3, "meaning": "证据合同；动作确认；Archive V2" },
+        { "status": "早期", "count": 2, "meaning": "长期决策记忆；后验与校准" },
+        { "status": "本地可构建", "count": 1, "meaning": "Worker / 代理 / Firebase 生产边界" },
+        { "status": "明确非目标", "count": 1, "meaning": "自动交易" }
+      ],
+      "gemini_review": [
+        { "order": 1, "idea": "全维多模态认知", "verdict": "方向正确", "correction": "以 as-of 可得的结构化事实为中心；新闻/文本是事件证据，不与数值事实混用" },
+        { "order": 2, "idea": "精确基金与金额", "verdict": "目标正确、生成方式错误", "correction": "LLM 给方向和情景；确定性 Decision Compiler 计算金额、仓位、费率和风险约束" },
+        { "order": 3, "idea": "Agent 自动生成待办/备忘录/复核", "verdict": "已部分实现", "correction": "继续保留用户确认；所有对象增加 decisionId、evidenceRefs 和版本" },
+        { "order": 4, "idea": "长期知识图谱", "verdict": "有价值但不应先做", "correction": "先用关系化事件模型建立建议—执行—结果链；只有关系复杂度证明需要时再引入图库" },
+        { "order": 5, "idea": "自动后验与自我反思", "verdict": "核心缺口", "correction": "先实现不可变 outcome 与校准摘要；反思只能提出版本化候选，不能自动改规则" },
+        { "order": 6, "idea": "工业级时序与向量数仓", "verdict": "时序层必要、向量定位错误", "correction": "原始对象 + Parquet/DuckDB 起步；向量只索引新闻、公告、备忘录和研究文本" }
+      ],
+      "risks": [
+        { "rank": 1, "priority": "P0", "issue": "净值失败仍可按 1 元记账，fee 不持久化", "evidence": "actionHandlers.js 的 currentNav 默认 1；newTx 只有日期、金额和类型", "action": "净值失败即阻断；保存 unitNav、shares、fee、source 与 observedAt" },
+        { "rank": 2, "priority": "P0", "issue": "精确建议在非 READY 证据下仍可直接阅读", "evidence": "pipeline 保留 Provider 正文，只在 answer contract 中降级受影响主张", "action": "金额与交易许可改由确定性编译器输出；缺证时显示待补证而非可执行数值" },
+        { "rank": 3, "priority": "P0", "issue": "ledger 证据合同断裂", "evidence": "update_ledger schema/handler 无 evidenceRefs；pipeline 对 ledger 动作要求已知引用", "action": "统一 schema、handler、pending action 与确认卡片证据字段，并加一条真实回归测试" },
+        { "rank": 4, "priority": "P1", "issue": "没有结构化决策账本", "evidence": "ai_analysis_reports 只保存 text/generatedAt；备忘录和待办没有统一 decisionId", "action": "建立 decision case / claim / proposal / execution / outcome 对象" },
+        { "rank": 5, "priority": "P1", "issue": "后验仅覆盖上证 T+7/T+20", "evidence": "market-review-outcomes.js 固定 sh000001 与两个窗口", "action": "新增基金类型基准、T+5/T+20/T+60、Alpha、MAE/MFE、费率与执行差异" },
+        { "rank": 6, "priority": "P1", "issue": "归档自动化与查询面不足", "evidence": "Archive V2 是手工收盘后采集；LLM reader 主要接通成交额/VR", "action": "增加定时采集、目标日回补、不可变原始层和按域历史查询" },
+        { "rank": 7, "priority": "P1", "issue": "读取最近复核时会写入 outcome", "evidence": "get_recent_scores handler 中读取流程调用 setDoc 更新后验", "action": "拆分纯读取与独立后验评估任务" },
+        { "rank": 8, "priority": "P1", "issue": "FOF 透视结果被 UI 清空", "evidence": "PortfolioAnalysisModal 将 calculatePortfolioXRay 的 aggregatedHoldings/warnings 重置为空数组", "action": "恢复真实聚合结果并补一条组合暴露回归测试" },
+        { "rank": 9, "priority": "P2", "issue": "工具数量和文档漂移", "evidence": "代码 27，README 26，项目开发说明 23", "action": "从 tools-definitions 自动生成工具清单和文档检查" },
+        { "rank": 10, "priority": "P2", "issue": "生产验收空白", "evidence": "本地构建与测试不能证明真实 Provider、Firebase、Worker/代理和部署", "action": "建立最小生产验收矩阵并记录精确部署 revision" }
+      ],
+      "architecture_layers": [
+        { "order": 1, "layer": "1. Source Adapters", "owner": "确定性代码", "responsibility": "抓取净值、行情、新闻、宏观、资金流、费率与交易日历", "must_not": "不得把抓取时间冒充观察时间；不得静默填零" },
+        { "order": 2, "layer": "2. Evidence Ledger", "owner": "确定性代码", "responsibility": "保存来源、哈希、observedAt/publishedAt/effectiveAvailableAt/fetchedAt 和质量", "must_not": "不得让 LLM 自报 READY 或伪造证据引用" },
+        { "order": 3, "layer": "3. Feature Engine", "owner": "版本化算法", "responsibility": "计算 VR、趋势、风险、相关性、暴露、费率和基准特征", "must_not": "不得从日线重建不存在的量价分布；不得无方法版本输出概率" },
+        { "order": 4, "layer": "4. Portfolio Truth", "owner": "Firestore + 纯函数", "responsibility": "持仓、现金、流水、份额、成本、费率、在途和目标", "must_not": "不得用默认净值或模型猜测修改资金事实" },
+        { "order": 5, "layer": "5. LLM Analyst", "owner": "LLM", "responsibility": "提出假设、解释证据、生成情景、反证和失效条件", "must_not": "不得成为数值事实源、风险引擎或直接执行器" },
+        { "order": 6, "layer": "6. Decision Compiler", "owner": "确定性规则/优化器", "responsibility": "把方向编译为金额、目标仓位、现金变化、费率与风险许可", "must_not": "不得接受缺失关键输入；不得由 LLM 覆写结果" },
+        { "order": 7, "layer": "7. Action Proposals", "owner": "结构化合同", "responsibility": "生成带 decisionId/evidenceRefs 的待办、备忘录、记账候选", "must_not": "不得把候选描述成已执行" },
+        { "order": 8, "layer": "8. Human Authorization", "owner": "用户", "responsibility": "确认、修改、拒绝或标记正式建议", "must_not": "不得默认同意或绕过交互" },
+        { "order": 9, "layer": "9. Decision Journal", "owner": "Firestore", "responsibility": "不可变记录输入、主张、建议、授权、执行和版本", "must_not": "不得用覆盖式文本丢失历史版本" },
+        { "order": 10, "layer": "10. Outcome Engine", "owner": "定时确定性任务", "responsibility": "T+5/T+20/T+60 回填收益、Alpha、MAE/MFE、费率和执行差异", "must_not": "不得把未来数据泄漏回决策时点" },
+        { "order": 11, "layer": "11. Calibration", "owner": "统计程序 + 人工审批", "responsibility": "计算胜率、置信校准、错误类型和规则候选", "must_not": "不得自动修改风控阈值或生产 Prompt" }
+      ],
+      "data_model": [
+        { "order": 1, "object": "portfolio_snapshot", "purpose": "某时点的持仓、现金、暴露与在途事实", "storage": "Firestore", "key_fields": "snapshotId, asOf, positions, cash, pending, sourceVersion" },
+        { "order": 2, "object": "market_observation", "purpose": "按来源和时间保存市场数值事实", "storage": "Parquet/R2；摘要进 Firestore", "key_fields": "instrument, field, observedAt, value, unit, sourceRef, quality" },
+        { "order": 3, "object": "decision_case", "purpose": "一轮正式投资判断的根对象", "storage": "Firestore", "key_fields": "decisionId, mode, model, promptVersion, portfolioSnapshotId, evidenceRefs" },
+        { "order": 4, "object": "decision_claim", "purpose": "可单独审计与证伪的主张", "storage": "Firestore", "key_fields": "claimId, text, evidenceRefs, uncertainty, invalidationRule" },
+        { "order": 5, "object": "action_proposal", "purpose": "尚未授权的金额、仓位和条件", "storage": "Firestore", "key_fields": "proposalId, decisionId, fundCode, deltaAmount, targetWeight, feeEstimate" },
+        { "order": 6, "object": "action_execution", "purpose": "用户确认/修改/拒绝和真实交易事实", "storage": "Firestore", "key_fields": "executionId, proposalId, status, executedAt, nav, shares, fee" },
+        { "order": 7, "object": "outcome_observation", "purpose": "后验结果，不回写原建议", "storage": "Firestore + Parquet", "key_fields": "decisionId, horizon, return, benchmarkReturn, alpha, mae, mfe" },
+        { "order": 8, "object": "calibration_snapshot", "purpose": "按策略/模型/市场状态聚合准确率", "storage": "Parquet/DuckDB；摘要进 Firestore", "key_fields": "window, cohort, winRate, alpha, calibrationError, sampleSize" },
+        { "order": 9, "object": "knowledge_note", "purpose": "新闻、公告、备忘录和反思的语义检索", "storage": "文本库 + 可选向量索引", "key_fields": "textId, type, publishedAt, sourceRef, embeddingVersion" }
+      ],
+      "evaluation_metrics": [
+        { "order": 1, "metric": "绝对收益", "definition": "建议日基准净值到目标交易日净值的变化", "current": "仅上证 T+7/T+20", "recommended": "基金级 T+5/T+20/T+60；组合级独立计算" },
+        { "order": 2, "metric": "Alpha", "definition": "基金或组合收益减去匹配基准收益", "current": "缺失", "recommended": "按基金类型映射基准并版本化映射规则" },
+        { "order": 3, "metric": "MAE / MFE", "definition": "建议后的最大不利/有利价格变动", "current": "只有市场最大逆向回撤近似", "recommended": "基金净值序列按窗口计算并保留路径" },
+        { "order": 4, "metric": "执行差异", "definition": "建议动作与用户实际执行在金额、日期和价格上的差异", "current": "缺失", "recommended": "proposalId 关联 execution；未执行与修改都保留" },
+        { "order": 5, "metric": "费率拖累", "definition": "申赎费、短期赎回惩罚与滑点对结果的影响", "current": "交易 fee 未持久化", "recommended": "以真实 fee 为主，估算 fee 单独标记" },
+        { "order": 6, "metric": "方向胜率", "definition": "建议方向与相对基准结果一致的比例", "current": "缺失", "recommended": "按策略、模型、市场许可和样本数分组" },
+        { "order": 7, "metric": "置信校准", "definition": "预测置信等级与实际成功频率的一致性", "current": "缺失", "recommended": "只对有方法版本和足够样本的置信输出计算" },
+        { "order": 8, "metric": "证据覆盖率", "definition": "关键主张中有 READY 证据支持的比例", "current": "有事件遥测基础", "recommended": "按决策 case 固化分母、缺口类型和恢复结果" }
+      ],
+      "roadmap": [
+        { "order": 0, "phase": "Phase 0：安全闭环", "window": "0–2 周", "objective": "保护资金事实与动作证据", "deliverables": "净值失败阻断、fee/份额/净值持久化、ledger evidenceRefs 统一、FOF 暴露恢复", "exit": "真实失败回归测试绿；任何写动作都能追溯到输入事实" },
+        { "order": 1, "phase": "Phase 1：决策账本", "window": "2–6 周", "objective": "让每次正式建议成为结构化对象", "deliverables": "decision case/claim/proposal/execution/outcome schema、只读审计视图、旧备忘录链接", "exit": "任一建议可从输入快照追到用户授权与实际交易" },
+        { "order": 2, "phase": "Phase 2：基金后验", "window": "6–10 周", "objective": "证明建议是否有效", "deliverables": "T+5/T+20/T+60、基准 Alpha、MAE/MFE、费率与执行差异、每周校准摘要", "exit": "同一 decisionId 的结果可重复计算；无未来数据泄漏" },
+        { "order": 3, "phase": "Phase 3：自动归档", "window": "2–4 月", "objective": "稳定积累可查询历史", "deliverables": "收盘任务、目标日回补、原始对象哈希、Parquet 日分区、10 日容量报告", "exit": "连续 10 个交易日自动采集、失败可重放、旧版本不可覆盖" },
+        { "order": 4, "phase": "Phase 4：历史研究", "window": "4–6 月", "objective": "把归档变成决策工具", "deliverables": "按域时序查询、历史相似场景、事件窗口、基准分布、研究缓存", "exit": "LLM 只能通过版本化 reader 读取；每个结果有 as-of 与方法版本" },
+        { "order": 5, "phase": "Phase 5：校准反馈", "window": "6 月后", "objective": "让系统从错误中学习但不自我漂移", "deliverables": "错误分类、置信校准、策略候选、人工审批与 A/B 回测", "exit": "任何 Prompt/规则变化都有版本、样本、前后对照和回滚路径" }
+      ],
+      "decision_gates": [
+        { "order": 1, "decision": "系统是 Copilot 还是自主 Agent？", "recommendation": "Copilot：分析与建议自动，写入需确认，永不自动下单", "why": "符合现有架构和个人资金风险边界" },
+        { "order": 2, "decision": "非 READY 证据下能否显示具体金额？", "recommendation": "不显示可执行金额；保留逻辑并标记待补证/待编译", "why": "结构化降级不能保证用户不会按正文行动" },
+        { "order": 3, "decision": "精确金额由谁产生？", "recommendation": "确定性 Decision Compiler", "why": "金额受现金、仓位、费率、风险预算和在途交易约束" },
+        { "order": 4, "decision": "什么算正式后验样本？", "recommendation": "用户标记正式的 decision case；执行与未执行分层统计", "why": "避免把随口讨论混入胜率，也保留模型判断力评估" },
+        { "order": 5, "decision": "基准如何选择？", "recommendation": "基金类型分层基准 + 组合策略基准", "why": "只用上证会系统性误判债基、海外、行业和成长风格" },
+        { "order": 6, "decision": "自我反思能否自动改规则？", "recommendation": "只能提出候选，必须人工批准", "why": "防止小样本过拟合和策略漂移" },
+        { "order": 7, "decision": "何时引入 ClickHouse/向量库？", "recommendation": "先完成 10 日容量与查询基准", "why": "Parquet + DuckDB 足以验证早期需求，避免提前建设" },
+        { "order": 8, "decision": "风险预算如何定义？", "recommendation": "先确定权益总上限、单基金上限、月度最大回撤和现金底线", "why": "没有风险预算，‘最优金额’没有可计算定义" }
+      ],
+      "validation": [
+        { "order": 1, "gate": "串行 Vitest", "result": "117 文件；873 通过、1 跳过", "status": "PASS", "meaning": "当前本地测试边界通过；独立模拟器套件未包含" },
+        { "order": 2, "gate": "应用生产构建", "result": "Vite 8 构建完成", "status": "PASS", "meaning": "源码可生成生产 bundle；存在大 chunk 性能提示" },
+        { "order": 3, "gate": "Worker 构建", "result": "87.00 kB；gzip 26.04 kB", "status": "PASS", "meaning": "Worker 源码可打包；不证明已部署" },
+        { "order": 4, "gate": "LLM 增量质量门", "result": "46 变更文件新增行错误 0", "status": "PASS", "meaning": "作用域基线未退化；不等于全仓 lint 绿" },
+        { "order": 5, "gate": "git diff --check", "result": "无输出", "status": "PASS", "meaning": "当前差异无空白错误" },
+        { "order": 6, "gate": "Firestore Rules 模拟器刷新", "result": "Java/Netty loopback 初始化失败两次", "status": "INFRA_BLOCKED", "meaning": "本轮未进入 Rules 断言；此前 7/7 仅是历史证据" },
+        { "order": 7, "gate": "真实 Provider", "result": "未执行", "status": "NOT_VERIFIED", "meaning": "不能证明实际模型输出与工具循环" },
+        { "order": 8, "gate": "生产 Firebase / Rules", "result": "未执行", "status": "NOT_VERIFIED", "meaning": "不能证明生产授权和真实写入" },
+        { "order": 9, "gate": "生产 Worker / 代理", "result": "未部署、未核对 revision", "status": "NOT_VERIFIED", "meaning": "不能把本地构建当作部署结果" }
+      ]
+    },
+    "accessIssues": [
+      { "id": "provider_unverified", "dataset": "production_provider", "message": "真实 AI Provider 未在本轮调用；模型运行时行为仍未验证。" },
+      { "id": "firebase_unverified", "dataset": "production_firestore", "message": "生产 Firebase/Firestore Rules 与真实账户写入未验证。" },
+      { "id": "worker_unverified", "dataset": "production_workers", "message": "Cloudflare Worker 与独立代理没有部署或 revision 核对。" },
+      { "id": "firestore_emulator_blocked", "dataset": "firestore_rules_emulator", "message": "本轮 Firestore Emulator 因 Java/Netty loopback 初始化失败，未进入断言。" }
+    ]
+  },
+  "sources": [
+    { "id": "audit_notes", "label": "综合审计结构化快照", "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/audit-model.sql" },
+    { "id": "validation_notes", "label": "最终 HEAD 验证快照", "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/audit-model.sql" },
+    { "id": "implementation_plan", "label": "目标架构审计模型", "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/audit-model.sql" },
+    { "id": "tool_definitions", "label": "AI 工具注册表审计快照", "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/audit-model.sql" },
+    { "id": "chat_pipeline", "label": "AI 工具循环与证据门", "path": "src/utils/ai/pipelines/chat-pipeline.js" },
+    { "id": "market_decision", "label": "市场决策分析模式合同", "path": "src/utils/ai/market-decision-mode.js" },
+    { "id": "market_outcomes", "label": "市场复核与后验审计模型", "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/audit-model.sql" },
+    { "id": "archive_domain", "label": "Archive V2 审计快照", "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/audit-model.sql" },
+    { "id": "firestore_dao", "label": "Firestore 数据访问层", "path": "src/services/firestoreDao.js" },
+    { "id": "action_handlers", "label": "用户确认后的动作处理", "path": "src/components/Chat/actionHandlers.js" },
+    { "id": "worker_boundary", "label": "Cloudflare Worker", "path": "src/worker.js" },
+    { "id": "proxy_boundary", "label": "独立 CORS/量化代理 Worker", "path": "src/my-cors-proxy.js" }
+  ]
+}

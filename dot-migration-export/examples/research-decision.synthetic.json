@@ -1,0 +1,26 @@
+{
+  "exampleOnly": true,
+  "schemaPurpose": "proposed migration record; not a live or validated market assessment",
+  "id": "SYNTHETIC_DECISION_001",
+  "asOf": "2000-01-04T16:15:00+08:00",
+  "policyConfirmation": "UNCONFIRMED",
+  "evidenceRefs": [
+    "SYNTHETIC_READ_001"
+  ],
+  "dataQuality": "SIMULATED",
+  "hypothesis": "演示如何记录研究假说，不表达实际投资观点",
+  "counterEvidence": [
+    "模拟反证条件"
+  ],
+  "proposedAction": {
+    "type": "RESEARCH_ONLY",
+    "amountCny": null,
+    "requiresUserDecision": true
+  },
+  "invalidation": "模拟证据过期即需复核",
+  "reviewHorizonsTradingDays": [
+    7,
+    20
+  ],
+  "executionStatus": "NO_TRADE"
+}

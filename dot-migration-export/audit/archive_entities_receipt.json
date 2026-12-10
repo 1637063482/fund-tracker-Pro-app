@@ -1,0 +1,251 @@
+{
+  "audit": "archive_v2_entities_and_legacy_shape",
+  "scope": "Read-only source audit of Archive V2 official day/version/record/chunk documents, local drafts, retry capture state, V1 persistence and adapter projection. No business source edits or database access.",
+  "counts": {
+    "source_files_reviewed": {
+      "count": 12,
+      "meaning": "Archive source modules opened or targeted for persisted shape and writer call path."
+    },
+    "test_files_referenced": {
+      "count": 6,
+      "meaning": "Existing focused test definitions cited as source evidence; none rerun for this supplement."
+    },
+    "archive_schema_definitions": {
+      "count": 34,
+      "meaning": "Named $defs in schemas/archive_entities.schema.json, including observed day/version/record/chunk, draft/capture, V1 and adapter shapes."
+    },
+    "deliverables_written": {
+      "count": 4,
+      "meaning": "One entity schema, one model report, one wholly synthetic example and this receipt."
+    }
+  },
+  "content_safety": {
+    "production_database_accessed": false,
+    "cloudflare_kv_accessed": false,
+    "private_backup_contents_opened": false,
+    "real_archive_values_exported": false,
+    "business_source_files_modified": false,
+    "writes_limited_to": [
+      "dot-migration-export/schemas/archive_entities.schema.json",
+      "dot-migration-export/22_ARCHIVE_ENTITY_MODEL.md",
+      "dot-migration-export/examples/archive.synthetic.json",
+      "dot-migration-export/audit/archive_entities_receipt.json"
+    ]
+  },
+  "files_reviewed": [
+    "src/App.jsx",
+    "src/services/dataArchive.js",
+    "src/services/archiveDataFetcher.js",
+    "src/services/dataArchiveV2/domain.js",
+    "src/services/dataArchiveV2/manifest.js",
+    "src/services/dataArchiveV2/repository.js",
+    "src/services/dataArchiveV2/draftRepository.js",
+    "src/services/dataArchiveV2/captureSession.js",
+    "src/services/dataArchiveV2/firestoreStore.js",
+    "src/services/dataArchiveV2/legacyAdapter.js",
+    "src/services/dataArchiveV2/quality.js",
+    "src/services/dataArchiveV2/validators.js"
+  ],
+  "test_files_referenced_not_rerun": [
+    "src/test/dataArchiveV2Repository.test.js",
+    "src/test/dataArchiveV2Manifest.test.js",
+    "src/test/dataArchiveDraftRepository.test.js",
+    "src/test/dataArchiveCaptureSession.test.js",
+    "src/test/dataArchiveV2Legacy.test.js",
+    "src/test/dataArchive.test.js"
+  ],
+  "traceability": [
+    {
+      "feature": "V2 official day, version-manifest, record, and raw chunk persisted payloads",
+      "category": "archive_entity",
+      "status": "SOURCE_CONFIRMED_WRITER",
+      "source": [
+        "src/services/dataArchiveV2/firestoreStore.js",
+        "src/services/dataArchiveV2/manifest.js",
+        "src/services/dataArchiveV2/repository.js"
+      ],
+      "function": [
+        "getUserArchiveBasePath",
+        "buildVersionManifest",
+        "prepareVersionRecords",
+        "saveOfficialArchive"
+      ],
+      "line": [
+        "src/services/dataArchiveV2/firestoreStore.js:4-14",
+        "src/services/dataArchiveV2/manifest.js:26-72",
+        "src/services/dataArchiveV2/repository.js:33-147"
+      ],
+      "tests": [
+        "src/test/dataArchiveV2Manifest.test.js:5-25",
+        "src/test/dataArchiveV2Repository.test.js:30-87"
+      ],
+      "validation": "Payload fields and document paths cross-checked against set/get calls; schema and synthetic fixture validated locally.",
+      "notes": "Manifest fields are stored on the version document; records/chunks are child documents. The day pointer switches only after record/hash/chunk verification."
+    },
+    {
+      "feature": "V2 publication supersede, idempotency, failed write, and void semantics",
+      "category": "archive_lifecycle",
+      "status": "SOURCE_CONFIRMED_WRITER",
+      "source": [
+        "src/services/dataArchiveV2/repository.js",
+        "src/App.jsx"
+      ],
+      "function": [
+        "saveOfficialArchive",
+        "voidOfficialVersion",
+        "handleSaveArchive",
+        "handleVoidArchiveVersion"
+      ],
+      "line": [
+        "src/services/dataArchiveV2/repository.js:62-161",
+        "src/App.jsx:815-887"
+      ],
+      "tests": [
+        "src/test/dataArchiveV2Repository.test.js:49-94"
+      ],
+      "validation": "Source control flow reviewed; archive tests referenced but not rerun for this supplement.",
+      "notes": "Superseded/voided versions are marked by merge writes; no deletion or prior-version rollback path exists in this writer."
+    },
+    {
+      "feature": "App capture bundle and six market-data domains",
+      "category": "capture_payload",
+      "status": "SOURCE_CONFIRMED",
+      "source": [
+        "src/App.jsx",
+        "src/services/dataArchive.js",
+        "src/services/archiveDataFetcher.js",
+        "src/services/dataArchiveV2/quality.js"
+      ],
+      "function": [
+        "buildCurrentArchiveRecords",
+        "mapArchiveSnapshotToRecords",
+        "fetchArchiveSnapshot",
+        "evaluateArchiveRecords"
+      ],
+      "line": [
+        "src/App.jsx:71-78,720-767",
+        "src/services/dataArchive.js:764-858",
+        "src/services/archiveDataFetcher.js:360-405,470-568,611-763,831-857,932-965,970-1000,1029-1072",
+        "src/services/dataArchiveV2/quality.js:12-147"
+      ],
+      "tests": [
+        "src/test/dataArchive.test.js:250-293"
+      ],
+      "validation": "Domain labels and known data fields taken from app record mapping, fetcher outputs and validators.",
+      "notes": "App states these are manual market-timeliness records; NAV refresh and portfolio state are not included."
+    },
+    {
+      "feature": "Local IndexedDB archive draft shape, TTL, restore, and deletion",
+      "category": "local_draft",
+      "status": "SOURCE_CONFIRMED",
+      "source": [
+        "src/services/dataArchiveV2/draftRepository.js",
+        "src/App.jsx"
+      ],
+      "function": [
+        "createIndexedDbDraftStore",
+        "saveArchiveDraft",
+        "loadArchiveDraft",
+        "deleteArchiveDraft",
+        "handleFetchArchive",
+        "handleDiscardArchiveDraft",
+        "handleOpenArchive"
+      ],
+      "line": [
+        "src/services/dataArchiveV2/draftRepository.js:2-46",
+        "src/App.jsx:303-306,769-813,866-875,918-935"
+      ],
+      "tests": [
+        "src/test/dataArchiveDraftRepository.test.js:7-22"
+      ],
+      "validation": "Draft structure and expiry path matched to the writer and reader functions.",
+      "notes": "Expiry cleanup occurs when a draft is loaded; source has no background TTL sweep."
+    },
+    {
+      "feature": "Same-day capture retry preservation",
+      "category": "capture_lifecycle",
+      "status": "SOURCE_CONFIRMED_TRANSIENT_STATE",
+      "source": [
+        "src/services/dataArchiveV2/captureSession.js",
+        "src/App.jsx"
+      ],
+      "function": [
+        "mergeCaptureRetry",
+        "handleFetchArchive"
+      ],
+      "line": [
+        "src/services/dataArchiveV2/captureSession.js:2-19",
+        "src/App.jsx:769-813"
+      ],
+      "tests": [
+        "src/test/dataArchiveCaptureSession.test.js:5-18"
+      ],
+      "validation": "Retry merge rule matched to the App call site and test definitions.",
+      "notes": "No independent capture-session Firestore entity is written. Only preserved record meta and local draft bundle may retain retry evidence."
+    },
+    {
+      "feature": "V1 historical day/record/chunk shape and current read fallback",
+      "category": "legacy_archive",
+      "status": "SOURCE_CONFIRMED_COMPATIBILITY_PATH",
+      "source": [
+        "src/services/dataArchive.js"
+      ],
+      "function": [
+        "buildArchivePath",
+        "normalizeArchiveRecord",
+        "buildArchiveManifest",
+        "saveArchiveBundle",
+        "loadArchiveRecords",
+        "listenArchiveRecords"
+      ],
+      "line": [
+        "src/services/dataArchive.js:5-6,361-370,758-762,764-890,1091-1151,1160-1229"
+      ],
+      "tests": [
+        "src/test/dataArchive.test.js:114-173"
+      ],
+      "validation": "V1 payload fields and merge writes read directly from the legacy writer; reader selects V2 path by active pointer and otherwise V1 records path.",
+      "notes": "saveArchiveBundle has no in-src call site found in the current worktree; report models its source-defined historical shape without claiming online usage."
+    },
+    {
+      "feature": "Legacy adapter projection",
+      "category": "legacy_adapter",
+      "status": "SOURCE_CONFIRMED_VIEW_ONLY",
+      "source": [
+        "src/services/dataArchiveV2/legacyAdapter.js"
+      ],
+      "function": [
+        "adaptLegacyArchiveDay"
+      ],
+      "line": [
+        "src/services/dataArchiveV2/legacyAdapter.js:2-23"
+      ],
+      "tests": [
+        "src/test/dataArchiveV2Legacy.test.js:5-12"
+      ],
+      "validation": "Projection fields and northbound semantic invalidation matched to adapter code.",
+      "notes": "Adapter return value adds readOnly/evidence/certification fields in memory; no Firestore write call or current App invocation was found."
+    }
+  ],
+  "validation": {
+    "schema_json_parse": "PASS",
+    "schema_draft_2020_12_meta_validation": "PASS",
+    "synthetic_example_instance_validation": "PASS",
+    "source_reference_path_and_line_bounds": "PASS",
+    "archive_tests_rerun": false,
+    "tests_run_this_supplement": [],
+    "existing_test_definitions_only": [
+      "src/test/dataArchiveV2Repository.test.js",
+      "src/test/dataArchiveV2Manifest.test.js",
+      "src/test/dataArchiveDraftRepository.test.js",
+      "src/test/dataArchiveCaptureSession.test.js",
+      "src/test/dataArchiveV2Legacy.test.js",
+      "src/test/dataArchive.test.js"
+    ],
+    "limitations": [
+      "No production Firestore/IndexedDB data inspected; actual deployed contents, document counts, and historical shape distribution remain unverified.",
+      "No archive tests rerun because the parent requested schema meta-validation and synthetic example validation only.",
+      "The schema models source-confirmed envelopes while leaving evolving external market payload properties open; it is not an integrity or deployed-data conformance audit."
+    ]
+  }
+}

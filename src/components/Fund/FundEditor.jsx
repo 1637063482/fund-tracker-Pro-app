@@ -14,7 +14,9 @@ const createLocalFund = (fund) => ({
   fundCode: fund.fundCode || '',
   shares: fund.shares || '',
   isArchived: fund.isArchived || false,
+  exitValue: fund.exitValue || 0,
   lastNav: fund.lastNav || 0,
+  lastNavDate: fund.lastNavDate || '',
   redemptionFees: fund.redemptionFees?.breakpoints
     ? { ...fund.redemptionFees }
     : fund.redemptionFees?.d0_7 !== undefined
@@ -61,9 +63,11 @@ export const FundEditor = ({ fund, onSave, onCancel, fundNavs, fetchNavManually 
   }, [fund]);
 
   const handleUpdateTx = (index, field, val) => {
-    const updated = [...localFund.transactions];
-    updated[index] = { ...updated[index], [field]: val };
-    setLocalFund({ ...localFund, transactions: updated });
+    setLocalFund(prev => {
+      const updated = [...prev.transactions];
+      updated[index] = { ...updated[index], [field]: val };
+      return { ...prev, transactions: updated };
+    });
   };
 
   const handleTriggerNavFetch = async () => {
@@ -166,7 +170,7 @@ export const FundEditor = ({ fund, onSave, onCancel, fundNavs, fetchNavManually 
         {localFund.mode === 'manual' ? (
           <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-[0.875rem] border border-slate-200/60 dark:border-slate-700/40 animate-in zoom-in-95 duration-300">
             <label className="text-sm font-bold mb-1.5 block text-slate-700 dark:text-slate-300 pl-1">现持仓总市值 (元)</label>
-            <SmartInput value={localFund.currentValueRaw} onChange={(raw) => setLocalFund({...localFund, currentValueRaw: raw})} placeholder="请输入现在的账面总价值，支持简单公式如 =10000+500" className="w-full py-2.5 shadow-sm bg-white tabular-nums" />
+            <SmartInput value={localFund.currentValueRaw} onChange={(raw) => setLocalFund(prev => ({...prev, currentValueRaw: raw}))} placeholder="请输入现在的账面总价值，支持简单公式如 =10000+500" className="w-full py-2.5 shadow-sm bg-white tabular-nums" />
           </div>
         ) : (
           <div className="apple-card p-5 border-l-4 border-l-blue-500 animate-in zoom-in-95 duration-300 space-y-4 shadow-sm">

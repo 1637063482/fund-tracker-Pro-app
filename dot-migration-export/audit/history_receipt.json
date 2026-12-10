@@ -1,0 +1,144 @@
+{
+  "files_reviewed": [
+    "artifacts/fund-tracker-pro-strategy-2026-08-26/source-notes.md",
+    "artifacts/investment-assistant-remediation-2026-08-24/automated.md",
+    "artifacts/investment-assistant-remediation-2026-08-24/browser.md",
+    "artifacts/investment-assistant-remediation-2026-08-24/firestore.md",
+    "artifacts/investment-assistant-remediation-2026-08-24/providers.md",
+    "artifacts/investment-assistant-remediation-2026-08-24/worker-proxy.md"
+  ],
+  "files_extracted_automatically": [
+    "artifacts/fund-tracker-pro-strategy-2026-08-26/artifact.json",
+    "artifacts/llm-data-audit-2026-08-09/artifact.json",
+    "artifacts/llm-data-audit-post-remediation-2026-08-13/artifact.json",
+    "artifacts/llm-data-audit-post-remediation-2026-08-14/artifact.json",
+    "artifacts/llm-data-audit-post-remediation-2026-08-20/artifact.json",
+    "artifacts/llm-data-audit-post-remediation-2026-08-21/artifact.json",
+    "artifacts/llm-data-audit-refresh-2026-08-12/artifact.json",
+    "artifacts/llm-data-audit-revision-2026-08-12/artifact.json"
+  ],
+  "scope": "Technical manifest markdown bodies and technical validation notes only; no snapshot datasets or private backups",
+  "initial_scope_exception": "These artifacts were initially metadata-only. Their technical-report layout was triaged before reading selected text. Baseline hashes are unchanged.",
+  "counts": {
+    "historical_markdown_files_reviewed": 6,
+    "report_body_files_extracted_automatically": 8,
+    "historical_copies": 14,
+    "remaining_metadata_only_entries": 13
+  },
+  "remaining_metadata_only": [
+    "scratch_extracted_funcs.json",
+    "scratch_handlers_detail.json",
+    "scratch_tool_audit_summary.json",
+    "scratch_tool_list.json",
+    "artifacts/fund-tracker-pro-strategy-2026-08-26/report.html",
+    "artifacts/investment-assistant-remediation-2026-08-24/manifest.json",
+    "artifacts/llm-data-audit-2026-08-09/report.html",
+    "artifacts/llm-data-audit-post-remediation-2026-08-13/report.html",
+    "artifacts/llm-data-audit-post-remediation-2026-08-14/report.html",
+    "artifacts/llm-data-audit-post-remediation-2026-08-20/report.html",
+    "artifacts/llm-data-audit-post-remediation-2026-08-21/report.html",
+    "artifacts/llm-data-audit-refresh-2026-08-12/report.html",
+    "artifacts/llm-data-audit-revision-2026-08-12/report.html"
+  ],
+  "exports": [
+    {
+      "source": "artifacts/fund-tracker-pro-strategy-2026-08-26/artifact.json",
+      "destination": "history/fund-tracker-pro-strategy-2026-08-26.md",
+      "markdown_blocks": 16,
+      "snapshot_datasets_exported": false,
+      "historical_status": "NOT_CURRENT_RUNTIME_PROOF"
+    },
+    {
+      "source": "artifacts/llm-data-audit-2026-08-09/artifact.json",
+      "destination": "history/llm-data-audit-2026-08-09.md",
+      "markdown_blocks": 9,
+      "snapshot_datasets_exported": false,
+      "historical_status": "NOT_CURRENT_RUNTIME_PROOF"
+    },
+    {
+      "source": "artifacts/llm-data-audit-post-remediation-2026-08-13/artifact.json",
+      "destination": "history/llm-data-audit-post-remediation-2026-08-13.md",
+      "markdown_blocks": 12,
+      "snapshot_datasets_exported": false,
+      "historical_status": "NOT_CURRENT_RUNTIME_PROOF"
+    },
+    {
+      "source": "artifacts/llm-data-audit-post-remediation-2026-08-14/artifact.json",
+      "destination": "history/llm-data-audit-post-remediation-2026-08-14.md",
+      "markdown_blocks": 12,
+      "snapshot_datasets_exported": false,
+      "historical_status": "NOT_CURRENT_RUNTIME_PROOF"
+    },
+    {
+      "source": "artifacts/llm-data-audit-post-remediation-2026-08-20/artifact.json",
+      "destination": "history/llm-data-audit-post-remediation-2026-08-20.md",
+      "markdown_blocks": 12,
+      "snapshot_datasets_exported": false,
+      "historical_status": "NOT_CURRENT_RUNTIME_PROOF"
+    },
+    {
+      "source": "artifacts/llm-data-audit-post-remediation-2026-08-21/artifact.json",
+      "destination": "history/llm-data-audit-post-remediation-2026-08-21.md",
+      "markdown_blocks": 12,
+      "snapshot_datasets_exported": false,
+      "historical_status": "NOT_CURRENT_RUNTIME_PROOF"
+    },
+    {
+      "source": "artifacts/llm-data-audit-refresh-2026-08-12/artifact.json",
+      "destination": "history/llm-data-audit-refresh-2026-08-12.md",
+      "markdown_blocks": 9,
+      "snapshot_datasets_exported": false,
+      "historical_status": "NOT_CURRENT_RUNTIME_PROOF"
+    },
+    {
+      "source": "artifacts/llm-data-audit-revision-2026-08-12/artifact.json",
+      "destination": "history/llm-data-audit-revision-2026-08-12.md",
+      "markdown_blocks": 11,
+      "snapshot_datasets_exported": false,
+      "historical_status": "NOT_CURRENT_RUNTIME_PROOF"
+    },
+    {
+      "source": "artifacts/fund-tracker-pro-strategy-2026-08-26/source-notes.md",
+      "destination": "history/fund-tracker-pro-strategy-2026-08-26--source-notes.md",
+      "historical_status": "NOT_CURRENT_RUNTIME_PROOF"
+    },
+    {
+      "source": "artifacts/investment-assistant-remediation-2026-08-24/automated.md",
+      "destination": "history/investment-assistant-remediation-2026-08-24--automated.md",
+      "historical_status": "NOT_CURRENT_RUNTIME_PROOF"
+    },
+    {
+      "source": "artifacts/investment-assistant-remediation-2026-08-24/browser.md",
+      "destination": "history/investment-assistant-remediation-2026-08-24--browser.md",
+      "historical_status": "NOT_CURRENT_RUNTIME_PROOF"
+    },
+    {
+      "source": "artifacts/investment-assistant-remediation-2026-08-24/firestore.md",
+      "destination": "history/investment-assistant-remediation-2026-08-24--firestore.md",
+      "historical_status": "NOT_CURRENT_RUNTIME_PROOF"
+    },
+    {
+      "source": "artifacts/investment-assistant-remediation-2026-08-24/providers.md",
+      "destination": "history/investment-assistant-remediation-2026-08-24--providers.md",
+      "historical_status": "NOT_CURRENT_RUNTIME_PROOF"
+    },
+    {
+      "source": "artifacts/investment-assistant-remediation-2026-08-24/worker-proxy.md",
+      "destination": "history/investment-assistant-remediation-2026-08-24--worker-proxy.md",
+      "historical_status": "NOT_CURRENT_RUNTIME_PROOF"
+    }
+  ],
+  "traceability": [
+    {
+      "feature": "历史审计保证与当前运行差异",
+      "category": "historical_design",
+      "status": "HISTORICAL_NOT_CURRENT_PROOF",
+      "source": "artifacts/fund-tracker-pro-strategy-2026-08-26/source-notes.md",
+      "function": "current code facts / validation sections",
+      "line": 1,
+      "tests": "历史结果不计入本次测试",
+      "validation": "Current comparisons source-reviewed in05/09 and actionHandlers:375–438",
+      "notes": "Readonly whitelist / NAV fallback1 / fee persistence statements have changed."
+    }
+  ]
+}

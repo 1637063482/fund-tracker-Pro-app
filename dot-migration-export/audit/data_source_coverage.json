@@ -1,0 +1,229 @@
+{
+  "schemaVersion": "data-source-coverage.v1",
+  "auditDate": "2026-12-10",
+  "inputs": [
+    {
+      "path": "dot-migration-export/audit/url-candidate-index.json",
+      "reviewed": true,
+      "totalCandidates": 2133,
+      "testCandidates": 236,
+      "documentationCandidates": 40,
+      "nonTestNonDocumentationCandidates": 1857,
+      "financialScopeCandidateEntries": 172,
+      "financialScopeCandidateFiles": 25,
+      "candidateVerificationLabel": "LEXICAL_CANDIDATE_NOT_A_CERTIFIED_ENDPOINT"
+    },
+    {
+      "path": "dot-migration-export/audit/source-scan-index.json",
+      "reviewed": true,
+      "indexedFiles": 462,
+      "reviewedFocusedFiles": [
+        "src/my-cors-proxy.js",
+        "src/worker.js",
+        "src/services/archiveDataFetcher.js",
+        "src/utils/ai/market-snapshot.js",
+        "src/utils/ai/tools/handlers.js"
+      ]
+    }
+  ],
+  "reconciliationDefinitions": {
+    "registryRecordCount": "Number of source/interface/use records in 03_DATA_SOURCE_REGISTRY.json. Includes separate call paths, proxy routes, local computation routes, library-managed interfaces, and not-acquired candidates; not equal to unique external hosts or verified live endpoints.",
+    "actualExternalEndpointCount": "publicUpstreamCallRecords counts records with a concrete public HTTPS source template and a confirmed source call path; a shared host/path may appear more than once when different acquisition call paths use it. uniquePublicUpstreamHostPathPairs is a separate de-duplicated host/path count.",
+    "proxyRouteCount": "Project route records are counted separately from public upstream APIs. The standalone my-cors proxy has 17 declared API route paths; the configured primary Worker has four source routes; the generic CORS forwarding helper is a separate helper record, not a route-table entry.",
+    "libraryInterfaceCount": "libraryFunctionInterfaceRecords counts independently named AKShare/BaoStock/mootdx function interfaces; it does not imply the library transport URL or provider liveness is pinned.",
+    "candidateCount": "A lexical URL/interface candidate in the index that is not itself proof of an executable request. Documentation, test fixture, allow-list and unacquired source-registry candidates are not silently promoted to runtime endpoints."
+  },
+  "sourceCallPathFindings": [
+    {
+      "category": "fund tools",
+      "confirmedPaths": [
+        "src/utils/ai/tools/handlers.js:386-435 handleGetRealtimeFundData",
+        "src/utils/ai/tools/handlers.js:489-526 buildEastmoneyFundProfileUrl/normalizeEastmoneyFundProfile",
+        "src/utils/ai/tools/handlers.js:533-627 fetchBatchFundProfile/handleGetBatchFundData",
+        "src/utils/ai/tools/handlers.js:648-699 handleGetFundHistoryData",
+        "src/utils/ai/tools/handlers.js:700-840 handleGetFundComparison",
+        "src/utils/ai/tools/handlers.js:1870-1908 handleGetIndexValuation",
+        "src/utils/ai/tools/handlers.js:2799-2896 handleGetFundRiskMetrics"
+      ],
+      "coverage": "Eastmoney FundMNNBasicInformation, Danjuan fund profile, Eastmoney NAV history pageSize 30 and 160 uses, Danjuan index valuation, Tencent cross-asset quote are recorded separately. Search over src found no executable FundMNRateDetail identifier. No literal pageSize=100 fund NAV request was confirmed; do not infer one from unrelated 100-bar market history."
+    },
+    {
+      "category": "archive and LLM",
+      "confirmedPaths": [
+        "src/services/archiveDataFetcher.js:1029-1071 fetchArchiveSnapshot",
+        "src/utils/ai/market-data.js:424-651 fetchAdvancedMarketSnapshot",
+        "src/utils/ai/market-snapshot.js:747-879 external turnover history and fallback",
+        "src/utils/ai/market-snapshot.js:1789-1860 fetchSectorFlowSnapshot",
+        "src/utils/ai/market-snapshot.js:1864-2023 fetchQuantitativeSnapshot"
+      ],
+      "coverage": "Separated archive and LLM call paths are represented even when they address the same provider family; distinct Eastmoney push2 and push2delay hosts/routes are not merged."
+    },
+    {
+      "category": "my-cors-proxy and Worker routing",
+      "primaryWorkerEntrypoint": [
+        "wrangler-worker.toml.template:3 main = src/worker.js",
+        "vite.worker.config.js:7 entry = src/worker.js"
+      ],
+      "primaryWorkerRoutes": [
+        "src/worker.js:143-158 /api/sync POST",
+        "src/worker.js:159-188 /api/bond-credit-spreads GET",
+        "src/worker.js:189-221 /api/market-microstructure GET",
+        "src/worker.js:250-299 /api/test_cron GET"
+      ],
+      "standaloneProxySource": "src/my-cors-proxy.js exports a separate fetch handler at lines 168-1892 and defines 17 route paths at lines 185-192. Its routes are not present in the configured primary Worker entry file, except a separately implemented /api/market-microstructure path. This proves source/build entrypoint topology, not whether an independently managed standalone deployment exists.",
+      "sourceRoutesNotInPrimaryWorker": [
+        "/api/sector-capital-flow",
+        "/api/bond-yields",
+        "/api/macro-data",
+        "/api/market-concentration",
+        "/api/us-treasury",
+        "/api/news",
+        "/api/worker/search",
+        "/api/proxy/rsshub",
+        "/api/proxy/tavily",
+        "/api/proxy/exa",
+        "/api/proxy/serper",
+        "/api/quant/covariance",
+        "/api/quant/black-litterman",
+        "/api/quant/ou-half-life",
+        "/api/quant/markov-regime",
+        "/api/quant/monte-carlo"
+      ],
+      "coverage": "Proxy route code, upstream API candidates and primary Worker mounted routes are represented as distinct records; test-only paths and allowed-domain strings are not promoted to external endpoints."
+    },
+    {
+      "category": "research library endpoints",
+      "confirmedInterfaces": [
+        "AKShare stock_zh_a_spot_em",
+        "AKShare stock_zh_index_daily",
+        "AKShare bond_zh_us_rate",
+        "AKShare fund_etf_hist_em",
+        "AKShare futures_zh_daily_sina",
+        "AKShare futures_main_sina",
+        "AKShare currency_boc_sina",
+        "AKShare spot_hist_sge",
+        "AKShare bond_china_yield",
+        "AKShare stock_hsgt_hist_em",
+        "AKShare stock_index_pe_lg",
+        "AKShare rate_interbank",
+        "AKShare index_zh_a_hist_min_em candidate",
+        "BaoStock query_history_k_data_plus candidate",
+        "mootdx StdQuotes.index candidate"
+      ],
+      "coverage": "Each library function interface has its own registry record; raw service URLs remain marked unpinned where the scripts use a dependency-managed API. Candidate interfaces are not counted as acquired datasets."
+    }
+  ],
+  "remainingUnresolved": [
+    {
+      "path": "src/my-cors-proxy.js",
+      "lineRefs": [
+        "527-615",
+        "1267-1274",
+        "1574-1642",
+        "1713-1719",
+        "1898",
+        "1922",
+        "1942",
+        "1983"
+      ],
+      "reason": "The redacted URL index marks lexical URL candidates here, but the exact endpoint host/path was not established through an allowed public-domain mapping or source call contract. They are not promoted to named registry external-source records; relevant project routes are recorded with an unresolved-upstream status where applicable."
+    },
+    {
+      "path": "src/worker.js",
+      "lineRefs": [
+        "300",
+        "504",
+        "673",
+        "709-740",
+        "781-788"
+      ],
+      "reason": "Some candidate URLs are assembled or outside the public-domain allowlist used for safe extraction. Sina host candidates are recorded with partial path. Worker source and configured entrypoint are distinct from deployment/reachability."
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_cross_asset_v2.py",
+      "lineRefs": [
+        "251-291"
+      ],
+      "reason": "Frankfurter is described as a primary reference source in research code/metadata, but this audit did not establish a concrete literal URL or executable HTTP call. It is explicitly marked unresolved and not counted as an acquired endpoint."
+    },
+    {
+      "path": "src/utils/ai/tools/handlers.js",
+      "lineRefs": [
+        "FundMNRateDetail search: zero source matches",
+        "Fund NAV history query literals: pageSize 30 at 650/775; pageSize 160 at 2830"
+      ],
+      "reason": "No executable FundMNRateDetail source found; no pageSize=100 fund NAV request literal found. The registry records confirmed 30/160 uses and the gaps rather than inventing a third endpoint."
+    },
+    {
+      "path": "dot-migration-export/audit/url-candidate-index.json",
+      "lineRefs": [
+        "src/components/Dashboard/OvernightUSMarkets.jsx:22",
+        "src/components/Fund/FundProfileModal.jsx:99,115,132",
+        "src/components/Settings/ProxySettingsModal.jsx:168,178,247,310",
+        "src/components/Portfolio/PortfolioAnalysisModal.jsx:119,127",
+        "src/App.jsx:232,443,450",
+        "src/config/constants.js:21-25"
+      ],
+      "reason": "A broad host extraction command was rejected by auto-review because config-related UI sources may expose private proxy hosts. No contents/host values were read by that command; these candidates are not promoted to verified acquisition interfaces in this module export."
+    },
+    {
+      "path": "scripts/backtest/news_research",
+      "lineRefs": [
+        "source-scan and URL-candidate index metadata only"
+      ],
+      "reason": "A broad HTTP/request grep was rejected by auto-review because it could print private endpoints or credentials; this path is not claimed as exhaustively endpoint-verified in the follow-up."
+    }
+  ],
+  "exclusionRulesApplied": [
+    "Do not count 236 test-file URL candidates as runtime providers.",
+    "Do not count 40 documentation URL candidates as implemented endpoints; historical live checks stay historical evidence only.",
+    "Do not count 7 URL candidates in source_registry_v2.json as active requests; registry metadata declares candidate interfaces/statuses.",
+    "Do not count my-cors-proxy ALLOWED_PROXY_DOMAINS entries as actual acquisition calls unless an executable network path uses the domain.",
+    "Do not count search snippets as source quotes or official market values.",
+    "Do not count configured internal proxy node hosts because their values were not read or exported."
+  ],
+  "verification": {
+    "indexJsonParsed": true,
+    "candidateValuesPrinted": false,
+    "productionSourceLiveCalls": false,
+    "workerDeploymentTestRun": false,
+    "registryCandidateVsCallsiteReview": "Completed for the required financial path sets; listed residual candidates remain explicitly unresolved.",
+    "registrySchemaValidated": true,
+    "recordRequiredFieldsValidated": true,
+    "coverageLimit": "Static index reconciliation is bounded; unresolved candidates are listed and are not silently counted as live/executable endpoints."
+  },
+  "coverageCounts": {
+    "registryRecordCount": 93,
+    "publicUpstreamCallRecords": 53,
+    "uniquePublicUpstreamHostPathPairs": 34,
+    "libraryFunctionInterfaceRecords": 16,
+    "primaryWorkerRouteRecords": 4,
+    "standaloneMyCorsDeclaredRouteRecords": 17,
+    "proxyHelperRecordsNotRouteTableEntries": 1,
+    "myCorsRegisteredRoutePaths": 17,
+    "urlCandidateIndexTotal": 2133,
+    "financialScopeLexicalCandidates": 172,
+    "financialScopeCandidateFiles": 25,
+    "sourceScanIndexedFiles": 462
+  },
+  "workerMountingDistinction": {
+    "configuredEntrypoint": [
+      "wrangler-worker.toml.template:3 main = src/worker.js",
+      "vite.worker.config.js:7 entry = src/worker.js"
+    ],
+    "standaloneProxySource": "src/my-cors-proxy.js is a separate fetch handler. Its routes are not mounted in the configured primary Worker source, except /api/market-microstructure which is independently implemented there. This does not prove whether an external standalone deployment exists.",
+    "primaryWorkerRouteAuth": {
+      "/api/sync POST": "Authorization check present; SYNC_SECRET config name, secret value omitted",
+      "/api/bond-credit-spreads GET": "Authorization check present; BOND_CREDIT_SPREAD_SECRET or SYNC_SECRET config names",
+      "/api/market-microstructure GET": "Authorization check present; SYNC_SECRET config name",
+      "/api/test_cron GET": "No route-level auth check detected in src/worker.js:250-299"
+    }
+  },
+  "additionalFindings": [
+    "archive_pbc_monthly_macro_report_index and archive_pbc_lpr_report_index now use the exact public PBOC index paths visible in archiveDataFetcher.js; no private/config reason is used to omit public URLs.",
+    "Current CPI/PMI snapshot call paths in market-snapshot.js are listed separately from the handler macro tools and archive fetches, even where the upstream path/query shape is shared.",
+    "FundMNBasicInformation is a real handler call. FundMNRateDetail has no source match in src; profile fee fields may be returned in BasicInformation, but no separate fee-detail endpoint is established.",
+    "Fund NAV history pageSize 30 and risk pageSize 160 are separate records. No pageSize 100 fund NAV call was found; do not infer one from unrelated market K-lines.",
+    "futures_main_sina and futures_zh_daily_sina are separate AKShare function interfaces. BOC currency_boc_sina is present. Frankfurter is only a research declaration in the inspected call path and is not counted as an acquired endpoint."
+  ]
+}

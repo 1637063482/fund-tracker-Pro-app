@@ -1,0 +1,3858 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:fund-tracker-pro:entity-migration-bundle:v1",
+  "$ref": "#/$defs/migrationBundle",
+  "title": "Fund Tracker Pro migration bundle",
+  "$comment": "Observed definitions describe code-supported application payloads and intentionally keep fields optional for historic documents. Migration definitions are recommendations and are not fields currently stored by the app.",
+  "$defs": {
+    "nullableString": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "numberStringOrNull": {
+      "type": [
+        "number",
+        "string",
+        "null"
+      ]
+    },
+    "timestampLike": {
+      "description": "Observed sources primarily write ISO strings; historical Firebase Timestamp serialization may also appear.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "observedFundTransaction": {
+      "$comment": "Observed nested funds.transactions[] payload. Fields are optional for manual and legacy rows.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "date": {
+          "type": "string"
+        },
+        "amountRaw": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "buy",
+            "sell",
+            "dividend_cash",
+            "dividend_reinvest",
+            "fee"
+          ]
+        },
+        "unitNav": {
+          "type": "number"
+        },
+        "sharesDelta": {
+          "type": "number"
+        },
+        "fee": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedFundDocument": {
+      "$comment": "Observed source: src/utils/backupExport.js buildFundSavePayload. Firestore document ID is outside document data and is returned as id by fundsDao.getAll.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "transactions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/observedFundTransaction"
+          }
+        },
+        "currentValueRaw": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "currentValue": {
+          "type": "number"
+        },
+        "exitValue": {
+          "type": "number"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "auto"
+          ]
+        },
+        "fundCode": {
+          "type": "string"
+        },
+        "shares": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "isArchived": {
+          "type": "boolean"
+        },
+        "lastNav": {
+          "type": "number"
+        },
+        "lastNavDate": {
+          "type": "string"
+        },
+        "redemptionFees": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "assetAllocation": {
+          "type": "object",
+          "properties": {
+            "stock": {
+              "$ref": "#/$defs/numberStringOrNull"
+            },
+            "bond": {
+              "$ref": "#/$defs/numberStringOrNull"
+            },
+            "cash": {
+              "$ref": "#/$defs/numberStringOrNull"
+            },
+            "fund": {
+              "$ref": "#/$defs/numberStringOrNull"
+            },
+            "other": {
+              "$ref": "#/$defs/numberStringOrNull"
+            }
+          },
+          "additionalProperties": true
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/timestampLike"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedSettingsDocument": {
+      "$comment": "Observed settings/general shape is open-ended. Credential-bearing fields are deliberately omitted from the migration output schema.",
+      "type": "object",
+      "properties": {
+        "targetAmount": {
+          "$ref": "#/$defs/numberStringOrNull"
+        },
+        "targetDate": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "targetAnnualRate": {
+          "$ref": "#/$defs/numberStringOrNull"
+        },
+        "idleFunds": {
+          "$ref": "#/$defs/numberStringOrNull"
+        },
+        "theme": {
+          "type": "string"
+        },
+        "dataSource": {
+          "type": "string"
+        },
+        "navDataSource": {
+          "type": "string"
+        },
+        "marketRefreshInterval": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedMemoDocument": {
+      "$comment": "Observed ai_memos/{target} payload; source does not include a dedicated user confirmation flag or validity interval.",
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string"
+        },
+        "targetName": {
+          "type": "string"
+        },
+        "decisionType": {
+          "type": "string"
+        },
+        "coreLogic": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/timestampLike"
+        },
+        "sourceClaimIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedTodoDocument": {
+      "$comment": "Observed todos/{auto document ID}; source IDs are returned by DAO and are not necessarily payload fields.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "fundCode": {
+          "type": "string"
+        },
+        "fundName": {
+          "type": "string"
+        },
+        "actionType": {
+          "type": "string"
+        },
+        "amount": {
+          "$ref": "#/$defs/numberStringOrNull"
+        },
+        "condition": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "marketOpportunity": {
+          "type": "boolean"
+        },
+        "isCompleted": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/timestampLike"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/timestampLike"
+        },
+        "completedAt": {
+          "$ref": "#/$defs/timestampLike"
+        },
+        "sourceClaimIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedMarketOpportunityDocument": {
+      "$comment": "Observed market_opportunities/{opportunityKey}; current code has no expiry or freeze field.",
+      "type": "object",
+      "properties": {
+        "opportunityKey": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": [
+            "THEME",
+            "FUND"
+          ]
+        },
+        "fundCode": {
+          "type": "string"
+        },
+        "fundName": {
+          "type": "string"
+        },
+        "strategy": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "WATCHING",
+            "ARMED",
+            "ENTERABLE",
+            "INVALIDATED",
+            "DISMISSED"
+          ]
+        },
+        "entryTrigger": {
+          "type": "string"
+        },
+        "invalidation": {
+          "type": "string"
+        },
+        "dataAsOf": {
+          "type": "string"
+        },
+        "permissionAtDecision": {
+          "type": "string"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/timestampLike"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/timestampLike"
+        },
+        "lastReviewedAt": {
+          "$ref": "#/$defs/timestampLike"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedMarketOutcome": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "PENDING",
+            "READY"
+          ]
+        },
+        "benchmark": {
+          "type": "string"
+        },
+        "horizonTradingDays": {
+          "type": "integer"
+        },
+        "entryDate": {
+          "type": "string"
+        },
+        "entryClose": {
+          "type": "number"
+        },
+        "asOfDate": {
+          "type": "string"
+        },
+        "endClose": {
+          "type": "number"
+        },
+        "returnPct": {
+          "type": "number"
+        },
+        "maxDrawdownPct": {
+          "type": "number"
+        },
+        "reviewRequired": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedMarketAssessmentDocument": {
+      "$comment": "Observed market_assessments record. T+7/T+20 outcomes are optional and can be computed at read time.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/timestampLike"
+        },
+        "reviewType": {
+          "type": "string",
+          "enum": [
+            "CLOSE_OFFICIAL",
+            "INTRADAY_ALERT",
+            "DEGRADED_ATTEMPT"
+          ]
+        },
+        "requestedReviewType": {
+          "type": "string"
+        },
+        "previousPermission": {
+          "type": "string"
+        },
+        "permissionChanged": {
+          "type": "boolean"
+        },
+        "changeReason": {
+          "type": "string"
+        },
+        "decisionSummary": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "marketAssessment": {
+          "$ref": "#/$defs/observedMarketAssessmentPayload"
+        },
+        "audit": {
+          "type": "object",
+          "properties": {
+            "marketAssessment": {
+              "$ref": "#/$defs/observedMarketAssessmentPayload"
+            }
+          },
+          "additionalProperties": true
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "outcomes": {
+          "type": "object",
+          "properties": {
+            "t7": {
+              "$ref": "#/$defs/observedMarketOutcome"
+            },
+            "t20": {
+              "$ref": "#/$defs/observedMarketOutcome"
+            }
+          },
+          "additionalProperties": true
+        },
+        "outcomeComputedAt": {
+          "$ref": "#/$defs/timestampLike"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedConversationDocument": {
+      "$comment": "Observed chat_convs/{convId}; message content is embedded in the document array.",
+      "type": "object",
+      "properties": {
+        "messages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "title": {
+          "type": "string"
+        },
+        "titleLocked": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/timestampLike"
+        },
+        "lastActiveAt": {
+          "$ref": "#/$defs/timestampLike"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedAnalysisReportDocument": {
+      "$comment": "Observed ai_analysis_reports/{kind_key} payload.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "key": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "generatedAt": {
+          "$ref": "#/$defs/timestampLike"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedWorkerUserData": {
+      "$comment": "Observed shape mirrored to the Worker KV USER_DATA key; no user documents were read.",
+      "type": "object",
+      "properties": {
+        "funds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/observedFundDocument"
+          }
+        },
+        "settings": {
+          "$ref": "#/$defs/observedSettingsDocument"
+        },
+        "portfolioStats": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedWorkerProfitHistory": {
+      "$comment": "Observed Worker KV PROFIT_HISTORY_V2 shape; daily and weekly are latest baselines rather than an append-only archive.",
+      "type": "object",
+      "properties": {
+        "daily": {
+          "$ref": "#/$defs/observedWorkerProfitPeriod"
+        },
+        "weekly": {
+          "$ref": "#/$defs/observedWorkerProfitPeriod"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedWorkerProfitPeriod": {
+      "type": "object",
+      "properties": {
+        "totalProfit": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "funds": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "sourceRef": {
+      "type": "object",
+      "properties": {
+        "system": {
+          "type": "string"
+        },
+        "collection": {
+          "type": "string"
+        },
+        "documentId": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "fieldPath": {
+          "$ref": "#/$defs/nullableString"
+        }
+      },
+      "required": [
+        "system"
+      ],
+      "additionalProperties": false
+    },
+    "migrationAsset": {
+      "$comment": "Recommended normalized asset. assetType supports a future cash/security model beyond the current fund-only asset collection.",
+      "type": "object",
+      "properties": {
+        "assetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "assetType": {
+          "type": "string",
+          "enum": [
+            "FUND",
+            "CASH",
+            "STOCK",
+            "BOND",
+            "OTHER",
+            "NOT_CLASSIFIED"
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "symbol": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "fundCode": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "accountRef": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ACTIVE",
+            "ARCHIVED",
+            "CLOSED",
+            "UNKNOWN"
+          ]
+        },
+        "quantity": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "currency": {
+          "type": "string",
+          "default": "CNY"
+        },
+        "valuation": {
+          "type": "object",
+          "properties": {
+            "marketValue": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "asOf": {
+              "$ref": "#/$defs/nullableString"
+            },
+            "source": {
+              "$ref": "#/$defs/nullableString"
+            },
+            "verification": {
+              "type": "string",
+              "enum": [
+                "USER_ENTERED_UNVERIFIED",
+                "SOURCE_QUOTED",
+                "BROKER_CONFIRMED",
+                "UNKNOWN"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "assetAllocation": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "stock": {
+              "$ref": "#/$defs/numberStringOrNull"
+            },
+            "bond": {
+              "$ref": "#/$defs/numberStringOrNull"
+            },
+            "cash": {
+              "$ref": "#/$defs/numberStringOrNull"
+            },
+            "fund": {
+              "$ref": "#/$defs/numberStringOrNull"
+            },
+            "other": {
+              "$ref": "#/$defs/numberStringOrNull"
+            }
+          },
+          "additionalProperties": false
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef"
+        },
+        "sourceRaw": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "assetId",
+        "assetType",
+        "status",
+        "sourceRef"
+      ],
+      "additionalProperties": false
+    },
+    "migrationTrade": {
+      "$comment": "Recommended normalized event; planned actions must remain outside this array.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "assetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "eventType": {
+          "type": "string",
+          "enum": [
+            "BUY",
+            "SELL",
+            "CASH_DIVIDEND",
+            "REINVESTED_DIVIDEND",
+            "FEE",
+            "ADJUSTMENT",
+            "UNKNOWN"
+          ]
+        },
+        "eventDate": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "amount": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "currency": {
+          "type": "string",
+          "default": "CNY"
+        },
+        "unitNav": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unitsDelta": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "fee": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "recordStatus": {
+          "type": "string",
+          "enum": [
+            "APP_CONFIRMED",
+            "USER_ENTERED",
+            "PLANNED",
+            "UNKNOWN"
+          ]
+        },
+        "externalExecutionStatus": {
+          "type": "string",
+          "enum": [
+            "BROKER_CONFIRMED",
+            "NOT_VERIFIED",
+            "NOT_APPLICABLE",
+            "UNKNOWN"
+          ]
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef"
+        },
+        "sourceRaw": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "eventId",
+        "assetId",
+        "eventType",
+        "recordStatus",
+        "sourceRef"
+      ],
+      "additionalProperties": false
+    },
+    "migrationPlan": {
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "assetId": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "action": {
+          "type": "string"
+        },
+        "condition": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "plannedAmount": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low",
+            "unknown"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ACTIVE",
+            "FROZEN",
+            "COMPLETED",
+            "DELETED",
+            "UNKNOWN"
+          ]
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef"
+        },
+        "sourceRaw": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "planId",
+        "status",
+        "sourceRef"
+      ],
+      "additionalProperties": false
+    },
+    "migrationMemory": {
+      "$comment": "Recommended memory provenance. The source memo document itself does not identify who confirmed its text.",
+      "type": "object",
+      "properties": {
+        "memoryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "GLOBAL_CONSTITUTION",
+            "GLOBAL_MARKET",
+            "ASSET",
+            "OTHER"
+          ]
+        },
+        "subjectRef": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "text": {
+          "type": "string"
+        },
+        "decisionType": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "authorityStatus": {
+          "type": "string",
+          "enum": [
+            "USER_CONFIRMED",
+            "AI_SUGGESTED",
+            "APP_DEFAULT",
+            "UNKNOWN",
+            "CONFLICTED"
+          ]
+        },
+        "validFrom": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "validUntil": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef"
+        },
+        "sourceRaw": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "memoryId",
+        "scope",
+        "text",
+        "authorityStatus",
+        "sourceRef"
+      ],
+      "additionalProperties": false
+    },
+    "migrationOpportunity": {
+      "$comment": "Recommended explicit expiry and review metadata; these are not present in the current opportunity writer.",
+      "type": "object",
+      "properties": {
+        "opportunityId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dedupeKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": [
+            "THEME",
+            "FUND"
+          ]
+        },
+        "assetId": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "WATCHING",
+            "ARMED",
+            "ENTERABLE",
+            "INVALIDATED",
+            "DISMISSED"
+          ]
+        },
+        "entryTrigger": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "invalidation": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "permissionAtDecision": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "dataAsOf": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "lastReviewedAt": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef"
+        },
+        "sourceRaw": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "opportunityId",
+        "dedupeKey",
+        "status",
+        "sourceRef"
+      ],
+      "additionalProperties": false
+    },
+    "migrationMarketReview": {
+      "type": "object",
+      "properties": {
+        "reviewId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reviewDate": {
+          "type": "string"
+        },
+        "reviewClass": {
+          "type": "string",
+          "enum": [
+            "CLOSE_OFFICIAL",
+            "INTRADAY_ALERT",
+            "DEGRADED_ATTEMPT",
+            "LEGACY_UNCLASSIFIED"
+          ]
+        },
+        "previousPermission": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "permissionChanged": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "changeReason": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "decisionSummary": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "assessment": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "derivedOutcomes": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "benchmark": {
+              "$ref": "#/$defs/nullableString"
+            },
+            "t7": {
+              "$ref": "#/$defs/observedMarketOutcome"
+            },
+            "t20": {
+              "$ref": "#/$defs/observedMarketOutcome"
+            },
+            "computedAt": {
+              "$ref": "#/$defs/nullableString"
+            }
+          },
+          "additionalProperties": false
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef"
+        },
+        "sourceRaw": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "reviewId",
+        "reviewDate",
+        "reviewClass",
+        "sourceRef"
+      ],
+      "additionalProperties": false
+    },
+    "migrationConstraint": {
+      "type": "object",
+      "properties": {
+        "constraintId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "statement": {
+          "type": "string"
+        },
+        "sourceAuthority": {
+          "type": "string",
+          "enum": [
+            "USER_EXPLICIT",
+            "USER_CONFIRMED_MEMORY",
+            "APP_SETTING",
+            "APP_DEFAULT",
+            "PROMPT_POLICY",
+            "DERIVED",
+            "UNKNOWN"
+          ]
+        },
+        "confirmationStatus": {
+          "type": "string",
+          "enum": [
+            "CONFIRMED",
+            "UNCONFIRMED",
+            "CONFLICTED",
+            "UNKNOWN"
+          ]
+        },
+        "sourceRef": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "validFrom": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "validUntil": {
+          "$ref": "#/$defs/nullableString"
+        }
+      },
+      "required": [
+        "constraintId",
+        "statement",
+        "sourceAuthority",
+        "confirmationStatus"
+      ],
+      "additionalProperties": false
+    },
+    "migrationUserConstraints": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "CONFIRMED",
+            "UNCONFIRMED",
+            "NOT_CAPTURED",
+            "CONFLICTED"
+          ]
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migrationConstraint"
+          }
+        }
+      },
+      "required": [
+        "status",
+        "constraints"
+      ],
+      "additionalProperties": false
+    },
+    "migrationCash": {
+      "type": "object",
+      "properties": {
+        "availableAmountCny": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "availabilityStatus": {
+          "type": "string",
+          "enum": [
+            "CONFIRMED",
+            "USER_ENTERED_UNVERIFIED",
+            "NOT_CAPTURED",
+            "UNKNOWN"
+          ]
+        },
+        "inTransitAmountCny": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "inTransitStatus": {
+          "type": "string",
+          "enum": [
+            "MODELLED",
+            "NOT_MODELED",
+            "NOT_CAPTURED",
+            "UNKNOWN"
+          ]
+        },
+        "sourceRef": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "availableAmountCny",
+        "availabilityStatus",
+        "inTransitAmountCny",
+        "inTransitStatus"
+      ],
+      "additionalProperties": false
+    },
+    "migrationSettings": {
+      "$comment": "Allowlisted, non-secret settings only; excludes API keys, worker sync credentials and notification tokens.",
+      "type": "object",
+      "properties": {
+        "targetCumulativeProfitCny": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "targetDate": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "targetAnnualRatePct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "marketRefreshIntervalMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "dataSource": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "navDataSource": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "theme": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "sensitiveSettingsExcluded": {
+          "const": true
+        }
+      },
+      "required": [
+        "sensitiveSettingsExcluded"
+      ],
+      "additionalProperties": false
+    },
+    "migrationBundle": {
+      "type": "object",
+      "properties": {
+        "bundleType": {
+          "type": "string",
+          "enum": [
+            "fund-tracker-pro-migration",
+            "fund-tracker-pro-asset-import-template"
+          ]
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "sourceSystem": {
+          "type": "string"
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/nullableString",
+          "format": "date-time"
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migrationAsset"
+          }
+        },
+        "plannedActions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migrationPlan"
+          }
+        },
+        "trades": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migrationTrade"
+          }
+        },
+        "memories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migrationMemory"
+          }
+        },
+        "todos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migrationPlan"
+          }
+        },
+        "marketOpportunities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migrationOpportunity"
+          }
+        },
+        "marketReviews": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migrationMarketReview"
+          }
+        },
+        "userConstraints": {
+          "$ref": "#/$defs/migrationUserConstraints"
+        },
+        "cash": {
+          "$ref": "#/$defs/migrationCash"
+        },
+        "settings": {
+          "$ref": "#/$defs/migrationSettings"
+        },
+        "workerSnapshots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "snapshotType": {
+                "type": "string",
+                "enum": [
+                  "USER_DATA",
+                  "PROFIT_HISTORY_V2",
+                  "OTHER"
+                ]
+              },
+              "capturedAt": {
+                "$ref": "#/$defs/nullableString"
+              },
+              "sourceRef": {
+                "$ref": "#/$defs/sourceRef"
+              },
+              "payload": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "snapshotType",
+              "sourceRef"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "bundleType",
+        "schemaVersion",
+        "sourceSystem",
+        "assets",
+        "plannedActions",
+        "trades",
+        "memories",
+        "todos",
+        "marketOpportunities",
+        "marketReviews",
+        "userConstraints",
+        "cash",
+        "settings",
+        "workerSnapshots"
+      ],
+      "additionalProperties": false
+    },
+    "observedMarketAssessmentPayload": {
+      "type": "object",
+      "description": "市场风险许可快照。保存可追溯证据与操作边界，不使用F1-F4总分。",
+      "properties": {
+        "permission": {
+          "type": "string",
+          "enum": [
+            "BLOCK",
+            "DEFENSIVE",
+            "NEUTRAL",
+            "OPPORTUNISTIC",
+            "TREND_ALLOWED"
+          ]
+        },
+        "equityCeilingPct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 12,
+          "description": "权益/含权风险资产合计上限，最大12"
+        },
+        "currentEquityPct": {
+          "type": "number",
+          "description": "当前权益/含权风险资产占比；无法确认时省略"
+        },
+        "allowNewRisk": {
+          "type": "boolean"
+        },
+        "dataAsOf": {
+          "type": "string",
+          "description": "证据所覆盖的最新日期/时间"
+        },
+        "outlook7d": {
+          "type": "object",
+          "description": "未来7个交易日的可证伪情景，不是收益保证",
+          "properties": {
+            "scenario": {
+              "type": "string",
+              "enum": [
+                "RISK_ON",
+                "RANGE",
+                "RISK_OFF"
+              ]
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "LOW",
+                "MEDIUM",
+                "HIGH"
+              ]
+            },
+            "rationale": {
+              "type": "string",
+              "description": "当日证据支持的判断"
+            },
+            "invalidation": {
+              "type": "string",
+              "description": "该情景失效的可观察条件"
+            }
+          },
+          "required": [
+            "scenario",
+            "confidence",
+            "rationale",
+            "invalidation"
+          ]
+        },
+        "outlook20d": {
+          "type": "object",
+          "description": "未来20个交易日的可证伪情景，不是收益保证",
+          "properties": {
+            "scenario": {
+              "type": "string",
+              "enum": [
+                "RISK_ON",
+                "RANGE",
+                "RISK_OFF"
+              ]
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "LOW",
+                "MEDIUM",
+                "HIGH"
+              ]
+            },
+            "rationale": {
+              "type": "string",
+              "description": "当日证据支持的判断"
+            },
+            "invalidation": {
+              "type": "string",
+              "description": "该情景失效的可观察条件"
+            }
+          },
+          "required": [
+            "scenario",
+            "confidence",
+            "rationale",
+            "invalidation"
+          ]
+        },
+        "evidence": {
+          "type": "string",
+          "description": "支持该许可的关键可追溯证据"
+        },
+        "counterEvidence": {
+          "type": "string",
+          "description": "反证或不确定性"
+        },
+        "dataGaps": {
+          "type": "string",
+          "description": "缺失、滞后或质量限制"
+        },
+        "recommendedPace": {
+          "type": "string",
+          "description": "总量与分批节奏；不操作时写新增风险=0"
+        },
+        "changeTriggers": {
+          "type": "string",
+          "description": "改变许可或操作的可观察触发条件"
+        },
+        "entryPlaybook": {
+          "type": "object",
+          "description": "未来入场剧本。即使当前不买或减仓，也必须给出重新介入/等待条件，不能只写观望。",
+          "properties": {
+            "posture": {
+              "type": "string",
+              "enum": [
+                "ACT_NOW",
+                "WAIT_FOR_TRIGGER",
+                "NO_CHASE",
+                "RISK_REDUCE"
+              ]
+            },
+            "rationale": {
+              "type": "string",
+              "description": "当前立刻行动或等待的理由"
+            },
+            "noChaseRule": {
+              "type": "string",
+              "description": "行情强但高位时的禁止追高规则；非高位也写明不追涨约束"
+            },
+            "nextReviewTrigger": {
+              "type": "string",
+              "description": "下次必须复核的可观察市场条件"
+            },
+            "plans": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "description": "市场、行业或风格方向；具体基金必须另写待办/备忘录"
+                  },
+                  "targetType": {
+                    "type": "string",
+                    "enum": [
+                      "MARKET"
+                    ]
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "BUY",
+                      "ADD",
+                      "REENTER",
+                      "WAIT",
+                      "REDUCE",
+                      "SELL",
+                      "NO_CHASE"
+                    ]
+                  },
+                  "entryWindow": {
+                    "type": "string",
+                    "description": "明确净值/价格/估值/回撤窗口；无当前买点时写未来窗口"
+                  },
+                  "trigger": {
+                    "type": "string",
+                    "description": "进入窗口后仍须满足的可观察确认条件"
+                  },
+                  "amountPlan": {
+                    "type": "string",
+                    "description": "金额与分批节奏；等待时明确新增风险为0及未来分批方案"
+                  },
+                  "invalidation": {
+                    "type": "string",
+                    "description": "该入场计划失效或暂停的条件"
+                  },
+                  "expiry": {
+                    "type": "string",
+                    "description": "该计划何时过期或必须重新评估"
+                  }
+                },
+                "required": [
+                  "target",
+                  "targetType",
+                  "action",
+                  "entryWindow",
+                  "trigger",
+                  "amountPlan",
+                  "invalidation",
+                  "expiry"
+                ]
+              }
+            }
+          },
+          "required": [
+            "posture",
+            "rationale",
+            "noChaseRule",
+            "nextReviewTrigger",
+            "plans"
+          ]
+        },
+        "evidenceSources": {
+          "type": "array",
+          "description": "每条被引用证据的来源清单；行情工具、估值、新闻和人工数据都要记录来源与数据时点",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "description": "数据或新闻来源名称"
+              },
+              "asOf": {
+                "type": "string",
+                "description": "该来源的数据时间或发布时间"
+              },
+              "url": {
+                "type": "string",
+                "description": "原始链接；行情工具无URL时传空字符串"
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "SUPPORT",
+                  "COUNTER",
+                  "CONTEXT"
+                ]
+              }
+            },
+            "required": [
+              "source",
+              "asOf",
+              "url",
+              "role"
+            ]
+          }
+        }
+      },
+      "required": [
+        "permission",
+        "equityCeilingPct",
+        "allowNewRisk",
+        "dataAsOf",
+        "outlook7d",
+        "outlook20d",
+        "evidence",
+        "counterEvidence",
+        "dataGaps",
+        "recommendedPace",
+        "changeTriggers",
+        "entryPlaybook",
+        "evidenceSources"
+      ],
+      "$comment": "从当前store_scoring_snapshot输入Schema提取，结合market-policy.js:487正规化；非声称真实用户已存此对象。"
+    },
+    "archive__dayKey": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "Calendar-day key. The application derives capture days using the Shanghai calendar."
+    },
+    "archive__timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "archive__nonNegativeInteger": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "archive__recordStatus": {
+      "type": "string",
+      "enum": [
+        "READY",
+        "DEGRADED",
+        "MISSING",
+        "DISABLED",
+        "STALE",
+        "ERROR"
+      ]
+    },
+    "archive__domainStatus": {
+      "type": "string",
+      "enum": [
+        "READY",
+        "DEGRADED",
+        "FAILED"
+      ]
+    },
+    "archive__fieldQualityStatus": {
+      "type": "string",
+      "enum": [
+        "AVAILABLE",
+        "MISSING",
+        "STALE",
+        "INVALID",
+        "CONFLICT",
+        "UNAVAILABLE_DEPENDENCY",
+        "NOT_YET_ELIGIBLE"
+      ]
+    },
+    "archive__qualityEntry": {
+      "type": "object",
+      "description": "Field-level quality entry produced by the archive quality evaluator; optional diagnostic properties vary by validator.",
+      "properties": {
+        "domainId": {
+          "type": "string"
+        },
+        "fieldId": {
+          "type": "string"
+        },
+        "critical": {
+          "type": "boolean"
+        },
+        "status": {
+          "$ref": "#/$defs/archive__fieldQualityStatus"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {},
+        "metrics": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "expectedCount": {
+          "type": "integer"
+        },
+        "actualCount": {
+          "type": "integer"
+        },
+        "domainFailed": {
+          "type": "boolean"
+        },
+        "resolution": {}
+      },
+      "required": [
+        "domainId",
+        "fieldId",
+        "critical",
+        "status"
+      ],
+      "additionalProperties": true
+    },
+    "archive__qualityEvaluation": {
+      "type": "object",
+      "description": "Transient capture evaluation bundled with the local draft; it is not a standalone persisted Firestore entity.",
+      "properties": {
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/archive__qualityEntry"
+          }
+        },
+        "domainStatuses": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/archive__domainStatus"
+          }
+        },
+        "profileStatuses": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/archive__domainStatus"
+          }
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/archive__qualityEntry"
+          }
+        },
+        "blockingIssues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/archive__qualityEntry"
+          }
+        },
+        "unresolvedConflicts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/archive__qualityEntry"
+          }
+        },
+        "canSaveOfficial": {
+          "type": "boolean"
+        },
+        "canSaveDegraded": {
+          "type": "boolean"
+        },
+        "requiresDegradedReason": {
+          "type": "boolean"
+        },
+        "validationVersion": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fields",
+        "domainStatuses",
+        "issues",
+        "blockingIssues",
+        "unresolvedConflicts",
+        "canSaveOfficial",
+        "canSaveDegraded",
+        "requiresDegradedReason"
+      ],
+      "additionalProperties": true
+    },
+    "archive__qualitySnapshot": {
+      "type": "object",
+      "description": "Compact quality summary copied to the published version and day pointer.",
+      "properties": {
+        "domainStatuses": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/archive__domainStatus"
+          }
+        },
+        "profileStatuses": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/archive__domainStatus"
+          }
+        },
+        "issueCount": {
+          "$ref": "#/$defs/archive__nonNegativeInteger"
+        },
+        "blockingIssueCount": {
+          "$ref": "#/$defs/archive__nonNegativeInteger"
+        },
+        "conflictCount": {
+          "$ref": "#/$defs/archive__nonNegativeInteger"
+        },
+        "hasRawEvidence": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "domainStatuses",
+        "profileStatuses",
+        "issueCount",
+        "blockingIssueCount",
+        "conflictCount",
+        "hasRawEvidence"
+      ],
+      "additionalProperties": true
+    },
+    "archive__storageMetrics": {
+      "type": "object",
+      "properties": {
+        "storageBytes": {
+          "$ref": "#/$defs/archive__nonNegativeInteger"
+        },
+        "writeCount": {
+          "$ref": "#/$defs/archive__nonNegativeInteger"
+        },
+        "chunkCount": {
+          "$ref": "#/$defs/archive__nonNegativeInteger"
+        },
+        "domainBytes": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/archive__nonNegativeInteger"
+          }
+        }
+      },
+      "required": [
+        "storageBytes",
+        "writeCount",
+        "chunkCount",
+        "domainBytes"
+      ],
+      "additionalProperties": true
+    },
+    "archive__marketAsset": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "marketCode": {
+          "type": "string"
+        },
+        "price": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cur": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "amountWan": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/archive__recordStatus"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "archive__marketPoint": {
+      "type": "object",
+      "properties": {
+        "time": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "datetime": {
+          "type": "string"
+        },
+        "dayKey": {
+          "$ref": "#/$defs/archive__dayKey"
+        },
+        "price": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "close": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "value": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "archive__marketSeries": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "period": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/archive__recordStatus"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/archive__marketPoint"
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "archive__marketData": {
+      "type": "object",
+      "properties": {
+        "todayTurnoverYi": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/archive__marketAsset"
+          }
+        },
+        "intraday": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/archive__marketSeries"
+          }
+        },
+        "klines": {
+          "type": "object",
+          "properties": {
+            "day": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/archive__marketSeries"
+              }
+            }
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/archive__marketSeries"
+            }
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "archive__breadthData": {
+      "type": "object",
+      "properties": {
+        "upCount": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "downCount": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "flatCount": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "totalCount": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "limitUpCount": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "limitDownCount": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "upRatio": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "downRatio": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "breadthRatio": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "breadthStatus": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "observedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requestedDate": {
+          "$ref": "#/$defs/archive__dayKey"
+        },
+        "breadthScope": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sourceStatus": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limitSourceStatus": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "distribution": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "eastmoneyIndexLimitFields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "archive__turnoverData": {
+      "type": "object",
+      "properties": {
+        "todayTurnoverYi": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "prior5TurnoverYi": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "prior20TurnoverYi": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "average5TurnoverYi": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "average20TurnoverYi": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "vr": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "volumeRatio": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "turnoverSeries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string"
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "archive__moneyFlowData": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "methodLabel": {
+          "type": "string"
+        },
+        "entityId": {
+          "type": "string"
+        },
+        "entityName": {
+          "type": "string"
+        },
+        "rawFieldRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mainInflow": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "mainOutflow": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "mainNetInflow": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "superLargeInflow": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "superLargeOutflow": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "superLargeNetInflow": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "mainNetDirection": {
+          "type": "string"
+        },
+        "superLargeNetDirection": {
+          "type": "string"
+        },
+        "amountUnit": {
+          "type": "string"
+        },
+        "rawAmountUnit": {
+          "type": "string"
+        },
+        "derivedAmountUnit": {
+          "type": "string"
+        },
+        "amountContextUsable": {
+          "type": "boolean"
+        },
+        "actionUsable": {
+          "type": "boolean"
+        },
+        "scoreUsable": {
+          "type": "boolean"
+        },
+        "valueState": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fieldProvenance": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "raw": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "sourceProvenance": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "archive__sectorFlowData": {
+      "type": "object",
+      "properties": {
+        "indicator": {
+          "type": "string"
+        },
+        "totalSectors": {
+          "type": "integer"
+        },
+        "sectorSnapshotCount": {
+          "type": "integer"
+        },
+        "sectorSnapshotComplete": {
+          "type": "boolean"
+        },
+        "observedAtField": {
+          "type": "string"
+        },
+        "observedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sectors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "topInflow": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "topOutflow": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "archive__macroIndicator": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "value": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "period": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "publishedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "effectiveAvailableAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "availabilityBasis": {
+          "type": "string"
+        },
+        "expectedLatestPeriod": {
+          "type": "string"
+        },
+        "capturedAt": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/archive__fieldQualityStatus"
+        }
+      },
+      "additionalProperties": true
+    },
+    "archive__macroData": {
+      "type": "object",
+      "properties": {
+        "cpiYoY": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cpiYoYReportDate": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pmi": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "pmiReportDate": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "m2BalanceWanYi": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "m2YoY": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "socialFinancingStockWanYi": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "socialFinancingStockYoY": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "socialFinancingIncrementWanYi": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "pbcReportDate": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lpr1Y": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lpr5Y": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lprReportDate": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "macroIndicators": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/archive__macroIndicator"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "archive__rawDataset": {
+      "type": "object",
+      "description": "Captured external dataset retained as rawPayload; its values are domain-specific and source responses may add fields.",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/archive__recordStatus"
+        },
+        "source": {
+          "type": "string"
+        },
+        "sourceUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sourceUrls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "asOf": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fetchedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "capturePhase": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "values": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "archive__archiveRecordV2": {
+      "type": "object",
+      "description": "Persisted V2 record document at data_archive_days/{dayKey}/versions/{versionId}/records/{recordId}.",
+      "properties": {
+        "schemaVersion": {
+          "const": "data_archive.v2"
+        },
+        "recordId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dayKey": {
+          "$ref": "#/$defs/archive__dayKey"
+        },
+        "domainId": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "archive-market",
+            "archive-breadth",
+            "archive-turnover",
+            "archive-main-fund-flow",
+            "archive-sectorflow",
+            "archive-macro"
+          ]
+        },
+        "source": {
+          "type": "string"
+        },
+        "sourceUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sourceUrls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "asOf": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        },
+        "status": {
+          "$ref": "#/$defs/archive__recordStatus"
+        },
+        "missingReason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "data": {},
+        "derived": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "quality": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "meta": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "provenance": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "rawPayload": {},
+        "rawHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{8}$"
+        },
+        "rawRef": {
+          "type": "object",
+          "properties": {
+            "chunkCount": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "encoding": {
+              "const": "json"
+            },
+            "rawHash": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{8}$"
+            }
+          },
+          "required": [
+            "chunkCount",
+            "encoding",
+            "rawHash"
+          ],
+          "additionalProperties": true
+        },
+        "recordHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{8}$"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "recordId",
+        "kind",
+        "recordHash"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "archive-market"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "domainId": {
+                "const": "market"
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/archive__marketData"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "archive-breadth"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "domainId": {
+                "const": "breadth"
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/archive__breadthData"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "archive-turnover"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "domainId": {
+                "const": "turnover"
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/archive__turnoverData"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "archive-main-fund-flow"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "domainId": {
+                "const": "mainFundFlow"
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/archive__moneyFlowData"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "archive-sectorflow"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "domainId": {
+                "const": "sectorFlow"
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/archive__sectorFlowData"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "archive-macro"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "domainId": {
+                "const": "macro"
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/archive__macroData"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": true
+    },
+    "archive__archiveVersionV2": {
+      "type": "object",
+      "description": "V2 manifest and lifecycle metadata share one version document; there is no separate manifests collection.",
+      "properties": {
+        "schemaVersion": {
+          "const": "data_archive.v2"
+        },
+        "dayKey": {
+          "$ref": "#/$defs/archive__dayKey"
+        },
+        "versionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        },
+        "lifecycleStatus": {
+          "type": "string",
+          "enum": [
+            "STAGING",
+            "OFFICIAL_READY",
+            "OFFICIAL_DEGRADED",
+            "SAVE_FAILED",
+            "SUPERSEDED",
+            "VOIDED"
+          ]
+        },
+        "expectedRecordCount": {
+          "$ref": "#/$defs/archive__nonNegativeInteger"
+        },
+        "persistedRecordCount": {
+          "$ref": "#/$defs/archive__nonNegativeInteger"
+        },
+        "recordHashes": {
+          "type": "object",
+          "patternProperties": {
+            "^[A-Za-z0-9_-]{1,100}$": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{8}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "rawChunkCount": {
+          "$ref": "#/$defs/archive__nonNegativeInteger"
+        },
+        "issueSummary": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/archive__qualityEntry"
+          }
+        },
+        "manifestHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{8}$"
+        },
+        "degradedReason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "storageMetrics": {
+          "$ref": "#/$defs/archive__storageMetrics"
+        },
+        "qualitySnapshot": {
+          "$ref": "#/$defs/archive__qualitySnapshot"
+        },
+        "publishedAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        },
+        "supersededBy": {
+          "type": "string"
+        },
+        "supersededAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        },
+        "failedAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        },
+        "failureReason": {
+          "type": "string"
+        },
+        "voidReason": {
+          "type": "string"
+        },
+        "voidedAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dayKey",
+        "versionId",
+        "capturedAt",
+        "lifecycleStatus",
+        "expectedRecordCount",
+        "persistedRecordCount",
+        "recordHashes",
+        "rawChunkCount",
+        "issueSummary",
+        "manifestHash",
+        "degradedReason",
+        "storageMetrics",
+        "qualitySnapshot",
+        "updatedAt"
+      ],
+      "additionalProperties": true
+    },
+    "archive__archiveDayV2": {
+      "type": "object",
+      "description": "Per-day official pointer and storage/quality roll-up at data_archive_days/{dayKey}.",
+      "properties": {
+        "schemaVersion": {
+          "const": "data_archive.v2"
+        },
+        "dayKey": {
+          "$ref": "#/$defs/archive__dayKey"
+        },
+        "archivePolicyStartedAt": {
+          "$ref": "#/$defs/archive__dayKey"
+        },
+        "activeOfficialVersionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "activeLifecycleStatus": {
+          "type": "string",
+          "enum": [
+            "OFFICIAL_READY",
+            "OFFICIAL_DEGRADED",
+            "VOIDED"
+          ]
+        },
+        "versionCount": {
+          "$ref": "#/$defs/archive__nonNegativeInteger"
+        },
+        "storageBytes": {
+          "$ref": "#/$defs/archive__nonNegativeInteger"
+        },
+        "writeCount": {
+          "$ref": "#/$defs/archive__nonNegativeInteger"
+        },
+        "domainBytes": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/archive__nonNegativeInteger"
+          }
+        },
+        "summary": {
+          "$ref": "#/$defs/archive__qualitySnapshot"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dayKey"
+      ],
+      "additionalProperties": true
+    },
+    "archive__archiveChunkV2": {
+      "type": "object",
+      "description": "Chunk document at .../records/{recordId}/chunks/{zero-padded-index}; data is a slice of canonical JSON text.",
+      "properties": {
+        "schemaVersion": {
+          "const": "data_archive.v2"
+        },
+        "recordId": {
+          "type": "string"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "data": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "recordId",
+        "index",
+        "data",
+        "updatedAt"
+      ],
+      "additionalProperties": true
+    },
+    "archive__archiveCaptureRecord": {
+      "type": "object",
+      "description": "Normalized V1-shaped record held in the preview bundle before the V2 manifest writer replaces schemaVersion and adds hashes.",
+      "properties": {
+        "schemaVersion": {
+          "const": "data_archive.v1"
+        },
+        "recordId": {
+          "type": "string"
+        },
+        "dayKey": {
+          "$ref": "#/$defs/archive__dayKey"
+        },
+        "domainId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "sourceUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sourceUrls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "asOf": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        },
+        "status": {
+          "$ref": "#/$defs/archive__recordStatus"
+        },
+        "missingReason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "data": {},
+        "derived": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "quality": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "meta": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "provenance": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "rawPayload": {}
+      },
+      "required": [
+        "schemaVersion",
+        "recordId",
+        "kind",
+        "status"
+      ],
+      "additionalProperties": true
+    },
+    "archive__archiveSnapshot": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "archive_snapshot.v1"
+        },
+        "asOf": {
+          "$ref": "#/$defs/archive__timestamp"
+        },
+        "fetchedAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        },
+        "datasets": {
+          "type": "object",
+          "properties": {
+            "market": {
+              "$ref": "#/$defs/archive__rawDataset"
+            },
+            "breadth": {
+              "$ref": "#/$defs/archive__rawDataset"
+            },
+            "turnover": {
+              "$ref": "#/$defs/archive__rawDataset"
+            },
+            "mainFundFlow": {
+              "$ref": "#/$defs/archive__rawDataset"
+            },
+            "sectorFlow": {
+              "$ref": "#/$defs/archive__rawDataset"
+            },
+            "macro": {
+              "$ref": "#/$defs/archive__rawDataset"
+            }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "archive__captureBundle": {
+      "type": "object",
+      "description": "In-memory capture bundle persisted inside IndexedDB draft.bundle.",
+      "properties": {
+        "dayKey": {
+          "$ref": "#/$defs/archive__dayKey"
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        },
+        "archiveSnapshot": {
+          "$ref": "#/$defs/archive__archiveSnapshot"
+        },
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/archive__archiveCaptureRecord"
+          }
+        },
+        "qualitySummary": {
+          "$ref": "#/$defs/archive__qualityEvaluation"
+        },
+        "preservedCount": {
+          "$ref": "#/$defs/archive__nonNegativeInteger"
+        }
+      },
+      "required": [
+        "dayKey",
+        "capturedAt",
+        "archiveSnapshot",
+        "records",
+        "qualitySummary"
+      ],
+      "additionalProperties": true
+    },
+    "archive__archiveLocalDraft": {
+      "type": "object",
+      "description": "IndexedDB value stored under archive-draft:{dayKey}; savedAt and expiresAt are epoch milliseconds.",
+      "properties": {
+        "dayKey": {
+          "$ref": "#/$defs/archive__dayKey"
+        },
+        "bundle": {
+          "$ref": "#/$defs/archive__captureBundle"
+        },
+        "savedAt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "dayKey",
+        "bundle",
+        "savedAt",
+        "expiresAt"
+      ],
+      "additionalProperties": true
+    },
+    "archive__legacyV1Day": {
+      "type": "object",
+      "description": "Historical V1 manifest at artifacts/{appId}/users/{uid}/data_archive_days/{dayKey}. Current V1 writer merges this payload into the day document.",
+      "properties": {
+        "schemaVersion": {
+          "const": "data_archive.v1"
+        },
+        "dayKey": {
+          "$ref": "#/$defs/archive__dayKey"
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        },
+        "recordCount": {
+          "$ref": "#/$defs/archive__nonNegativeInteger"
+        },
+        "rawRecordCount": {
+          "$ref": "#/$defs/archive__nonNegativeInteger"
+        },
+        "displayRecordCount": {
+          "$ref": "#/$defs/archive__nonNegativeInteger"
+        },
+        "recordIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "kinds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "statusCounts": {
+          "type": "object",
+          "properties": {
+            "READY": {
+              "$ref": "#/$defs/archive__nonNegativeInteger"
+            },
+            "DEGRADED": {
+              "$ref": "#/$defs/archive__nonNegativeInteger"
+            },
+            "MISSING": {
+              "$ref": "#/$defs/archive__nonNegativeInteger"
+            },
+            "DISABLED": {
+              "$ref": "#/$defs/archive__nonNegativeInteger"
+            },
+            "STALE": {
+              "$ref": "#/$defs/archive__nonNegativeInteger"
+            },
+            "ERROR": {
+              "$ref": "#/$defs/archive__nonNegativeInteger"
+            }
+          },
+          "additionalProperties": true
+        },
+        "quality": {
+          "type": "object",
+          "properties": {
+            "ready": {
+              "$ref": "#/$defs/archive__nonNegativeInteger"
+            },
+            "degraded": {
+              "$ref": "#/$defs/archive__nonNegativeInteger"
+            },
+            "missing": {
+              "$ref": "#/$defs/archive__nonNegativeInteger"
+            },
+            "disabled": {
+              "$ref": "#/$defs/archive__nonNegativeInteger"
+            },
+            "errors": {
+              "$ref": "#/$defs/archive__nonNegativeInteger"
+            }
+          },
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "dayKey"
+      ],
+      "additionalProperties": true
+    },
+    "archive__legacyV1Record": {
+      "type": "object",
+      "description": "Historical V1 child document under data_archive_days/{dayKey}/records/{recordId}.",
+      "properties": {
+        "schemaVersion": {
+          "const": "data_archive.v1"
+        },
+        "recordId": {
+          "type": "string"
+        },
+        "dayKey": {
+          "$ref": "#/$defs/archive__dayKey"
+        },
+        "domainId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "sourceUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sourceUrls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "asOf": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        },
+        "status": {
+          "$ref": "#/$defs/archive__recordStatus"
+        },
+        "missingReason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "data": {},
+        "derived": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "quality": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "meta": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "provenance": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "rawPayload": {},
+        "rawPayloadChunked": {
+          "type": "boolean"
+        },
+        "rawPayloadChunkCount": {
+          "$ref": "#/$defs/archive__nonNegativeInteger"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        }
+      },
+      "required": [
+        "recordId"
+      ],
+      "additionalProperties": true
+    },
+    "archive__legacyV1Chunk": {
+      "type": "object",
+      "description": "Historical V1 payload chunk; the document id is the unpadded numeric index.",
+      "properties": {
+        "schemaVersion": {
+          "const": "data_archive.v1"
+        },
+        "recordId": {
+          "type": "string"
+        },
+        "dayKey": {
+          "$ref": "#/$defs/archive__dayKey"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "data": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/archive__timestamp"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "recordId",
+        "dayKey",
+        "index",
+        "data",
+        "updatedAt"
+      ],
+      "additionalProperties": true
+    },
+    "archive__legacyAdaptedRecord": {
+      "type": "object",
+      "description": "Read-only adapter projection; these annotations are created in memory, not written back to Firestore.",
+      "properties": {
+        "readOnly": {
+          "const": true
+        },
+        "evidenceStatus": {
+          "type": "string",
+          "enum": [
+            "LEGACY_PARTIALLY_VERIFIED",
+            "LEGACY_SEMANTICALLY_INVALID"
+          ]
+        },
+        "certificationStatus": {
+          "type": "string",
+          "enum": [
+            "LEGACY_PARTIALLY_VERIFIED",
+            "LEGACY_SEMANTICALLY_INVALID"
+          ]
+        },
+        "quality": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "AVAILABLE",
+                "STALE",
+                "MISSING",
+                "INVALID"
+              ]
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "reason"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "readOnly",
+        "evidenceStatus",
+        "certificationStatus",
+        "quality"
+      ],
+      "additionalProperties": true
+    },
+    "archive__legacyAdaptedDay": {
+      "type": "object",
+      "description": "Read-only transformed V1 day returned by adaptLegacyArchiveDay; not a persisted archive document.",
+      "properties": {
+        "sourceSchemaVersion": {
+          "type": "string"
+        },
+        "evidenceStatus": {
+          "const": "LEGACY_PARTIALLY_VERIFIED"
+        },
+        "readOnly": {
+          "const": true
+        },
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/archive__legacyAdaptedRecord"
+          }
+        }
+      },
+      "required": [
+        "sourceSchemaVersion",
+        "evidenceStatus",
+        "readOnly",
+        "records"
+      ],
+      "additionalProperties": true
+    },
+    "telemetry__identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[a-z0-9][a-z0-9._:-]{0,95}$",
+      "not": {
+        "pattern": "\\b[0-9]{6}\\b"
+      },
+      "description": "Lowercase normalized telemetry identifier. A standalone six-digit fund code is rejected by the builder."
+    },
+    "telemetry__reasonCode": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 96,
+      "pattern": "^[A-Z0-9][A-Z0-9._:-]{0,95}$",
+      "description": "Sanitized code only; absent reasons become null or UNSPECIFIED_REASON."
+    },
+    "telemetry__eventDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "route",
+        "toolName",
+        "domain",
+        "finalStatus",
+        "reasonCode",
+        "source",
+        "durationMs",
+        "attemptCount",
+        "retried",
+        "fallbackUsed",
+        "recovered",
+        "cancelled",
+        "createdAt",
+        "expiresAt"
+      ],
+      "properties": {
+        "route": {
+          "const": "full_review",
+          "description": "Fixed by the only current chat-pipeline telemetry call site."
+        },
+        "toolName": {
+          "$ref": "#/$defs/telemetry__identifier"
+        },
+        "domain": {
+          "type": "string",
+          "enum": [
+            "core",
+            "optional"
+          ]
+        },
+        "finalStatus": {
+          "type": "string",
+          "enum": [
+            "READY",
+            "MIXED",
+            "DEGRADED",
+            "STALE",
+            "MISSING",
+            "ERROR",
+            "DISABLED",
+            "CANCELLED",
+            "SKIPPED"
+          ]
+        },
+        "reasonCode": {
+          "$ref": "#/$defs/telemetry__reasonCode"
+        },
+        "source": {
+          "$ref": "#/$defs/telemetry__identifier",
+          "description": "Normalized provider/source identifier; URLs are not retained. A bare http(s) URL without query/hash is reduced to its hostname before normalization; query/hash URLs are rejected."
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "attemptCount": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "retried": {
+          "type": "boolean"
+        },
+        "fallbackUsed": {
+          "type": "boolean"
+        },
+        "recovered": {
+          "type": "boolean"
+        },
+        "cancelled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "x-firestore-storage-type": "timestamp"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "x-firestore-storage-type": "timestamp",
+          "description": "No later than createdAt plus 30 days."
+        }
+      },
+      "description": "Normalized event emitted by chat-pipeline. Firestore rules require the same event fields except reasonCode may be omitted at the rules boundary; the current builder always writes it, using null when unavailable.",
+      "x-firestore-path": "artifacts/{appId}/users/{userId}/ai_evidence_events/{autoId}",
+      "x-write-operation": "addDoc; event documents are create-only under current Firestore rules."
+    },
+    "telemetry__dailyCounter": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "telemetry__dailyRatio": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Null when its denominator is zero."
+    },
+    "telemetry__dailyDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dayKey",
+        "eventCount",
+        "readyCount",
+        "mixedCount",
+        "degradedCount",
+        "missingCount",
+        "errorCount",
+        "disabledCount",
+        "cancelledCount",
+        "nonTradingSkipCount",
+        "optionalUnreferencedCount",
+        "providerFormatErrorCount",
+        "proxyErrorCount",
+        "coreEligibleCount",
+        "coreReadyMixedCount",
+        "coreMissingErrorCount",
+        "unexpectedFailureCount",
+        "recoveryEligibleCount",
+        "recoveredCount",
+        "retryCount",
+        "fallbackCount",
+        "durationMsP50",
+        "durationMsP95",
+        "coreReadyMixedRate",
+        "coreMissingErrorRate",
+        "recoverySuccessRate",
+        "cancellationRate",
+        "updatedAt",
+        "expiresAt"
+      ],
+      "properties": {
+        "dayKey": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "UTC calendar day; DAO also verifies that this is a real calendar date and equals the document ID."
+        },
+        "eventCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "readyCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "mixedCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "degradedCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "missingCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "errorCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "disabledCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "cancelledCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "nonTradingSkipCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "optionalUnreferencedCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "providerFormatErrorCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "proxyErrorCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "coreEligibleCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "coreReadyMixedCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "coreMissingErrorCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "unexpectedFailureCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "recoveryEligibleCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "recoveredCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "retryCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "fallbackCount": {
+          "$ref": "#/$defs/telemetry__dailyCounter"
+        },
+        "durationMsP50": {
+          "const": null,
+          "description": "The pure reducer can calculate a percentile, but the DAO intentionally nulls per-event delta percentiles because they cannot be merged exactly."
+        },
+        "durationMsP95": {
+          "const": null
+        },
+        "coreReadyMixedRate": {
+          "$ref": "#/$defs/telemetry__dailyRatio"
+        },
+        "coreMissingErrorRate": {
+          "$ref": "#/$defs/telemetry__dailyRatio"
+        },
+        "recoverySuccessRate": {
+          "$ref": "#/$defs/telemetry__dailyRatio"
+        },
+        "cancellationRate": {
+          "$ref": "#/$defs/telemetry__dailyRatio"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "x-firestore-storage-type": "timestamp"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "x-firestore-storage-type": "timestamp",
+          "description": "No later than updatedAt plus 180 days; persisted expiry retains the later existing/incoming expiry."
+        }
+      },
+      "description": "Daily document produced by the current telemetry emitter/DAO path. `reduceEvidenceDaily()` also returns p50/p95 values as an in-memory reducer result; `mergeDailyAggregate()` stores both as null for each delta.",
+      "x-firestore-path": "artifacts/{appId}/users/{userId}/ai_evidence_daily/{dayKey}",
+      "x-write-operation": "runTransaction with merge; owner/day in-process queue and transaction maxAttempts=20."
+    }
+  },
+  "x-domain-index": [
+    {
+      "source": "schemas/archive_entities.schema.json",
+      "prefix": "archive__",
+      "definitions": 34,
+      "definition_names": {
+        "dayKey": "archive__dayKey",
+        "timestamp": "archive__timestamp",
+        "nonNegativeInteger": "archive__nonNegativeInteger",
+        "recordStatus": "archive__recordStatus",
+        "domainStatus": "archive__domainStatus",
+        "fieldQualityStatus": "archive__fieldQualityStatus",
+        "qualityEntry": "archive__qualityEntry",
+        "qualityEvaluation": "archive__qualityEvaluation",
+        "qualitySnapshot": "archive__qualitySnapshot",
+        "storageMetrics": "archive__storageMetrics",
+        "marketAsset": "archive__marketAsset",
+        "marketPoint": "archive__marketPoint",
+        "marketSeries": "archive__marketSeries",
+        "marketData": "archive__marketData",
+        "breadthData": "archive__breadthData",
+        "turnoverData": "archive__turnoverData",
+        "moneyFlowData": "archive__moneyFlowData",
+        "sectorFlowData": "archive__sectorFlowData",
+        "macroIndicator": "archive__macroIndicator",
+        "macroData": "archive__macroData",
+        "rawDataset": "archive__rawDataset",
+        "archiveRecordV2": "archive__archiveRecordV2",
+        "archiveVersionV2": "archive__archiveVersionV2",
+        "archiveDayV2": "archive__archiveDayV2",
+        "archiveChunkV2": "archive__archiveChunkV2",
+        "archiveCaptureRecord": "archive__archiveCaptureRecord",
+        "archiveSnapshot": "archive__archiveSnapshot",
+        "captureBundle": "archive__captureBundle",
+        "archiveLocalDraft": "archive__archiveLocalDraft",
+        "legacyV1Day": "archive__legacyV1Day",
+        "legacyV1Record": "archive__legacyV1Record",
+        "legacyV1Chunk": "archive__legacyV1Chunk",
+        "legacyAdaptedRecord": "archive__legacyAdaptedRecord",
+        "legacyAdaptedDay": "archive__legacyAdaptedDay"
+      },
+      "source_sha256": "11187d9800e91232c9b5cf2b3debd452988fd8d63aa30c89fe0c165ac6cb7d00",
+      "note": "原域内JSON指针重命名并合入10；不把建议迁移字段说成当前存储字段。"
+    },
+    {
+      "source": "schemas/evidence_telemetry.schema.json",
+      "prefix": "telemetry__",
+      "definitions": 6,
+      "definition_names": {
+        "identifier": "telemetry__identifier",
+        "reasonCode": "telemetry__reasonCode",
+        "eventDocument": "telemetry__eventDocument",
+        "dailyCounter": "telemetry__dailyCounter",
+        "dailyRatio": "telemetry__dailyRatio",
+        "dailyDocument": "telemetry__dailyDocument"
+      },
+      "source_sha256": "7ee795e9c7dc586b0e3cbc7f3ec7117facd2ecd9376bc562e53148fdd2d2939a",
+      "note": "原域内JSON指针重命名并合入10；不把建议迁移字段说成当前存储字段。"
+    }
+  ]
+}

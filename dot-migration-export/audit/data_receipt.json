@@ -1,0 +1,2728 @@
+{
+  "schemaVersion": "data-audit-receipt.v1",
+  "auditDate": "2026-12-10",
+  "scope": "金融数据获取、官方归档/数据质量、新闻与宏观及回测研究源静态审计与本地定向测试",
+  "counts": {
+    "filesReviewedCount": 71,
+    "filesReviewedDefinition": "Unique local paths actually read or searched during source review and artifact validation; excludes paths merely found in candidate indexes, test files only loaded by the prior test runner, private backup/output contents, and rejected commands that returned no source output.",
+    "testFilesExecutedCount": 18,
+    "testFilesExecutedDefinition": "Vitest 命令列出的 13 个测试文件与 Python unittest 列出的 5 个模块；和 filesReviewedCount 分开计数",
+    "registryEndpointCount": 93,
+    "registryEndpointCountDefinition": "One record per separately traced external URL call path, library function interface, internal route/helper, archive parser source, or explicit unresolved research candidate. This is not a count of unique live providers or certified endpoints.",
+    "traceabilityRows": 93,
+    "traceabilityRowsDefinition": "Exactly one row per registry source id. Each row links its source path and line references, callable/route function label, static status, tests and test evidence, and handling notes.",
+    "filesWrittenCount": 8,
+    "filesWritten": [
+      "dot-migration-export/02_FINANCIAL_DATA_SOURCES.md",
+      "dot-migration-export/03_DATA_SOURCE_REGISTRY.json",
+      "dot-migration-export/12_NEWS_AND_MACRO_RESEARCH.md",
+      "dot-migration-export/13_DATA_QUALITY_AND_EVIDENCE.md",
+      "dot-migration-export/audit/data_receipt.json",
+      "dot-migration-export/audit/data_source_coverage.json",
+      "dot-migration-export/audit/data_finalize.py",
+      "dot-migration-export/schemas/data_source_registry.schema.json"
+    ],
+    "publicUpstreamCallRecords": 53,
+    "uniquePublicUpstreamHostPathPairs": 34,
+    "libraryFunctionInterfaceRecords": 16,
+    "projectRouteRecords": 21
+  },
+  "filesReviewed": [
+    "AGENTS.md",
+    "C:/Users/王豪6207.KEYLIGHTS/.codex/RTK.md",
+    "package.json",
+    "dot-migration-export/audit/baseline.json",
+    "src/services/navFetcher.js",
+    "src/services/marketFetcher.js",
+    "src/services/archiveMarketConfig.js",
+    "src/services/archiveDataFetcher.js",
+    "src/services/dataArchive.js",
+    "src/services/dataArchiveV2/quality.js",
+    "src/services/dataArchiveV2/validators.js",
+    "src/services/dataArchiveV2/repository.js",
+    "src/services/dataArchiveV2/completeness.js",
+    "src/services/dataArchiveV2/captureSession.js",
+    "src/services/dataArchiveV2/certification.js",
+    "src/services/dataArchiveV2/promotionContract.js",
+    "src/hooks/useMarketPolling.js",
+    "src/App.jsx",
+    "src/worker.js",
+    "src/utils/ai/proxy.js",
+    "src/utils/ai/market-data.js",
+    "src/utils/ai/market-snapshot.js",
+    "src/utils/ai/core.js",
+    "src/utils/ai/orchestrator.js",
+    "src/utils/ai/main-fund-flow.js",
+    "src/utils/ai/northbound-evidence.js",
+    "src/utils/ai/bond-credit-spread.js",
+    "src/utils/ai/news-evidence.js",
+    "src/utils/ai/financial-news.js",
+    "src/utils/ai/search-engines.js",
+    "src/utils/ai/tools/handlers.js",
+    "docs/adr/0001-versioned-official-archive.md",
+    "docs/adr/0002-separate-archive-and-llm-acquisition.md",
+    "docs/ai/NORTHBOUND_FIELD_CONTRACT.md",
+    "scripts/backtest/data_ingest/README.md",
+    "scripts/backtest/data_ingest/source_registry_v2.json",
+    "scripts/backtest/data_ingest/fetch_breadth_intraday.py",
+    "scripts/backtest/data_ingest/fetch_northbound.py",
+    "scripts/backtest/data_ingest/fetch_northbound_all.py",
+    "scripts/backtest/data_ingest/fetch_northbound_enhanced.py",
+    "scripts/backtest/data_ingest/fetch_bond.py",
+    "scripts/backtest/data_ingest/fetch_credit_spread_v2.py",
+    "scripts/backtest/data_ingest/fetch_macro.py",
+    "scripts/backtest/data_ingest/fetch_cross_asset_v2.py",
+    "scripts/backtest/data_ingest/fetch_cross_asset_history_v2.py",
+    "scripts/backtest/data_ingest/fetch_breadth.py",
+    "scripts/backtest/data_ingest/fetch_kline.py",
+    "scripts/backtest/data_ingest/fetch_valuation.py",
+    "scripts/backtest/data_ingest/fetch_microstructure.py",
+    "scripts/backtest/data_ingest/parse_tdx_full_a_v2.py",
+    "scripts/backtest/news_research/README.md",
+    "scripts/backtest/news_research/event_contract.py",
+    "scripts/backtest/news_research/test_event_contract.py",
+    "src/test/navFetcherTransport.test.js",
+    "dot-migration-export/audit/url-candidate-index.json",
+    "dot-migration-export/audit/source-scan-index.json",
+    "dot-migration-export/audit/data_source_coverage.json",
+    "dot-migration-export/audit/data_receipt.json",
+    "dot-migration-export/03_DATA_SOURCE_REGISTRY.json",
+    "dot-migration-export/02_FINANCIAL_DATA_SOURCES.md",
+    "dot-migration-export/12_NEWS_AND_MACRO_RESEARCH.md",
+    "dot-migration-export/13_DATA_QUALITY_AND_EVIDENCE.md",
+    "dot-migration-export/schemas/data_source_registry.schema.json",
+    "src/my-cors-proxy.js",
+    "vite.worker.config.js",
+    "wrangler-worker.toml.template",
+    "src/test/workerRouteTopology.test.js",
+    "src/test/myCorsProxy.test.js",
+    "src/test/workerBuildContract.test.js",
+    "src/test/marketToolProxyFreshness.test.js",
+    "dot-migration-export/audit/data_finalize.py"
+  ],
+  "sourceRefs": [
+    {
+      "path": "src/services/navFetcher.js",
+      "lines": "4-23,25-64,67-191",
+      "topic": "NAV providers, date convention, strict number validation, fallback"
+    },
+    {
+      "path": "src/services/marketFetcher.js",
+      "lines": "4-20,23-63,86-128",
+      "topic": "UI quote endpoints, provider parsing, proxy routing"
+    },
+    {
+      "path": "src/hooks/useMarketPolling.js",
+      "lines": "21-70",
+      "topic": "poll frequency, initial/manual fetch and trading-time gate"
+    },
+    {
+      "path": "src/services/archiveDataFetcher.js",
+      "lines": "1-14,102-206,210-381,405-571,614-968,1029-1071",
+      "topic": "manual archive sources, proxy strategy, parsers and snapshot assembly"
+    },
+    {
+      "path": "src/services/dataArchiveV2/validators.js",
+      "lines": "16-132",
+      "topic": "intraday, breadth, sector, turnover, macro quality gates"
+    },
+    {
+      "path": "src/services/dataArchiveV2/repository.js",
+      "lines": "15-162",
+      "topic": "save gate, staged write, integrity check, supersede/void"
+    },
+    {
+      "path": "src/services/dataArchive.js",
+      "lines": "575-756",
+      "topic": "as-of version selection and owner-scoped history reader"
+    },
+    {
+      "path": "src/utils/ai/market-data.js",
+      "lines": "6-14,44-58,157-192,211-420,424-651,923-927",
+      "topic": "LLM market endpoints and parser"
+    },
+    {
+      "path": "src/utils/ai/market-snapshot.js",
+      "lines": "238-270,309-441,747-789,811-946,1360-1430,1864-2023",
+      "topic": "snapshot, archive turnover history bridge, freshness and external fallback"
+    },
+    {
+      "path": "src/utils/ai/main-fund-flow.js",
+      "lines": "8-21,31-38,57-105,125-161,214-255",
+      "topic": "source timestamp, raw units and disabled score/action status"
+    },
+    {
+      "path": "src/utils/ai/northbound-evidence.js",
+      "lines": "6-15,43-49,73-175,182-250",
+      "topic": "official SH/SZ daily activity parser and degraded contract"
+    },
+    {
+      "path": "src/utils/ai/bond-credit-spread.js",
+      "lines": "3-22,108-150,160-247",
+      "topic": "ChinaBond curve family and spread parser"
+    },
+    {
+      "path": "src/utils/ai/financial-news.js",
+      "lines": "7-75,81-209",
+      "topic": "Sina topics, structured search and evidence packet"
+    },
+    {
+      "path": "src/utils/ai/search-engines.js",
+      "lines": "4-117,128-209",
+      "topic": "Tavily/Exa/Serper proxy-only calls and response parsing"
+    },
+    {
+      "path": "src/utils/ai/news-evidence.js",
+      "lines": "3-14,43-108",
+      "topic": "tier, freshness, search-summary and cluster eligibility"
+    },
+    {
+      "path": "src/utils/ai/tools/handlers.js",
+      "lines": "892-930,958-1030,2174-2364,3102-3163",
+      "topic": "news evidence output, bond tool and read-only archive history tool"
+    },
+    {
+      "path": "src/worker.js",
+      "lines": "38-120,158-185",
+      "topic": "ChinaBond current/previous curves and protected worker route"
+    },
+    {
+      "path": "src/App.jsx",
+      "lines": "720-903",
+      "topic": "manual preview/save and candidate promotion boundary"
+    },
+    {
+      "path": "docs/adr/0002-separate-archive-and-llm-acquisition.md",
+      "lines": "1-9",
+      "topic": "archive/LLM architecture separation requirement"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/source_registry_v2.json",
+      "lines": "1-73 (URL values suppressed)",
+      "topic": "research-only status, claimed coverage and acquisition gaps"
+    }
+  ],
+  "traceability": [
+    {
+      "feature": "fund_nav_tiantian_estimate",
+      "category": "direct_jsonp",
+      "status": "CURRENT_RUNTIME",
+      "source": "src/services/navFetcher.js",
+      "function": "fetchFundNavService",
+      "line": [
+        "src/services/navFetcher.js:67-125"
+      ],
+      "tests": [
+        "src/test/navFetcherTransport.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/navFetcherTransport.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "JSONP callback jsonpgz; strict positive finite NAV; jzrq is mapped to 15:00 Asia/Shanghai by application convention, not source time proof. Fallback/missing: 8 second timeout; on failure other configured fallback Eastmoney confirmed NAV; no source-level cache described."
+    },
+    {
+      "feature": "fund_nav_sina",
+      "category": "direct_text_via_configured_proxy",
+      "status": "CURRENT_RUNTIME",
+      "source": "src/services/navFetcher.js",
+      "function": "fetchFundNavService",
+      "line": [
+        "src/services/navFetcher.js:132-151"
+      ],
+      "tests": [
+        "src/test/navFetcherTransport.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/navFetcherTransport.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "GBK text parser; strict finite positive NAV; confirmed date convention applied. Fallback/missing: On failure use Eastmoney latest confirmed NAV endpoint."
+    },
+    {
+      "feature": "fund_nav_danjuan",
+      "category": "direct_json",
+      "status": "CURRENT_RUNTIME",
+      "source": "src/services/navFetcher.js",
+      "function": "fetchFundNavService",
+      "line": [
+        "src/services/navFetcher.js:152-179"
+      ],
+      "tests": [
+        "src/test/navFetcherTransport.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/navFetcherTransport.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Strict finite positive NAV; end_date is observation date input. Fallback/missing: On source error use Eastmoney latest confirmed NAV."
+    },
+    {
+      "feature": "fund_nav_eastmoney_history",
+      "category": "direct_json_via_nav_transport",
+      "status": "CURRENT_RUNTIME",
+      "source": "src/services/navFetcher.js",
+      "function": "fetchFundNavService / fetchEastmoneyConfirmedNav",
+      "line": [
+        "src/services/navFetcher.js:52-64",
+        "src/services/navFetcher.js:148-179"
+      ],
+      "tests": [
+        "src/test/navFetcherTransport.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/navFetcherTransport.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Strict positive finite NAV, date parsed separately from the value. Fallback/missing: Used as explicit tiantian_lsjz mode and fallback for other configured NAV providers."
+    },
+    {
+      "feature": "ui_market_tencent_quote",
+      "category": "direct_text_via_configured_proxy_nodes",
+      "status": "CURRENT_RUNTIME",
+      "source": "src/services/marketFetcher.js",
+      "function": "fetchMarketService / fetchTencentQuoteText",
+      "line": [
+        "src/services/marketFetcher.js:12-15",
+        "src/services/marketFetcher.js:36-50",
+        "src/services/marketFetcher.js:86-107",
+        "src/hooks/useMarketPolling.js:33-57"
+      ],
+      "tests": [
+        "src/test/marketData.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketData.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Price/change/pct parsed by provider-specific field positions; Tencent amount converts to 100 million CNY by dividing 10000. Fallback/missing: Sina/Xueqiu are other configured providers; custom proxy request has no automatic provider fallback. Proxy nodes rotate on failed non-custom polling."
+    },
+    {
+      "feature": "ui_market_sina_quote",
+      "category": "direct_text_via_configured_proxy_nodes",
+      "status": "CURRENT_RUNTIME",
+      "source": "src/services/marketFetcher.js",
+      "function": "fetchMarketService / fetchSinaText",
+      "line": [
+        "src/services/marketFetcher.js:16-17",
+        "src/services/marketFetcher.js:51-63"
+      ],
+      "tests": [
+        "src/test/marketData.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketData.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Change and percentage are derived from current and previous close. Fallback/missing: Other configured providers may be tried by service selection; custom proxy failure does not automatically fall through."
+    },
+    {
+      "feature": "ui_market_xueqiu_quote",
+      "category": "direct_json_via_aggregator_proxy",
+      "status": "CURRENT_RUNTIME",
+      "source": "src/services/marketFetcher.js",
+      "function": "fetchMarketService / parseXueqiuData",
+      "line": [
+        "src/services/marketFetcher.js:18-34",
+        "src/services/marketFetcher.js:98-107"
+      ],
+      "tests": [
+        "src/test/marketData.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketData.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Read JSON quote fields. Fallback/missing: Fetch errors surface through service status; custom proxy route may not rotate."
+    },
+    {
+      "feature": "llm_market_tencent_quote",
+      "category": "direct_text_via_proxy_aggregators",
+      "status": "CURRENT_RUNTIME",
+      "source": "src/utils/ai/market-data.js",
+      "function": "fetchTencentQuoteText / fetchAdvancedMarketSnapshot",
+      "line": [
+        "src/utils/ai/market-data.js:178-192",
+        "src/utils/ai/market-data.js:582-632",
+        "src/utils/ai/proxy.js:12-28"
+      ],
+      "tests": [
+        "src/test/marketData.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketData.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Requires at least 40 tilde-delimited fields; strict numeric values; two broad-index amounts divided by 10000 for CNY Yi. Fallback/missing: Proxy helper tries custom, AllOrigins, corsproxy, codetabs; missing assets remain explicit MISSING."
+    },
+    {
+      "feature": "llm_market_tencent_intraday",
+      "category": "direct_json_via_proxy_aggregators",
+      "status": "CURRENT_RUNTIME",
+      "source": "src/utils/ai/market-data.js",
+      "function": "fetchIntradayTrend",
+      "line": [
+        "src/utils/ai/market-data.js:211-220",
+        "src/utils/ai/market-data.js:226-281"
+      ],
+      "tests": [
+        "src/test/marketData.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketData.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Strict numeric price, valid HHMM; emits 15-minute sample and latest point; invalid rows counted. Fallback/missing: Proxy candidates tried serially; empty/malformed data returns failure or structured MISSING."
+    },
+    {
+      "feature": "llm_market_tencent_kline",
+      "category": "direct_json_via_proxy_aggregators",
+      "status": "CURRENT_RUNTIME",
+      "source": "src/utils/ai/market-data.js",
+      "function": "fetchMultiPeriodKLines",
+      "line": [
+        "src/utils/ai/market-data.js:98-112",
+        "src/utils/ai/market-data.js:289-410"
+      ],
+      "tests": [
+        "src/test/marketData.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketData.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Strict finite OHLCV; ETF prefers qfq, else raw and labels the adjustment; moving averages computed from close values. Fallback/missing: Empty rows/error yields empty text or structured missing; no alternate provider in this path."
+    },
+    {
+      "feature": "llm_eastmoney_breadth",
+      "category": "direct_jsonp_then_proxy_aggregators",
+      "status": "CURRENT_RUNTIME",
+      "source": "src/utils/ai/market-data.js",
+      "function": "fetchAdvancedMarketSnapshot",
+      "line": [
+        "src/utils/ai/market-data.js:157-175",
+        "src/utils/ai/market-data.js:457-563"
+      ],
+      "tests": [
+        "src/test/marketData.test.js",
+        "src/test/marketSnapshotStatus.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketData.test.js",
+          "src/test/marketSnapshotStatus.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Sums up/down fields across returned market rows; mismatched/missing timestamps degrade evidence; does not infer missing fields. Fallback/missing: JSONP 8 second timeout then proxy rotation; malformed/missing diff remains MISSING or degraded."
+    },
+    {
+      "feature": "llm_eastmoney_limit_events",
+      "category": "direct_json_via_proxy_aggregators",
+      "status": "CURRENT_RUNTIME",
+      "source": "src/utils/ai/market-data.js",
+      "function": "fetchAdvancedMarketSnapshot / parseLlmLimitEventCounts",
+      "line": [
+        "src/utils/ai/market-data.js:14",
+        "src/utils/ai/market-data.js:157-175",
+        "src/utils/ai/market-data.js:565-580"
+      ],
+      "tests": [
+        "src/test/marketData.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketData.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "t=4 maps limit-up count; t=8 maps limit-down count; only nonnegative finite values accepted. Fallback/missing: Proxy candidates serially; no valid count -> MISSING; partial count -> DEGRADED."
+    },
+    {
+      "feature": "archive_ths_intraday_breadth",
+      "category": "direct_json_via_archive_proxy_strategy",
+      "status": "CURRENT_ARCHIVE_AND_RESEARCH",
+      "source": "src/services/archiveDataFetcher.js",
+      "function": "fetchArchiveSnapshot / parseTonghuashunBreadth",
+      "line": [
+        "src/services/archiveDataFetcher.js:405-472",
+        "scripts/backtest/data_ingest/fetch_breadth_intraday.py:11",
+        "scripts/backtest/data_ingest/fetch_breadth_intraday.py:94-153"
+      ],
+      "tests": [
+        "src/test/archiveDataFetcher.test.js",
+        "scripts/backtest/data_ingest/test_fetch_breadth_intraday.py"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/archiveDataFetcher.test.js",
+          "scripts/backtest/data_ingest/test_fetch_breadth_intraday.py"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Sum upward/downward level counts plus limit counts; current manual archive primary source; scope marked 沪深京A股（含ST）. Fallback/missing: Archive falls back to Eastmoney breadth; status/coverage is degraded when fallback semantics differ."
+    },
+    {
+      "feature": "archive_eastmoney_breadth",
+      "category": "direct_json_via_archive_proxy_strategy",
+      "status": "CURRENT_ARCHIVE_FALLBACK",
+      "source": "src/services/archiveDataFetcher.js",
+      "function": "fetchArchiveSnapshot / archive breadth collector",
+      "line": [
+        "src/services/archiveDataFetcher.js:474-571"
+      ],
+      "tests": [
+        "src/test/archiveDataFetcher.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/archiveDataFetcher.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Fallback breadth only; app combines separately captured limit counts and marks degraded scope. Fallback/missing: Secondary to Tonghuashun; missing fields/timestamp produces missing/degraded."
+    },
+    {
+      "feature": "archive_eastmoney_main_flow",
+      "category": "direct_json_via_archive_proxy_strategy",
+      "status": "CURRENT_ARCHIVE_HELPER_WITH_LEGACY_RAW_TAG; NOT_THE_CURRENT_LLM_UNIT_CONTRACT",
+      "source": "src/services/archiveDataFetcher.js",
+      "function": "fetchArchiveSnapshot / archive main-fund-flow helper",
+      "line": [
+        "src/services/archiveDataFetcher.js:614-780"
+      ],
+      "tests": [
+        "src/test/archiveDataFetcher.test.js",
+        "src/test/marketSnapshotEvidence.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/archiveDataFetcher.test.js",
+          "src/test/marketSnapshotEvidence.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Legacy archive helper preserves its EASTMONEY_RAW_UNVERIFIED amount tag; that tag describes this archive helper only. Current LLM main-fund-flow unit/identity declarations are recorded separately in llm_eastmoney_main_flow_contract. Fallback/missing: Requires post-close; missing timestamp or partial values do not become flat zero; failures remain missing/degraded."
+    },
+    {
+      "feature": "archive_eastmoney_sector_flow",
+      "category": "direct_json_via_archive_proxy_strategy",
+      "status": "CURRENT_ARCHIVE",
+      "source": "src/services/archiveDataFetcher.js",
+      "function": "fetchArchiveSnapshot / archive sector-flow collector",
+      "line": [
+        "src/services/archiveDataFetcher.js:782-860"
+      ],
+      "tests": [
+        "src/test/archiveDataFetcher.test.js",
+        "src/test/marketSnapshotEvidence.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/archiveDataFetcher.test.js",
+          "src/test/marketSnapshotEvidence.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Requests pages; calculates page count from total; compares timestamps and emits sorted inflow/outflow leaders; divides f62 by 1e8. Fallback/missing: Incomplete page set or inconsistent timestamp degrades or removes dataset."
+    },
+    {
+      "feature": "archive_eastmoney_cpi",
+      "category": "direct_json_via_archive_proxy_strategy",
+      "status": "CURRENT_ARCHIVE_AND_LLM_MACRO",
+      "source": "src/services/archiveDataFetcher.js",
+      "function": "fetchArchiveSnapshot / macro extractor block at lines 862-968",
+      "line": [
+        "src/services/archiveDataFetcher.js:8",
+        "src/services/archiveDataFetcher.js:862-968",
+        "src/services/dataArchiveV2/validators.js:118-132"
+      ],
+      "tests": [
+        "src/test/marketSnapshotStatus.test.js",
+        "src/test/dataArchiveV2Quality.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketSnapshotStatus.test.js",
+          "src/test/dataArchiveV2Quality.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Candidate field mapping in parser; latest row; no intraday observation inference. Fallback/missing: Invalid/missing fields surface as missing; archive completeness validator checks observation period and availability bounds."
+    },
+    {
+      "feature": "archive_eastmoney_pmi",
+      "category": "direct_json_via_archive_proxy_strategy",
+      "status": "CURRENT_ARCHIVE_AND_LLM_MACRO",
+      "source": "src/services/archiveDataFetcher.js",
+      "function": "fetchArchiveSnapshot / macro extractor block at lines 862-968",
+      "line": [
+        "src/services/archiveDataFetcher.js:9",
+        "src/services/archiveDataFetcher.js:862-968",
+        "src/services/dataArchiveV2/validators.js:118-132"
+      ],
+      "tests": [
+        "src/test/marketSnapshotStatus.test.js",
+        "src/test/dataArchiveV2Quality.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketSnapshotStatus.test.js",
+          "src/test/dataArchiveV2Quality.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Selects known candidate field and normalizes month; source publication time is not inferred. Fallback/missing: Invalid/missing fields surface as missing; freshness derives from publication period and audit-time rules."
+    },
+    {
+      "feature": "news_sina_syndicated_feeds",
+      "category": "aggregator",
+      "status": "CURRENT_RUNTIME",
+      "source": "src/utils/ai/financial-news.js",
+      "function": "fetchFinancialNews / fetchAllSina / fetchSinaFeed",
+      "line": [
+        "src/utils/ai/financial-news.js:7-75",
+        "src/utils/ai/news-evidence.js:3-14"
+      ],
+      "tests": [
+        "src/test/newsEvidence.test.js",
+        "src/test/newsTransportContract.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/newsEvidence.test.js",
+          "src/test/newsTransportContract.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Topic-specific feed IDs; merge/sort and dedupe by title; source tier is professional/context unless URL domain classifies primary. Fallback/missing: If Sina fails, structured search may provide summaries; failures return no articles rather than ungrounded facts."
+    },
+    {
+      "feature": "search_tavily",
+      "category": "search",
+      "status": "CURRENT_OPTIONAL_RUNTIME",
+      "source": "src/utils/ai/search-engines.js",
+      "function": "fetchTavilySearch / fetchTavilyNewsItems",
+      "line": [
+        "src/utils/ai/search-engines.js:22-50",
+        "src/utils/ai/financial-news.js:148-171"
+      ],
+      "tests": [
+        "src/test/newsTransportContract.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/newsTransportContract.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Returned content is SEARCH_SUMMARY; not original announcement or official quote. Fallback/missing: No direct-network fallback; failures return empty; other configured search providers may contribute."
+    },
+    {
+      "feature": "search_exa",
+      "category": "search",
+      "status": "CURRENT_OPTIONAL_RUNTIME",
+      "source": "src/utils/ai/search-engines.js",
+      "function": "fetchExaSearch / fetchExaNewsItems",
+      "line": [
+        "src/utils/ai/search-engines.js:61-87"
+      ],
+      "tests": [
+        "src/test/newsTransportContract.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/newsTransportContract.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Returned content is SEARCH_SUMMARY; source domain/date are retained when supplied. Fallback/missing: No direct-network fallback; error returns empty and caller may use another provider."
+    },
+    {
+      "feature": "search_serper",
+      "category": "search",
+      "status": "CURRENT_OPTIONAL_RUNTIME",
+      "source": "src/utils/ai/search-engines.js",
+      "function": "fetchSerperSearch / fetchSerperNewsItems",
+      "line": [
+        "src/utils/ai/search-engines.js:98-117",
+        "src/utils/ai/financial-news.js:148-171"
+      ],
+      "tests": [
+        "src/test/newsTransportContract.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/newsTransportContract.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Returned organic snippets are SEARCH_SUMMARY and not source documents. Fallback/missing: Optional supplement after Tavily/Exa; failures return empty."
+    },
+    {
+      "feature": "northbound_sse_daily_activity",
+      "category": "official_exchange_endpoint_via_proxy",
+      "status": "PARSER_PRESENT_NOT_CURRENT_SNAPSHOT_INPUT",
+      "source": "src/utils/ai/northbound-evidence.js",
+      "function": "fetchNorthboundDailyTurnoverEvidence / parseSseNorthboundDailyTurnover",
+      "line": [
+        "src/utils/ai/northbound-evidence.js:6",
+        "src/utils/ai/northbound-evidence.js:73-85",
+        "src/utils/ai/northbound-evidence.js:182-250"
+      ],
+      "tests": [
+        "src/test/northboundDailyTurnover.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/northboundDailyTurnover.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Requires one valid row, date equal to requested day and not in future; activity totals only, no buy/sell/net direction. Fallback/missing: Parallel with SZSE; incomplete/mismatched records become DEGRADED or MISSING; 36-hour app TTL."
+    },
+    {
+      "feature": "northbound_szse_daily_activity",
+      "category": "official_exchange_endpoint_via_proxy",
+      "status": "PARSER_PRESENT_NOT_CURRENT_SNAPSHOT_INPUT",
+      "source": "src/utils/ai/northbound-evidence.js",
+      "function": "fetchNorthboundDailyTurnoverEvidence / parseSzseNorthboundDailyTurnover",
+      "line": [
+        "src/utils/ai/northbound-evidence.js:7",
+        "src/utils/ai/northbound-evidence.js:87-106",
+        "src/utils/ai/northbound-evidence.js:182-250"
+      ],
+      "tests": [
+        "src/test/northboundDailyTurnover.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/northboundDailyTurnover.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Requires a single report/date and required labels; totals are activity only. Fallback/missing: Parallel with SSE; missing/mismatched market record degrades or fails; 36-hour app TTL."
+    },
+    {
+      "feature": "chinabond_credit_yield_page",
+      "category": "official_public_page_via_worker",
+      "status": "CURRENT_SOURCE_AND_WORKER_ROUTE; DEPLOYMENT_UNVERIFIED",
+      "source": "src/utils/ai/bond-credit-spread.js",
+      "function": "parseChinaBondPublicCurvePage / Worker bond-credit-spreads route",
+      "line": [
+        "src/utils/ai/bond-credit-spread.js:3-22",
+        "src/utils/ai/bond-credit-spread.js:108-247",
+        "src/worker.js:38-82",
+        "src/worker.js:158-185",
+        "src/utils/ai/tools/handlers.js:2174-2364"
+      ],
+      "tests": [
+        "src/test/bondCreditSpread.test.js",
+        "src/test/bondCreditSpreadWorker.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/bondCreditSpread.test.js",
+          "src/test/bondCreditSpreadWorker.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Credit spread=(credit yield percent-government yield percent)*100 bp; compare same family/tenor and strictly prior date for direction; 1/3/5/10Y only; reject invalid/future/duplicate and withhold abs spread >2000 bp. Fallback/missing: Worker scans at most 10 previous calendar days for prior curve; staleAfter +96h; no direction when prior absent; HTML parse failures become unavailable."
+    },
+    {
+      "feature": "llm_proxy_candidates",
+      "category": "proxy_aggregator",
+      "status": "CURRENT_RUNTIME_HELPER",
+      "source": "src/utils/ai/proxy.js",
+      "function": "buildCorsProxyCandidates",
+      "line": [
+        "src/utils/ai/proxy.js:2-28",
+        "src/utils/ai/proxy.js:44-68",
+        "src/utils/ai/proxy.js:87-122"
+      ],
+      "tests": [
+        "src/test/marketData.test.js",
+        "src/test/newsTransportContract.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketData.test.js",
+          "src/test/newsTransportContract.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Unwrap AllOrigins JSON contents, otherwise consume raw body; cache no-store. Fallback/missing: Serial candidate rotation, stop at first valid body; no endpoint-level retry after candidates exhausted."
+    },
+    {
+      "feature": "archive_proxy_nodes",
+      "category": "proxy",
+      "status": "CURRENT_CONFIGURED_RUNTIME",
+      "source": "src/services/marketFetcher.js",
+      "function": "fetchMarketService / buildTargetUrl",
+      "line": [
+        "src/services/marketFetcher.js:86-107",
+        "src/hooks/useMarketPolling.js:33-39",
+        "src/config/constants.js not read by design"
+      ],
+      "tests": [
+        "src/test/marketData.test.js"
+      ],
+      "validation": {
+        "static": "CALL_SITE_VERIFIED_WITHOUT_CONFIG_VALUES",
+        "test": [
+          "src/test/marketData.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Proxy routing only; not an authoritative market data source. Fallback/missing: Market polling can rotate activeProxyIndex; custom proxy paths may stop on first failure."
+    },
+    {
+      "feature": "backtest_tdx_daily_archive",
+      "category": "official_archive_file_parser",
+      "status": "RESEARCH_ONLY_PARSER; ARCHIVE_NOT_READ_THIS_AUDIT",
+      "source": "scripts/backtest/data_ingest/parse_tdx_full_a_v2.py",
+      "function": "parse_tdx_full_a_v2",
+      "line": [
+        "scripts/backtest/data_ingest/parse_tdx_full_a_v2.py:20-161",
+        "scripts/backtest/data_ingest/parse_tdx_full_a_v2.py:238-313"
+      ],
+      "tests": [
+        "scripts/backtest/data_ingest/test_parse_tdx_full_a_v2.py"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "scripts/backtest/data_ingest/test_parse_tdx_full_a_v2.py"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Reads 32-byte records, checks ZIP CRC, normalizes OHLC/100, derives return from previous valid close; skips non-A-share instruments. Fallback/missing: No downloader or fallback; refuses to overwrite existing run dir; manifest hashes local source and outputs."
+    },
+    {
+      "feature": "backtest_ths_breadth_history",
+      "category": "direct_json_research_collector",
+      "status": "RESEARCH_ONLY_COLLECTOR",
+      "source": "scripts/backtest/data_ingest/fetch_breadth_intraday.py",
+      "function": "fetch_breadth_intraday.py acquisition/parser functions",
+      "line": [
+        "scripts/backtest/data_ingest/fetch_breadth_intraday.py:11-64",
+        "scripts/backtest/data_ingest/fetch_breadth_intraday.py:67-153"
+      ],
+      "tests": [
+        "scripts/backtest/data_ingest/test_fetch_breadth_intraday.py"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "scripts/backtest/data_ingest/test_fetch_breadth_intraday.py"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Prefers 15:00 point, otherwise last point; sums up/down bands and limit counts. Fallback/missing: Appends error JSONL; skips dates already written; sleeps 0.35s by default; no network run in audit."
+    },
+    {
+      "feature": "backtest_akshare_sina_futures",
+      "category": "aggregator_library",
+      "status": "RESEARCH_ONLY; PROVIDER TRANSPORT NOT PINNED",
+      "source": "scripts/backtest/data_ingest/fetch_cross_asset_history_v2.py",
+      "function": "fetch_and_store",
+      "line": [
+        "scripts/backtest/data_ingest/fetch_cross_asset_history_v2.py:207-223",
+        "scripts/backtest/data_ingest/fetch_macro.py:49-73",
+        "scripts/backtest/data_ingest/fetch_microstructure.py:36-55"
+      ],
+      "tests": [
+        "scripts/backtest/data_ingest/test_fetch_cross_asset_history_v2.py"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "scripts/backtest/data_ingest/test_fetch_cross_asset_history_v2.py"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Exact library function is futures_main_sina; separate from futures_zh_daily_sina. Research scripts normalize OHLC, returns and rolling statistics; the continuous-contract roll method is not disclosed. Fallback/missing: Collector scripts retry selected failures; continuous contract roll and availability must be point-in-time validated."
+    },
+    {
+      "feature": "backtest_akshare_sge_spot",
+      "category": "aggregator_library",
+      "status": "RESEARCH_ONLY",
+      "source": "scripts/backtest/data_ingest/fetch_cross_asset_history_v2.py",
+      "function": "fetch_cross_asset_history_v2.py / AKShare spot_hist_sge",
+      "line": [
+        "scripts/backtest/data_ingest/fetch_cross_asset_history_v2.py:205-241"
+      ],
+      "tests": [
+        "scripts/backtest/data_ingest/test_fetch_cross_asset_history_v2.py"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "scripts/backtest/data_ingest/test_fetch_cross_asset_history_v2.py"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Validates OHLC; no volume/open interest/settlement; Au99.99 is distinct from Au0 futures. Fallback/missing: No equivalent spot fallback; collector writes normalized raw/checksum."
+    },
+    {
+      "feature": "backtest_akshare_chinabond_yield",
+      "category": "aggregator_library",
+      "status": "RESEARCH_ONLY; PROVIDER TRANSPORT NOT PINNED",
+      "source": "scripts/backtest/data_ingest/fetch_credit_spread_v2.py",
+      "function": "fetch_credit_spread_v2 / AKShare bond_china_yield",
+      "line": [
+        "scripts/backtest/data_ingest/fetch_credit_spread_v2.py:31-85",
+        "scripts/backtest/data_ingest/fetch_credit_spread_v2.py:111-177",
+        "scripts/backtest/data_ingest/fetch_cross_asset_v2.py:139-178"
+      ],
+      "tests": [
+        "scripts/backtest/data_ingest/test_fetch_credit_spread_v2.py"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "scripts/backtest/data_ingest/test_fetch_credit_spread_v2.py"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "v2 normalizer aligns ChinaBond AAA MTN and government yields; credit spread=(credit-government)*100; 3Y directional difference threshold +/-1bp. Fallback/missing: Retries three times with small linear sleep; saves raw/checksums; no licensed intraday assumption."
+    },
+    {
+      "feature": "backtest_akshare_northbound_history",
+      "category": "aggregator_library",
+      "status": "RESEARCH_ONLY; COVERAGE CLAIMS CONTRADICTORY",
+      "source": "scripts/backtest/data_ingest/fetch_northbound.py",
+      "function": "process",
+      "line": [
+        "scripts/backtest/data_ingest/fetch_northbound.py:5-87",
+        "scripts/backtest/data_ingest/fetch_northbound_enhanced.py:85-102",
+        "scripts/backtest/data_ingest/fetch_northbound_all.py:4-53"
+      ],
+      "tests": [],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Merge Shanghai and Shenzhen series; total flow uses fillna(0), which can conflate absence with flatness unless reviewed against gap notes. Fallback/missing: Separate snapshot experiment exists; no verified substitute for missing post-2024 daily historical coverage."
+    },
+    {
+      "feature": "backtest_akshare_valuation",
+      "category": "aggregator_library",
+      "status": "RESEARCH_ONLY",
+      "source": "scripts/backtest/data_ingest/fetch_valuation.py",
+      "function": "fetch_index_pe_history / AKShare stock_index_pe_lg",
+      "line": [
+        "scripts/backtest/data_ingest/fetch_valuation.py:26-80"
+      ],
+      "tests": [],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Rolling percentile expands through current record and requires at least 20 observations; code substitutes Shanghai Index to SSE 50 and ChiNext to ChiNext 50, not equivalent indices; STAR50 absent. Fallback/missing: Static PE is fallback where TTM missing; substitution is a research limitation, not exact coverage."
+    },
+    {
+      "feature": "backtest_akshare_shibor",
+      "category": "aggregator_library",
+      "status": "RESEARCH_ONLY_CONTEXT",
+      "source": "scripts/backtest/data_ingest/fetch_microstructure.py",
+      "function": "fetch_shibor / AKShare rate_interbank",
+      "line": [
+        "scripts/backtest/data_ingest/fetch_microstructure.py:68-115"
+      ],
+      "tests": [],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Overnight SHIBOR is explicitly not GC001/GC007 repo rate. Fallback/missing: No fallback stated."
+    },
+    {
+      "feature": "llm_eastmoney_main_flow_contract",
+      "category": "direct_json_via_proxy_aggregators",
+      "status": "CURRENT_CONDITIONAL_READY; LICENSE_PENDING; SCORE_ACTION_DISABLED",
+      "source": "src/utils/ai/market-snapshot.js",
+      "function": "fetchQuantitativeSnapshot / createMainFundFlowDataset",
+      "line": [
+        "src/utils/ai/market-snapshot.js:1902-1931",
+        "src/utils/ai/main-fund-flow.js:11-21",
+        "src/utils/ai/main-fund-flow.js:31-38",
+        "src/utils/ai/main-fund-flow.js:140-161",
+        "src/utils/ai/main-fund-flow.js:214-255"
+      ],
+      "tests": [
+        "src/test/archiveDataFetcher.test.js",
+        "src/test/marketSnapshotEvidence.test.js",
+        "src/test/mainFundFlowEvidence.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/archiveDataFetcher.test.js",
+          "src/test/marketSnapshotEvidence.test.js",
+          "src/test/mainFundFlowEvidence.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Current code declares identityConfirmed=true; direction derives from signed fields; raw CNY values are preserved and divided by 1e8 for CNY_YI display. READY requires valid trading observation time and all required fields; dated all-zero can represent flat only with valid observation. Fallback/missing: f86 preferred, f124 fallback; missing timestamp/partial fields cannot be treated as flat; proxy candidates serially; license review remains PENDING. Score and action remain disabled regardless of READY."
+    },
+    {
+      "feature": "llm_eastmoney_turnover_daily_kline",
+      "category": "direct_json_via_proxy_aggregators",
+      "status": "CURRENT_LLM_FALLBACK",
+      "source": "src/utils/ai/market-snapshot.js",
+      "function": "fetchEastmoneyTurnoverHistory / fetchQuantitativeSnapshot",
+      "line": [
+        "src/utils/ai/market-snapshot.js:18",
+        "src/utils/ai/market-snapshot.js:747-789",
+        "src/utils/ai/market-snapshot.js:811-879"
+      ],
+      "tests": [
+        "src/test/turnoverHistory.test.js",
+        "src/test/marketSnapshotStatus.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/turnoverHistory.test.js",
+          "src/test/marketSnapshotStatus.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Parses daily bars for two broad indices, sums their market amounts into external turnover history, then calculates turnover features. This is external proxy history, not Archive V2 provenance. Fallback/missing: Used when eligible archive TURNOVER history is absent/invalid; source parser rejects malformed series; no live freshness validation this audit."
+    },
+    {
+      "feature": "llm_eastmoney_sector_capital_flow",
+      "category": "direct_json_via_proxy_aggregators",
+      "status": "CURRENT_LLM_RUNTIME",
+      "source": "src/utils/ai/market-snapshot.js",
+      "function": "fetchSectorFlowSnapshot",
+      "line": [
+        "src/utils/ai/market-snapshot.js:24",
+        "src/utils/ai/market-snapshot.js:1789-1860",
+        "src/utils/ai/market-snapshot.js:1932-1961"
+      ],
+      "tests": [
+        "src/test/marketSnapshotEvidence.test.js",
+        "src/test/marketSnapshotStatus.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketSnapshotEvidence.test.js",
+          "src/test/marketSnapshotStatus.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Separate LLM fetch path from the manual archive sector collector; data is quality-tagged before injection. Fallback/missing: Incomplete or stale response is degraded/missing; proxy fallback only; no archive candidate is implicitly substituted."
+    },
+    {
+      "feature": "llm_eastmoney_fund_basic_information",
+      "category": "direct_json_via_handler_proxy",
+      "status": "CURRENT_LLM_TOOL_AND_BATCH_PROFILE",
+      "source": "src/utils/ai/tools/handlers.js",
+      "function": "handleGetRealtimeFundData / buildEastmoneyFundProfileUrl / normalizeEastmoneyFundProfile / fetchBatchFundProfile",
+      "line": [
+        "src/utils/ai/tools/handlers.js:386-435",
+        "src/utils/ai/tools/handlers.js:489-526",
+        "src/utils/ai/tools/handlers.js:562-627",
+        "src/my-cors-proxy.js:534"
+      ],
+      "tests": [
+        "src/test/marketToolProxyFreshness.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketToolProxyFreshness.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "normalizeEastmoneyFundProfile validates code identity, normalizes profile facts and fee fields; handleGetRealtimeFundData builds source evidence and missing-field flags. Fallback/missing: A code mismatch or missing required data is not accepted as the requested fund; proxy recovery path may try configured transport candidates; no data is fabricated."
+    },
+    {
+      "feature": "llm_danjuan_fund_profile",
+      "category": "direct_json_via_handler_proxy",
+      "status": "CURRENT_LLM_PROFILE_AND_NAV_PROVIDER",
+      "source": "src/utils/ai/tools/handlers.js",
+      "function": "handleGetRealtimeFundData / fetchBatchFundProfile / handleGetFundComparison",
+      "line": [
+        "src/utils/ai/tools/handlers.js:386-435",
+        "src/utils/ai/tools/handlers.js:533-627",
+        "src/utils/ai/tools/handlers.js:700-840",
+        "src/services/navFetcher.js:152-179"
+      ],
+      "tests": [
+        "src/test/marketToolProxyFreshness.test.js",
+        "src/test/fundMetricSafety.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketToolProxyFreshness.test.js",
+          "src/test/fundMetricSafety.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Shared endpoint used by real-time fund data, batch profile and fund-comparison paths; functions keep code identity and source evidence. Fallback/missing: Handler recovery can try a configured transport fallback; failed/empty response remains missing."
+    },
+    {
+      "feature": "llm_fund_nav_history_30",
+      "category": "direct_json_via_handler_proxy",
+      "status": "CURRENT_LLM_TOOL_HISTORY",
+      "source": "src/utils/ai/tools/handlers.js",
+      "function": "handleGetFundHistoryData",
+      "line": [
+        "src/utils/ai/tools/handlers.js:129-150",
+        "src/utils/ai/tools/handlers.js:648-699",
+        "src/utils/ai/tools/handlers.js:650"
+      ],
+      "tests": [
+        "src/test/marketToolProxyFreshness.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketToolProxyFreshness.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "normalizeHistoricalNavRows validates date/value and deduplicates dates; handleGetFundHistoryData exposes a bounded NAV history. Fallback/missing: Handler transport recovery; malformed rows omitted and missing history is reported; no alternate history API inferred."
+    },
+    {
+      "feature": "llm_fund_risk_nav_history_160",
+      "category": "direct_json_via_handler_proxy",
+      "status": "CURRENT_LLM_FUND_RISK_TOOL",
+      "source": "src/utils/ai/tools/handlers.js",
+      "function": "handleGetFundRiskMetrics",
+      "line": [
+        "src/utils/ai/tools/handlers.js:2799-2896",
+        "src/utils/ai/tools/handlers.js:2830",
+        "src/utils/ai/tools/handlers.js:129-150"
+      ],
+      "tests": [
+        "src/test/fundRiskMetrics.test.js",
+        "src/test/marketToolProxyFreshness.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/fundRiskMetrics.test.js",
+          "src/test/marketToolProxyFreshness.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "handleGetFundRiskMetrics normalizes fund NAV history, aligns to benchmark daily K-lines and computes risk metrics; the 160-row request is distinct from 30-row fund history tool. Fallback/missing: Benchmark or fund series missing/invalid makes the risk result unavailable/degraded; source does not fill missing dates as returns."
+    },
+    {
+      "feature": "llm_danjuan_index_valuation",
+      "category": "direct_json_via_handler_proxy",
+      "status": "CURRENT_LLM_TOOL; PROVIDER CONTRACT UNVERIFIED",
+      "source": "src/utils/ai/tools/handlers.js",
+      "function": "handleGetIndexValuation",
+      "line": [
+        "src/utils/ai/tools/handlers.js:1870-1908",
+        "src/utils/ai/tools/handlers.js:1879",
+        "src/utils/ai/tools/handlers.js:3191"
+      ],
+      "tests": [
+        "src/test/llmToolEvidenceUnitB.test.js",
+        "src/test/marketToolProxyFreshness.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/llmToolEvidenceUnitB.test.js",
+          "src/test/marketToolProxyFreshness.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "handleGetIndexValuation parses date/value observations and attaches freshness/evidence status; code passes page/size query parameters. This is not a live quote endpoint. Fallback/missing: Transport recovery and freshness gate; malformed or stale history is not promoted to READY."
+    },
+    {
+      "feature": "llm_tencent_cross_asset_quote",
+      "category": "direct_text_via_proxy_aggregators",
+      "status": "CURRENT_LLM_TOOL",
+      "source": "src/utils/ai/tools/handlers.js",
+      "function": "handleGetCrossAssetQuote",
+      "line": [
+        "src/utils/ai/tools/handlers.js:2036-2102",
+        "src/utils/ai/tools/handlers.js:2040"
+      ],
+      "tests": [
+        "src/test/llmToolEvidenceUnitC.test.js",
+        "src/test/marketToolProxyFreshness.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/llmToolEvidenceUnitC.test.js",
+          "src/test/marketToolProxyFreshness.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "handleGetCrossAssetData parses current quotes and timestamp; source values are not substituted with macro series. Fallback/missing: Source errors/missing freshness contract degrade evidence; no alternative provider contract inferred."
+    },
+    {
+      "feature": "llm_eastmoney_cpi_tool",
+      "category": "direct_json_via_handler_proxy",
+      "status": "CURRENT_LLM_MACRO_TOOL",
+      "source": "src/utils/ai/tools/handlers.js",
+      "function": "handleGetMacroData",
+      "line": [
+        "src/utils/ai/tools/handlers.js:2368-2444",
+        "src/utils/ai/tools/handlers.js:2394"
+      ],
+      "tests": [
+        "src/test/marketSnapshotStatus.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketSnapshotStatus.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "handleGetMacroData constructs explicit evidence, observationPeriod and publication granularity; stale data is classified stale. Fallback/missing: Missing fields remain missing; stale dates degrade status; no search snippet is a macro value substitute."
+    },
+    {
+      "feature": "llm_eastmoney_pmi_tool",
+      "category": "direct_json_via_handler_proxy",
+      "status": "CURRENT_LLM_MACRO_TOOL",
+      "source": "src/utils/ai/tools/handlers.js",
+      "function": "handleGetMacroData",
+      "line": [
+        "src/utils/ai/tools/handlers.js:2368-2444",
+        "src/utils/ai/tools/handlers.js:2415"
+      ],
+      "tests": [
+        "src/test/marketSnapshotStatus.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketSnapshotStatus.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "handleGetMacroData reads latest row and labels publication date granularity; it independently tags observedAt/effectiveAvailableAt and freshness. Fallback/missing: Invalid/missing fields remain missing; stale period is not accepted as current."
+    },
+    {
+      "feature": "mycors_pbc_macro_report_index",
+      "category": "direct_html_via_standalone_proxy",
+      "status": "SOURCE_PRESENT_STANDALONE_PROXY_NOT_SELECTED_WORKER_ENTRY",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetchPbcMacroReport / parsePbcMacroReport",
+      "line": [
+        "src/my-cors-proxy.js:18",
+        "src/my-cors-proxy.js:79-156",
+        "src/my-cors-proxy.js:252"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "findLatestPbcArticle and parsePbcMacroReport strip HTML and parse textual fields; source path and publication fields are retained when parsed. Fallback/missing: HTML/title changes or no matching article yields missing fields; no fabricated fallback."
+    },
+    {
+      "feature": "mycors_pbc_lpr_report_index",
+      "category": "direct_html_via_standalone_proxy",
+      "status": "SOURCE_PRESENT_STANDALONE_PROXY_NOT_SELECTED_WORKER_ENTRY",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetchLprReport / parseLprReport",
+      "line": [
+        "src/my-cors-proxy.js:19",
+        "src/my-cors-proxy.js:123-166",
+        "src/my-cors-proxy.js:252"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "findLatestPbcArticle and parseLprReport parse current article and preserve source publication precision. Fallback/missing: No matching article or parser miss remains missing; HTML structure is not fixed API contract."
+    },
+    {
+      "feature": "mycors_eastmoney_cpi",
+      "category": "direct_json_via_standalone_proxy",
+      "status": "SOURCE_PRESENT_STANDALONE_PROXY_NOT_SELECTED_WORKER_ENTRY",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetchMacro standalone-proxy route CPI request/parser",
+      "line": [
+        "src/my-cors-proxy.js:20",
+        "src/my-cors-proxy.js:252"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Standalone proxy route's CPI field-specific parser; separate from current Worker route. Fallback/missing: Invalid fields remain missing; route output is not proof that the primary Worker mounts it."
+    },
+    {
+      "feature": "mycors_eastmoney_pmi",
+      "category": "direct_json_via_standalone_proxy",
+      "status": "SOURCE_PRESENT_STANDALONE_PROXY_NOT_SELECTED_WORKER_ENTRY",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetchMacro standalone-proxy route PMI request/parser",
+      "line": [
+        "src/my-cors-proxy.js:21",
+        "src/my-cors-proxy.js:252"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Standalone proxy route's PMI field-specific parser; separate from current Worker route. Fallback/missing: Invalid fields remain missing; route output is not proof that the primary Worker mounts it."
+    },
+    {
+      "feature": "mycors_chinabond_yield_series",
+      "category": "direct_html_or_query_via_standalone_proxy",
+      "status": "SOURCE_PRESENT_STANDALONE_PROXY_NOT_SELECTED_WORKER_ENTRY",
+      "source": "src/my-cors-proxy.js",
+      "function": "standalone /api/bond-yields route ChinaBond fetch/parser",
+      "line": [
+        "src/my-cors-proxy.js:1681-1788",
+        "src/my-cors-proxy.js:245"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Standalone route parses curve rows into JSON; do not conflate with the separate deployed Worker ChinaBond credit-spread page parser. Fallback/missing: Route parser failure/empty response produces missing/error; standalone deployment not established."
+    },
+    {
+      "feature": "mycors_eastmoney_sector_capital_flow",
+      "category": "direct_json_via_standalone_proxy",
+      "status": "SOURCE_PRESENT_STANDALONE_PROXY_NOT_SELECTED_WORKER_ENTRY",
+      "source": "src/my-cors-proxy.js",
+      "function": "standalone sector/concentration upstream fetch",
+      "line": [
+        "src/my-cors-proxy.js:1526-1575",
+        "src/my-cors-proxy.js:1860-1861",
+        "src/my-cors-proxy.js:231",
+        "src/my-cors-proxy.js:282"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "This push2 host and route is distinct from current app/archive push2delay host; source scan finds it in the standalone proxy sector/concentration paths. Fallback/missing: Route may report upstream errors/missing pages; this route is not selected by the configured primary Worker bundle."
+    },
+    {
+      "feature": "mycors_market_microstructure_route",
+      "category": "proxy",
+      "status": "DUPLICATE_ROUTE_CODE; PRIMARY_WORKER_ROUTE_EXISTS; STANDALONE_DEPLOYMENT_UNVERIFIED",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetch(request) route /api/market-microstructure",
+      "line": [
+        "src/my-cors-proxy.js:185-216",
+        "src/my-cors-proxy.js:1890-1899",
+        "src/worker.js:189",
+        "src/utils/ai/tools/handlers.js:3025-3070"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js",
+        "src/test/workerRouteTopology.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js",
+          "src/test/workerRouteTopology.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Standalone route implementation has fetchMicrostructure; current primary Worker independently exposes same path and handler. Do not assume the standalone file is deployed. Fallback/missing: Per-source failure yields unavailable fields/flags; route response and upstream definitions require independent deployment acceptance."
+    },
+    {
+      "feature": "mycors_market_concentration_route",
+      "category": "proxy",
+      "status": "SOURCE_PRESENT_STANDALONE_PROXY_NOT_SELECTED_WORKER_ENTRY",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetch(request) route /api/market-concentration",
+      "line": [
+        "src/my-cors-proxy.js:187-192",
+        "src/my-cors-proxy.js:282-295",
+        "src/my-cors-proxy.js:1530"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Route exists in my-cors-proxy; route's Eastmoney board calls are separate from official archive and LLM sector data paths. Fallback/missing: No application fallback claim without a verified route response; standalone proxy is not the configured Worker entry."
+    },
+    {
+      "feature": "mycors_us_treasury_route",
+      "category": "proxy",
+      "status": "ROUTE_PRESENT_UPSTREAM_NOT_RESOLVED_OR_DEPLOYED",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetch(request) route /api/us-treasury",
+      "line": [
+        "src/my-cors-proxy.js:187-188",
+        "src/my-cors-proxy.js:296-309"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "ROUTE_VERIFIED_UPSTREAM_UNRESOLVED",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Route declaration is present; this audit did not resolve an exact upstream URL safely from the redacted URL index, so no source-level liveness or series completeness claim is made. Fallback/missing: Unresolved upstream mapping remains an explicit gap."
+    },
+    {
+      "feature": "mycors_macro_data_route",
+      "category": "proxy",
+      "status": "SOURCE_PRESENT_STANDALONE_PROXY_NOT_SELECTED_WORKER_ENTRY",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetch(request) route /api/macro-data",
+      "line": [
+        "src/my-cors-proxy.js:187-192",
+        "src/my-cors-proxy.js:146-166",
+        "src/my-cors-proxy.js:252"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Route combines PBC report parser and Eastmoney CPI/PMI endpoints already listed individually; internal route is not a new data provider. Fallback/missing: Missing article/field is missing; standalone deployment not established."
+    },
+    {
+      "feature": "mycors_sina_financial_news_upstream",
+      "category": "aggregator_via_standalone_proxy",
+      "status": "SOURCE_PRESENT_STANDALONE_PROXY_NOT_SELECTED_WORKER_ENTRY",
+      "source": "src/my-cors-proxy.js",
+      "function": "proxySina",
+      "line": [
+        "src/my-cors-proxy.js:187-189",
+        "src/my-cors-proxy.js:1958-1976",
+        "src/my-cors-proxy.js:1960"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Route proxySina fetches feed and returns structured news; news itself remains syndicated, not official original text. Fallback/missing: Invalid/empty response remains unavailable; this my-cors route is not selected by primary Worker entry."
+    },
+    {
+      "feature": "mycors_rsshub_route",
+      "category": "aggregator_via_proxy",
+      "status": "SOURCE_PRESENT_NOT_IN_PRIMARY_WORKER_ROUTE_TABLE",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetch(request) route /api/proxy/rsshub",
+      "line": [
+        "src/my-cors-proxy.js:188",
+        "src/my-cors-proxy.js:1896-1911",
+        "src/test/workerRouteTopology.test.js:8"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js",
+        "src/test/workerRouteTopology.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js",
+          "src/test/workerRouteTopology.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "proxyRSSHub forwards the requested feed and parses/returns RSS data; not equivalent to first-party documents. Fallback/missing: Upstream errors/empty feed remain missing; primary Worker has no route by this name."
+    },
+    {
+      "feature": "mycors_tavily_proxy_route",
+      "category": "search_via_proxy",
+      "status": "SOURCE_PRESENT_NOT_IN_PRIMARY_WORKER_ROUTE_TABLE",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetch(request) route /api/proxy/tavily",
+      "line": [
+        "src/my-cors-proxy.js:188",
+        "src/my-cors-proxy.js:1912-1935",
+        "src/utils/ai/search-engines.js:22-50"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Search text is SEARCH_SUMMARY, never an official market quote or source document. Fallback/missing: Provider errors return missing; route not in primary Worker entrypoint."
+    },
+    {
+      "feature": "mycors_exa_proxy_route",
+      "category": "search_via_proxy",
+      "status": "SOURCE_PRESENT_NOT_IN_PRIMARY_WORKER_ROUTE_TABLE",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetch(request) route /api/proxy/exa",
+      "line": [
+        "src/my-cors-proxy.js:188",
+        "src/my-cors-proxy.js:1936-1957",
+        "src/utils/ai/search-engines.js:61-87"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Result is SEARCH_SUMMARY, not primary document. Fallback/missing: Provider errors return missing; route not in primary Worker entrypoint."
+    },
+    {
+      "feature": "mycors_serper_proxy_route",
+      "category": "search_via_proxy",
+      "status": "SOURCE_PRESENT_NOT_IN_PRIMARY_WORKER_ROUTE_TABLE",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetch(request) route /api/proxy/serper",
+      "line": [
+        "src/my-cors-proxy.js:188",
+        "src/my-cors-proxy.js:1977-1992",
+        "src/utils/ai/search-engines.js:98-117"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Search snippets remain SEARCH_SUMMARY. Fallback/missing: Provider errors return missing; route not in primary Worker entrypoint."
+    },
+    {
+      "feature": "mycors_worker_search_route",
+      "category": "proxy",
+      "status": "SOURCE_PRESENT_UPSTREAM_UNRESOLVED_NOT_IN_PRIMARY_WORKER_ROUTE_TABLE",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetch(request) route /api/worker/search",
+      "line": [
+        "src/my-cors-proxy.js:187-192",
+        "src/my-cors-proxy.js:483-498",
+        "src/test/workerRouteTopology.test.js:8"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js",
+        "src/test/workerRouteTopology.test.js"
+      ],
+      "validation": {
+        "static": "ROUTE_VERIFIED_UPSTREAM_UNRESOLVED",
+        "test": [
+          "src/test/myCorsProxy.test.js",
+          "src/test/workerRouteTopology.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Separate proxy route; primary worker entrypoint does not expose `/api/worker/search`. Fallback/missing: Unresolved upstream mapping remains an explicit gap; do not treat the route label as proof of an active search source."
+    },
+    {
+      "feature": "mycors_quant_covariance_route",
+      "category": "proxy",
+      "status": "SOURCE_PRESENT_LOCAL_COMPUTATION_NOT_IN_PRIMARY_WORKER",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetch(request) route /api/quant/covariance",
+      "line": [
+        "src/my-cors-proxy.js:185-186",
+        "src/my-cors-proxy.js:310-325"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Local math route, not an external data acquisition endpoint. Fallback/missing: Invalid/missing request data fails route; no quote fallback."
+    },
+    {
+      "feature": "mycors_quant_black_litterman_route",
+      "category": "proxy",
+      "status": "SOURCE_PRESENT_LOCAL_COMPUTATION_NOT_IN_PRIMARY_WORKER",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetch(request) route /api/quant/black-litterman",
+      "line": [
+        "src/my-cors-proxy.js:185-186",
+        "src/my-cors-proxy.js:326-341"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Local computation route; it does not fetch official market data itself. Fallback/missing: Validation errors returned by route; no external quote fallback."
+    },
+    {
+      "feature": "mycors_quant_ou_half_life_route",
+      "category": "proxy",
+      "status": "SOURCE_PRESENT_LOCAL_COMPUTATION_NOT_IN_PRIMARY_WORKER",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetch(request) route /api/quant/ou-half-life",
+      "line": [
+        "src/my-cors-proxy.js:185-186",
+        "src/my-cors-proxy.js:342-357"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Local computation only; does not acquire data. Fallback/missing: Insufficient series returns calculation error/missing."
+    },
+    {
+      "feature": "mycors_quant_markov_regime_route",
+      "category": "proxy",
+      "status": "SOURCE_PRESENT_LOCAL_COMPUTATION_NOT_IN_PRIMARY_WORKER",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetch(request) route /api/quant/markov-regime",
+      "line": [
+        "src/my-cors-proxy.js:185-186",
+        "src/my-cors-proxy.js:358-373"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Local regime calculation; not a vendor data endpoint. Fallback/missing: Insufficient input yields failure/missing."
+    },
+    {
+      "feature": "mycors_quant_monte_carlo_route",
+      "category": "proxy",
+      "status": "SOURCE_PRESENT_LOCAL_COMPUTATION_NOT_IN_PRIMARY_WORKER",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetch(request) route /api/quant/monte-carlo",
+      "line": [
+        "src/my-cors-proxy.js:185-186",
+        "src/my-cors-proxy.js:374-391"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Local simulation only; does not acquire market prices. Fallback/missing: Invalid inputs fail rather than substituting market data."
+    },
+    {
+      "feature": "mycors_news_route",
+      "category": "proxy",
+      "status": "SOURCE_PRESENT_NOT_IN_PRIMARY_WORKER_ROUTE_TABLE",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetch(request) route /api/news",
+      "line": [
+        "src/my-cors-proxy.js:187-188",
+        "src/my-cors-proxy.js:392-433"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js",
+        "src/test/workerRouteTopology.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js",
+          "src/test/workerRouteTopology.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "News summaries from proxy remain aggregator/search output and require source-tier treatment. Fallback/missing: No result remains missing; primary Worker route table does not include this path."
+    },
+    {
+      "feature": "mycors_generic_cors_proxy_route",
+      "category": "proxy",
+      "status": "STANDALONE_PROXY_CODE_PRESENT_NOT_PRIMARY_WORKER_ENTRY",
+      "source": "src/my-cors-proxy.js",
+      "function": "corsProxy / executeRequest",
+      "line": [
+        "src/my-cors-proxy.js:4-16",
+        "src/my-cors-proxy.js:168-184",
+        "src/my-cors-proxy.js:610-660",
+        "vite.worker.config.js:7",
+        "wrangler-worker.toml.template:3"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js",
+        "src/test/workerRouteTopology.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE_AND_BUILD_ENTRYPOINT",
+        "test": [
+          "src/test/myCorsProxy.test.js",
+          "src/test/workerRouteTopology.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "isAllowedProxyTarget enforces allowed domains; executeRequest performs generic forwarding. Allowed domains are not themselves evidence of an acquisition endpoint. Fallback/missing: Target rejection/forward failure returns error; deployment base not located in selected Worker config."
+    },
+    {
+      "feature": "worker_market_microstructure_route",
+      "category": "proxy",
+      "status": "PRIMARY_WORKER_ROUTE_CODE_PRESENT_DEPLOYMENT_UNVERIFIED",
+      "source": "src/worker.js",
+      "function": "fetch(request) route /api/market-microstructure",
+      "line": [
+        "src/worker.js:189-221",
+        "src/utils/ai/tools/handlers.js:3025-3070",
+        "src/test/workerRouteTopology.test.js:49-51"
+      ],
+      "tests": [
+        "src/test/workerRouteTopology.test.js",
+        "src/test/bondCreditSpreadWorker.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/workerRouteTopology.test.js",
+          "src/test/bondCreditSpreadWorker.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Primary Worker source has GET route and source fetches; tool caller separately validates source timestamp/freshness. Same path also exists in my-cors-proxy.js as distinct implementation. Fallback/missing: Auth/worker fetch errors become missing evidence; deployment/reachability not checked."
+    },
+    {
+      "feature": "worker_sync_route",
+      "category": "proxy",
+      "status": "PRIMARY_WORKER_ROUTE_CODE_PRESENT_DEPLOYMENT_UNVERIFIED",
+      "source": "src/worker.js",
+      "function": "fetch(request) route /api/sync",
+      "line": [
+        "src/worker.js:143-158",
+        "src/worker.js:222-249",
+        "src/test/workerRouteTopology.test.js:54-58"
+      ],
+      "tests": [
+        "src/test/workerRouteTopology.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/workerRouteTopology.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Authenticated Worker sync route; included for route topology, not counted as an external financial data source. Fallback/missing: Auth/sync error returned; no production call was made in this audit."
+    },
+    {
+      "feature": "worker_bond_credit_spread_route",
+      "category": "proxy",
+      "status": "PRIMARY_WORKER_ROUTE_CODE_PRESENT_DEPLOYMENT_UNVERIFIED",
+      "source": "src/worker.js",
+      "function": "fetch(request) route /api/bond-credit-spreads",
+      "line": [
+        "src/worker.js:38-120",
+        "src/worker.js:159-188",
+        "src/utils/ai/tools/handlers.js:2174-2364"
+      ],
+      "tests": [
+        "src/test/bondCreditSpread.test.js",
+        "src/test/bondCreditSpreadWorker.test.js",
+        "src/test/workerRouteTopology.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/bondCreditSpread.test.js",
+          "src/test/bondCreditSpreadWorker.test.js",
+          "src/test/workerRouteTopology.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Primary Worker route at worker.js:159-188 reads ChinaBond current and prior curve pages, computes same-curve/same-tenor spread and status. Fallback/missing: Scans at most 10 previous calendar days; stale after 96 hours; no prior means no direction."
+    },
+    {
+      "feature": "worker_test_cron_route",
+      "category": "proxy",
+      "status": "PRIMARY_WORKER_PUBLIC_TEST_ROUTE_CODE_PRESENT; DEPLOYMENT_UNVERIFIED",
+      "source": "src/worker.js",
+      "function": "fetch(request) route /api/test_cron",
+      "line": [
+        "src/worker.js:250-299",
+        "src/test/workerRouteTopology.test.js:121-123"
+      ],
+      "tests": [
+        "src/test/workerRouteTopology.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/workerRouteTopology.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Public test_cron route in the primary Worker source; included for route topology, not a market-data provider. Fallback/missing: Not invoked."
+    },
+    {
+      "feature": "worker_tencent_market_quote",
+      "category": "direct_text",
+      "status": "CURRENT_WORKER_AUTOMATION_PATH",
+      "source": "src/worker.js",
+      "function": "Worker notification market-quote fetch",
+      "line": [
+        "src/worker.js:356",
+        "src/worker.js:300-385"
+      ],
+      "tests": [
+        "src/test/workerBuildContract.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/workerBuildContract.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Worker market snapshot obtains quotes separately from browser marketFetcher and LLM fetches. Fallback/missing: Worker event failure is logged/handled by automation path; no live Worker execution performed."
+    },
+    {
+      "feature": "worker_danjuan_fund_profile",
+      "category": "direct_json",
+      "status": "CURRENT_WORKER_AUTOMATION_PATH",
+      "source": "src/worker.js",
+      "function": "Worker automation Danjuan profile fetch",
+      "line": [
+        "src/worker.js:492-503"
+      ],
+      "tests": [
+        "src/test/workerBuildContract.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/workerBuildContract.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Worker path is distinct from browser fund service; not independently deployed/live checked. Fallback/missing: Worker-specific fetch error handling; no external fallback verified."
+    },
+    {
+      "feature": "worker_sina_news_feeds",
+      "category": "aggregator",
+      "status": "SOURCE_PRESENT_WORKER_AUTOMATION; PATH_DETAIL_PARTIAL",
+      "source": "src/worker.js",
+      "function": "Worker automation Sina feed fetch",
+      "line": [
+        "src/worker.js:781-788"
+      ],
+      "tests": [
+        "src/test/workerBuildContract.test.js"
+      ],
+      "validation": {
+        "static": "HOST_CANDIDATES_VERIFIED_PATH_PARTIAL",
+        "test": [
+          "src/test/workerBuildContract.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Three Sina finance calls appear in Worker route/automation source; public path is assembled and not fully pinned in the redacted index. Fallback/missing: Do not treat this as the current frontend financial-news route; it is a separate Worker path."
+    },
+    {
+      "feature": "backtest_akshare_stock_spot_snapshot",
+      "category": "aggregator_library",
+      "status": "RESEARCH_ONLY_CURRENT_SNAPSHOT",
+      "source": "scripts/backtest/data_ingest/fetch_breadth.py",
+      "function": "fetch_breadth / AKShare stock_zh_a_spot_em",
+      "line": [
+        "scripts/backtest/data_ingest/fetch_breadth.py:24-53"
+      ],
+      "tests": [],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "fetch_breadth counts up/down from current spot data only; not a historical daily breadth series. Fallback/missing: No historical substitute; output is research snapshot with scope limits."
+    },
+    {
+      "feature": "backtest_akshare_equity_index_daily",
+      "category": "aggregator_library",
+      "status": "RESEARCH_ONLY_DAILY_SERIES",
+      "source": "scripts/backtest/data_ingest/fetch_kline.py",
+      "function": "fetch_index_kline / AKShare stock_zh_index_daily",
+      "line": [
+        "scripts/backtest/data_ingest/fetch_kline.py:36-98",
+        "scripts/backtest/data_ingest/fetch_kline.py:135-152",
+        "scripts/backtest/data_ingest/fetch_breadth.py:55-79"
+      ],
+      "tests": [],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "fetch_kline requests configured indices and aggregates weekly/monthly using pandas resample labels; period labels may not equal last trading date. Fallback/missing: No complete point-in-time revision handling; STAR50 prelaunch history is marked backfilled."
+    },
+    {
+      "feature": "backtest_akshare_bond_index_daily",
+      "category": "aggregator_library",
+      "status": "RESEARCH_ONLY_LEGACY_PRICE_PROXY",
+      "source": "scripts/backtest/data_ingest/fetch_bond.py",
+      "function": "fetch_bond_index_history / AKShare stock_zh_index_daily",
+      "line": [
+        "scripts/backtest/data_ingest/fetch_bond.py:50-68"
+      ],
+      "tests": [],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Legacy fetch_bond compares government and corporate bond index prices; it does not compute a yield spread. Fallback/missing: No equivalent yield-spread fallback; do not label index-price difference as credit spread."
+    },
+    {
+      "feature": "backtest_akshare_government_yields",
+      "category": "aggregator_library",
+      "status": "RESEARCH_ONLY_LEGACY_GOVERNMENT_CURVE",
+      "source": "scripts/backtest/data_ingest/fetch_bond.py",
+      "function": "fetch_china_bond_yield / AKShare bond_zh_us_rate",
+      "line": [
+        "scripts/backtest/data_ingest/fetch_bond.py:24-48",
+        "scripts/backtest/data_ingest/fetch_bond.py:104"
+      ],
+      "tests": [],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Legacy fetch_bond computes 10Y minus 2Y term spread; this is sovereign curve slope, not corporate credit spread. Fallback/missing: No substitute if AKShare call fails; source/field revision not tested."
+    },
+    {
+      "feature": "backtest_akshare_etf_daily_history",
+      "category": "aggregator_library",
+      "status": "RESEARCH_ONLY_LEGACY_ETF_SERIES",
+      "source": "scripts/backtest/data_ingest/fetch_bond.py",
+      "function": "fetch_bond_etf_history / AKShare fund_etf_hist_em",
+      "line": [
+        "scripts/backtest/data_ingest/fetch_bond.py:70-95"
+      ],
+      "tests": [],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Legacy bond script downloads government-bond ETFs with qfq adjustment; ETF history is a price proxy, not a bond yield curve. Fallback/missing: No substitute for missing pre-inception history; missing periods cannot be filled from a bond index without provenance change."
+    },
+    {
+      "feature": "backtest_akshare_sina_daily_futures",
+      "category": "aggregator_library",
+      "status": "RESEARCH_ONLY_LEGACY_CONTINUOUS_FUTURES",
+      "source": "scripts/backtest/data_ingest/fetch_cross_asset_v2.py",
+      "function": "fetch_futures / AKShare futures_zh_daily_sina",
+      "line": [
+        "scripts/backtest/data_ingest/fetch_cross_asset_v2.py:63-137"
+      ],
+      "tests": [],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Legacy cross_asset_v2 computes returns and rolling statistics; record contract roll limitation. Fallback/missing: Newer fetch_cross_asset_history_v2 uses futures_main_sina; series definitions differ and must not be merged as identical without validation."
+    },
+    {
+      "feature": "backtest_akshare_boc_fx",
+      "category": "aggregator_library",
+      "status": "RESEARCH_ONLY_REFERENCE_FX",
+      "source": "scripts/backtest/data_ingest/fetch_macro.py",
+      "function": "fetch_currency_history / AKShare currency_boc_sina",
+      "line": [
+        "scripts/backtest/data_ingest/fetch_macro.py:25-47",
+        "scripts/backtest/data_ingest/fetch_cross_asset_v2.py:251-291"
+      ],
+      "tests": [],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "fetch_macro and cross_asset_v2 use BOC/Sina feed; failures in legacy fetch_macro return empty rather than performing its commented real-time fallback. Fallback/missing: No robust fallback in the failed BOC branch; newer cross_asset_v2 uses it as supplementary source."
+    },
+    {
+      "feature": "backtest_frankfurter_fx_reference",
+      "category": "aggregator_library",
+      "status": "DECLARED_RESEARCH_SOURCE_CALL_PATH_NOT_ESTABLISHED",
+      "source": "scripts/backtest/data_ingest/fetch_cross_asset_v2.py",
+      "function": "Frankfurter research reference; executable caller not established",
+      "line": [
+        "scripts/backtest/data_ingest/fetch_cross_asset_v2.py:251-291"
+      ],
+      "tests": [],
+      "validation": {
+        "static": "METADATA_REFERENCE_ONLY",
+        "test": [],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Cross_asset_v2 labels Frankfurter as primary and BOC as supplemental, but this review did not find a direct callsite/URL template; do not count this as an acquired or certified source. Fallback/missing: No request path was established; treat as unresolved/unimplemented until an executable caller is identified."
+    },
+    {
+      "feature": "backtest_akshare_index_intraday_candidate",
+      "category": "aggregator_library",
+      "status": "NOT_ACQUIRED_CANDIDATE",
+      "source": "scripts/backtest/data_ingest/source_registry_v2.json",
+      "function": "unacquired candidate interface index_zh_a_hist_min_em",
+      "line": [
+        "scripts/backtest/data_ingest/source_registry_v2.json:76"
+      ],
+      "tests": [],
+      "validation": {
+        "static": "REGISTRY_CANDIDATE_ONLY",
+        "test": [],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Registry marks Eastmoney attempt failed in the current research environment; no production feature is wired to it. Fallback/missing: No acquired dataset; candidate remains unpromoted."
+    },
+    {
+      "feature": "backtest_baostock_index_intraday_candidate",
+      "category": "aggregator_library",
+      "status": "NOT_ACQUIRED_CANDIDATE",
+      "source": "scripts/backtest/data_ingest/source_registry_v2.json:43,76",
+      "function": "unacquired candidate interface query_history_k_data_plus",
+      "line": [
+        "scripts/backtest/data_ingest/source_registry_v2.json:43,76"
+      ],
+      "tests": [],
+      "validation": {
+        "static": "REGISTRY_CANDIDATE_ONLY",
+        "test": [],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Candidate failed to return index minute rows in source registry; no acquired time series. Fallback/missing: No source promoted; missing remains explicit."
+    },
+    {
+      "feature": "backtest_mootdx_index_intraday_candidate",
+      "category": "aggregator_library",
+      "status": "NOT_ACQUIRED_CANDIDATE",
+      "source": "scripts/backtest/data_ingest/source_registry_v2.json",
+      "function": "unacquired candidate interface StdQuotes.index",
+      "line": [
+        "scripts/backtest/data_ingest/source_registry_v2.json:76"
+      ],
+      "tests": [],
+      "validation": {
+        "static": "REGISTRY_CANDIDATE_ONLY",
+        "test": [],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "No full history acquired; candidate remains research-only. Fallback/missing: No fallback dataset certified."
+    },
+    {
+      "feature": "archive_pbc_monthly_macro_report_index",
+      "category": "direct_html_publication_index_via_archive_transport",
+      "status": "CURRENT_ARCHIVE_PUBLIC_INDEX; LIVE_AND_LICENSE_UNVERIFIED",
+      "source": "src/services/archiveDataFetcher.js",
+      "function": "fetchArchiveSnapshot / PBC macro report parser",
+      "line": [
+        "src/services/archiveDataFetcher.js:13-14",
+        "src/services/archiveDataFetcher.js:862-968",
+        "src/services/archiveDataFetcher.js:1029-1071"
+      ],
+      "tests": [
+        "src/test/archiveDataFetcher.test.js",
+        "src/test/marketSnapshotStatus.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/archiveDataFetcher.test.js",
+          "src/test/marketSnapshotStatus.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Archive fetcher locates a matching official article and parses the report text; fetchedAt is retrieval time and is not substituted for a missing source publication time. Fallback/missing: HTML/title change or parse miss leaves the macro item missing; archive transport fallback does not create a non-official substitute."
+    },
+    {
+      "feature": "archive_pbc_lpr_report_index",
+      "category": "direct_html_publication_index_via_archive_transport",
+      "status": "CURRENT_ARCHIVE_PUBLIC_INDEX; LIVE_AND_LICENSE_UNVERIFIED",
+      "source": "src/services/archiveDataFetcher.js",
+      "function": "fetchArchiveSnapshot / LPR report parser",
+      "line": [
+        "src/services/archiveDataFetcher.js:13-14",
+        "src/services/archiveDataFetcher.js:862-968",
+        "src/services/archiveDataFetcher.js:1029-1071"
+      ],
+      "tests": [
+        "src/test/archiveDataFetcher.test.js",
+        "src/test/marketSnapshotStatus.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/archiveDataFetcher.test.js",
+          "src/test/marketSnapshotStatus.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "Archive fetcher locates a matching official LPR article and extracts 1-year/5-year rates; publication precision is retained only when exposed by the page. Fallback/missing: HTML/index changes or parser misses remain missing; retrieval time is not asserted as publication time."
+    },
+    {
+      "feature": "llm_snapshot_eastmoney_cpi",
+      "category": "direct_json_via_proxy_aggregators",
+      "status": "CURRENT_LLM_QUANTITATIVE_SNAPSHOT_MACRO",
+      "source": "src/utils/ai/market-snapshot.js",
+      "function": "fetchMacroSnapshot",
+      "line": [
+        "src/utils/ai/market-snapshot.js:16",
+        "src/utils/ai/market-snapshot.js:1196-1333",
+        "src/utils/ai/market-snapshot.js:1932-1965"
+      ],
+      "tests": [
+        "src/test/marketSnapshotStatus.test.js",
+        "src/test/marketSnapshotEvidence.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketSnapshotStatus.test.js",
+          "src/test/marketSnapshotEvidence.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "fetchMacroSnapshot retrieves the newest monthly row and records observation period/publication precision; quantitative-snapshot freshness logic can classify that row as stale. This is a distinct caller path from handleGetMacroData despite the shared upstream URL shape. Fallback/missing: Proxy request failure or invalid fields stay missing/degraded; an old month is STALE and is not promoted as current."
+    },
+    {
+      "feature": "llm_snapshot_eastmoney_pmi",
+      "category": "direct_json_via_proxy_aggregators",
+      "status": "CURRENT_LLM_QUANTITATIVE_SNAPSHOT_MACRO",
+      "source": "src/utils/ai/market-snapshot.js",
+      "function": "fetchMacroSnapshot",
+      "line": [
+        "src/utils/ai/market-snapshot.js:17",
+        "src/utils/ai/market-snapshot.js:1196-1333",
+        "src/utils/ai/market-snapshot.js:1932-1965"
+      ],
+      "tests": [
+        "src/test/marketSnapshotStatus.test.js",
+        "src/test/marketSnapshotEvidence.test.js"
+      ],
+      "validation": {
+        "static": "VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/marketSnapshotStatus.test.js",
+          "src/test/marketSnapshotEvidence.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "fetchMacroSnapshot retrieves the newest monthly row and records observation period/publication precision; quantitative-snapshot freshness logic can classify that row as stale. This is a distinct caller path from handleGetMacroData despite the shared upstream URL shape. Fallback/missing: Proxy request failure or invalid fields stay missing/degraded; an old month is STALE and is not promoted as current."
+    },
+    {
+      "feature": "mycors_sector_capital_flow_route",
+      "category": "proxy",
+      "status": "STANDALONE_ROUTE_CODE_PRESENT_NOT_PRIMARY_WORKER_ENTRY; DEPLOYMENT_UNVERIFIED",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetch(request) route /api/sector-capital-flow",
+      "line": [
+        "src/my-cors-proxy.js:185-192",
+        "src/my-cors-proxy.js:231",
+        "src/my-cors-proxy.js:1526-1575",
+        "src/my-cors-proxy.js:1860-1861"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js",
+        "src/test/workerRouteTopology.test.js"
+      ],
+      "validation": {
+        "static": "ROUTE_AND_UPSTREAM_CALL_VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js",
+          "src/test/workerRouteTopology.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "GET route is declared at /api/sector-capital-flow and calls the separately recorded Eastmoney push2 sector-list endpoint; the route record describes internal dispatch, not a provider. Fallback/missing: Upstream/parse failure returns an error or missing result; this route is not in the configured primary Worker entry file."
+    },
+    {
+      "feature": "mycors_bond_yields_route",
+      "category": "proxy",
+      "status": "STANDALONE_ROUTE_CODE_PRESENT_NOT_PRIMARY_WORKER_ENTRY; DEPLOYMENT_UNVERIFIED",
+      "source": "src/my-cors-proxy.js",
+      "function": "fetch(request) route /api/bond-yields",
+      "line": [
+        "src/my-cors-proxy.js:185-192",
+        "src/my-cors-proxy.js:245",
+        "src/my-cors-proxy.js:1681-1788"
+      ],
+      "tests": [
+        "src/test/myCorsProxy.test.js",
+        "src/test/workerRouteTopology.test.js"
+      ],
+      "validation": {
+        "static": "ROUTE_AND_UPSTREAM_CALL_VERIFIED_IN_SOURCE",
+        "test": [
+          "src/test/myCorsProxy.test.js",
+          "src/test/workerRouteTopology.test.js"
+        ],
+        "live": "NOT_PERFORMED_THIS_AUDIT"
+      },
+      "notes": "GET route is declared at /api/bond-yields and uses the separately recorded ChinaBond yield-series request; this route is a separate implementation from the configured primary Worker credit-spread endpoint. Fallback/missing: Empty or unparseable series stays missing/error; route is not mounted by the configured primary Worker build entry."
+    }
+  ],
+  "tests": [
+    {
+      "command": "rtk npm test -- --run src/test/navFetcherTransport.test.js src/test/marketData.test.js src/test/newsEvidence.test.js src/test/newsTransportContract.test.js src/test/northboundDailyTurnover.test.js src/test/bondCreditSpread.test.js src/test/bondCreditSpreadWorker.test.js src/test/archiveDataFetcher.test.js src/test/dataArchiveV2Quality.test.js src/test/marketSnapshotStatus.test.js src/test/turnoverHistory.test.js src/test/dataArchiveV2Certification.test.js src/test/dataArchiveV2SupportingServices.test.js",
+      "result": "FAIL_WITH_ONE_STALE_FIXTURE_EXPECTATION",
+      "summary": "13 files: 12 passed, 1 failed; tests: 124 passed, 1 skipped, 1 failed. Only failure: src/test/marketSnapshotStatus.test.js > market snapshot status and time contracts > preserves date-only publication granularity in CPI and PMI evidence. Expected READY; actual CPI/PMI statuses STALE because fixture publication dates are 2026-08 and execution date is 2026-12-10. No production code changed.",
+      "safety": "Vitest targeted mocks/fixtures; no external network or database call was requested by this command."
+    },
+    {
+      "command": "rtk python -m unittest scripts.backtest.data_ingest.test_fetch_breadth_intraday scripts.backtest.data_ingest.test_fetch_credit_spread_v2 scripts.backtest.data_ingest.test_fetch_cross_asset_history_v2 scripts.backtest.data_ingest.test_parse_tdx_full_a_v2 scripts.backtest.news_research.test_event_contract",
+      "result": "PASS",
+      "summary": "Ran 18 tests in 0.035s; OK.",
+      "safety": "Local parser/contract tests only; no data collectors or live endpoints run."
+    }
+  ],
+  "contradictionsAndGaps": [
+    {
+      "id": "adr-archive-llm-turnover-bridge",
+      "refs": [
+        "docs/adr/0002-separate-archive-and-llm-acquisition.md:1-9",
+        "src/utils/ai/market-snapshot.js:904-946",
+        "src/utils/ai/market-snapshot.js:1977-2023"
+      ],
+      "finding": "ADR states independent acquisition, while current quantitative snapshot reads only strict Archive V2 TURNOVER history under authenticated scope; bounded read-only exception exists and should be made explicit in the architecture contract."
+    },
+    {
+      "id": "northbound-old-field-alias",
+      "refs": [
+        "docs/ai/NORTHBOUND_FIELD_CONTRACT.md:19-29,53-69",
+        "src/services/archiveDataFetcher.js:551-571,614-780",
+        "src/App.jsx:726-766"
+      ],
+      "finding": "Current model semantics reject f136-f140 as Northbound and use separate MAIN_FUND_FLOW context, but legacy helper/docs retain old divide-by-1e8 Northbound aliases; static audit cannot assert current manual snapshot calls that legacy helper."
+    },
+    {
+      "id": "northbound-backtest-coverage",
+      "refs": [
+        "scripts/backtest/data_ingest/fetch_northbound.py:5-10",
+        "scripts/backtest/data_ingest/fetch_northbound_enhanced.py:85-102"
+      ],
+      "finding": "Collector comments claim different historical coverage endpoints; output artifacts were deliberately not read and no live collection performed."
+    },
+    {
+      "id": "northbound-missing-zero",
+      "refs": [
+        "scripts/backtest/data_ingest/fetch_northbound.py:31-87"
+      ],
+      "finding": "outer merge plus fillna(0) can conflate missing series rows with zero net flow; needs row-level gap semantics before use."
+    },
+    {
+      "id": "basis-not-computed",
+      "refs": [
+        "scripts/backtest/data_ingest/fetch_microstructure.py:36-66"
+      ],
+      "finding": "Function named fetch_index_futures_basis does not align spot and futures or calculate basis."
+    },
+    {
+      "id": "macro-date-test",
+      "refs": [
+        "src/test/marketSnapshotStatus.test.js:654",
+        "test output 2026-12-10"
+      ],
+      "finding": "One targeted test still expects READY for 2026-08 macro fixture; implementation returns STALE under the current date/freshness policy."
+    },
+    {
+      "id": "certification-not-runtime",
+      "refs": [
+        "src/services/dataArchiveV2/certification.js",
+        "src/services/dataArchiveV2/promotionContract.js:2-18"
+      ],
+      "finding": "Certification helper exists but no production observation/persistence call path was found; promotion contract remains NOT_IMPLEMENTED."
+    },
+    {
+      "id": "live-and-license",
+      "refs": [
+        "src/utils/ai/northbound-evidence.js:108-175",
+        "src/utils/ai/bond-credit-spread.js:3-22",
+        "src/worker.js:93-120"
+      ],
+      "finding": "Current upstream liveness, field revisions, Worker deployment/reachability and external licenses were not verified this audit; prior 2026-08 Northbound checks are historical only."
+    },
+    {
+      "id": "source-contract-split-and-interface-count",
+      "refs": [
+        "src/utils/ai/main-fund-flow.js:13-21,140-161,214-255",
+        "src/services/archiveDataFetcher.js:614-780",
+        "dot-migration-export/03_DATA_SOURCE_REGISTRY.json:archive_eastmoney_main_flow,llm_eastmoney_main_flow_contract"
+      ],
+      "finding": "Current LLM code declares raw CNY, derived CNY_YI and identityConfirmed=true, and may report READY for a valid trading observation with all required fields. licenseReview=PENDING is separate, while score/action stay disabled. The archive helper's legacy raw tag is isolated to that path. Live upstream truth remains unverified."
+    }
+  ],
+  "secretRedactionNotes": [
+    "Did not read src/config/constants.js because it contains Firebase identifiers and private proxy-node configuration.",
+    "Did not export proxy hostnames, proxy tokens, Worker secret values, Firebase project identifiers, search API key values, raw authentication headers or private database paths.",
+    "Static Eastmoney URL template values for the ut parameter are replaced with <redacted>.",
+    "Search provider API credential names and Worker header/config field names may be listed; secret values are not included.",
+    "Did not read backtest output JSONL, supplied TDX zip archives, private backups, credentials, or production database contents.",
+    "URLs included in registry are public source endpoints observed in source; configured/internal proxy routes use placeholders. Endpoint liveness is not claimed.",
+    "The exact public PBOC index paths were included because they are public source URLs; configured proxy hosts and auth values remain placeholders or omitted.",
+    "No private component host values were printed: an unsafe broad hostname extraction was rejected and is recorded as an unresolved candidate-review gap.",
+    "URL candidate/source scan indexes were used for path, line, counts, and symbol metadata; candidate URL values were not bulk-exported."
+  ],
+  "validationBoundary": {
+    "externalCallsMade": false,
+    "firebaseReadOrWrite": false,
+    "cloudflareWorkerCall": false,
+    "backtestCollectorsRun": false,
+    "privateArtifactsRead": false,
+    "businessSourceChanged": false,
+    "gitCommitOrPush": false
+  },
+  "files_reviewed": [
+    "AGENTS.md",
+    "C:/Users/王豪6207.KEYLIGHTS/.codex/RTK.md",
+    "package.json",
+    "dot-migration-export/audit/baseline.json",
+    "src/services/navFetcher.js",
+    "src/services/marketFetcher.js",
+    "src/services/archiveMarketConfig.js",
+    "src/services/archiveDataFetcher.js",
+    "src/services/dataArchive.js",
+    "src/services/dataArchiveV2/quality.js",
+    "src/services/dataArchiveV2/validators.js",
+    "src/services/dataArchiveV2/repository.js",
+    "src/services/dataArchiveV2/completeness.js",
+    "src/services/dataArchiveV2/captureSession.js",
+    "src/services/dataArchiveV2/certification.js",
+    "src/services/dataArchiveV2/promotionContract.js",
+    "src/hooks/useMarketPolling.js",
+    "src/App.jsx",
+    "src/worker.js",
+    "src/utils/ai/proxy.js",
+    "src/utils/ai/market-data.js",
+    "src/utils/ai/market-snapshot.js",
+    "src/utils/ai/core.js",
+    "src/utils/ai/orchestrator.js",
+    "src/utils/ai/main-fund-flow.js",
+    "src/utils/ai/northbound-evidence.js",
+    "src/utils/ai/bond-credit-spread.js",
+    "src/utils/ai/news-evidence.js",
+    "src/utils/ai/financial-news.js",
+    "src/utils/ai/search-engines.js",
+    "src/utils/ai/tools/handlers.js",
+    "docs/adr/0001-versioned-official-archive.md",
+    "docs/adr/0002-separate-archive-and-llm-acquisition.md",
+    "docs/ai/NORTHBOUND_FIELD_CONTRACT.md",
+    "scripts/backtest/data_ingest/README.md",
+    "scripts/backtest/data_ingest/source_registry_v2.json",
+    "scripts/backtest/data_ingest/fetch_breadth_intraday.py",
+    "scripts/backtest/data_ingest/fetch_northbound.py",
+    "scripts/backtest/data_ingest/fetch_northbound_all.py",
+    "scripts/backtest/data_ingest/fetch_northbound_enhanced.py",
+    "scripts/backtest/data_ingest/fetch_bond.py",
+    "scripts/backtest/data_ingest/fetch_credit_spread_v2.py",
+    "scripts/backtest/data_ingest/fetch_macro.py",
+    "scripts/backtest/data_ingest/fetch_cross_asset_v2.py",
+    "scripts/backtest/data_ingest/fetch_cross_asset_history_v2.py",
+    "scripts/backtest/data_ingest/fetch_breadth.py",
+    "scripts/backtest/data_ingest/fetch_kline.py",
+    "scripts/backtest/data_ingest/fetch_valuation.py",
+    "scripts/backtest/data_ingest/fetch_microstructure.py",
+    "scripts/backtest/data_ingest/parse_tdx_full_a_v2.py",
+    "scripts/backtest/news_research/README.md",
+    "scripts/backtest/news_research/event_contract.py",
+    "scripts/backtest/news_research/test_event_contract.py",
+    "src/test/navFetcherTransport.test.js",
+    "dot-migration-export/audit/url-candidate-index.json",
+    "dot-migration-export/audit/source-scan-index.json",
+    "dot-migration-export/audit/data_source_coverage.json",
+    "dot-migration-export/audit/data_receipt.json",
+    "dot-migration-export/03_DATA_SOURCE_REGISTRY.json",
+    "dot-migration-export/02_FINANCIAL_DATA_SOURCES.md",
+    "dot-migration-export/12_NEWS_AND_MACRO_RESEARCH.md",
+    "dot-migration-export/13_DATA_QUALITY_AND_EVIDENCE.md",
+    "dot-migration-export/schemas/data_source_registry.schema.json",
+    "src/my-cors-proxy.js",
+    "vite.worker.config.js",
+    "wrangler-worker.toml.template",
+    "src/test/workerRouteTopology.test.js",
+    "src/test/myCorsProxy.test.js",
+    "src/test/workerBuildContract.test.js",
+    "src/test/marketToolProxyFreshness.test.js",
+    "dot-migration-export/audit/data_finalize.py"
+  ],
+  "source_refs": [
+    "src/services/navFetcher.js:4-23,25-64,67-191",
+    "src/services/marketFetcher.js:4-20,23-63,86-128",
+    "src/hooks/useMarketPolling.js:21-70",
+    "src/services/archiveDataFetcher.js:1-14,102-206,210-381,405-571,614-968,1029-1071",
+    "src/services/dataArchiveV2/validators.js:16-132",
+    "src/services/dataArchiveV2/repository.js:15-162",
+    "src/services/dataArchive.js:575-756",
+    "src/utils/ai/market-data.js:6-14,44-58,157-192,211-420,424-651,923-927",
+    "src/utils/ai/market-snapshot.js:238-270,309-441,747-789,811-946,1360-1430,1864-2023",
+    "src/utils/ai/main-fund-flow.js:8-21,31-38,57-105,125-161,214-255",
+    "src/utils/ai/northbound-evidence.js:6-15,43-49,73-175,182-250",
+    "src/utils/ai/bond-credit-spread.js:3-22,108-150,160-247",
+    "src/utils/ai/financial-news.js:7-75,81-209",
+    "src/utils/ai/search-engines.js:4-117,128-209",
+    "src/utils/ai/news-evidence.js:3-14,43-108",
+    "src/utils/ai/tools/handlers.js:892-930,958-1030,2174-2364,3102-3163",
+    "src/worker.js:38-120,158-185",
+    "src/App.jsx:720-903",
+    "docs/adr/0002-separate-archive-and-llm-acquisition.md:1-9",
+    "scripts/backtest/data_ingest/source_registry_v2.json:1-73 (URL values suppressed)",
+    "src/services/navFetcher.js:67-125",
+    "src/services/navFetcher.js:132-151",
+    "src/services/navFetcher.js:152-179",
+    "src/services/navFetcher.js:52-64",
+    "src/services/navFetcher.js:148-179",
+    "src/services/marketFetcher.js:12-15",
+    "src/services/marketFetcher.js:36-50",
+    "src/services/marketFetcher.js:86-107",
+    "src/hooks/useMarketPolling.js:33-57",
+    "src/services/marketFetcher.js:16-17",
+    "src/services/marketFetcher.js:51-63",
+    "src/services/marketFetcher.js:18-34",
+    "src/services/marketFetcher.js:98-107",
+    "src/utils/ai/market-data.js:178-192",
+    "src/utils/ai/market-data.js:582-632",
+    "src/utils/ai/proxy.js:12-28",
+    "src/utils/ai/market-data.js:211-220",
+    "src/utils/ai/market-data.js:226-281",
+    "src/utils/ai/market-data.js:98-112",
+    "src/utils/ai/market-data.js:289-410",
+    "src/utils/ai/market-data.js:157-175",
+    "src/utils/ai/market-data.js:457-563",
+    "src/utils/ai/market-data.js:14",
+    "src/utils/ai/market-data.js:565-580",
+    "src/services/archiveDataFetcher.js:405-472",
+    "scripts/backtest/data_ingest/fetch_breadth_intraday.py:11",
+    "scripts/backtest/data_ingest/fetch_breadth_intraday.py:94-153",
+    "src/services/archiveDataFetcher.js:474-571",
+    "src/services/archiveDataFetcher.js:614-780",
+    "src/services/archiveDataFetcher.js:782-860",
+    "src/services/archiveDataFetcher.js:8",
+    "src/services/archiveDataFetcher.js:862-968",
+    "src/services/dataArchiveV2/validators.js:118-132",
+    "src/services/archiveDataFetcher.js:9",
+    "src/utils/ai/financial-news.js:7-75",
+    "src/utils/ai/news-evidence.js:3-14",
+    "src/utils/ai/search-engines.js:22-50",
+    "src/utils/ai/financial-news.js:148-171",
+    "src/utils/ai/search-engines.js:61-87",
+    "src/utils/ai/search-engines.js:98-117",
+    "src/utils/ai/northbound-evidence.js:6",
+    "src/utils/ai/northbound-evidence.js:73-85",
+    "src/utils/ai/northbound-evidence.js:182-250",
+    "src/utils/ai/northbound-evidence.js:7",
+    "src/utils/ai/northbound-evidence.js:87-106",
+    "src/utils/ai/bond-credit-spread.js:3-22",
+    "src/utils/ai/bond-credit-spread.js:108-247",
+    "src/worker.js:38-82",
+    "src/worker.js:158-185",
+    "src/utils/ai/tools/handlers.js:2174-2364",
+    "src/utils/ai/proxy.js:2-28",
+    "src/utils/ai/proxy.js:44-68",
+    "src/utils/ai/proxy.js:87-122",
+    "src/hooks/useMarketPolling.js:33-39",
+    "scripts/backtest/data_ingest/parse_tdx_full_a_v2.py:20-161",
+    "scripts/backtest/data_ingest/parse_tdx_full_a_v2.py:238-313",
+    "scripts/backtest/data_ingest/fetch_breadth_intraday.py:11-64",
+    "scripts/backtest/data_ingest/fetch_breadth_intraday.py:67-153",
+    "scripts/backtest/data_ingest/fetch_cross_asset_history_v2.py:207-223",
+    "scripts/backtest/data_ingest/fetch_macro.py:49-73",
+    "scripts/backtest/data_ingest/fetch_microstructure.py:36-55",
+    "scripts/backtest/data_ingest/fetch_cross_asset_history_v2.py:205-241",
+    "scripts/backtest/data_ingest/fetch_credit_spread_v2.py:31-85",
+    "scripts/backtest/data_ingest/fetch_credit_spread_v2.py:111-177",
+    "scripts/backtest/data_ingest/fetch_cross_asset_v2.py:139-178",
+    "scripts/backtest/data_ingest/fetch_northbound.py:5-87",
+    "scripts/backtest/data_ingest/fetch_northbound_enhanced.py:85-102",
+    "scripts/backtest/data_ingest/fetch_northbound_all.py:4-53",
+    "scripts/backtest/data_ingest/fetch_valuation.py:26-80",
+    "scripts/backtest/data_ingest/fetch_microstructure.py:68-115",
+    "src/utils/ai/market-snapshot.js:1902-1931",
+    "src/utils/ai/main-fund-flow.js:11-21",
+    "src/utils/ai/main-fund-flow.js:31-38",
+    "src/utils/ai/main-fund-flow.js:140-161",
+    "src/utils/ai/main-fund-flow.js:214-255",
+    "src/utils/ai/market-snapshot.js:18",
+    "src/utils/ai/market-snapshot.js:747-789",
+    "src/utils/ai/market-snapshot.js:811-879",
+    "src/utils/ai/market-snapshot.js:24",
+    "src/utils/ai/market-snapshot.js:1789-1860",
+    "src/utils/ai/market-snapshot.js:1932-1961",
+    "src/utils/ai/tools/handlers.js:386-435",
+    "src/utils/ai/tools/handlers.js:489-526",
+    "src/utils/ai/tools/handlers.js:562-627",
+    "src/my-cors-proxy.js:534",
+    "src/utils/ai/tools/handlers.js:533-627",
+    "src/utils/ai/tools/handlers.js:700-840",
+    "src/utils/ai/tools/handlers.js:129-150",
+    "src/utils/ai/tools/handlers.js:648-699",
+    "src/utils/ai/tools/handlers.js:650",
+    "src/utils/ai/tools/handlers.js:2799-2896",
+    "src/utils/ai/tools/handlers.js:2830",
+    "src/utils/ai/tools/handlers.js:1870-1908",
+    "src/utils/ai/tools/handlers.js:1879",
+    "src/utils/ai/tools/handlers.js:3191",
+    "src/utils/ai/tools/handlers.js:2036-2102",
+    "src/utils/ai/tools/handlers.js:2040",
+    "src/utils/ai/tools/handlers.js:2368-2444",
+    "src/utils/ai/tools/handlers.js:2394",
+    "src/utils/ai/tools/handlers.js:2415",
+    "src/my-cors-proxy.js:18",
+    "src/my-cors-proxy.js:79-156",
+    "src/my-cors-proxy.js:252",
+    "src/my-cors-proxy.js:19",
+    "src/my-cors-proxy.js:123-166",
+    "src/my-cors-proxy.js:20",
+    "src/my-cors-proxy.js:21",
+    "src/my-cors-proxy.js:1681-1788",
+    "src/my-cors-proxy.js:245",
+    "src/my-cors-proxy.js:1526-1575",
+    "src/my-cors-proxy.js:1860-1861",
+    "src/my-cors-proxy.js:231",
+    "src/my-cors-proxy.js:282",
+    "src/my-cors-proxy.js:185-216",
+    "src/my-cors-proxy.js:1890-1899",
+    "src/worker.js:189",
+    "src/utils/ai/tools/handlers.js:3025-3070",
+    "src/my-cors-proxy.js:187-192",
+    "src/my-cors-proxy.js:282-295",
+    "src/my-cors-proxy.js:1530",
+    "src/my-cors-proxy.js:187-188",
+    "src/my-cors-proxy.js:296-309",
+    "src/my-cors-proxy.js:146-166",
+    "src/my-cors-proxy.js:187-189",
+    "src/my-cors-proxy.js:1958-1976",
+    "src/my-cors-proxy.js:1960",
+    "src/my-cors-proxy.js:188",
+    "src/my-cors-proxy.js:1896-1911",
+    "src/test/workerRouteTopology.test.js:8",
+    "src/my-cors-proxy.js:1912-1935",
+    "src/my-cors-proxy.js:1936-1957",
+    "src/my-cors-proxy.js:1977-1992",
+    "src/my-cors-proxy.js:483-498",
+    "src/my-cors-proxy.js:185-186",
+    "src/my-cors-proxy.js:310-325",
+    "src/my-cors-proxy.js:326-341",
+    "src/my-cors-proxy.js:342-357",
+    "src/my-cors-proxy.js:358-373",
+    "src/my-cors-proxy.js:374-391",
+    "src/my-cors-proxy.js:392-433",
+    "src/my-cors-proxy.js:4-16",
+    "src/my-cors-proxy.js:168-184",
+    "src/my-cors-proxy.js:610-660",
+    "vite.worker.config.js:7",
+    "wrangler-worker.toml.template:3",
+    "src/worker.js:189-221",
+    "src/test/workerRouteTopology.test.js:49-51",
+    "src/worker.js:143-158",
+    "src/worker.js:222-249",
+    "src/test/workerRouteTopology.test.js:54-58",
+    "src/worker.js:38-120",
+    "src/worker.js:159-188",
+    "src/worker.js:250-299",
+    "src/test/workerRouteTopology.test.js:121-123",
+    "src/worker.js:356",
+    "src/worker.js:300-385",
+    "src/worker.js:492-503",
+    "src/worker.js:781-788",
+    "scripts/backtest/data_ingest/fetch_breadth.py:24-53",
+    "scripts/backtest/data_ingest/fetch_kline.py:36-98",
+    "scripts/backtest/data_ingest/fetch_kline.py:135-152",
+    "scripts/backtest/data_ingest/fetch_breadth.py:55-79",
+    "scripts/backtest/data_ingest/fetch_bond.py:50-68",
+    "scripts/backtest/data_ingest/fetch_bond.py:24-48",
+    "scripts/backtest/data_ingest/fetch_bond.py:104",
+    "scripts/backtest/data_ingest/fetch_bond.py:70-95",
+    "scripts/backtest/data_ingest/fetch_cross_asset_v2.py:63-137",
+    "scripts/backtest/data_ingest/fetch_macro.py:25-47",
+    "scripts/backtest/data_ingest/fetch_cross_asset_v2.py:251-291",
+    "scripts/backtest/data_ingest/source_registry_v2.json:76",
+    "scripts/backtest/data_ingest/source_registry_v2.json:43,76",
+    "src/services/archiveDataFetcher.js:13-14",
+    "src/services/archiveDataFetcher.js:1029-1071",
+    "src/utils/ai/market-snapshot.js:16",
+    "src/utils/ai/market-snapshot.js:1196-1333",
+    "src/utils/ai/market-snapshot.js:1932-1965",
+    "src/utils/ai/market-snapshot.js:17",
+    "src/my-cors-proxy.js:185-192"
+  ],
+  "validation": {
+    "test_execution": {
+      "priorVitestRun": {
+        "command": "rtk npm test -- --run src/test/navFetcherTransport.test.js src/test/marketData.test.js src/test/newsEvidence.test.js src/test/newsTransportContract.test.js src/test/northboundDailyTurnover.test.js src/test/bondCreditSpread.test.js src/test/bondCreditSpreadWorker.test.js src/test/archiveDataFetcher.test.js src/test/dataArchiveV2Quality.test.js src/test/marketSnapshotStatus.test.js src/test/turnoverHistory.test.js src/test/dataArchiveV2Certification.test.js src/test/dataArchiveV2SupportingServices.test.js",
+        "result": "FAIL_WITH_ONE_STALE_FIXTURE_EXPECTATION",
+        "summary": "13 files: 12 passed, 1 failed; tests: 124 passed, 1 skipped, 1 failed. Only failure: src/test/marketSnapshotStatus.test.js > market snapshot status and time contracts > preserves date-only publication granularity in CPI and PMI evidence. Expected READY; actual CPI/PMI statuses STALE because fixture publication dates are 2026-08 and execution date is 2026-12-10. No production code changed.",
+        "safety": "Vitest targeted mocks/fixtures; no external network or database call was requested by this command."
+      },
+      "priorPythonUnittestRun": {
+        "command": "rtk python -m unittest scripts.backtest.data_ingest.test_fetch_breadth_intraday scripts.backtest.data_ingest.test_fetch_credit_spread_v2 scripts.backtest.data_ingest.test_fetch_cross_asset_history_v2 scripts.backtest.data_ingest.test_parse_tdx_full_a_v2 scripts.backtest.news_research.test_event_contract",
+        "result": "PASS",
+        "summary": "Ran 18 tests in 0.035s; OK.",
+        "safety": "Local parser/contract tests only; no data collectors or live endpoints run."
+      },
+      "rerunDuringDirectedFollowup": false,
+      "failurePreserved": "The single stale CPI/PMI fixture expectation remains reported unchanged; no test was altered or rerun in this follow-up."
+    },
+    "export_integrity": {
+      "registryJsonParsed": true,
+      "registrySourceCount": 93,
+      "uniqueIds": true,
+      "requiredSourceAndResponseFieldsPresent": true,
+      "traceabilityRowsEqualRegistryRecords": true,
+      "allLiveChecksRemainNotPerformed": true,
+      "jsonSchema": {
+        "schema": "schemas/data_source_registry.schema.json",
+        "dialect": "Draft 2020-12",
+        "result": "PASS",
+        "errors": 0
+      },
+      "sensitivePatternCounts": {
+        "google_api_key": 0,
+        "bearer_value": 0,
+        "eastmoney_unredacted_ut": 0
+      }
+    },
+    "auto_review_blocks": [
+      {
+        "action": "Extract URL hostnames from broad config-related UI component paths",
+        "result": "Rejected by automatic review because configured/private proxy hostnames could be exposed.",
+        "handling": "No host values or source content were returned; candidate path/line refs remain an explicit unresolved item."
+      },
+      {
+        "action": "Broad HTTP/request grep in scripts/backtest/news_research",
+        "result": "Rejected by automatic review because private endpoint or credential text could be printed.",
+        "handling": "No source output was returned; the module is not claimed as endpoint-exhaustive in this follow-up."
+      }
+    ]
+  }
+}

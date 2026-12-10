@@ -1,0 +1,272 @@
+{
+  "original_module_counts": {
+    "active_artifacts": 20,
+    "legacy_artifacts": 4
+  },
+  "runtime_support_source_files": 7,
+  "notes": "active含渲染文本和动态源码，不是20种独立策略；runtime-source是原文支持和条件工具返回模板，另计。历史只限当前工作树。",
+  "files": [
+    {
+      "path": "prompts/active/analysis-system-fund.txt",
+      "bytes": 175,
+      "sha256": "9c1ee9c2b3239e01d022749c4a6fe9814381f773f1f49f2681bd4a567bd48c98",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/analysis-system-portfolio.txt",
+      "bytes": 175,
+      "sha256": "04fd01b43ab1f742292cccf16952340f4fb4b7d5483110f11edc2485159f0149",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/inspection-user-prompt.txt",
+      "bytes": 747,
+      "sha256": "801f8ddf28b0fe2f56d7aac0ab7e9d52e6169d99efc84091e02d2d77ac2ebac3",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/market-review-snapshot-completion-template.txt",
+      "bytes": 951,
+      "sha256": "68be215b0d1f7ed3b553b79e8857ba1f7745beb8b38a1378224c884f68a982c2",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/system-deepseek.txt",
+      "bytes": 35998,
+      "sha256": "5b3dd6bdfc410f8f978b20be9a6fb5828389caba19d49faa886d67ad0c875c6a",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/system-openai.txt",
+      "bytes": 36509,
+      "sha256": "a27db5e3cf60e2dbd6eee6946944429e2f5dfda2cefbbc8187be05de69885f9b",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/source/analysis.js",
+      "bytes": 10899,
+      "sha256": "f8eb01578fa42340ae2ea67ac4143ced3f2de922adc365b7dd1d0d20d76516a2",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/source/answer-contract.js",
+      "bytes": 21383,
+      "sha256": "e392d5b16f36c890cabbbb43bc963f6de35cd9066bfe4719b1ba3a4e25edee84",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/source/context-manager.js",
+      "bytes": 18305,
+      "sha256": "49b80abd1de94fb7670f122e9c67318206d30b3c39407e2bfba51df38232a47a",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/source/core.js",
+      "bytes": 7449,
+      "sha256": "76b16bd289ae68e91dbd993a749055644d7d527d24cf1cb4fa77c44053d495c3",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/source/index.js",
+      "bytes": 452,
+      "sha256": "f049fcb6d9c497722f72a6cfb4ec9cb5c771bb2ac291582641f12cdcfae6a352",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/source/inspection.js",
+      "bytes": 888,
+      "sha256": "1a6bf98f597b710f8655730c4f094fa356f60c80aa865ee6e6a8e8b3b9dd9f72",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/source/market-decision-mode.js",
+      "bytes": 5948,
+      "sha256": "8ce13f5b149ec7a2771ba4b1f7ddab99e4988985c5cd105b543f9d4c737fa292",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/source/market-policy.js",
+      "bytes": 26725,
+      "sha256": "bcb7b9120e9cfe22ade5235fdf606d1fcceb923f4dc64b2ae6db7d077fe3788d",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/source/modules.js",
+      "bytes": 333,
+      "sha256": "1a4f5a9b15ad032544cf49615b3589d6bafa364ad9f50dd60a9d406174aea9bc",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/source/precompute.js",
+      "bytes": 11045,
+      "sha256": "e8191eb3ea8d2b82ccb84a9e0506bf9bb42678345b6c81a6e0ae8e303bd15886",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/source/system.js",
+      "bytes": 56658,
+      "sha256": "f64a38cdbff12d7e96fd75b2294754d1eb084158c510f9cf4264a4f82fece978",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/source/ui-file-prompt-fragments.md",
+      "bytes": 7901,
+      "sha256": "202152bd96068ae6a946db416804d076a89664c34827d6688182d872ccf17d64",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/source/wrapper.js",
+      "bytes": 5859,
+      "sha256": "f7bfbe898c53cf088428c2af3bce4d6b904931c33dce662ce1b87a7002eca704",
+      "group": "active"
+    },
+    {
+      "path": "prompts/active/source/context/history.js",
+      "bytes": 6465,
+      "sha256": "816f302d33dfffb9f2f7c42a13cbef1d72537d62bbb9cc2ead7ce2100ec4609f",
+      "group": "active"
+    },
+    {
+      "path": "prompts/legacy/market-decision-completion-template.txt",
+      "bytes": 531,
+      "sha256": "eac2d969a8f6f54fe7e6058aa8565ee33ecee244b83d7c351ef3a47ecc3abb19",
+      "group": "legacy"
+    },
+    {
+      "path": "prompts/legacy/system-inspection-routine.txt",
+      "bytes": 3040,
+      "sha256": "d504028ae77edde68c48deb63e1a8f6dd1debd92761678ddc650f347d5e11ed4",
+      "group": "legacy"
+    },
+    {
+      "path": "prompts/legacy/system-market-decision.txt",
+      "bytes": 3714,
+      "sha256": "ac4fccf07af279eae7777555e62ed6754394383cf83d0e5a074e120583840ae2",
+      "group": "legacy"
+    },
+    {
+      "path": "prompts/legacy/system-scoring.txt",
+      "bytes": 13926,
+      "sha256": "257102e44bbe77f3340f5e64a08dcacabbda8da9d845473126f368a171139540",
+      "group": "legacy"
+    },
+    {
+      "path": "prompts/runtime-source/orchestrator.js",
+      "bytes": 24229,
+      "sha256": "38b767c7d1736db7f21e81cc12f4d283c3bd0dc94424b823005058bb5614513d",
+      "group": "runtime-source"
+    },
+    {
+      "path": "prompts/runtime-source/README.md",
+      "bytes": 688,
+      "sha256": "88f1b320a770c00a7ca0a83df17f01f0f28c745f3c3cc2d4cee088bd85e6198b",
+      "group": "runtime-source"
+    },
+    {
+      "path": "prompts/runtime-source/tool-budget.js",
+      "bytes": 3338,
+      "sha256": "ab76da7ccd2c8cbad6d397e109678431c0f789d4feea145809226cd5f89fc0f5",
+      "group": "runtime-source"
+    },
+    {
+      "path": "prompts/runtime-source/adapters/gemini.js",
+      "bytes": 8558,
+      "sha256": "175adb09af2758a78f9d7adc07cd057588ef603431cac81a11960d717cc1a8af",
+      "group": "runtime-source"
+    },
+    {
+      "path": "prompts/runtime-source/adapters/openai.js",
+      "bytes": 13613,
+      "sha256": "31b71be2cce1d15c1404e9273085bc6495c428ee2984dc31d2cf1f051bfe4b0b",
+      "group": "runtime-source"
+    },
+    {
+      "path": "prompts/runtime-source/pipelines/chat-pipeline.js",
+      "bytes": 47748,
+      "sha256": "5baa75bcb5582d0b247c110eb824694e69667663df5a9236df55de63d2b97c11",
+      "group": "runtime-source"
+    },
+    {
+      "path": "prompts/runtime-source/tools/handlers.js",
+      "bytes": 187000,
+      "sha256": "6fad19005d8096ee4c3affeb9776887cd54afa4be3bf29cdd323e3fdc5818c51",
+      "group": "runtime-source"
+    },
+    {
+      "path": "prompts/runtime-source/tools/registry.js",
+      "bytes": 8412,
+      "sha256": "aec81d5b3ee67346484025306de03dd14860ca1b2fa12e446f5601e27253dacc",
+      "group": "runtime-source"
+    }
+  ],
+  "runtime_source_copies": [
+    {
+      "source": "src/utils/ai/tools/registry.js",
+      "destination": "prompts/runtime-source/tools/registry.js",
+      "purpose": "完整保留运行时能力通知、序列化、循环及条件工具结果文本；文件也含非Prompt代码；文本可能统一换行/BOM",
+      "source_sha256": "cf381c3a3b2a7d25c0b9a42b1ddc643cd1d945ca927ed18ee30df28e7d93bc47",
+      "output_sha256": "aec81d5b3ee67346484025306de03dd14860ca1b2fa12e446f5601e27253dacc",
+      "redacted": false
+    },
+    {
+      "source": "src/utils/ai/orchestrator.js",
+      "destination": "prompts/runtime-source/orchestrator.js",
+      "purpose": "完整保留运行时能力通知、序列化、循环及条件工具结果文本；文件也含非Prompt代码；文本可能统一换行/BOM",
+      "source_sha256": "1eb1c900eaffa196fff289945dbd467c26d9d06cf7ec7922f62800c30cc6c69b",
+      "output_sha256": "38b767c7d1736db7f21e81cc12f4d283c3bd0dc94424b823005058bb5614513d",
+      "redacted": false
+    },
+    {
+      "source": "src/utils/ai/tool-budget.js",
+      "destination": "prompts/runtime-source/tool-budget.js",
+      "purpose": "完整保留运行时能力通知、序列化、循环及条件工具结果文本；文件也含非Prompt代码；文本可能统一换行/BOM",
+      "source_sha256": "ab76da7ccd2c8cbad6d397e109678431c0f789d4feea145809226cd5f89fc0f5",
+      "output_sha256": "ab76da7ccd2c8cbad6d397e109678431c0f789d4feea145809226cd5f89fc0f5",
+      "redacted": false
+    },
+    {
+      "source": "src/utils/ai/pipelines/chat-pipeline.js",
+      "destination": "prompts/runtime-source/pipelines/chat-pipeline.js",
+      "purpose": "完整保留运行时能力通知、序列化、循环及条件工具结果文本；文件也含非Prompt代码；文本可能统一换行/BOM",
+      "source_sha256": "8e52b9e794d77393aadce32c6932e20a28ded222b3cbedea96c8034fe05a2e7a",
+      "output_sha256": "5baa75bcb5582d0b247c110eb824694e69667663df5a9236df55de63d2b97c11",
+      "redacted": false
+    },
+    {
+      "source": "src/utils/ai/adapters/openai.js",
+      "destination": "prompts/runtime-source/adapters/openai.js",
+      "purpose": "完整保留运行时能力通知、序列化、循环及条件工具结果文本；文件也含非Prompt代码；文本可能统一换行/BOM",
+      "source_sha256": "17c4b048e668248937d17d1f5854cfb25754fa5f3d9b167ebf673c785ebd5fd7",
+      "output_sha256": "31b71be2cce1d15c1404e9273085bc6495c428ee2984dc31d2cf1f051bfe4b0b",
+      "redacted": false
+    },
+    {
+      "source": "src/utils/ai/adapters/gemini.js",
+      "destination": "prompts/runtime-source/adapters/gemini.js",
+      "purpose": "完整保留运行时能力通知、序列化、循环及条件工具结果文本；文件也含非Prompt代码；文本可能统一换行/BOM",
+      "source_sha256": "610f6c0d7f4863e5f2b4ed5c63e6de737ca79d826a1de84faace8a7a37c22e27",
+      "output_sha256": "175adb09af2758a78f9d7adc07cd057588ef603431cac81a11960d717cc1a8af",
+      "redacted": true
+    },
+    {
+      "source": "src/utils/ai/tools/handlers.js",
+      "destination": "prompts/runtime-source/tools/handlers.js",
+      "purpose": "完整保留运行时能力通知、序列化、循环及条件工具结果文本；文件也含非Prompt代码；文本可能统一换行/BOM",
+      "source_sha256": "c2d63b67a436fdc019d5bc80db86f745ddd41044850220e3ecae3e3e837eada6",
+      "output_sha256": "6fad19005d8096ee4c3affeb9776887cd54afa4be3bf29cdd323e3fdc5818c51",
+      "redacted": true
+    }
+  ],
+  "redactions": [
+    {
+      "source": "src/utils/ai/adapters/gemini.js",
+      "line": 39,
+      "kind": "URL credential-like parameter redacted"
+    },
+    {
+      "source": "src/utils/ai/tools/handlers.js",
+      "line": 491,
+      "kind": "URL credential-like parameter redacted"
+    }
+  ]
+}

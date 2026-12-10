@@ -329,6 +329,49 @@ describe('Unit D: ledger action and NAV fail-closed boundary', () => {
     expect(storedFund.transactions[0]).toMatchObject({
       amountRaw: '1000', type: 'buy', unitNav: 1.25, sharesDelta: 4, fee: 12,
     });
+    expect(storedFund).toMatchObject({
+      shares: 4,
+      lastNav: 1.25,
+      currentValue: 5,
+      currentValueRaw: '5',
+    });
+  });
+
+  it('updates currentValue and currentValueRaw when buying into an existing auto fund', async () => {
+    const fundRef = { id: 'fund-ref-existing' };
+    firestoreSpies.getDocs.mockResolvedValue({
+      empty: false,
+      docs: [{
+        ref: fundRef,
+        data: () => ({
+          fundCode: '000001',
+          mode: 'auto',
+          shares: 10,
+          currentValue: 10,
+          currentValueRaw: '10',
+          transactions: [],
+        }),
+      }],
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      json: async () => ({ contents: JSON.stringify({ data: { fund_derived: { unit_nav: '1.25' } } }) }),
+    }));
+
+    await handleLedgerTransaction({
+      action: {
+        fundCode: '000001', actionType: 'buy', amount: 1000,
+        evidenceMode: 'READY_BACKED', evidenceRefs: ['nav-read'],
+      },
+      formData: { date: '2026-08-30', fee: 0, shares: '4' },
+      user: { uid: 'user-1' }, settings: {},
+    });
+
+    expect(firestoreSpies.updateDoc).toHaveBeenCalledWith(fundRef, expect.objectContaining({
+      shares: 14,
+      lastNav: 1.25,
+      currentValue: 17.5,
+      currentValueRaw: '17.5',
+    }));
   });
 
   it('returns native evidence instead of silently producing a card without ledger dependencies', async () => {

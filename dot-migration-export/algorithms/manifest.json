@@ -1,0 +1,159 @@
+[
+  {
+    "source": "src/utils/ai/metrics/series.js",
+    "destination": "algorithms/js/series.js",
+    "source_sha256": "fa2c5126b9bffdf45fb04224b01113e5f4e632bada49edae3f7e5b002aab321d",
+    "output_sha256": "033b5dd31d532a7585021540eedef04282592577820bbf2dfc97cc1789176872",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "src/utils/ai/metrics/risk.js",
+    "destination": "algorithms/js/risk.js",
+    "source_sha256": "6a07e5bb0fba9d5e8b533b67482b7677c6e0cef61ac922e63865c4e45f68da4c",
+    "output_sha256": "f5c7519ea1f18b8583451230b77ea0e4dad0559d87d7b1cd20662c07a4412d74",
+    "changes": "仅补.js导入扩展名以便独立Node执行；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "src/utils/ai/metrics/technical.js",
+    "destination": "algorithms/js/technical.js",
+    "source_sha256": "cb4b0aa67742b08de037a5b5cc5cf834be12ff4e770bdd913eb23e7703af3de3",
+    "output_sha256": "f5053cdcdf17ffbaabcda714c7b061e92111eeab11cf47d400b40ecafa29b917",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "src/utils/wealthGoal.js",
+    "destination": "algorithms/js/wealthGoal.js",
+    "source_sha256": "458a6fc431ea124fe3dacaec48908a1113098ddd7d1a4649ad492a38e4dd4098",
+    "output_sha256": "b605d9564a6ca7bf0932833ebf66ee4d71281ae9bb793cc06898f94762e9a25c",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "src/utils/fundClassifier.js",
+    "destination": "algorithms/js/fundClassifier.js",
+    "source_sha256": "256581878172a409e722ee71fe0c83071d27fdcd53f5f0f78823db8a2329088a",
+    "output_sha256": "11b38781993e2ccbbc1a826a200ea2cc0b5cb881395b57aa40fe6104e44a608d",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "src/utils/ai/fifo.js",
+    "destination": "algorithms/js/fifo.js",
+    "source_sha256": "329836f5015582ddf41839fa55e9c5c6c7983b6a18a5e94eaa119ca955038f20",
+    "output_sha256": "5e097c85e8373013a76c235d7b46bf6eeddf4e0f48cd457c4e550461053e5b05",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "src/utils/ai/market-review-outcomes.js",
+    "destination": "algorithms/js/market-review-outcomes.js",
+    "source_sha256": "8beda02d53c1157fb2758618ae1098376b17f3e4f4aacc86e1319f12611c7301",
+    "output_sha256": "8beda02d53c1157fb2758618ae1098376b17f3e4f4aacc86e1319f12611c7301",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "src/utils/ai/bond-credit-spread.js",
+    "destination": "algorithms/js/bond-credit-spread.js",
+    "source_sha256": "d7e6a3162a9fa9d5ba47259c02df8644dbc9a3b7fa58dff0d19fe8ebefcb4ed1",
+    "output_sha256": "f83ac0d7ba50c84e4644ac93e860a87dcca928f70e46d3d024362a975e8e3547",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "src/utils/helpers.js",
+    "destination": "algorithms/js/ledger-math.js",
+    "changes": "仅提取安全表达式、XIRR、格式化、XRay；未改算法"
+  },
+  {
+    "source": "src/utils/ai/tools/handlers.js",
+    "destination": "algorithms/js/ohlc-math.js",
+    "changes": "提取EMA/SMA/ATR/RSI函数，新增ES模块导出；公式未改"
+  },
+  {
+    "source": "scripts/backtest/regime_research/canonical_panel.py",
+    "destination": "algorithms/python/scripts/backtest/regime_research/canonical_panel.py",
+    "source_sha256": "5d16d831caac8eaee3b3974d39880a18efc74a2c0d2cecb74cfeeaee0c337eeb",
+    "output_sha256": "5d16d831caac8eaee3b3974d39880a18efc74a2c0d2cecb74cfeeaee0c337eeb",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "scripts/backtest/regime_research/cio_policy.py",
+    "destination": "algorithms/python/scripts/backtest/regime_research/cio_policy.py",
+    "source_sha256": "900a7fa973226594b0b283cd6acfaf72e3e1f2a30af479d22ec01387a289f40e",
+    "output_sha256": "900a7fa973226594b0b283cd6acfaf72e3e1f2a30af479d22ec01387a289f40e",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "scripts/backtest/regime_research/factor_audit.py",
+    "destination": "algorithms/python/scripts/backtest/regime_research/factor_audit.py",
+    "source_sha256": "7f8627b06227f06076c2b2fb0561295b5cb0578257bd337eb8c964a5339e8caf",
+    "output_sha256": "7f8627b06227f06076c2b2fb0561295b5cb0578257bd337eb8c964a5339e8caf",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "scripts/backtest/regime_research/factor_evidence.py",
+    "destination": "algorithms/python/scripts/backtest/regime_research/factor_evidence.py",
+    "source_sha256": "c95503bb4a44f18ebf7b474aac20262d9c56b77efeea8b3e67870cb11e5778c0",
+    "output_sha256": "c95503bb4a44f18ebf7b474aac20262d9c56b77efeea8b3e67870cb11e5778c0",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "scripts/backtest/regime_research/panel_builder.py",
+    "destination": "algorithms/python/scripts/backtest/regime_research/panel_builder.py",
+    "source_sha256": "5a4b0ea3e0fc469ed4b08fc8084f9d7204dd0319b0f0cc327f8fa998788cf6ef",
+    "output_sha256": "5a4b0ea3e0fc469ed4b08fc8084f9d7204dd0319b0f0cc327f8fa998788cf6ef",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "scripts/backtest/regime_research/replay_daily_regime.py",
+    "destination": "algorithms/python/scripts/backtest/regime_research/replay_daily_regime.py",
+    "source_sha256": "293672d621aa9afa8bbbc088a7863ea6992dc9574510004b0f9faaed9f2f9ff2",
+    "output_sha256": "293672d621aa9afa8bbbc088a7863ea6992dc9574510004b0f9faaed9f2f9ff2",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "scripts/backtest/regime_research/test_canonical_panel.py",
+    "destination": "algorithms/python/scripts/backtest/regime_research/test_canonical_panel.py",
+    "source_sha256": "edf470fe4443d128ff9efa360dabbad28e714bbd97bef623ef5c1e00b1cbf0bc",
+    "output_sha256": "edf470fe4443d128ff9efa360dabbad28e714bbd97bef623ef5c1e00b1cbf0bc",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "scripts/backtest/regime_research/test_cio_policy.py",
+    "destination": "algorithms/python/scripts/backtest/regime_research/test_cio_policy.py",
+    "source_sha256": "0a74d2b0439110a226fb7855ef55669f872a4da626af3207f6331cf31c05f2d9",
+    "output_sha256": "0a74d2b0439110a226fb7855ef55669f872a4da626af3207f6331cf31c05f2d9",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "scripts/backtest/regime_research/test_factor_audit.py",
+    "destination": "algorithms/python/scripts/backtest/regime_research/test_factor_audit.py",
+    "source_sha256": "f4e3a9bb9f72e733c11c012fa4ace15124c39288fb0a85d3d473fd5c28869cc9",
+    "output_sha256": "f4e3a9bb9f72e733c11c012fa4ace15124c39288fb0a85d3d473fd5c28869cc9",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "scripts/backtest/regime_research/test_factor_evidence.py",
+    "destination": "algorithms/python/scripts/backtest/regime_research/test_factor_evidence.py",
+    "source_sha256": "785e798972dfbd98527da57a7fc888552c8e16f9e044b448c3464ad162690393",
+    "output_sha256": "785e798972dfbd98527da57a7fc888552c8e16f9e044b448c3464ad162690393",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "scripts/backtest/regime_research/test_panel_builder.py",
+    "destination": "algorithms/python/scripts/backtest/regime_research/test_panel_builder.py",
+    "source_sha256": "6ebcd4fbbdd38d4928176d59846ea600d82c6a7c30729fea7c0a31710339d29c",
+    "output_sha256": "6ebcd4fbbdd38d4928176d59846ea600d82c6a7c30729fea7c0a31710339d29c",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "scripts/backtest/regime_research/test_replay_daily_regime.py",
+    "destination": "algorithms/python/scripts/backtest/regime_research/test_replay_daily_regime.py",
+    "source_sha256": "6caecc7cdec32f75d11930bea0c3b4d3056f4cb9d4a92e12ca3368459499c37f",
+    "output_sha256": "6caecc7cdec32f75d11930bea0c3b4d3056f4cb9d4a92e12ca3368459499c37f",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  },
+  {
+    "source": "scripts/backtest/regime_research/__init__.py",
+    "destination": "algorithms/python/scripts/backtest/regime_research/__init__.py",
+    "source_sha256": "c97d46e941d2e7acd4193c6f6d40d46ef4d28fe737e04a66b14299a91f48dd57",
+    "output_sha256": "c97d46e941d2e7acd4193c6f6d40d46ef4d28fe737e04a66b14299a91f48dd57",
+    "changes": "原文复制；文本读取可能统一换行/BOM，哈希基于实际文件字节"
+  }
+]

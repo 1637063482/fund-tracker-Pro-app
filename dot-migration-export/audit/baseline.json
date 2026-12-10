@@ -1,0 +1,3927 @@
+{
+  "captured_at": "2026-12-10T12:21:28.394556+09:00",
+  "timezone": "Asia/Tokyo",
+  "branch": "feat/llm-data-audit-remediation",
+  "head": "6ed3bac1b9fb9c7c3f7a374a6bc924e8c03b3ee2",
+  "status_porcelain": "M src/App.jsx\n M src/components/Chat/actionHandlers.js\n M src/components/Fund/FundEditor.jsx\n M src/components/UI/SmartInput.jsx\n M src/hooks/useFirestoreFunds.js\n M src/test/FundEditor.test.jsx\n M src/test/llmToolEvidenceUnitD.test.js\n?? .agents/skills/flip-modal-animation/SKILL.md\n?? .agents/skills/flip-modal-animation/examples/AnimatedModal.jsx\n?? .agents/skills/flip-modal-animation/examples/ModalUsageDemo.jsx\n?? .agents/skills/flip-modal-animation/examples/useFocusTrap.js\n?? .agents/skills/flip-modal-animation/examples/useModalAnimation.js\n?? .agents/skills/flip-modal-animation/examples/useScrollLock.js\n?? .agents/skills/flip-modal-animation/references/ACCESSIBILITY_AND_EDGE_CASES.md\n?? .agents/skills/flip-modal-animation/references/MATHEMATICAL_MODEL.md\n?? .agents/skills/flip-modal-animation/references/STATE_MACHINE.md\n?? .claude/skills/flip-modal-animation/SKILL.md\n?? .claude/skills/flip-modal-animation/examples/AnimatedModal.jsx\n?? .claude/skills/flip-modal-animation/examples/ModalUsageDemo.jsx\n?? .claude/skills/flip-modal-animation/examples/useFocusTrap.js\n?? .claude/skills/flip-modal-animation/examples/useModalAnimation.js\n?? .claude/skills/flip-modal-animation/examples/useScrollLock.js\n?? .claude/skills/flip-modal-animation/references/ACCESSIBILITY_AND_EDGE_CASES.md\n?? .claude/skills/flip-modal-animation/references/MATHEMATICAL_MODEL.md\n?? .claude/skills/flip-modal-animation/references/STATE_MACHINE.md\n?? .gemini/skills/flip-modal-animation/SKILL.md\n?? .gemini/skills/flip-modal-animation/examples/AnimatedModal.jsx\n?? .gemini/skills/flip-modal-animation/examples/ModalUsageDemo.jsx\n?? .gemini/skills/flip-modal-animation/examples/useFocusTrap.js\n?? .gemini/skills/flip-modal-animation/examples/useModalAnimation.js\n?? .gemini/skills/flip-modal-animation/examples/useScrollLock.js\n?? .gemini/skills/flip-modal-animation/references/ACCESSIBILITY_AND_EDGE_CASES.md\n?? .gemini/skills/flip-modal-animation/references/MATHEMATICAL_MODEL.md\n?? .gemini/skills/flip-modal-animation/references/STATE_MACHINE.md\n?? artifacts/fund-tracker-pro-strategy-2026-08-26/artifact.json\n?? artifacts/fund-tracker-pro-strategy-2026-08-26/audit-model.sql\n?? artifacts/fund-tracker-pro-strategy-2026-08-26/report.html\n?? artifacts/fund-tracker-pro-strategy-2026-08-26/source-notes.md\n?? dot-migration-export/audit/capture_baseline.py\n?? scratch_extracted_funcs.json\n?? scratch_handlers_detail.json\n?? scratch_tool_audit_summary.json\n?? scratch_tool_list.json\n?? src/test/backupExport.test.js\n?? src/utils/backupExport.js",
+  "scope": "Current local workspace, including uncommitted files; excludes credentials, private backups, build/dependency trees. No production database access.",
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "bytes": 17403,
+      "sha256": "d3443364744a45dc55144abc45949917173b5575db604324add83a3319ca0b94",
+      "lines": 251,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "bytes": 26843,
+      "sha256": "5b99ed70f7a4785fa42fa1744f3f8c5f8fe130d05195196749eb3278486cd3d8",
+      "lines": 346,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "CONTEXT.md",
+      "bytes": 4495,
+      "sha256": "f91464fc64b872bbb2d29ad98b04014c3c7a7a07ed0ed18b43b877a7c2a14b9e",
+      "lines": 101,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "DEVELOPMENT.md",
+      "bytes": 21561,
+      "sha256": "0be13ab702518cbc0a61a114b3d53503d794b10cf45a0a4d7df6a0cbfa3b5082",
+      "lines": 398,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "INVESTMENT_ASSISTANT_IMPLEMENTATION_PLAN.md",
+      "bytes": 43721,
+      "sha256": "62e324b4987c2e1859603906fc8bd78ec8c30785cdd681e6199d30fc652ab2a7",
+      "lines": 634,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "LLM_TOOL_EVIDENCE_AUDIT.md",
+      "bytes": 37437,
+      "sha256": "d583638a136ec0b315a444d569d6316ad84e6df1e2d79d28ae26883645b743cc",
+      "lines": 255,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "README.md",
+      "bytes": 16770,
+      "sha256": "11ddf561800724812e5297cd3ef93363293388a5b950c2c66910cede87724f86",
+      "lines": 252,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "_gen_app.py",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "lines": 1,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "_patch-pchat.mjs",
+      "bytes": 4401,
+      "sha256": "b0aa913d06a6f5cf42de04d05ecfd211ad820566307dd96c67a23c06d8a1d515",
+      "lines": 95,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "_patch-safe.mjs",
+      "bytes": 1275,
+      "sha256": "f400c5a4f801923d52dbb52c5be1ebcd6dee58525b0983a332122be0e44c7226",
+      "lines": 16,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "_patch.mjs",
+      "bytes": 1887,
+      "sha256": "0d649845a057d34121868c5c1e15dfe9f3ad757a54cdded14ee0dbe3048fde5b",
+      "lines": 17,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "_patch2.mjs",
+      "bytes": 3077,
+      "sha256": "7e1beb3fe5b316b823ba86cf605defcaf06e28a4b817d57e9a3a25fe9dd484a8",
+      "lines": 74,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "add_imports.py",
+      "bytes": 807,
+      "sha256": "5f5800f2be4d27ffb38041f99efe9e2ae17467a6dd23466638e91266e58e7cc4",
+      "lines": 23,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "capacitor.config.json",
+      "bytes": 164,
+      "sha256": "a2b5dc5b56c2b6bd96ca9fe920e534b6f7a30a405d504977722dcc5492563654",
+      "lines": 8,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "eslint.config.js",
+      "bytes": 855,
+      "sha256": "a00906618d7e24e5909691443d98c86fe4365651c1e4dddb28796b93ec61492e",
+      "lines": 31,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "firebase.json",
+      "bytes": 126,
+      "sha256": "13b917c9863dbcb5d5f99c3aaa75ca287e7ad45feddc31c46f58b8067a44301b",
+      "lines": 11,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "fix_aiparams.ps1",
+      "bytes": 2465,
+      "sha256": "af200288daddcd1596378e869754a0ff8419b218d29ed6930d2d85c776ccb828",
+      "lines": 46,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "gen-app.mjs",
+      "bytes": 123,
+      "sha256": "7ca0e4f2f4c54b2568b8bc1def17b40c3be433dae24a38d604545bc33fc161c5",
+      "lines": 7,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "gen-portfoliochat.mjs",
+      "bytes": 329,
+      "sha256": "1ba9924380971e533396663443248d504169fba066bd8ca6117e673e84343e74",
+      "lines": 9,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "index.html",
+      "bytes": 4946,
+      "sha256": "494aefb112ea92d2a089b7cc3a2c78f67e03de8759f5391b707d417e6bb811c6",
+      "lines": 94,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 759855,
+      "sha256": "dd18061cfa647cfaef3db6a64b258c34b838945137c68790c0cc78cc4a9b58fe",
+      "lines": 17627,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "package.json",
+      "bytes": 2337,
+      "sha256": "f31e1d0ca26023a7b4410803ccca2e9a2841ce32a9a2c947232c8772d0a79379",
+      "lines": 55,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "part_0_execution_baseline.md",
+      "bytes": 12083,
+      "sha256": "db163696f98f22e2cc5d954e58df19f5ee5a6499ab4321965b57624c893fab75",
+      "lines": 260,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "part_1_wealth_goal.md",
+      "bytes": 9048,
+      "sha256": "6e06abaa16475754084f5ec7332e5fcc6c9b6e838e50537f4d4c31964bb34db8",
+      "lines": 185,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "part_2_main_fund_flow.md",
+      "bytes": 16391,
+      "sha256": "3741b49a78e3d071088b0312a0e3456054efce0a2af8fbaeb0579e6696f4d458",
+      "lines": 299,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "part_3_answer_evidence_and_actions.md",
+      "bytes": 16007,
+      "sha256": "ae3c2d5b831c3afb812d1dcb2e5a83ddac9e531e6685f2e31883dbc6ac60f902",
+      "lines": 267,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "part_4_reasoning_persistence.md",
+      "bytes": 9148,
+      "sha256": "46ae8dfe5652cddaec9c9476718324852cceb92bfdcaf2d9152c5d644d5a6609",
+      "lines": 183,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "part_5_evidence_recovery_and_telemetry.md",
+      "bytes": 15580,
+      "sha256": "7cdd43124b249a4ab73bdfc29f71769bb2978f0fb00cdf573ebb31d2e14c96c2",
+      "lines": 244,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "part_6_archive_v2_and_vr.md",
+      "bytes": 12846,
+      "sha256": "e91d1dee5f6c41b8d806702a5af681458f35e3a1e0f234327246ec24f6a7da37",
+      "lines": 233,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "part_7_acceptance_and_release.md",
+      "bytes": 24033,
+      "sha256": "1f82acd0e1d40a3850ef83d2601dab982095c2ab84c8b60f065aa7ce44385da1",
+      "lines": 303,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "postcss.config.js",
+      "bytes": 84,
+      "sha256": "b554e0e63770163ec5e5023f0cdbe7b13acbce9ae1665225667a358cf84ea89c",
+      "lines": 6,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "reduce_sizes.py",
+      "bytes": 1301,
+      "sha256": "db1e7c7664f6ca5c9b838aebec0588a04f28038400b39221564b6f1497474434",
+      "lines": 47,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "reduce_sizes2.py",
+      "bytes": 1076,
+      "sha256": "305777353853beee556df66236c106330ac2e0d309eaefd4d38a9eb7d3cce873",
+      "lines": 37,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scratch_extracted_funcs.json",
+      "bytes": 77488,
+      "sha256": "74d2c33bb697c480c496e0cb4729b5e86085260a7f34409e6249cf11102c6f88",
+      "lines": 16,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "scratch_handlers_detail.json",
+      "bytes": 177717,
+      "sha256": "f73499b4d22dbf2c298f973f9b99411a2b1466452c532297bfbc47f56eee8956",
+      "lines": 147,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "scratch_tool_audit_summary.json",
+      "bytes": 28597,
+      "sha256": "a57c469986749038435a8c77f777cb7f2a8f94337f3daa02dbb57688c708e4d7",
+      "lines": 191,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "scratch_tool_list.json",
+      "bytes": 817,
+      "sha256": "c75a045ac95ae6cb0cdfa0c53105ee15aa01d4ec3923159581bd5a28888984e4",
+      "lines": 32,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "tailwind.config.js",
+      "bytes": 3453,
+      "sha256": "018a67654b9d04d5b1c319ba0125813e18db568af73c25fd8c5f80f6b29451bb",
+      "lines": 99,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "vite.config.js",
+      "bytes": 1741,
+      "sha256": "750208b9a069c9f61cfe497ff048a2b3971d7935c2bb341cfdd91c262e3a1b38",
+      "lines": 52,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "vite.worker.config.js",
+      "bytes": 343,
+      "sha256": "2e60b1e0867d4fa54a944627bdf269ca666ab31547654658c270014b6a0b4743",
+      "lines": 16,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/build.gradle",
+      "bytes": 637,
+      "sha256": "46ade7db7afeb8049ccea59fce83095dca736ceb8c9acd79cc944e988c3357d9",
+      "lines": 30,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/capacitor.settings.gradle",
+      "bytes": 207,
+      "sha256": "b488e162f552d6efb8286793c7871bbc1061c9bf5ca3a6a495fdeb8988a541c7",
+      "lines": 4,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/gradle.properties",
+      "bytes": 987,
+      "sha256": "3bab15c5b8bc4c2f4b6cf525497d15ad4abca53a460e6dd2eb0f0135817d31e6",
+      "lines": 23,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/settings.gradle",
+      "bytes": 208,
+      "sha256": "6ce098d15ebd69b44c4ecd786bca1bdc366340d2459b2af4d7bb0ab317aa9669",
+      "lines": 5,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/variables.gradle",
+      "bytes": 498,
+      "sha256": "83d502c9ed8fcf1dd4791482067abeedbebae49fafe9cd14a8a1f5891deb0d88",
+      "lines": 16,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/app/build.gradle",
+      "bytes": 2124,
+      "sha256": "0075d178151e845364091771dac5a7b311b5fe1bec7b68fd4560a48486fef633",
+      "lines": 55,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/app/capacitor.build.gradle",
+      "bytes": 370,
+      "sha256": "7051cadfdbc532197d2cfd4f8a11684d81367f23cf7952e5a208f7b6aa0833e0",
+      "lines": 20,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/app/src/main/AndroidManifest.xml",
+      "bytes": 1481,
+      "sha256": "07f20ad4f3a68466fe4aee4dd749ba141d24e3fbbebc070614eb195fd82fa7ad",
+      "lines": 36,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/app/src/main/res/drawable/ic_launcher_background.xml",
+      "bytes": 5606,
+      "sha256": "718ba51adf166bb55c3e9936bb8199a0148457f7f0191aaa2f37a94f3159d6ec",
+      "lines": 171,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml",
+      "bytes": 1880,
+      "sha256": "a8514094f754b099d3e55ce1d6e0b2de79db418b2eeacb0fc2a6bb0bfadef221",
+      "lines": 35,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/app/src/main/res/layout/activity_main.xml",
+      "bytes": 535,
+      "sha256": "5d770feb791313b947020cbfc57e5c733c556dac5e9e49261a1190e527073253",
+      "lines": 13,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+      "bytes": 380,
+      "sha256": "70f2c6a1478441deb70762f95abf87a8ab8b2b38d53715edc1f7b73df8e5f8df",
+      "lines": 9,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
+      "bytes": 380,
+      "sha256": "70f2c6a1478441deb70762f95abf87a8ab8b2b38d53715edc1f7b73df8e5f8df",
+      "lines": 9,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/app/src/main/res/values/colors.xml",
+      "bytes": 120,
+      "sha256": "d7f34acb6a8cdc7d69b327d6c38dc682bdeeb33b65630f739d2f3ef2743fb34d",
+      "lines": 5,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/app/src/main/res/values/ic_launcher_background.xml",
+      "bytes": 120,
+      "sha256": "cd40bafe618ff506f4088778b135cb4faa15f25e0c9b475e22d730c74b7be115",
+      "lines": 4,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/app/src/main/res/values/strings.xml",
+      "bytes": 288,
+      "sha256": "fda8720d37066ddcca504d2528ad5b4f7b88699fb9b8dc6151179b04929a435c",
+      "lines": 8,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/app/src/main/res/values/styles.xml",
+      "bytes": 1391,
+      "sha256": "203b3146929a4531119451ad85eea4a3d51fddde27ccb2ed695b67cc91a1910d",
+      "lines": 46,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/app/src/main/res/xml/config.xml",
+      "bytes": 185,
+      "sha256": "e9dcda493e663c5c4db9e3cb3bd968477a6e90aa8840bcbba40d72ed54b767ce",
+      "lines": 6,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/app/src/main/res/xml/file_paths.xml",
+      "bytes": 213,
+      "sha256": "a46ed43ef65c90cb6778f4581decf3556e3f0055aad8f36d69dae16f9a0e99aa",
+      "lines": 5,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/capacitor-cordova-android-plugins/build.gradle",
+      "bytes": 1668,
+      "sha256": "28e3fa281f4d1e388bf98abc7f5bb31e672516e385c165c719d201ed54b8236e",
+      "lines": 59,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/capacitor-cordova-android-plugins/cordova.variables.gradle",
+      "bytes": 312,
+      "sha256": "b13104b34f7738abceec358ae8226ba5e64855e97babde54a115880e9b9bd47b",
+      "lines": 7,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/capacitor-cordova-android-plugins/src/main/AndroidManifest.xml",
+      "bytes": 210,
+      "sha256": "2e3e383475f0e6cb76f0a7b46017a546663fba8e5bd1ef2a537412afac2ee9b5",
+      "lines": 8,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "android/gradle/wrapper/gradle-wrapper.properties",
+      "bytes": 253,
+      "sha256": "9a479a85aa879bb55284fc16d0de5b81a745c3854f4e2d88c42e7debaf007435",
+      "lines": 8,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/artifact.json",
+      "bytes": 47089,
+      "sha256": "912cfd3297921ecad6dbbfb106b55616a5f4eaafbdd20c93efa2b29b888d6245",
+      "lines": 469,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/report.html",
+      "bytes": 504423,
+      "sha256": "396ee8b9339a13bb00cb8b18cea73ba9cda55d0743c5e501986551db45b6283d",
+      "lines": 5090,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/source-notes.md",
+      "bytes": 5856,
+      "sha256": "d6381f49379d03603c620630cf3ff4fa7b71eb71253d92363330ba91866fa60c",
+      "lines": 65,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/investment-assistant-remediation-2026-08-24/automated.md",
+      "bytes": 13961,
+      "sha256": "acdda50ebf799ea8840c753c18b9d0e6937ca62acaffd6b54e04f107088a011c",
+      "lines": 155,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/investment-assistant-remediation-2026-08-24/browser.md",
+      "bytes": 4331,
+      "sha256": "6366110098c61be47cdc763ea195efad5e439e541d4d5b4476c73e674142458f",
+      "lines": 35,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/investment-assistant-remediation-2026-08-24/firestore.md",
+      "bytes": 5461,
+      "sha256": "6fcad9babdd4cbb27c8c51d7232c64f44958af53c5a98300e876ad2422578d3b",
+      "lines": 40,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/investment-assistant-remediation-2026-08-24/manifest.json",
+      "bytes": 14990,
+      "sha256": "c2e3ef6f3574e57e2e84d0ab05f572098521ffadaee3c28597da002e179215dc",
+      "lines": 372,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/investment-assistant-remediation-2026-08-24/providers.md",
+      "bytes": 871,
+      "sha256": "9a01faa4f49efbb5fc2fef47ae437d17b9f2e441e5d843c29e32c38c39a4d9dc",
+      "lines": 16,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/investment-assistant-remediation-2026-08-24/worker-proxy.md",
+      "bytes": 658,
+      "sha256": "b35eaebeb336fca8d4fb35fdf5227949fd3074fe323c17f9145020225ca99cf1",
+      "lines": 9,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/llm-data-audit-2026-08-09/artifact.json",
+      "bytes": 46352,
+      "sha256": "9a352762afc1c26e32a8fcd84e5581d5e902b765c2238932079c101110a3b784",
+      "lines": 455,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/llm-data-audit-2026-08-09/report.html",
+      "bytes": 486043,
+      "sha256": "37c098985080d5f5eecbfadc66d327880cb69e727e14a92ab27b0b6a5c2a30f2",
+      "lines": 5049,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/llm-data-audit-post-remediation-2026-08-13/artifact.json",
+      "bytes": 39249,
+      "sha256": "87ccae1ab913604f257eb95c26772ada47bff67caee186e4eb46541b6797fc3c",
+      "lines": 1011,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/llm-data-audit-post-remediation-2026-08-13/report.html",
+      "bytes": 445347,
+      "sha256": "707802e53460c0c4e7480cdce296af50510bf2621bdba2b06dd3411163703c11",
+      "lines": 4968,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/llm-data-audit-post-remediation-2026-08-14/artifact.json",
+      "bytes": 47053,
+      "sha256": "1e5bcfeb884fa7d24caabfdaf31b9119b2266cfd07399e455faa6360fa84ffdf",
+      "lines": 1093,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/llm-data-audit-post-remediation-2026-08-14/report.html",
+      "bytes": 13483,
+      "sha256": "4a1352baf86ac533dd79c1b992999aa237b9827f618f08399d3fc13bceeb64ad",
+      "lines": 54,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/llm-data-audit-post-remediation-2026-08-20/artifact.json",
+      "bytes": 53272,
+      "sha256": "df340b9e0fea7181597447f3822d088231811b80626590e5ce356673ea9c63ba",
+      "lines": 1106,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/llm-data-audit-post-remediation-2026-08-20/report.html",
+      "bytes": 17681,
+      "sha256": "71251ae80ebb45d366a34eb25d420a96bba119af9440f2db66ddb4a3efac6911",
+      "lines": 54,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/llm-data-audit-post-remediation-2026-08-21/artifact.json",
+      "bytes": 54136,
+      "sha256": "342ac0055a1cca24df9c53320589e918b20ccd899a403e82cf837e7db5ccf3eb",
+      "lines": 1127,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/llm-data-audit-post-remediation-2026-08-21/report.html",
+      "bytes": 18301,
+      "sha256": "5bc7e699927fe2779a58dff469d366ed2612556efe0a072dcc7b89e7d618b8c8",
+      "lines": 54,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/llm-data-audit-refresh-2026-08-12/artifact.json",
+      "bytes": 22894,
+      "sha256": "9d9744d8f0cd66b79419379ea7fbcde0ffe26b2fa943df46621b52a9d4d758f7",
+      "lines": 365,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/llm-data-audit-refresh-2026-08-12/report.html",
+      "bytes": 421459,
+      "sha256": "b64fab23073b9cfd7a821a145583e4401706c5fc31a79d012140e5f4834ee994",
+      "lines": 4905,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/llm-data-audit-revision-2026-08-12/artifact.json",
+      "bytes": 26282,
+      "sha256": "53f9d48850b8f241a17fd46e174302ac4cf0d18955bc54e1d9452fa57d14523c",
+      "lines": 279,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "artifacts/llm-data-audit-revision-2026-08-12/report.html",
+      "bytes": 428185,
+      "sha256": "1900b5c1c415413b8f42c3fa63ebf0eaab79597ef33697cb7fe95468d8f38647",
+      "lines": 4943,
+      "content_audit_allowed": false,
+      "scope_note": "metadata only; may contain private data"
+    },
+    {
+      "path": "config/quality/llm-eslint-baseline.json",
+      "bytes": 3128,
+      "sha256": "f99d27990c965967f4e03b74daa3438ef0c6a9b9168bae3b61e9c4cced0c281a",
+      "lines": 97,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "config/quality/llm-eslint-scope.txt",
+      "bytes": 166,
+      "sha256": "a7e409cd7c38a7ecda468b35f3ef45f88d87050ea4fde50b0a056807a4bf0e17",
+      "lines": 6,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/MARKET_REVIEW_USAGE_GUIDE.md",
+      "bytes": 8731,
+      "sha256": "2c0dced361273c92b8bae97f613da6816b2037343237309c6a172c01f7ee9f49",
+      "lines": 96,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/worker-firestore-archive.md",
+      "bytes": 11819,
+      "sha256": "8bd461039cae4d4c2f7d78c3da22a0c980e2f8eee105d9ef6021cda2047f6f2b",
+      "lines": 187,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/adr/0001-versioned-official-archive.md",
+      "bytes": 872,
+      "sha256": "bff0820f8506390a3f495212ae6c75dc46bfdfcd23f7173565bcf208d5dbc2eb",
+      "lines": 10,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/adr/0002-separate-archive-and-llm-acquisition.md",
+      "bytes": 876,
+      "sha256": "e5623ba05845a4ee11afc483113d8e1eafd71d0a2ddbd2df13a481e9a325a293",
+      "lines": 10,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/ai/ANALYSIS_REGENERATION_DEPLOYMENT_CHECKLIST.md",
+      "bytes": 5173,
+      "sha256": "b5b7843a29ebc7d8d9599d931f61d0f7a5bc52dc0c8646866eb60bdb0f7fa125",
+      "lines": 51,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/ai/CCDC_CREDIT_SPREAD_IMPLEMENTATION.md",
+      "bytes": 5060,
+      "sha256": "d42faf7f4a7610be808c415a434c448dfa89ca1791d4d08ab417a1dda088e881",
+      "lines": 67,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/ai/EVIDENCE_TELEMETRY_PERMISSION_AUDIT_2026-08-31.md",
+      "bytes": 4991,
+      "sha256": "6bfc8b01f7417409f905f03a6f3fd9605b6be6eb60509be0a34c27c2d369f1e1",
+      "lines": 54,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/ai/LLM_DATA_REMEDIATION_MATRIX.md",
+      "bytes": 21148,
+      "sha256": "61e71e4d94509e069ec215a6c6eb7249092f24e0af92a34f78e912d21a8840f0",
+      "lines": 79,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/ai/LLM_RUNTIME_ACCEPTANCE.md",
+      "bytes": 11939,
+      "sha256": "242236f7d571560fb51ee27816270d4f9f2293429014632cd80cd62ebb783d47",
+      "lines": 116,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/ai/NORTHBOUND_FIELD_CONTRACT.md",
+      "bytes": 36049,
+      "sha256": "f97e83db2ee57c2b558e6c0d5a81646f9107b7d7aebd0bed9395c333e9402abd",
+      "lines": 215,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/ai/VR_HISTORY_SOURCE_DECISION.md",
+      "bytes": 2808,
+      "sha256": "14781210efb3e9e6583433e4924dabef714c774d68a9f958c6b83406d8e16e9b",
+      "lines": 42,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/ai/rfcs/LLM_DATA_SOURCE_BACKLOG.md",
+      "bytes": 2444,
+      "sha256": "10fe1fa0b6f01f7966e7c61d741ba0ee4d1d2ee93d93512b4f644f37a0b67e37",
+      "lines": 40,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/data-archive/DATA_ARCHIVE_V2_SPEC.md",
+      "bytes": 10909,
+      "sha256": "86a2a5be504180597b8b9b305df60b0c13be220ce60ed56b09c2e0dc989e01e3",
+      "lines": 154,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/data-archive/TRACEABILITY_MATRIX.md",
+      "bytes": 6623,
+      "sha256": "d819d578634d123b4b9a8e7e189a3c64e24ade524cfb5a4cd7ebd5fe61526b06",
+      "lines": 44,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/data-archive/UI_ACCEPTANCE_MATRIX.md",
+      "bytes": 11377,
+      "sha256": "f39dee68bc9eab8cbc47b15b2f0605077d3d7d2152f31f931937b9677a1cb8d0",
+      "lines": 90,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-04-archive-trend-interaction.md",
+      "bytes": 2400,
+      "sha256": "4315546c4d6281282716aff7cb5a29ed61316db1730f3a2adac04fa55b1b178a",
+      "lines": 29,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-09-data-archive-center-v2.md",
+      "bytes": 11043,
+      "sha256": "309a15fff1f249c66c3c0d8d4a78b274a9d6846c83dde9ad66d5e273fb0e0ac9",
+      "lines": 238,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-11-interruptible-flip-modal-merge.md",
+      "bytes": 3302,
+      "sha256": "c78a37b4c9382cbf64e0390acc942c292bbdc1f79caa18ec4a7a46c6603dfdb2",
+      "lines": 51,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-llm-batch-0-analysis-safety.md",
+      "bytes": 3718,
+      "sha256": "0805b4f7dab36d0ae8b07e2e0759e0d4b2fedfc405c9e1c3b57ab3ff2dd06be9",
+      "lines": 84,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-llm-batch-1-risk-containment.md",
+      "bytes": 2684,
+      "sha256": "9037e217ad39701ebc7510576cade014f97c88c5a718f2fdf200d95604dc560b",
+      "lines": 49,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-llm-batch-2-calculation-integrity.md",
+      "bytes": 4660,
+      "sha256": "5f10e58c5bde49f95f6024915ea4289f054424fb3273484c97e0b5e3e0c1a418",
+      "lines": 121,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-llm-batch-3-call-context-consistency.md",
+      "bytes": 4864,
+      "sha256": "a9ebc1d8a5b098cdd599e33014ad24c1124df2a38f1c5d6651a54cf0836ba82f",
+      "lines": 134,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-llm-batch-4-evidence-history.md",
+      "bytes": 5278,
+      "sha256": "43f89ec6d9b9ee04af2fff0661a642029faf5ef27c1cf3bc4007a34f3b61721b",
+      "lines": 118,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-llm-batch-5-validation-closeout.md",
+      "bytes": 4496,
+      "sha256": "e1449c210804ce311142d56905a8c38061cf81b7f2171e8893a4f555e9c92bdd",
+      "lines": 96,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-llm-data-audit-remediation.md",
+      "bytes": 554,
+      "sha256": "10073cb65ea109aa560e2ad20d72c672977e3f1d1ebbeeb5f1eff212f7a4f4d6",
+      "lines": 10,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-llm-remediation-index.md",
+      "bytes": 2693,
+      "sha256": "c7f6dbfb651a5c787f9197713e9191c073c59a960c466ee2656589ca0f0e41f7",
+      "lines": 49,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/superpowers/plans/archive-realtime-listener-2026-08-03.md",
+      "bytes": 1397,
+      "sha256": "cfa68d2df3fe758320f7c6ee5b1ea250b017f9b73a3bfd72627be53f7e5c4417",
+      "lines": 23,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/superpowers/plans/data-archive-center-2026-08-03.md",
+      "bytes": 6306,
+      "sha256": "4383c66dbc800b5e1162b67ecde76fdedb3e87896453c281e5a95ec221796574",
+      "lines": 120,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/superpowers/plans/market-opportunity-lifecycle.md",
+      "bytes": 2232,
+      "sha256": "335ecdad67e7e4b17e4351de807184275a9c9a93f67976d7b2a089e7d264d02a",
+      "lines": 31,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/superpowers/plans/market-regime-research-foundation.md",
+      "bytes": 15472,
+      "sha256": "79900c289b6923cac2391d683920caea41846819c2602f2729e2c4167525a985",
+      "lines": 340,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "docs/superpowers/plans/proactive-market-opportunity-pool.md",
+      "bytes": 4718,
+      "sha256": "808852812f73e86deacac71795e114881281eb84588dbe441b2be276d3aa5ce6",
+      "lines": 60,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "public/manifest.json",
+      "bytes": 482,
+      "sha256": "1112c46d0aacfd013e061b61a1a3fdbfc0623469302e4c754f65fca63e161a63",
+      "lines": 22,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "public/sw.js",
+      "bytes": 2252,
+      "sha256": "f0c0cecab200849aedd1269ec7367b96a92f372b224df58ba53d523b44d3bb8e",
+      "lines": 79,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/audit/audit-classification-summary.mjs",
+      "bytes": 1992,
+      "sha256": "4a9add2a9294d1653c0a9ca8aa172a4a4c38c307083ce4d9594c356fbfbeb4f1",
+      "lines": 64,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/audit/generate-llm-post-remediation.mjs",
+      "bytes": 40905,
+      "sha256": "8f8031b40e5e952b7a276c293cd91fb587886da9e645b81b83a395a593cd2133",
+      "lines": 397,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/audit/render-llm-post-remediation.mjs",
+      "bytes": 6201,
+      "sha256": "64a6043e0e9a58854b3358cbb724db41ea2f705bb8cf4be1b227f191ea55d761",
+      "lines": 89,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/README.md",
+      "bytes": 598,
+      "sha256": "a2092409fe67451ec5eff3c8614cdadcabdb0ba0a8fa2d5008b31459c7875ef7",
+      "lines": 13,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/audit_historical_data_foundation_v2.py",
+      "bytes": 11203,
+      "sha256": "9af366a6938826bcf88f9c158cb0a810ff3cd25113655383b8280ede162c3199",
+      "lines": 233,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_bond.py",
+      "bytes": 6228,
+      "sha256": "9ca0481d5f391c06591bd5cb9b8d5ceb77211d18851123acb5e313696f99c483",
+      "lines": 140,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_breadth.py",
+      "bytes": 4891,
+      "sha256": "61cdce42c0eca1578bdc19dcb019189ac8a565fc13db5bf2aa1740b57d3d6a60",
+      "lines": 115,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_breadth_intraday.py",
+      "bytes": 6664,
+      "sha256": "932f9a553b9919844c9edec7a18710f6c70570eae63c155905ac6625057c07d9",
+      "lines": 158,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_credit_spread_v2.py",
+      "bytes": 8269,
+      "sha256": "2408fe48b5b1d1bcbad87bdb511a8697f76deaf9415a9ac0fe4312e85a987215",
+      "lines": 193,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_cross_asset_history_v2.py",
+      "bytes": 11020,
+      "sha256": "452440e4134d7a0531e906be42689a1295c56eea413509e12ed1f83531e1e04f",
+      "lines": 266,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_cross_asset_v2.py",
+      "bytes": 12615,
+      "sha256": "50ba30befd86aa42a2d50b2ecd6ce666798a025bd0015d36c1d03b1e1b958ace",
+      "lines": 309,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_kline.py",
+      "bytes": 6039,
+      "sha256": "5d6f65aef97212b776e07e02e2fd94c4eb3457fbbdc16df2c67c585c55aa65f7",
+      "lines": 158,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_macro.py",
+      "bytes": 4941,
+      "sha256": "c78b1e0d605dce793c7c3a02ff333d9fdec43ad8816fcd850cedd02aada8a7fa",
+      "lines": 119,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_microstructure.py",
+      "bytes": 5179,
+      "sha256": "f7a3c84ce77c5f20acfb411ec1557a33fcb6f61853231c323fff31563963ce31",
+      "lines": 127,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_northbound.py",
+      "bytes": 5142,
+      "sha256": "a0c7218c01c246fb5e736887137027adf8825aefc6265abfc0c14b2786824048",
+      "lines": 129,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_northbound_all.py",
+      "bytes": 5863,
+      "sha256": "03c241b06b04e7de3e0665bff85500da0263008e07dedbcfa2d2f60502e7ee08",
+      "lines": 133,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_northbound_enhanced.py",
+      "bytes": 6606,
+      "sha256": "73644b50526d443f484dee34bd43acb15a16303ed2deb688ae343031dcb822c3",
+      "lines": 156,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_valuation.py",
+      "bytes": 4827,
+      "sha256": "c6c5a770f1d33871c79abfe0f4d71aba3e119141b5f9746382b0d6e340d24781",
+      "lines": 120,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/parse_tdx_full_a_v2.py",
+      "bytes": 13701,
+      "sha256": "48db4bc45f2e69d746a68528d321cb87ade18002643a8b03e69a33e2fbe8e746",
+      "lines": 333,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/requirements.txt",
+      "bytes": 67,
+      "sha256": "22ba74759a558bc4cbbef0c08784d9485bb624ac4870954d3feb89ac72002cbf",
+      "lines": 5,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/run_all.py",
+      "bytes": 4176,
+      "sha256": "cf8c77734222a990cb942677cb7e8a11f5e3df55aaabbccbb95122ba3395a592",
+      "lines": 122,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/smoke_test.py",
+      "bytes": 4003,
+      "sha256": "5da06f91732b8435d9171ea9007532abdb7320807646d07e579c41e7df9d1a9d",
+      "lines": 100,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/source_registry_v2.json",
+      "bytes": 4291,
+      "sha256": "0429a21c2b423100d916d976e4920799d3791d9be7892c70b4c78b9485efff55",
+      "lines": 85,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/test_fetch_breadth_intraday.py",
+      "bytes": 1873,
+      "sha256": "fc7ae9407d8fc4dc7b4df040d5da44c3ccb22ccba6384eb05bd4ebc67ea1303d",
+      "lines": 48,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/test_fetch_credit_spread_v2.py",
+      "bytes": 2115,
+      "sha256": "77d3970aa5e60155bad1e1d547709684dcfd19cea51e91c2c93717781bddc2e1",
+      "lines": 53,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/test_fetch_cross_asset_history_v2.py",
+      "bytes": 3797,
+      "sha256": "52713366b1ba3c00fd84c671c08e7c32a324e2fabcd19b4aa7a1a3d656055a22",
+      "lines": 97,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/data_ingest/test_parse_tdx_full_a_v2.py",
+      "bytes": 3130,
+      "sha256": "204493b67b75756a243161543aa37e26e2f89cd341551190ea100dbdec83db33",
+      "lines": 74,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/news_research/README.md",
+      "bytes": 946,
+      "sha256": "8fe6552bc2856e4e3b587b8a0dd72b27d9d72dc02e8ae22469633bdaa914ba14",
+      "lines": 27,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/news_research/__init__.py",
+      "bytes": 53,
+      "sha256": "dbac99056d83150c08598811f788da9f0f908fe2d5616ca0e32e2eee170430f3",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/news_research/event_contract.py",
+      "bytes": 6288,
+      "sha256": "1501af02e5e97859a00a35b3b4d221b6892ae62235dcb8a0d8411ad0456bfcee",
+      "lines": 143,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/news_research/test_event_contract.py",
+      "bytes": 3031,
+      "sha256": "69f02056249961f3bfb0b81205610e48117048cc859a59dfc1bcc0983459735a",
+      "lines": 71,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/normalized/credit_spread_v2/manifest.json",
+      "bytes": 3690,
+      "sha256": "8c9503543a42cd6ae26997599ff894c8abe05e6ec30c66d413452d7f74f2e313",
+      "lines": 113,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/normalized/cross_asset_v2/au0_daily.manifest.json",
+      "bytes": 504,
+      "sha256": "9ae32141f1b033a20a8863bd1908409fcd41090ecaf828d1637bc1e420450252",
+      "lines": 17,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/normalized/cross_asset_v2/au9999_daily.manifest.json",
+      "bytes": 547,
+      "sha256": "720a06ba9d3608a246a8a54a1bad6bc7044553ced968c327a3718c3ec007477a",
+      "lines": 19,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/normalized/cross_asset_v2/catalog.json",
+      "bytes": 2467,
+      "sha256": "428902eaf3a040e75803fd9a48f9e4fa3e8e88054f79bffee847a76aaedf550c",
+      "lines": 74,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/normalized/cross_asset_v2/cu0_daily.manifest.json",
+      "bytes": 504,
+      "sha256": "c451b795cb206c9c035b226d6041629f905d41969dd3fd760c9a0a245274432f",
+      "lines": 17,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/normalized/cross_asset_v2/sc0_daily.manifest.json",
+      "bytes": 504,
+      "sha256": "2d0447c2ba431a4ee9c3e67edcb9a079fba03e130e11d616d1adac78ec57c456",
+      "lines": 17,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/normalized/full_a_daily_v2_1_2026-07-15/manifest.json",
+      "bytes": 4146,
+      "sha256": "57f9c9d3017cc64d67d8d0cbdcdf9054bb0389fdc83d3d1c499e76b67ff83c13",
+      "lines": 123,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/processed/canonical_feature_panel_manifest_v1.json",
+      "bytes": 19178,
+      "sha256": "b2efb662d7c026c8f28f30a3d4330758d03be519915a0731abb6bc0c7e692aec",
+      "lines": 765,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/processed/cross_asset_manifest_v2.json",
+      "bytes": 2367,
+      "sha256": "707ddff00a0c86e703746075a55b3038397cf7ee42c184566b2f8a5e53e84895",
+      "lines": 55,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/fx_usd_cny_frankfurter_raw.json",
+      "bytes": 165244,
+      "sha256": "7b676ddd298697d2462538bc4edf754bde02516a5bcdbf54fe46a8d939c9dde0",
+      "lines": 8870,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2015-01-01_2015-11-27.json",
+      "bytes": 139033,
+      "sha256": "1a16677821f8f298ee4b8ab9e62f9ad7d884c0a30ff9ce3e64130e6f7786acf2",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2015-11-28_2016-10-23.json",
+      "bytes": 138468,
+      "sha256": "c8b0feade9e83c23087eb04e3ef6df478b93da3b3e495329b8a525121e999a0c",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2016-10-24_2017-09-19.json",
+      "bytes": 142717,
+      "sha256": "6791f3ca39592cead669f921169ddeef57bfea59dccf970346d66d79486a77a6",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2017-09-20_2018-08-16.json",
+      "bytes": 140856,
+      "sha256": "24ffd97ce9931ae0cf01ee50d1bbeaa876d78603cf80d7a9ce3d0d128e52997f",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2018-08-17_2019-07-13.json",
+      "bytes": 140192,
+      "sha256": "0c515611ec3b5b538b119cb208c053e4272f7648ac30d5622ed52266a1d248ba",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2019-07-14_2020-06-08.json",
+      "bytes": 138496,
+      "sha256": "5a0e422c89a960c387b3cfe8f6ac28c8f5f571834b527e76c3ea6722cfe93b70",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2020-06-09_2021-05-05.json",
+      "bytes": 139028,
+      "sha256": "eee9866963c4646320b613b88dc2a1bbcaf5884acdc315059058ebb7a181a14f",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2021-05-06_2022-04-01.json",
+      "bytes": 141474,
+      "sha256": "95c1b29666573ac5d6b178118ce840791ec8a91373ccdaec687c72d77f0f0ecc",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2022-04-02_2023-02-26.json",
+      "bytes": 138996,
+      "sha256": "860728f60ef0dddef64bbaadbaacdf4e06a50ef8683e78a3050144347f757a06",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2023-02-27_2024-01-23.json",
+      "bytes": 142130,
+      "sha256": "d6db32bb5a15dcffcd92c15ae1a931c2fc70ba0940ff0b7d1d224b64cac339f9",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2024-01-24_2024-12-19.json",
+      "bytes": 139880,
+      "sha256": "b3b2a01dcb648464bc280fc2d6d95af6f39baee1fec96ff00368c7fcbc02c71b",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2024-12-20_2025-11-15.json",
+      "bytes": 137286,
+      "sha256": "ce1b7fc421a4a0ea4288cc3adef1fb1c63c42c67867a44730dbeeb397b64b9a3",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2025-11-16_2026-07-15.json",
+      "bytes": 101236,
+      "sha256": "ae8ef2d5daaef110f8e74cc2398703dcab46b792fe48271cbce3205a3aa98fcb",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2025-11-16_2026-07-31.json",
+      "bytes": 108016,
+      "sha256": "49a09a9afd6a7269110bb8f4eb1436fe89caf5992313fb27e4c0d6dde71779b2",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2025-11-16_2026-08-02.json",
+      "bytes": 108632,
+      "sha256": "f99a97b1a3508023b3a19efcd52a0d900b0693e824a3d3d841a87210183714ab",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/cross_asset_v2/au0_akshare_raw.json",
+      "bytes": 489812,
+      "sha256": "d2c98f934dd9e33b9fde8bb644816ab69e817ad7ed41d4c3a54b0f597507d947",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/cross_asset_v2/au9999_akshare_raw.json",
+      "bytes": 207654,
+      "sha256": "829ceefc544b340b2e88189dd36cf8350d36aeba9f4ab63523b3c6d6f627a83c",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/cross_asset_v2/cu0_akshare_raw.json",
+      "bytes": 480996,
+      "sha256": "5ba08af3e3ee82ea441de554dde1fc8babcc590383703d36d6127aede977a71c",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/cross_asset_v2/sc0_akshare_raw.json",
+      "bytes": 344017,
+      "sha256": "a97c186aa954d0bed6ffa5bf762361ea7061a57fbad277568d09796ebfda4650",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/raw/tdx/full_a_daily_2015_2026_v2/manifest.json",
+      "bytes": 4013,
+      "sha256": "4b24d897285e38d069bcda313199602abab606f2fd50777dd6d3b2e84572b264",
+      "lines": 123,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/research/factor_audit_csi300_20d_v1.json",
+      "bytes": 5833,
+      "sha256": "dbe6b414b46c0b3142b66a8bb4d21921cd5d24c68fb1504db5c9b718e3b4871b",
+      "lines": 188,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/research/factor_audit_csi300_60d_v1.json",
+      "bytes": 5824,
+      "sha256": "b343e9bbab28d19760123594555461a71b41622dd0edfcf6037498805ac16f41",
+      "lines": 188,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/research/factor_audit_shanghai_20d_v1.json",
+      "bytes": 5823,
+      "sha256": "0f10aa79f8292757514e18827d6d37fbe53e4a20a4a9b26526f358695cfa6374",
+      "lines": 188,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/output/research/factor_audit_shanghai_60d_v1.json",
+      "bytes": 5823,
+      "sha256": "f2deb5005976858f8c93e259ef0b954b698dd18977068569fe0548d10fea91bc",
+      "lines": 188,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/regime_research/README.md",
+      "bytes": 1555,
+      "sha256": "bcda816de289d262815705b798b46909d72d0b623e960f1e18f89502ad5f3945",
+      "lines": 29,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/regime_research/__init__.py",
+      "bytes": 57,
+      "sha256": "c97d46e941d2e7acd4193c6f6d40d46ef4d28fe737e04a66b14299a91f48dd57",
+      "lines": 2,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/regime_research/canonical_panel.py",
+      "bytes": 5116,
+      "sha256": "5d16d831caac8eaee3b3974d39880a18efc74a2c0d2cecb74cfeeaee0c337eeb",
+      "lines": 134,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/regime_research/cio_policy.py",
+      "bytes": 2808,
+      "sha256": "900a7fa973226594b0b283cd6acfaf72e3e1f2a30af479d22ec01387a289f40e",
+      "lines": 76,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/regime_research/factor_audit.py",
+      "bytes": 8527,
+      "sha256": "7f8627b06227f06076c2b2fb0561295b5cb0578257bd337eb8c964a5339e8caf",
+      "lines": 207,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/regime_research/factor_evidence.py",
+      "bytes": 5778,
+      "sha256": "c95503bb4a44f18ebf7b474aac20262d9c56b77efeea8b3e67870cb11e5778c0",
+      "lines": 152,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/regime_research/panel_builder.py",
+      "bytes": 8048,
+      "sha256": "5a4b0ea3e0fc469ed4b08fc8084f9d7204dd0319b0f0cc327f8fa998788cf6ef",
+      "lines": 218,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/regime_research/replay_daily_regime.py",
+      "bytes": 3385,
+      "sha256": "293672d621aa9afa8bbbc088a7863ea6992dc9574510004b0f9faaed9f2f9ff2",
+      "lines": 81,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/regime_research/test_canonical_panel.py",
+      "bytes": 4781,
+      "sha256": "edf470fe4443d128ff9efa360dabbad28e714bbd97bef623ef5c1e00b1cbf0bc",
+      "lines": 128,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/regime_research/test_cio_policy.py",
+      "bytes": 2479,
+      "sha256": "0a74d2b0439110a226fb7855ef55669f872a4da626af3207f6331cf31c05f2d9",
+      "lines": 52,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/regime_research/test_factor_audit.py",
+      "bytes": 3277,
+      "sha256": "f4e3a9bb9f72e733c11c012fa4ace15124c39288fb0a85d3d473fd5c28869cc9",
+      "lines": 85,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/regime_research/test_factor_evidence.py",
+      "bytes": 3422,
+      "sha256": "785e798972dfbd98527da57a7fc888552c8e16f9e044b448c3464ad162690393",
+      "lines": 89,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/regime_research/test_panel_builder.py",
+      "bytes": 4932,
+      "sha256": "6ebcd4fbbdd38d4928176d59846ea600d82c6a7c30729fea7c0a31710339d29c",
+      "lines": 112,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/backtest/regime_research/test_replay_daily_regime.py",
+      "bytes": 2588,
+      "sha256": "6caecc7cdec32f75d11930bea0c3b4d3056f4cb9d4a92e12ca3368459499c37f",
+      "lines": 76,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/quality/capture-eslint-baseline.mjs",
+      "bytes": 2162,
+      "sha256": "eb603398ef037b4b1a649205e6a5de099ea89437ad8465e8d42a2ff884ba3035",
+      "lines": 62,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/quality/check-eslint-diff.mjs",
+      "bytes": 1926,
+      "sha256": "6954af04775f906f9d3c9b746dabef528126c445160aa2aa56dfd3ea44add099",
+      "lines": 58,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/quality/check-eslint-regression.mjs",
+      "bytes": 2462,
+      "sha256": "3b338c3f34ff50ba0f07c059a4a31ab21c867ceaa89b6cc01027fa9d3d4a95b3",
+      "lines": 73,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/quality/eslint-gate-lib.mjs",
+      "bytes": 9734,
+      "sha256": "f8b0c6ab03b35b73cbd7467747a58a9eca48d76a3c34eddbf487e6d100cc852e",
+      "lines": 268,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/quality/run-llm-lint-gates.mjs",
+      "bytes": 830,
+      "sha256": "783a9dafd2aa7b7bd43ad75e519b5d5b9ced2301b97bdd2f8ebcbdd36a77a6a7",
+      "lines": 26,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "scripts/test/run-firestore-rules-emulator.mjs",
+      "bytes": 4299,
+      "sha256": "c6f3d91ccaa7d08a01d3115ff6fdcd8c34bbbf900c7baee3f303a1a8ea4e1389",
+      "lines": 135,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/App.jsx",
+      "bytes": 76839,
+      "sha256": "b69a6f16839f14f7f34f49cfe21da9716c2f5c32961ac6ee79099d9e5eb91ddd",
+      "lines": 1475,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/firestore.rules",
+      "bytes": 9056,
+      "sha256": "6fdc0e646d4f9c19bbdd5ef1bf5c2dc2e2469b7bea88f075e1a667bd19406232",
+      "lines": 192,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/index.css",
+      "bytes": 14356,
+      "sha256": "06af85038f702b60b21dc5b9f1f36b010807e128dc9bb5a49f742547c7166929",
+      "lines": 486,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/main.jsx",
+      "bytes": 448,
+      "sha256": "1e866595b7566c93cfe7e60ac3cbcf3765005474513a7e0d515e14e01e0134ee",
+      "lines": 14,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/my-cors-proxy.js",
+      "bytes": 89650,
+      "sha256": "8abe305fcfe4159d7f4323b37be792423e2d7a135007ae40671bead6ee9bdd94",
+      "lines": 1996,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/worker.js",
+      "bytes": 42511,
+      "sha256": "d3ee9c90adc2f3235fc9b940eb1ac12771f647b36defc614dd86fa8a3aafce0a",
+      "lines": 960,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Auth/LoginScreen.jsx",
+      "bytes": 6099,
+      "sha256": "129c35f9b76a6383b78a9fb829f3b6229d0bb42d1058a74a5df0747048c694ef",
+      "lines": 84,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Chat/ActionCard.jsx",
+      "bytes": 18172,
+      "sha256": "8e769180c314db7206341cd122ae447f730ac8200e70e4169b580aaec5372ced",
+      "lines": 255,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Chat/MarketOpportunityPool.jsx",
+      "bytes": 6166,
+      "sha256": "e09e055566160219375b3237780074b4eba8b5f697a83183cd2e090255c07d1e",
+      "lines": 122,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Chat/PortfolioChat.jsx",
+      "bytes": 115089,
+      "sha256": "384fd9a2e0744c683d627dc7ee0c7e29ff3c8b8f2991ed56a6fac30aef85336c",
+      "lines": 2009,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Chat/actionHandlers.js",
+      "bytes": 30449,
+      "sha256": "d2dfd9993cebf479a4ffa24091fdfea72e2e4016b19eb1e59ac71214323d7614",
+      "lines": 677,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Chat/requestController.js",
+      "bytes": 662,
+      "sha256": "45facb5a8ff48c8b85d2c017c9df62b7b01544c5501041fc85e77a4950e01fed",
+      "lines": 23,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Dashboard/CompoundInterestCard.jsx",
+      "bytes": 2359,
+      "sha256": "ce3a8d45c2248261d9bf589e55281445ef9d491470d109a7a1830ec2ff18571f",
+      "lines": 49,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Dashboard/FundTable.jsx",
+      "bytes": 14027,
+      "sha256": "509de3b65253d18ddf0c1539870a18d87877474b7e82d6b4815f23b95e69646e",
+      "lines": 142,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Dashboard/MarketCardsGrid.jsx",
+      "bytes": 4136,
+      "sha256": "d34c5d252c94e48dcd02622bacb42db57292aba964a2aff572ac7ee3e3019597",
+      "lines": 89,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Dashboard/MarketTimeIndicator.jsx",
+      "bytes": 4332,
+      "sha256": "1729efc09fa636061c170f9a16d0c63897566bd88a4238f1b58e36a73db58f7f",
+      "lines": 89,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Dashboard/OvernightUSMarkets.jsx",
+      "bytes": 5788,
+      "sha256": "4bd8e59a312f45e641c04863d3c9cc2a87152cd4b9e4aaf1092a65e7ffd47a27",
+      "lines": 147,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Dashboard/TodoListCard.jsx",
+      "bytes": 16812,
+      "sha256": "5931a7702b8b2920d5aa0952008905e8fcf5c1e015582e73f05a9075b2db1e29",
+      "lines": 245,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/DataArchive/ArchiveHistoryWorkspace.jsx",
+      "bytes": 19733,
+      "sha256": "fe5d5784b0a6869b3d963a71aa0e7f61f2e1d9fe278d112c2cbe4640d4b161db",
+      "lines": 210,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/DataArchive/ArchiveTrendModal.jsx",
+      "bytes": 45407,
+      "sha256": "052031771a75b3e6ccfdf4880ee4ec27ea0ed07c5f0a60806c4a369e774c314e",
+      "lines": 427,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/DataArchive/DataArchiveModal.jsx",
+      "bytes": 13898,
+      "sha256": "48483d133e65959779a11175a64143e6ead02b85bf2a66a30c98500302936066",
+      "lines": 183,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/DataArchive/MarketDataDetail.jsx",
+      "bytes": 50989,
+      "sha256": "7587467c96ca0975a3443a1a505e6ab6ce30c441a0b6fdabbbf84668ff959c92",
+      "lines": 675,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/DataArchive/SourceValidationWorkspace.jsx",
+      "bytes": 11770,
+      "sha256": "c721c1263fb49d4f2601e54f5eab08ebb3e9f085ee44bf365b3079bd236af420",
+      "lines": 99,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/DataArchive/TodayCaptureWorkspace.jsx",
+      "bytes": 15115,
+      "sha256": "b2ab674252461234258ef43fec23a5206f652858c9d47f1c69c66a4b1125a1da",
+      "lines": 223,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/DataArchive/chartLayout.js",
+      "bytes": 836,
+      "sha256": "7848e2b0d0b6f61e70404a55a1bf341b5cb8ebda224a7973f8c4fe4f1a73a7d1",
+      "lines": 26,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/DataArchive/marketDetail.js",
+      "bytes": 14120,
+      "sha256": "1b870ab948dab8924fb58db6ff864d8e8ad1349db0b9bdba516f1fd7728d3ba6",
+      "lines": 326,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Effects/FireworksBackground.jsx",
+      "bytes": 23708,
+      "sha256": "b1a5835dabf05040b93909d79b090506736a458e9bbe2692d515013f79228f43",
+      "lines": 640,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Fund/FundEditor.jsx",
+      "bytes": 30224,
+      "sha256": "84ed93ccabfc15d33fc15cfb4a8ecb8c156b17e1d0c7840982bd7bd137843520",
+      "lines": 385,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Fund/FundProfileModal.jsx",
+      "bytes": 19725,
+      "sha256": "f2a4fc5fb8180ac6cc5c055fe87b6994fb910b6813385fac8252a3054a1437e5",
+      "lines": 354,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Fund/SmartBadges.jsx",
+      "bytes": 2675,
+      "sha256": "82cdcbcb02825b37b84f6aa3b57b2c923e9a132a36375e912bceb601c9272754",
+      "lines": 48,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Portfolio/PortfolioAnalysisModal.jsx",
+      "bytes": 17873,
+      "sha256": "a253f2dd244a3824ad463e2d1c1eb38005c3f7e606589ba6b276af83ce2a8952",
+      "lines": 308,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/Settings/ProxySettingsModal.jsx",
+      "bytes": 34160,
+      "sha256": "a45b289c81cc3069c6b6492d738c76007e4ace91a8e9a2303abd75c356eed9ce",
+      "lines": 390,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/UI/AnimatedModal.jsx",
+      "bytes": 1820,
+      "sha256": "271042d58ee52f6e0a758a8abe8404aa1e7ee8035802e99a4534e07bc5aa2de5",
+      "lines": 64,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/UI/AnimatedNumber.jsx",
+      "bytes": 1754,
+      "sha256": "c906bbd50152625dfde4f9d0a9dad3e5c321c1ad4362af1126bc97c038fd2428",
+      "lines": 52,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/UI/AppleDatePicker.jsx",
+      "bytes": 9902,
+      "sha256": "7bb7dba0f6d6d1fdbe2a9c918666ab0b40189a6ad74f774e454ce0da488e896b",
+      "lines": 256,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/UI/AppleSelect.jsx",
+      "bytes": 4840,
+      "sha256": "9adcda347d254ce0b05f8097a8c31a25b69a12d93a8edb3e49090ea46c875744",
+      "lines": 115,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/UI/DonutChart.jsx",
+      "bytes": 6157,
+      "sha256": "219193cf0a419e8bdf81ace1cb03f597404fa2cc0f151897240c22efaa2d238a",
+      "lines": 125,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/UI/ErrorBoundary.jsx",
+      "bytes": 2335,
+      "sha256": "d9494e2fc17c687e1cce87af3797cfdd44d8adc8fd95b45360515e6b472c3163",
+      "lines": 54,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/UI/ImageModal.jsx",
+      "bytes": 5661,
+      "sha256": "7370b18f5762fff7db3c658cf4b1c505f20648672437a7c1c5e07337990acb91",
+      "lines": 169,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/UI/SmartInput.jsx",
+      "bytes": 1980,
+      "sha256": "649149c9cad4f379650af345429c34aa6724fd2a1a89d9e7b2c9323ac57b1d32",
+      "lines": 50,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/UI/Toast.jsx",
+      "bytes": 2816,
+      "sha256": "e7c6d3ede97121aa03e51ce4dae476260d74c43517bea621d62bb3e37f5898bc",
+      "lines": 69,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/components/UI/Tooltip.jsx",
+      "bytes": 1192,
+      "sha256": "d0229bd3fb0e670556d0da437486cd7a6555910e23c87dfceb920b97ee645f0b",
+      "lines": 32,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/config/constants.js",
+      "bytes": 1597,
+      "sha256": "a42f93eab81ad69881bc6ffe16468b218e7a782fc604ae45ad1a4f8ecab90f54",
+      "lines": 27,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/config/featureFlags.js",
+      "bytes": 375,
+      "sha256": "9678b7d4eee10433e510664ec9104b5dd63de0e0a182ccfce41c663b7aa302c1",
+      "lines": 10,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/config/firebase.js",
+      "bytes": 905,
+      "sha256": "cc69004c4f6f105243fd98d05641dc75eef0ca1aad457c0164d80afab33e1a0d",
+      "lines": 24,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/contexts/PrivacyModeContext.jsx",
+      "bytes": 502,
+      "sha256": "4826745f976766b11d6845039122b8e1f70349e7bfb73dbcfb9e1a936a83f911",
+      "lines": 17,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/useAnalysisReports.js",
+      "bytes": 1620,
+      "sha256": "68f576116945342948bea1c792186f569ac04beb57603c483c7f5172c19454d5",
+      "lines": 52,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/useAutoDismissNotice.js",
+      "bytes": 469,
+      "sha256": "912cbf4acbc5e6495bda374645a01a567338c643239b8818b0db7bf51a095d1e",
+      "lines": 14,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/useAutoLogout.js",
+      "bytes": 1769,
+      "sha256": "db1e6f05a176a300673d8d02507df4ded4a2247ce4d3f8175cfd43bb805aa174",
+      "lines": 49,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/useBaseFundsData.js",
+      "bytes": 2935,
+      "sha256": "71a6f2b1de9c34198186072a3f4886b8dd3ec515fb235c91415d88d89546f053",
+      "lines": 74,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/useChatMessages.js",
+      "bytes": 11366,
+      "sha256": "2afb2ff7c44f8e28e755b884ad81278e03a3c15a077b85ff1faaaef4e958aaa0",
+      "lines": 238,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/useConversations.js",
+      "bytes": 8219,
+      "sha256": "b7600bf9cebcd5ccf0abf61e817650668a0b39bc1236fd419ccb9a14fc4a20ab",
+      "lines": 191,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/useFileUpload.js",
+      "bytes": 925,
+      "sha256": "f2e66b1140cb84162890e383a5226ccd22c7d314c29145cd9f3b6cb188e00b8d",
+      "lines": 33,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/useFirestoreFunds.js",
+      "bytes": 1624,
+      "sha256": "bd38923da08bb67923f9b09ccc443ab8bf08dda47ce0a1f285834927fb8c2904",
+      "lines": 48,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/useFocusTrap.js",
+      "bytes": 1817,
+      "sha256": "fddefe5c4327670d944a69599991bf1f355e16eb0efd3c8a32c915c6c3d64f80",
+      "lines": 60,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/useFundMetrics.js",
+      "bytes": 10566,
+      "sha256": "8fe6df39f7a67da6fdb79f0e2cc97894aa703501ccc5fbf976fa06a90b1d9d8f",
+      "lines": 253,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/useMarketPolling.js",
+      "bytes": 2971,
+      "sha256": "c651d1148534d213d058ed3616cd73ce96a95233da71e7c00c05355a09df9188",
+      "lines": 76,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/useMemoManager.js",
+      "bytes": 5103,
+      "sha256": "4ab2de63d34d66539a59e9ecba23168f7f44e1cf697dd674449469a8d280707a",
+      "lines": 134,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/useModalAnimation.js",
+      "bytes": 16569,
+      "sha256": "9c7a1ba09c4a77eae2cc2fa12a7a2f9d35ecdb9b7e90ecb05000873c9dae5d4f",
+      "lines": 488,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/usePortfolioStats.js",
+      "bytes": 5290,
+      "sha256": "e0c398266b31d0fc785d4be6baeae644f60937ef8170ee2ae292fbff81f3bd98",
+      "lines": 111,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/usePrivacyFormat.js",
+      "bytes": 491,
+      "sha256": "3385b5bace3646ea3a2c0e5a0775756d91f3e8d49ced435b44f210feebc40d9a",
+      "lines": 13,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/useScrollLock.js",
+      "bytes": 1276,
+      "sha256": "310e565432c28757ef13d52db58c7bca527878f096615380a9170f773ebc6350",
+      "lines": 52,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/useThemeSettings.js",
+      "bytes": 6177,
+      "sha256": "14a4bfbd93b161cde2dbfbe0a2059e5e586cf2545d86244b582128c3db68b291",
+      "lines": 148,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/hooks/useTodoManager.js",
+      "bytes": 1191,
+      "sha256": "403dc5b4dc361221b699480f6529d4d7940186d52f598fda07b30b80a3e9fa70",
+      "lines": 39,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/archiveDataFetcher.js",
+      "bytes": 49377,
+      "sha256": "77819175f91d79ff8efb0567e29f06ceffce935556b5217d78f46d7edaffeff0",
+      "lines": 1073,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/archiveMarketConfig.js",
+      "bytes": 1198,
+      "sha256": "8d261c114977ba0d7fadb67ea2f05f20d070c59b6b5d26abf29cdf3dd9f4719f",
+      "lines": 20,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/archiveTrend.js",
+      "bytes": 14160,
+      "sha256": "2cbee062e29f17d6541b1507a91b80216f8d36b134957378d0535f2e65b80efa",
+      "lines": 324,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/dataArchive.js",
+      "bytes": 55541,
+      "sha256": "67dca850d71344b4dc1c62fa3489678647d1f683abe156c3c27b7653ea5fc8d0",
+      "lines": 1230,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/fileParser.js",
+      "bytes": 6360,
+      "sha256": "3d1110c478238a55df17fbfce63c1a14ec9fbaccd08348c0a9c1f837d73d087d",
+      "lines": 131,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/firestoreDao.js",
+      "bytes": 17338,
+      "sha256": "ca0a95c6cb4e04d35034be7ea776582d5615bbbd1d907af797604b46cda07185",
+      "lines": 447,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/marketFetcher.js",
+      "bytes": 4176,
+      "sha256": "4e40cf17a0c667cb902bd3757961c226c9f93c128eaa26ad9aaafd3f9a2c4090",
+      "lines": 129,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/navFetcher.js",
+      "bytes": 7637,
+      "sha256": "9eaa9d5d82e707013ed2c1bbaaf61948adfb4dc410cd6b554e2bee46e3856bd9",
+      "lines": 193,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/dataArchiveV2/captureSession.js",
+      "bytes": 841,
+      "sha256": "333167ce0e6d181806acc3d6b3767abac4b703760ecf1c35bc3e54a409a01c4b",
+      "lines": 20,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/dataArchiveV2/certification.js",
+      "bytes": 2504,
+      "sha256": "9aee93ccf2622cf2fee17b5812757370903a4425b6c218f4c7e7335fd66d24a4",
+      "lines": 53,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/dataArchiveV2/completeness.js",
+      "bytes": 767,
+      "sha256": "e65134f3254ce3faa45658fa9fd1b290dd9145afd900b5b204dadac8bbbfa9bc",
+      "lines": 16,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/dataArchiveV2/domain.js",
+      "bytes": 5567,
+      "sha256": "588de2a6dd22df1cf637b06f9fdf1fb7a435ffb06083856cbf3258042ad38c2b",
+      "lines": 128,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/dataArchiveV2/draftRepository.js",
+      "bytes": 2178,
+      "sha256": "c2049445a485a436ed02fd5f15a43ef7709640dc9c3e50385a59394cd46202ae",
+      "lines": 47,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/dataArchiveV2/exporters.js",
+      "bytes": 4528,
+      "sha256": "131460d807e500e65d5ebc773b159ec2cea1e294f9faee28b350a7a1887e52a0",
+      "lines": 74,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/dataArchiveV2/firestoreStore.js",
+      "bytes": 698,
+      "sha256": "682256c6a6fcc24329e0547226af47fb92cb5818704626802aad9d8e8c8b5947",
+      "lines": 15,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/dataArchiveV2/legacyAdapter.js",
+      "bytes": 1185,
+      "sha256": "4997ec20efc60607f837c8238ab4672afcde0c3abd351fd09b870753ed5c19d7",
+      "lines": 24,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/dataArchiveV2/manifest.js",
+      "bytes": 3183,
+      "sha256": "35f3cf85a8fc8be7c6de5ac899aeaa295eeef1e1628a1aee34ff9d76b651dbab",
+      "lines": 73,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/dataArchiveV2/projections.js",
+      "bytes": 3029,
+      "sha256": "051d23d4ff9059d7f784da2169b19570dd09de1cf2afbf8c00d86670c84a65e7",
+      "lines": 59,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/dataArchiveV2/promotionContract.js",
+      "bytes": 1017,
+      "sha256": "4eb14ee19e7d55f7d3e84ac4cd410fac9f5dc565bf4fc17e7a68dded70f3848b",
+      "lines": 19,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/dataArchiveV2/quality.js",
+      "bytes": 8126,
+      "sha256": "d8ba915270ac9705fd5a5715b094358ac2b1f156e06344fe8a2ee9237c5c7e42",
+      "lines": 150,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/dataArchiveV2/repository.js",
+      "bytes": 8328,
+      "sha256": "8cf16b47d06795e0a37ed28aa363f48c0cb4c39e8e636a99b97a77525dfa716b",
+      "lines": 163,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/dataArchiveV2/storageMetrics.js",
+      "bytes": 969,
+      "sha256": "72f72710dfbfd69bc21b3808538cd7764ad6723426dc0bc7195169631e86c28a",
+      "lines": 17,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/services/dataArchiveV2/validators.js",
+      "bytes": 7322,
+      "sha256": "0f096529db1774cfc4306c828b8f9433a8513baecbecaa3c0a6bff9b97132ffc",
+      "lines": 134,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/AnimatedModal.test.jsx",
+      "bytes": 4321,
+      "sha256": "2afe2adb24d25704462e6a09fa49954dfe59545ce287ceaab6a65a34237b2260",
+      "lines": 138,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/ArchiveTrendModal.test.jsx",
+      "bytes": 30892,
+      "sha256": "9c5e3c36cff0979d08263820b6eef5b0f1d549066a5897985eb132c9b72d57cb",
+      "lines": 538,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/DataArchiveExperienceV2.test.jsx",
+      "bytes": 22196,
+      "sha256": "67310f1d40cdb84aa568b34e3a6760d49bd5ec2b07587e6c977ca070d51c9977",
+      "lines": 347,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/DataArchiveModal.test.jsx",
+      "bytes": 9764,
+      "sha256": "7835477b136b1d1a853a0b852ecfc00d339c3e461167c35b7027ec67bc84e808",
+      "lines": 167,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/DonutChart.test.jsx",
+      "bytes": 960,
+      "sha256": "500d113965f4716dbfb1479512488acba39c215ff85d1d2373d187d8183d99d9",
+      "lines": 23,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/FundEditor.test.jsx",
+      "bytes": 3195,
+      "sha256": "0369bb28ab480c7ac694995fa56c0599a8b6f4491a65cacc6fb978415d050394",
+      "lines": 105,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/FundTable.test.jsx",
+      "bytes": 1373,
+      "sha256": "40903633e2ad7ae3da5bc7ac23f639bbc6552f6b71f7485d7e970e2e4fe245d7",
+      "lines": 47,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/Tooltip.test.jsx",
+      "bytes": 589,
+      "sha256": "d7ec11971d0ecd396a4456f074e70edd9792603b9ee91b2fd56b6a2d07dee467",
+      "lines": 17,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/actionCancellationIntegration.test.js",
+      "bytes": 15674,
+      "sha256": "4657de3aa2b017c12c319958599458cde7d8535c458666d123996020cf73e5c3",
+      "lines": 413,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/actionCardEvidence.test.jsx",
+      "bytes": 1045,
+      "sha256": "d6eaad17dae3c8d7ad45fb9a649ff5814ae86ed3a439feed815dc600c7b2649d",
+      "lines": 34,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/aiAnalysisFeatureFlag.test.jsx",
+      "bytes": 5921,
+      "sha256": "5d3190bca7e5bacfac0e693f265faa21e80eba380d41771d5334f5b2fb3d5e8d",
+      "lines": 184,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/aiContextFreshness.test.js",
+      "bytes": 8395,
+      "sha256": "0678530a35b6a4cff38d31cdc2c7ed8513077e5cbdb8a4dcccbc411e8a7833c1",
+      "lines": 213,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/aiSeriesMetrics.test.js",
+      "bytes": 4284,
+      "sha256": "5cdf1ba4a327d7e99c79567e1dd4a44d2a578d3a7b761c54d5d17201907ab5c3",
+      "lines": 128,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/analysisCancellation.test.js",
+      "bytes": 10266,
+      "sha256": "56a2eec1a0c7d50eaeb05994f13f0302c9c891d7402169a9b04723279d627175",
+      "lines": 284,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/analysisDegradedChain.test.js",
+      "bytes": 3200,
+      "sha256": "0c3cb6cb3b94a5963411bd69e9107d72f223fcae0ac7862bb1a44f25a0417617",
+      "lines": 109,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/analysisDispatch.test.js",
+      "bytes": 10672,
+      "sha256": "3110b43bb57cfb915013d254846f19f368b41e41b71a57cc08f9fd86c327f35f",
+      "lines": 292,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/analysisFlagDispatch.test.js",
+      "bytes": 844,
+      "sha256": "62cbd8ea9313d929091a817a4c6afd7dde0ad15aa011ee9fb6b40c9a2777567c",
+      "lines": 29,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/analysisModalIntegration.test.jsx",
+      "bytes": 11429,
+      "sha256": "2ebef37efa3980df6e87783eb0e4e0bb0ffea531cb85c6fe4ee233c949fde27f",
+      "lines": 366,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/analysisPrompt.test.js",
+      "bytes": 11450,
+      "sha256": "adab73c1fcdd8309c5e5fabe482646511286de2284972109b9f52c61f90ac68f",
+      "lines": 310,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/androidSplashConfig.test.js",
+      "bytes": 1364,
+      "sha256": "fe4f68e6c3d5652d432f2da23c6986f7360886e4c63e87b527a563d9b68d0e69",
+      "lines": 28,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/answerContract.test.js",
+      "bytes": 6692,
+      "sha256": "a8cfb8ba137800494568a7e7238554dca6e99a6b24a2e3c412671a1ff9c7fa8f",
+      "lines": 202,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/answerContractEvidenceBinding.test.js",
+      "bytes": 12038,
+      "sha256": "2916e7e6fa5b9bd503b2840f1bcb78bca52d993591e136148778441159ad5610",
+      "lines": 390,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/appArchiveSemantics.test.js",
+      "bytes": 1996,
+      "sha256": "b766ccf3b643569d23d2f66c5d2605292aa54d21a842edba7dcbba7bed70a8f8",
+      "lines": 37,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/archiveDataFetcher.test.js",
+      "bytes": 20718,
+      "sha256": "43badadcb8d8d836fb0ecf7672ec36f55db2fa3afa0bb8b04afdd1f5e034de50",
+      "lines": 521,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/archiveHistoryTool.test.js",
+      "bytes": 8545,
+      "sha256": "5622787c09e721592c7ea62ff57bb37ece11c759e1677d3b0b916936c55ca4d3",
+      "lines": 179,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/archiveMarketConfig.test.js",
+      "bytes": 1558,
+      "sha256": "43989e14958530eff490d68c7891d32da692cff4bb65976670555e4a6db9b764",
+      "lines": 38,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/archiveRealtime.test.js",
+      "bytes": 2974,
+      "sha256": "b8890c527e7f7071770814dc1229a2bc175c376c241a73b2b64576a2dbe6ca9f",
+      "lines": 78,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/archiveTrend.test.js",
+      "bytes": 5387,
+      "sha256": "b43c1971196d7d8e734ee680bd79e0108c5a2122b97f10e5d2e7cdc026de0aac",
+      "lines": 112,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/auditClassificationSummary.test.js",
+      "bytes": 2702,
+      "sha256": "f7231638ff59f99037119a1392f5996fb67eba9d11ca12386d40de17a7c9b032",
+      "lines": 78,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/autoLogout.test.js",
+      "bytes": 1708,
+      "sha256": "3e32050277cfd9675cf4fc59cc302f1bf9160892a63d437871bc6968f3fe9bac",
+      "lines": 56,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/backupExport.test.js",
+      "bytes": 6646,
+      "sha256": "5288bce6381b61a30f831896405cec208aef2b8decbdc35ab802adaa0be18779",
+      "lines": 213,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/bondCreditSpread.test.js",
+      "bytes": 7392,
+      "sha256": "7377a7a525f557c785358f3da6b50cf70ecdf6b422a71344dfaf68c16943ae46",
+      "lines": 149,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/bondCreditSpreadWorker.test.js",
+      "bytes": 5316,
+      "sha256": "1edcd2c017eb7e1dacec80bb96f7bb6fd34258a04438748b284df72b8f398838",
+      "lines": 114,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/bondMarketTool.test.js",
+      "bytes": 14184,
+      "sha256": "404faea0876af2c5e7c5ba902a5f8a475cf84358393d0cbfebbba0e456ffdd14",
+      "lines": 332,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/chatCancellationIntegration.test.js",
+      "bytes": 1870,
+      "sha256": "0e8112893cae6bd5d13fa377c29cb3c18c18c549665bdc5224e24858aaab25cb",
+      "lines": 57,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/chatPipelineTermination.test.js",
+      "bytes": 81674,
+      "sha256": "6f248d4b9c066789ebf36cd10a433fefd73695881ed386a1f8b4e54fff9b4ddb",
+      "lines": 1976,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/contextRoutingSemantics.test.js",
+      "bytes": 21425,
+      "sha256": "42606da31c5d8f29a8ef6306736fb0cb3286e1c52a4af082e4e8f5c9376de809",
+      "lines": 496,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/conversationHistory.test.js",
+      "bytes": 5162,
+      "sha256": "2f6b48d403c6954c8f0c4006b4184aedc0c9f7404ab7bc6a8b2334057d8d2336",
+      "lines": 106,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/conversationMeta.test.js",
+      "bytes": 5389,
+      "sha256": "3a923d2cb496abf96ef42412a6f9abe1db39c6b0f89976e7aea02842d8b6afc0",
+      "lines": 134,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/dataArchive.test.js",
+      "bytes": 13121,
+      "sha256": "b0ee69a714824bf61b7e5fbbceea113ead6bed17bf210473bc127a62db52ebb4",
+      "lines": 335,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/dataArchiveCaptureSession.test.js",
+      "bytes": 1307,
+      "sha256": "5556868113d6bdf8f9449a8ba96acb83c2272ec24c120f80018253071fffc171",
+      "lines": 19,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/dataArchiveCompleteness.test.js",
+      "bytes": 837,
+      "sha256": "c3e663df549b1cc84fa5a5b50fb5acca88aabcecd3f9816ca99be252a5129ada",
+      "lines": 13,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/dataArchiveDocumentation.test.js",
+      "bytes": 2368,
+      "sha256": "aea65283ff237396d7d57a8fa6917c504f6d6870566ce7eaed35731e74dbb37b",
+      "lines": 38,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/dataArchiveDraftRepository.test.js",
+      "bytes": 1457,
+      "sha256": "a927fa23f92c1271e7473eaa97fb096f51b8b657093040ba36ed96f053565089",
+      "lines": 23,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/dataArchiveV2Certification.test.js",
+      "bytes": 18680,
+      "sha256": "7158247e0904bad6a6b9de35c38b790b0b914ea6b3d3faf32c1279afade016f5",
+      "lines": 355,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/dataArchiveV2Domain.test.js",
+      "bytes": 4132,
+      "sha256": "1a803f59e51b65752a942e0ccfecf65ed0797d2e132173520887a1e1500de589",
+      "lines": 87,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/dataArchiveV2Legacy.test.js",
+      "bytes": 715,
+      "sha256": "dc448301368f108a53312b0677d387f27b5eed64df60157d735fbcbb46ef4044",
+      "lines": 13,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/dataArchiveV2Manifest.test.js",
+      "bytes": 1539,
+      "sha256": "0a8223e2e483a2cb6ac975e948e661b209c48a48faf7d7d954f1749cbbfc2a11",
+      "lines": 27,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/dataArchiveV2Projections.test.js",
+      "bytes": 2660,
+      "sha256": "b592d29e43ce3747b42cc65014ae255a48f74ed5cd1e9d0c3202bbc0ccd99209",
+      "lines": 49,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/dataArchiveV2Quality.test.js",
+      "bytes": 7191,
+      "sha256": "cedc547689a8b7fae42a696ec5e4d27546a92ecb7a7cbdeb66a57f1997ce05b7",
+      "lines": 120,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/dataArchiveV2Repository.test.js",
+      "bytes": 5862,
+      "sha256": "89d43b4a3693f3556973328394f4453cc9610eb50e25d89de6c097e26c693068",
+      "lines": 95,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/dataArchiveV2SupportingServices.test.js",
+      "bytes": 3399,
+      "sha256": "ffe5aeb0a41479721bb9f9e8dd90410458ac63f51b36d08f0329aece661ed3d3",
+      "lines": 47,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/dataArchiveV2Validators.test.js",
+      "bytes": 3941,
+      "sha256": "e198b387f6832df1fd3f9ef3cfb367cf58eecb8d90a94cf2e2d37f2c422ed433",
+      "lines": 77,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/eslintRegressionGate.test.js",
+      "bytes": 4014,
+      "sha256": "3fb563e9c4c27309d90c68a055e161b9401fea6a380fe881a937043b1babb753",
+      "lines": 112,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/evidenceEnvelope.test.js",
+      "bytes": 4562,
+      "sha256": "7a92fecc1b4e6c072dc47d3da1a472e0f623ff93d21719e6199f24b0372fd945",
+      "lines": 140,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/evidenceProvenance.test.js",
+      "bytes": 7122,
+      "sha256": "5097b66bced98ad46ed7d5ea6560cd547da7192a3e36a873d2c877b01112e36c",
+      "lines": 164,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/evidenceRecovery.test.js",
+      "bytes": 9149,
+      "sha256": "f9d3b642c4de6f6f3cff5685ebac79ea39a28cc968442f1dff199a0b6a7224fa",
+      "lines": 255,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/evidenceTelemetry.test.js",
+      "bytes": 12010,
+      "sha256": "db8acbbca0b2c06ceb9c8fa5b90db85b0ad8d9b3552b22a044d296a0bba44d90",
+      "lines": 313,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/firestoreDao.test.js",
+      "bytes": 14545,
+      "sha256": "24ed530348215ee69d8aa0153614a5ae7a7d5e7af9c04d52731107cdd10feaeb",
+      "lines": 347,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/firestoreRules.emulator.test.js",
+      "bytes": 10699,
+      "sha256": "065a032f3783bf1723c578f4593ab892684090e627135552dd881740bc8312d9",
+      "lines": 288,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/firestoreRules.test.js",
+      "bytes": 4062,
+      "sha256": "bfaf44a1e8a8e2a70aff4045071c9d697b8cd5a292855741a09f6ff030b7a233",
+      "lines": 58,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/firestoreRulesEmulatorHarness.test.js",
+      "bytes": 3295,
+      "sha256": "a69f3940d8f37d9ea541544db406b6d0955f1e80a18fdb9f8e1bf510041addf7",
+      "lines": 84,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/fundBenchmarkContract.test.js",
+      "bytes": 4697,
+      "sha256": "7cfde98d51a66c05c47f5d42f7b20843179506d6cf11a4dc5d1cd41415e40a84",
+      "lines": 115,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/fundCorrelation.test.js",
+      "bytes": 5043,
+      "sha256": "8c28c239f066e792ad0f2402b3f6b9f717f71257522999aa3a88721f833823a1",
+      "lines": 100,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/fundMetricSafety.test.js",
+      "bytes": 14509,
+      "sha256": "8e18e297e874104dffbe4e0deaa0c9b94595a57951f9f762ac92c566c7376881",
+      "lines": 315,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/fundRiskMetrics.test.js",
+      "bytes": 12472,
+      "sha256": "14810fc35904db28d7809c0cfe74657bdc56a9c5738aa5d7c0627f658966b704",
+      "lines": 250,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/geminiToolResultIdentity.test.js",
+      "bytes": 3134,
+      "sha256": "f467d48b6934b9ab553711ff12bfaf58f8b9e402d32c90026e276565bfb2c779",
+      "lines": 76,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/handlerNativeEvidence.test.js",
+      "bytes": 4764,
+      "sha256": "e0a954de78c3ab8cc71bc9cad821081de07a19080a858159b1c7ef07ceeb04ee",
+      "lines": 140,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/highRiskEvidenceMigration.test.js",
+      "bytes": 11649,
+      "sha256": "82868133726bdd63b44e9c705ba6289d9cd4fb6c9617768f40a1ee41bd7dced5",
+      "lines": 247,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/historicalMarketSourceContract.test.js",
+      "bytes": 6771,
+      "sha256": "d3b603ca0c47da060466a72b970f237679e024d91b6c41345fb04aa6c56dbba3",
+      "lines": 161,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/llmLintCommand.test.js",
+      "bytes": 806,
+      "sha256": "f15141696b14b0264dcd1fb44179b3f36ed1a2ba1c501c094671fa638f9aebd4",
+      "lines": 19,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/llmToolContract.test.js",
+      "bytes": 9391,
+      "sha256": "a47458f0b2f8de8a895d505d447d41bbeec54acaad0759f99d2856944abf9f45",
+      "lines": 216,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/llmToolEvidenceUnitB.test.js",
+      "bytes": 16995,
+      "sha256": "6ac2dd9d65d597539880795924925a3e45ee9a621cbbd8835dc6faf7a9375cf5",
+      "lines": 395,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/llmToolEvidenceUnitC.test.js",
+      "bytes": 17559,
+      "sha256": "69444db5c06fe8558ef5da90b0c18774b20322322d9d0407ad84d1822ae98d36",
+      "lines": 399,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/llmToolEvidenceUnitD.test.js",
+      "bytes": 27791,
+      "sha256": "2b018b50c403a7dc4381f33d4d34334cbae9b1a68670a52ea8090b9500649b44",
+      "lines": 677,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/llmToolEvidenceUnitE.actions.test.js",
+      "bytes": 10481,
+      "sha256": "29af4628c04eac68711babd91c81835c6577913c393ef285f8ffcce83f8670a9",
+      "lines": 225,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/llmToolEvidenceUnitE.test.js",
+      "bytes": 22430,
+      "sha256": "36eb593c833cecb8085ebb181a233cd86157e6fcb755806e1dd3c8ff9e5c9a78",
+      "lines": 531,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/mainFundFlowEvidence.test.js",
+      "bytes": 6753,
+      "sha256": "87014bb4bd442f6bc28b048a2f3150fd443cc6d0ed041f2c65aa3463ec397325",
+      "lines": 172,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/marketData.test.js",
+      "bytes": 17856,
+      "sha256": "452c06e19f341d438ad201e5ef7e47b548e376b5ca05cf414bac2e9bcd9ad802",
+      "lines": 429,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/marketDataDetail.test.js",
+      "bytes": 16921,
+      "sha256": "b6239c807ec5545f5fea80c77b8917783df992d16e6e88b453dd49c161f7b554",
+      "lines": 374,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/marketOpportunity.test.jsx",
+      "bytes": 2070,
+      "sha256": "d434a8f86e7480610c20f733bb78e5c180619855ce3a874a8d41a168cae320fc",
+      "lines": 59,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/marketPolicy.test.js",
+      "bytes": 9314,
+      "sha256": "2d2027aa92cd84d674a55c30ad4b557049e565597fca4a902076d1ee99035605",
+      "lines": 182,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/marketReview.test.js",
+      "bytes": 18428,
+      "sha256": "2b7009a4df3e4948e4d6592e3ade38f211a70a687582d85b0b733fa6b96a7c75",
+      "lines": 469,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/marketReviewOutcomes.test.js",
+      "bytes": 1352,
+      "sha256": "1cafeb4d87d20764567b663fd04c8243dc9890b2518c7b0e1483e4133564ba8b",
+      "lines": 40,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/marketSnapshotEvidence.test.js",
+      "bytes": 17888,
+      "sha256": "ed7fe770f8f020e179aad39090553f3bf97f2b4d77e3d99d3586d43d070b6440",
+      "lines": 444,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/marketSnapshotStatus.test.js",
+      "bytes": 26222,
+      "sha256": "d7d62af886cd1867c913a6909ad090fe88501a18037234da5b70a0a6df4247e3",
+      "lines": 686,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/marketTechnicalSafety.test.js",
+      "bytes": 12553,
+      "sha256": "2886470c98e5db016496836c5b10013eb37dfc942d1b77c54d3c692e6db0d1e7",
+      "lines": 294,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/marketToolProxyFreshness.test.js",
+      "bytes": 31682,
+      "sha256": "d782eac0b78bb59041d9c7637d76d4fc93d47ff454f803e4ef390b6e95da992a",
+      "lines": 764,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/microstructureContract.test.js",
+      "bytes": 3009,
+      "sha256": "418a95e84cd2b134bccce03eba836b71b8f150894f1ef4bd9c34744ca678999f",
+      "lines": 73,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/microstructureSource.test.js",
+      "bytes": 2306,
+      "sha256": "b7a124d860e6f7b8858c9aac54c169f2a267fadc8830637efff57698302171df",
+      "lines": 56,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/myCorsProxy.test.js",
+      "bytes": 9653,
+      "sha256": "ed7aa66892352646424f20a0684a1217988f0e14415ec705b9c342c8c5a28ec8",
+      "lines": 240,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/navFetcherTransport.test.js",
+      "bytes": 5285,
+      "sha256": "4950c0d7c58321351697b132f6ba6dd24a93f85ddbb0b1fe9c02d7a44cae43df",
+      "lines": 149,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/newsEvidence.test.js",
+      "bytes": 3778,
+      "sha256": "29660e013cb72ebd232f10e0b4a1998229bb6f09996c6d7654c8b70bbe38dd71",
+      "lines": 80,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/newsTransportContract.test.js",
+      "bytes": 1563,
+      "sha256": "721b52f8180dda1bb5a8db6d96d1086aae34e76838fa1c2e325130d2a988a3a9",
+      "lines": 46,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/northboundDailyTurnover.test.js",
+      "bytes": 11928,
+      "sha256": "fafff8bb214cbe37a807722f71f30b840f4006c80895c0427c2caf3dec223cdc",
+      "lines": 233,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/ocrConfirmationCancellation.test.js",
+      "bytes": 2991,
+      "sha256": "7a524539594fdb307c8d9ed9d4ccb09fc8d4eeb86e1f321e850fe3b23aa825c6",
+      "lines": 80,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/ocrContextInjection.test.js",
+      "bytes": 2401,
+      "sha256": "d307256e74f9869be6889f6513f0ec9a548acd036615d9eb57abba529dec1cbe",
+      "lines": 59,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/openaiAdapterResponse.test.js",
+      "bytes": 9751,
+      "sha256": "fafdf49628b50aaa55d0d65e1b37923e0691a843823cbe0e4a527b2db965cada",
+      "lines": 248,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/pendingEvidenceDecisions.test.js",
+      "bytes": 4092,
+      "sha256": "911f08cb34d2b0949a2adaa3f906f8bb8d6f3b9152370e0bfe6fda0e427e8784",
+      "lines": 95,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/portfolioChatRuntimeAcceptance.test.js",
+      "bytes": 26463,
+      "sha256": "0d032e788789478f00c8130cb286481d5c6a3b317b47ff152f4e0e9737e15266",
+      "lines": 680,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/providerAnswerContract.test.js",
+      "bytes": 20206,
+      "sha256": "3709c424eaf1e1ff34c56173f811cb57fcc96216627cfe97a16b9cef949ca550",
+      "lines": 519,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/proxyFallback.test.js",
+      "bytes": 2631,
+      "sha256": "45e04b8ecc29014c073528e4334075b1d58f6ed598e151de5f1c3eef6dc1ec8c",
+      "lines": 73,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/pwaRuntime.test.js",
+      "bytes": 5303,
+      "sha256": "528b24d0adca97e47dda75c8b9735d602e67b44cc71c1831e2797fa9593e9163",
+      "lines": 152,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/quantitativeSnapshot.test.js",
+      "bytes": 23811,
+      "sha256": "502c75a2a60e4ab2e19ea2f3569af2cb241f84c303e4676f313dbf26190052fc",
+      "lines": 591,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/radarPreparation.test.js",
+      "bytes": 6841,
+      "sha256": "d36fc141cd886fe3b0fac91fb7285460a1c530b042173520659324f8175bf198",
+      "lines": 195,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/recentScoresEvidence.test.js",
+      "bytes": 3307,
+      "sha256": "8147e4bfa9a92fb744c560637fb2cec21788dbfe8738439c51bbbf8e88c3c898",
+      "lines": 100,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/renderMarkdown.test.jsx",
+      "bytes": 10496,
+      "sha256": "34348e8584f51b6c3d1fb68486ebf9370df0c67cf48861d127e0c5f1451477c7",
+      "lines": 236,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/requestController.test.js",
+      "bytes": 2239,
+      "sha256": "4a7eef1b16ef421d49bfd0755dffcd240b39224aad66e9da5ab5d21d276ea0cc",
+      "lines": 62,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/searchTransportContract.test.js",
+      "bytes": 2592,
+      "sha256": "9453fbe2a66c646b8d8b212b4910640b4d0b2ff234012c62feae151565c3140b",
+      "lines": 76,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/settingsProvider.test.jsx",
+      "bytes": 1160,
+      "sha256": "3fbcdf012f8a4ce5aa18ac9fa51be2ea6c61ea2eef7301fb7fd0f7517909ff9e",
+      "lines": 41,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/setup.js",
+      "bytes": 650,
+      "sha256": "daddd6128cb039254f752f28259983133d232cbb92ffa7755fa3e404caae2d4a",
+      "lines": 29,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/sharpeMetric.test.js",
+      "bytes": 2195,
+      "sha256": "9037f53239b01d4b68ff5173f26ffe1c2a0b5fcc545f126218ae71b63fe05cd9",
+      "lines": 53,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/systemPrompt.test.js",
+      "bytes": 17996,
+      "sha256": "8117b2f1d85bc7eedc3345e90bef1efa85bad2ab59d33eb5372e02ea642230cc",
+      "lines": 356,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/targetAmountSemantics.test.js",
+      "bytes": 4555,
+      "sha256": "c19f0ca59e867a041f890a38e7fd7584a789695472dc322b4d75721bef2cd922",
+      "lines": 123,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/technicalIndicators.test.js",
+      "bytes": 3251,
+      "sha256": "70d3ee18368d08903c191b75197ac98f916f16b7d98579aa6e3815aca15b41e2",
+      "lines": 64,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/toolBudget.test.js",
+      "bytes": 5389,
+      "sha256": "765b2e9627f78c87e4cb3dfcd3bcfd4d1b947aa87c9e301f04426bb2e4770084",
+      "lines": 111,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/toolCapabilityPolicy.test.js",
+      "bytes": 4149,
+      "sha256": "41d2dbc98763b3b24d34feb72e2ffebd68435d33ed1fc65b7a84fa5e961f0f45",
+      "lines": 92,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/toolEvidenceChannel.test.js",
+      "bytes": 13930,
+      "sha256": "9593981f8eccdf691728defcdfe26c4c1b26674bd85db8a904829a2fdf9caf3e",
+      "lines": 289,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/toolResultChannel.test.js",
+      "bytes": 478,
+      "sha256": "6e21953d76c906f8c8c00d2c8471fc36cdced8c39f54b75d698d0d346f7997a3",
+      "lines": 13,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/turnoverHistory.test.js",
+      "bytes": 10230,
+      "sha256": "3ecd6627247c5fa41e57631568bbf61df248aa2ccd6a882a9aaca3863489d5b7",
+      "lines": 256,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/vixOvernightEvidence.test.js",
+      "bytes": 7626,
+      "sha256": "6c77216bb411bc812369114397b065f7afa674711e4a92fd9256272362b88015",
+      "lines": 161,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/wealthGoal.test.js",
+      "bytes": 7173,
+      "sha256": "32c93107fdc3f49c6988178d93e53ae524dd231715a482e8a74a63b92796a868",
+      "lines": 213,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/workerBuildContract.test.js",
+      "bytes": 1715,
+      "sha256": "d9c9aca1b00ceaec41288c187657426562891cd91993fee7dd3a1cb42ef8e30b",
+      "lines": 40,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/workerDeploymentDocsContract.test.js",
+      "bytes": 1896,
+      "sha256": "c7c617b400bc77f87f528260a344cf113a2ef5a070d0c71065d824e38b823e21",
+      "lines": 42,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/workerRouteTopology.test.js",
+      "bytes": 5831,
+      "sha256": "0cc7dbf370959d13e706de1fab7a1996c083ded722d7c3f58ceef27a39e0bbf9",
+      "lines": 173,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/hooks/useAnalysisReports.test.js",
+      "bytes": 2436,
+      "sha256": "64a7610961197cfbf4548333cae532a41ea83e4b831f50e878f21f4c1dcbd932",
+      "lines": 69,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/hooks/useAutoDismissNotice.test.js",
+      "bytes": 1540,
+      "sha256": "d5d0e14efc726fbc28b3ab9365d87244c2eda78cc605f0d0570cee898fc96067",
+      "lines": 43,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/hooks/useChatMessages.test.js",
+      "bytes": 5179,
+      "sha256": "ea554219575daa4b19efcd519210f6e5089454458454eb769c20cf0d55a8f676",
+      "lines": 99,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/hooks/useConversations.test.js",
+      "bytes": 2662,
+      "sha256": "ebe204f618162a96fcd02c2a399063d9c50b8aba8e74d8fd283830dcf22135a8",
+      "lines": 60,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/hooks/useFirestoreFunds.test.js",
+      "bytes": 1133,
+      "sha256": "5458e48106f2552e153fa960c114a946e0f7f58c565f7a0798423b29ebcedcc2",
+      "lines": 38,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/hooks/useModalAnimation.test.js",
+      "bytes": 10287,
+      "sha256": "ae60b6d08412e191d693709dae56bc383362e0c6cf1a066ed2cf39dc8fecfba8",
+      "lines": 297,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/test/hooks/useThemeSettings.test.js",
+      "bytes": 3892,
+      "sha256": "1385b5dcc1b01fe14924d70e5776517356e54e4454cf937fcf47bd945d036f3d",
+      "lines": 101,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai.js",
+      "bytes": 230,
+      "sha256": "efc14752a6cac2979fc781183c0fc9b91b7e1fbd69bdc6826ef2eeaec0f99d4f",
+      "lines": 7,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/backupExport.js",
+      "bytes": 4973,
+      "sha256": "f86ef3bc347c7320a65a360b5dffd6888786ceadd7aef98660163bfb3b411558",
+      "lines": 128,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/conversationMeta.js",
+      "bytes": 5114,
+      "sha256": "ba45b4fb27c72a1321600973af544744ea784889df49337d7f68c19cb810b385",
+      "lines": 125,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/debugLog.js",
+      "bytes": 458,
+      "sha256": "3e8d573e4f9778907dd421fcb078d5df5a795673d6f35cd56c3e5d1fefd6dbe6",
+      "lines": 15,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/feishuMarkdown.js",
+      "bytes": 4427,
+      "sha256": "07df52bad60e696423a7a3e7d51d93339deff0d26a6ffff90a37b87fd49ac908",
+      "lines": 133,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/fundClassifier.js",
+      "bytes": 1830,
+      "sha256": "256581878172a409e722ee71fe0c83071d27fdcd53f5f0f78823db8a2329088a",
+      "lines": 46,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/helpers.js",
+      "bytes": 5443,
+      "sha256": "8bb40eb31b507a23f7e7747cee2fd88ee74e787c6cbf5ebd825fd68014d41971",
+      "lines": 141,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/holidayCalendar.js",
+      "bytes": 2833,
+      "sha256": "bb154a2ab1e787999d4ce54400f76ab9e800319dc3a1172de11021952ba70964",
+      "lines": 70,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/renderMarkdown.jsx",
+      "bytes": 31476,
+      "sha256": "3c27362e91a8d984fadc837b519e35a025bd639e94760138575e38c687668b11",
+      "lines": 722,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/wealthGoal.js",
+      "bytes": 6519,
+      "sha256": "458a6fc431ea124fe3dacaec48908a1113098ddd7d1a4649ad492a38e4dd4098",
+      "lines": 194,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/answer-contract.js",
+      "bytes": 21383,
+      "sha256": "e392d5b16f36c890cabbbb43bc963f6de35cd9066bfe4719b1ba3a4e25edee84",
+      "lines": 505,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/benchmark-contract.js",
+      "bytes": 3091,
+      "sha256": "7e72f65edbf2f8434c577953fe2804882f44fcdd886441024c34abbb7098f533",
+      "lines": 84,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/bond-credit-spread.js",
+      "bytes": 10421,
+      "sha256": "d7e6a3162a9fa9d5ba47259c02df8644dbc9a3b7fa58dff0d19fe8ebefcb4ed1",
+      "lines": 249,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/context-manager.js",
+      "bytes": 18305,
+      "sha256": "49b80abd1de94fb7670f122e9c67318206d30b3c39407e2bfba51df38232a47a",
+      "lines": 424,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/context-router.js",
+      "bytes": 3378,
+      "sha256": "4625a0fce5462a7cb685a731b06296ca133b18e761c503154c9bf8bc693f5ed9",
+      "lines": 50,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/core.js",
+      "bytes": 7449,
+      "sha256": "76b16bd289ae68e91dbd993a749055644d7d527d24cf1cb4fa77c44053d495c3",
+      "lines": 187,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/fifo.js",
+      "bytes": 3066,
+      "sha256": "329836f5015582ddf41839fa55e9c5c6c7983b6a18a5e94eaa119ca955038f20",
+      "lines": 90,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/financial-news.js",
+      "bytes": 7799,
+      "sha256": "51b7c52c7d425366b8585e89c8f4c523db98144d6ed3833a0af5747cf78571ef",
+      "lines": 211,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/index.js",
+      "bytes": 1988,
+      "sha256": "ac52b2649e227f27801817202c6fae6ea48d17e8ffedd2050bb00af443c748a8",
+      "lines": 44,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/intent-router.js",
+      "bytes": 9686,
+      "sha256": "438bd74ff5cb695c195ae43c56916dc2ffbde4a64f19eb66a7668c11cc4d1700",
+      "lines": 245,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/main-fund-flow.js",
+      "bytes": 11069,
+      "sha256": "26d3d8857c0f5725351b51d6a2f83d17de3026c4b48eac85a8ba3f91dc85f61d",
+      "lines": 261,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/market-data.js",
+      "bytes": 42312,
+      "sha256": "2a7b0a4b1675b9caa799ad951a9476a7499934b710340a580edf9c0184aef24e",
+      "lines": 927,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/market-decision-mode.js",
+      "bytes": 5948,
+      "sha256": "8ce13f5b149ec7a2771ba4b1f7ddab99e4988985c5cd105b543f9d4c737fa292",
+      "lines": 123,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/market-policy.js",
+      "bytes": 26725,
+      "sha256": "bcb7b9120e9cfe22ade5235fdf606d1fcceb923f4dc64b2ae6db7d077fe3788d",
+      "lines": 600,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/market-review-outcomes.js",
+      "bytes": 1671,
+      "sha256": "8beda02d53c1157fb2758618ae1098376b17f3e4f4aacc86e1319f12611c7301",
+      "lines": 39,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/market-snapshot.js",
+      "bytes": 91833,
+      "sha256": "02057386255a9093bd81d381b4decd0774e2fcc7f4cb73f9b29900efa35cefd1",
+      "lines": 2095,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/news-evidence.js",
+      "bytes": 4725,
+      "sha256": "d07e272e9d18cf2575ac41f2f4afff8111dcf32c04bf76598f9e66922230ad29",
+      "lines": 115,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/northbound-evidence.js",
+      "bytes": 11499,
+      "sha256": "b086f5d1939caf7dc86bd475ae51723594782f2786b03eba6d52f598caefabba",
+      "lines": 252,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/orchestrator.js",
+      "bytes": 23717,
+      "sha256": "1eb1c900eaffa196fff289945dbd467c26d9d06cf7ec7922f62800c30cc6c69b",
+      "lines": 574,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/precompute.js",
+      "bytes": 11045,
+      "sha256": "e8191eb3ea8d2b82ccb84a9e0506bf9bb42678345b6c81a6e0ae8e303bd15886",
+      "lines": 268,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/prompts.js",
+      "bytes": 311,
+      "sha256": "4e20b665ffc2803e18d7b1c6b04a3e0d33f0b3688da4b9c6049ead477a269473",
+      "lines": 12,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/providers.js",
+      "bytes": 3299,
+      "sha256": "ae884cd7e7e6be61f0bc35a106f12ed86dede5a3cbe3922a95fadcfc2af11f21",
+      "lines": 88,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/proxy.js",
+      "bytes": 5184,
+      "sha256": "025462a59e16b85b4bf68953f3371242a7e75515a4bae0f899015ed0c1742d4f",
+      "lines": 128,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/result-provenance.js",
+      "bytes": 453,
+      "sha256": "032620defce70c49859d2fbb994b156d692272072df805316045596e8c897c80",
+      "lines": 14,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/search-engines.js",
+      "bytes": 8627,
+      "sha256": "37c1c63f237208d7cdd1f379a4ad0bf7045faefd3b8fe613c3db4dc6d5afa824",
+      "lines": 228,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/tool-budget.js",
+      "bytes": 3338,
+      "sha256": "ab76da7ccd2c8cbad6d397e109678431c0f789d4feea145809226cd5f89fc0f5",
+      "lines": 91,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/tool-handlers.js",
+      "bytes": 1810,
+      "sha256": "4183b35beadf3f954a06e8aedfb468d28ac4d84354c20223d21f84062f20682f",
+      "lines": 55,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/tools-definitions.js",
+      "bytes": 32583,
+      "sha256": "05dea10baa106cd062cc44507263689063f3b8acbc44b26c34bf384fdf53d1d0",
+      "lines": 586,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/adapters/base.js",
+      "bytes": 7134,
+      "sha256": "369746e5586d1289e12d4f36aeb60d32fdf7efc7dd9268f7d9b7b9637a2e3896",
+      "lines": 235,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/adapters/gemini.js",
+      "bytes": 8444,
+      "sha256": "610f6c0d7f4863e5f2b4ed5c63e6de737ca79d826a1de84faace8a7a37c22e27",
+      "lines": 225,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/adapters/index.js",
+      "bytes": 484,
+      "sha256": "ed71504181e62a6c17fe15d318eec1c09cc213bc4f12ac034685edfcb4225455",
+      "lines": 13,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/adapters/openai.js",
+      "bytes": 13211,
+      "sha256": "17c4b048e668248937d17d1f5854cfb25754fa5f3d9b167ebf673c785ebd5fd7",
+      "lines": 403,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/context/history.js",
+      "bytes": 6465,
+      "sha256": "816f302d33dfffb9f2f7c42a13cbef1d72537d62bbb9cc2ead7ce2100ec4609f",
+      "lines": 142,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/evidence/normalize.js",
+      "bytes": 4875,
+      "sha256": "43aadc92ae5c9636b294fb2732c823c8a33c05d50d7223eb013536d15e9ee4ca",
+      "lines": 115,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/evidence/recovery.js",
+      "bytes": 12829,
+      "sha256": "11ee7f079b951229c9800a7438c91e610cc64cddd1396070feebedbf958297cd",
+      "lines": 383,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/evidence/schema.js",
+      "bytes": 930,
+      "sha256": "59016e696bfb4af9f95e0eb081414dac916709eb4c4c438c0d963b34c77b0e16",
+      "lines": 42,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/evidence/telemetry.js",
+      "bytes": 20885,
+      "sha256": "047d897c855609198dff5fa2f431bc847b6ccabbe48362ab873f821b0e2a57b0",
+      "lines": 472,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/evidence/tool-result.js",
+      "bytes": 2060,
+      "sha256": "384afd2b84cf53b9f6f2cf657cb76776b56608a931cc2a4dd9362f8c6c9707d9",
+      "lines": 55,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/metrics/risk.js",
+      "bytes": 8425,
+      "sha256": "6a07e5bb0fba9d5e8b533b67482b7677c6e0cef61ac922e63865c4e45f68da4c",
+      "lines": 222,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/metrics/series.js",
+      "bytes": 4710,
+      "sha256": "fa2c5126b9bffdf45fb04224b01113e5f4e632bada49edae3f7e5b002aab321d",
+      "lines": 125,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/metrics/technical.js",
+      "bytes": 3391,
+      "sha256": "cb4b0aa67742b08de037a5b5cc5cf834be12ff4e770bdd913eb23e7703af3de3",
+      "lines": 82,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/pipelines/analysis-pipeline.js",
+      "bytes": 877,
+      "sha256": "b5015545c285254e4218459868fe3476b9b75fed0b481de550a5a1c62f3e4102",
+      "lines": 30,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/pipelines/chat-pipeline.js",
+      "bytes": 46835,
+      "sha256": "8e52b9e794d77393aadce32c6932e20a28ded222b3cbedea96c8034fe05a2e7a",
+      "lines": 1082,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/prompts/analysis.js",
+      "bytes": 10899,
+      "sha256": "f8eb01578fa42340ae2ea67ac4143ced3f2de922adc365b7dd1d0d20d76516a2",
+      "lines": 201,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/prompts/index.js",
+      "bytes": 452,
+      "sha256": "f049fcb6d9c497722f72a6cfb4ec9cb5c771bb2ac291582641f12cdcfae6a352",
+      "lines": 11,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/prompts/inspection.js",
+      "bytes": 888,
+      "sha256": "1a6bf98f597b710f8655730c4f094fa356f60c80aa865ee6e6a8e8b3b9dd9f72",
+      "lines": 9,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/prompts/modules.js",
+      "bytes": 333,
+      "sha256": "1a4f5a9b15ad032544cf49615b3589d6bafa364ad9f50dd60a9d406174aea9bc",
+      "lines": 7,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/prompts/system.js",
+      "bytes": 56658,
+      "sha256": "f64a38cdbff12d7e96fd75b2294754d1eb084158c510f9cf4264a4f82fece978",
+      "lines": 478,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/prompts/wrapper.js",
+      "bytes": 5859,
+      "sha256": "f7bfbe898c53cf088428c2af3bce4d6b904931c33dce662ce1b87a7002eca704",
+      "lines": 90,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/providers/shared.js",
+      "bytes": 6479,
+      "sha256": "69d06409db3a9a331c49def679f93a8cec1a5e2d316bb9b924f6f3a5983c0552",
+      "lines": 143,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/tools/channel.js",
+      "bytes": 8170,
+      "sha256": "d454047ecac32fcfab33198ae98a147ce8d3a45f011986a8029aef33be09bbe9",
+      "lines": 236,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/tools/colors.js",
+      "bytes": 1757,
+      "sha256": "a987ef91bc82400deccf9c47ba1e25ea1cd8745d2c9ae3224612c49741696b64",
+      "lines": 42,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/tools/handlers.js",
+      "bytes": 184298,
+      "sha256": "c2d63b67a436fdc019d5bc80db86f745ddd41044850220e3ecae3e3e837eada6",
+      "lines": 3220,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    },
+    {
+      "path": "src/utils/ai/tools/registry.js",
+      "bytes": 8331,
+      "sha256": "cf381c3a3b2a7d25c0b9a42b1ddc643cd1d945ca927ed18ee30df28e7d93bc47",
+      "lines": 195,
+      "content_audit_allowed": true,
+      "scope_note": "source/document/test/config"
+    }
+  ],
+  "preexisting_status_porcelain": "M src/App.jsx\n M src/components/Chat/actionHandlers.js\n M src/components/Fund/FundEditor.jsx\n M src/components/UI/SmartInput.jsx\n M src/hooks/useFirestoreFunds.js\n M src/test/FundEditor.test.jsx\n M src/test/llmToolEvidenceUnitD.test.js\n?? .agents/skills/flip-modal-animation/SKILL.md\n?? .agents/skills/flip-modal-animation/examples/AnimatedModal.jsx\n?? .agents/skills/flip-modal-animation/examples/ModalUsageDemo.jsx\n?? .agents/skills/flip-modal-animation/examples/useFocusTrap.js\n?? .agents/skills/flip-modal-animation/examples/useModalAnimation.js\n?? .agents/skills/flip-modal-animation/examples/useScrollLock.js\n?? .agents/skills/flip-modal-animation/references/ACCESSIBILITY_AND_EDGE_CASES.md\n?? .agents/skills/flip-modal-animation/references/MATHEMATICAL_MODEL.md\n?? .agents/skills/flip-modal-animation/references/STATE_MACHINE.md\n?? .claude/skills/flip-modal-animation/SKILL.md\n?? .claude/skills/flip-modal-animation/examples/AnimatedModal.jsx\n?? .claude/skills/flip-modal-animation/examples/ModalUsageDemo.jsx\n?? .claude/skills/flip-modal-animation/examples/useFocusTrap.js\n?? .claude/skills/flip-modal-animation/examples/useModalAnimation.js\n?? .claude/skills/flip-modal-animation/examples/useScrollLock.js\n?? .claude/skills/flip-modal-animation/references/ACCESSIBILITY_AND_EDGE_CASES.md\n?? .claude/skills/flip-modal-animation/references/MATHEMATICAL_MODEL.md\n?? .claude/skills/flip-modal-animation/references/STATE_MACHINE.md\n?? .gemini/skills/flip-modal-animation/SKILL.md\n?? .gemini/skills/flip-modal-animation/examples/AnimatedModal.jsx\n?? .gemini/skills/flip-modal-animation/examples/ModalUsageDemo.jsx\n?? .gemini/skills/flip-modal-animation/examples/useFocusTrap.js\n?? .gemini/skills/flip-modal-animation/examples/useModalAnimation.js\n?? .gemini/skills/flip-modal-animation/examples/useScrollLock.js\n?? .gemini/skills/flip-modal-animation/references/ACCESSIBILITY_AND_EDGE_CASES.md\n?? .gemini/skills/flip-modal-animation/references/MATHEMATICAL_MODEL.md\n?? .gemini/skills/flip-modal-animation/references/STATE_MACHINE.md\n?? artifacts/fund-tracker-pro-strategy-2026-08-26/artifact.json\n?? artifacts/fund-tracker-pro-strategy-2026-08-26/audit-model.sql\n?? artifacts/fund-tracker-pro-strategy-2026-08-26/report.html\n?? artifacts/fund-tracker-pro-strategy-2026-08-26/source-notes.md\n?? scratch_extracted_funcs.json\n?? scratch_handlers_detail.json\n?? scratch_tool_audit_summary.json\n?? scratch_tool_list.json\n?? src/test/backupExport.test.js\n?? src/utils/backupExport.js",
+  "audit_created_status_at_capture": [
+    "?? dot-migration-export/audit/capture_baseline.py"
+  ],
+  "baseline_note": "源文件哈希在模块写入前捕获。原始git状态保留；preexisting_status_porcelain排除已经创建的审计脚本自身。首轮git status亦确认同一分支和这些已有修改。"
+}

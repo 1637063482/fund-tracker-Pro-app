@@ -1,0 +1,302 @@
+{
+  "audit": "domain_assets_persistent_memory_opportunity_lifecycle_constraints_automation",
+  "captured_baseline": {
+    "captured_at": "2026-12-10T12:21:28.394556+09:00",
+    "timezone": "Asia/Tokyo",
+    "branch": "feat/llm-data-audit-remediation",
+    "head": "6ed3bac1b9fb9c7c3f7a374a6bc924e8c03b3ee2",
+    "scope": "Current local workspace including uncommitted files; excludes credentials, private backups, build/dependency trees; no production DB access."
+  },
+  "counts": {
+    "baseline_files": {
+      "count": 489,
+      "meaning": "Entries recorded in baseline.json; not all contents were opened."
+    },
+    "baseline_content_disallowed": {
+      "count": 27,
+      "meaning": "Entries marked content_audit_allowed=false; metadata only, content not opened."
+    },
+    "source_files_reviewed": {
+      "count": 39,
+      "meaning": "Source, test configuration, deployment template, or project documentation reviewed for this subtask."
+    },
+    "test_files_run": {
+      "count": 7,
+      "meaning": "Focused local test files selected below."
+    },
+    "focused_tests_passed": {
+      "count": 75,
+      "meaning": "Vitest assertion count from serial thread-pool run."
+    },
+    "deliverables_written": {
+      "count": 8,
+      "meaning": "Five Markdown reports, two JSON schema/template artifacts, and this receipt."
+    }
+  },
+  "content_safety": {
+    "production_database_accessed": false,
+    "cloudflare_kv_accessed": false,
+    "private_backup_contents_opened": false,
+    "artifact_or_scratch_contents_opened": false,
+    "real_asset_values_or_credentials_exported": false,
+    "business_source_files_modified": false,
+    "writes_limited_to": [
+      "dot-migration-export/01_PROJECT_ARCHITECTURE.md",
+      "dot-migration-export/09_ASSET_AND_MEMORY_MODEL.md",
+      "dot-migration-export/10_ENTITY_SCHEMAS.json",
+      "dot-migration-export/11_INVESTMENT_WORKFLOW.md",
+      "dot-migration-export/14_AUTOMATION_AND_REPORTING.md",
+      "dot-migration-export/17_USER_INVESTMENT_CONSTRAINTS.md",
+      "dot-migration-export/20_ASSET_IMPORT_TEMPLATE.json",
+      "dot-migration-export/audit/entities_receipt.json"
+    ]
+  },
+  "files_reviewed": [
+    "src/App.jsx",
+    "src/worker.js",
+    "src/firestore.rules",
+    "src/services/firestoreDao.js",
+    "src/utils/backupExport.js",
+    "src/hooks/useFirestoreFunds.js",
+    "src/hooks/useThemeSettings.js",
+    "src/hooks/useMarketPolling.js",
+    "src/hooks/useMemoManager.js",
+    "src/hooks/useTodoManager.js",
+    "src/hooks/useAnalysisReports.js",
+    "src/hooks/useConversations.js",
+    "src/hooks/useChatMessages.js",
+    "src/utils/conversationMeta.js",
+    "src/components/Fund/FundEditor.jsx",
+    "src/components/Chat/actionHandlers.js",
+    "src/components/Chat/PortfolioChat.jsx",
+    "src/components/Chat/ActionCard.jsx",
+    "src/components/Chat/MarketOpportunityPool.jsx",
+    "src/components/Dashboard/TodoListCard.jsx",
+    "src/utils/ai/context-manager.js",
+    "src/utils/ai/market-snapshot.js",
+    "src/utils/ai/market-policy.js",
+    "src/utils/ai/market-review-outcomes.js",
+    "src/utils/ai/tools/handlers.js",
+    "src/utils/wealthGoal.js",
+    "src/hooks/useFundMetrics.js",
+    "src/hooks/useBaseFundsData.js",
+    "src/utils/helpers.js",
+    "src/utils/holidayCalendar.js",
+    "src/my-cors-proxy.js",
+    "src/services/marketFetcher.js",
+    "public/sw.js",
+    "index.html",
+    "README.md",
+    "wrangler-worker.toml.template",
+    "src/utils/ai/prompts/system.js",
+    "src/utils/ai/prompts/wrapper.js",
+    "package.json"
+  ],
+  "test_files_reviewed_and_run": [
+    "src/test/backupExport.test.js",
+    "src/test/firestoreDao.test.js",
+    "src/test/hooks/useFirestoreFunds.test.js",
+    "src/test/wealthGoal.test.js",
+    "src/test/marketReviewOutcomes.test.js",
+    "src/test/marketReview.test.js",
+    "src/test/workerRouteTopology.test.js"
+  ],
+  "traceability": [
+    {
+      "feature": "Firestore tenant path and ownership",
+      "category": "storage_access",
+      "status": "SOURCE_CONFIRMED",
+      "source": ["src/services/firestoreDao.js", "src/firestore.rules"],
+      "function": ["buildPath", "isOwner"],
+      "line": ["src/services/firestoreDao.js:10-23", "src/firestore.rules:3-10"],
+      "tests": ["src/test/firestoreDao.test.js", "src/test/firestoreRules.test.js"],
+      "validation": "DAO tests use a mocked Firebase Firestore module; no database was connected.",
+      "notes": "Per-user document path is an application source contract; production rules deployment was not checked."
+    },
+    {
+      "feature": "Fund entity payload, valuation and deletion",
+      "category": "asset",
+      "status": "SOURCE_CONFIRMED",
+      "source": ["src/utils/backupExport.js", "src/hooks/useFirestoreFunds.js", "src/components/Fund/FundEditor.jsx"],
+      "function": ["buildFundSavePayload", "handleSaveFund", "confirmDeleteFund", "createLocalFund"],
+      "line": ["src/utils/backupExport.js:16-97", "src/hooks/useFirestoreFunds.js:21-44", "src/components/Fund/FundEditor.jsx:8-27,90-105,137-159"],
+      "tests": ["src/test/backupExport.test.js", "src/test/hooks/useFirestoreFunds.test.js"],
+      "validation": "Focused tests passed.",
+      "notes": "Archive preserves a fund document with zero currentValue and exitValue; confirmed deletion hard-deletes the document."
+    },
+    {
+      "feature": "Backup export coverage and settings inclusion",
+      "category": "backup_scope",
+      "status": "SOURCE_CONFIRMED_WITH_LIMIT",
+      "source": ["src/utils/backupExport.js", "src/App.jsx"],
+      "function": ["buildBackupPayload", "exportData"],
+      "line": ["src/utils/backupExport.js:60-74,99-127", "src/App.jsx:598-600"],
+      "tests": ["src/test/backupExport.test.js"],
+      "validation": "Backup export unit tests passed; no real backup was generated.",
+      "notes": "Export includes funds and settings only and passes settings through unfiltered. Other Firestore entities are omitted. Source search found no app restore/import handler. Migration output intentionally excludes sensitive settings."
+    },
+    {
+      "feature": "App-confirmed trade ledger versus plans",
+      "category": "investment_workflow",
+      "status": "SOURCE_CONFIRMED_EXTERNAL_EXECUTION_NOT_PROVEN",
+      "source": ["src/components/Chat/ActionCard.jsx", "src/components/Chat/PortfolioChat.jsx", "src/components/Chat/actionHandlers.js"],
+      "function": ["handleConfirmClick", "dispatchAction", "handleLedgerTransaction", "handleTodoCRUD"],
+      "line": ["src/components/Chat/ActionCard.jsx:14-30", "src/components/Chat/PortfolioChat.jsx:1080-1105", "src/components/Chat/actionHandlers.js:222-274,278-441"],
+      "tests": ["src/test/backupExport.test.js", "src/test/FundEditor.test.jsx"],
+      "validation": "Focused unit tests passed; no trade was entered or executed.",
+      "notes": "User confirmation writes to the app ledger; no broker order ID or execution receipt is modeled. Todos and opportunity records remain plans/research."
+    },
+    {
+      "feature": "Available cash and in-transit cash",
+      "category": "asset_liquidity",
+      "status": "PARTIAL_MODEL_GAP",
+      "source": ["src/hooks/useThemeSettings.js", "src/App.jsx", "src/components/Chat/actionHandlers.js"],
+      "function": ["DEFAULT_SETTINGS", "handleIdleFundsChange", "handleLedgerTransaction"],
+      "line": ["src/hooks/useThemeSettings.js:7-16", "src/App.jsx:582-599", "src/components/Chat/actionHandlers.js:348-353,433-439"],
+      "tests": ["src/test/hooks/useThemeSettings.test.js"],
+      "validation": "Source search found idleFunds update paths and no in-transit cash field/path.",
+      "notes": "idleFunds is one current setting. There is no cash transfer, settlement, pending subscription/redemption or in-transit entity."
+    },
+    {
+      "feature": "Memo and conversation memory lifecycle",
+      "category": "persistent_memory",
+      "status": "SOURCE_CONFIRMED_INSTANCE_NOT_READ",
+      "source": ["src/services/firestoreDao.js", "src/components/Chat/actionHandlers.js", "src/utils/ai/context-manager.js", "src/hooks/useConversations.js"],
+      "function": ["memosDao.save/delete", "handleMemoWrite", "ContextManager._buildMemos", "persistConversation"],
+      "line": ["src/services/firestoreDao.js:290-307,416-444", "src/components/Chat/actionHandlers.js:173-187", "src/utils/ai/context-manager.js:206-258", "src/hooks/useConversations.js:145-171"],
+      "tests": ["src/test/firestoreDao.test.js", "src/test/hooks/useConversations.test.js"],
+      "validation": "Focused DAO tests passed; no user memo or conversation document was read.",
+      "notes": "Memos overwrite by target without version history; conversation messages are embedded in one document and can be hard-deleted."
+    },
+    {
+      "feature": "Todo completion, freeze parsing and expiry",
+      "category": "plan_lifecycle",
+      "status": "SOURCE_CONFIRMED_NO_AUTO_EXPIRY",
+      "source": ["src/services/firestoreDao.js", "src/hooks/useTodoManager.js", "src/utils/ai/context-manager.js"],
+      "function": ["todosDao.add/update/delete", "handleToggleTodo", "ContextManager._parseCondition"],
+      "line": ["src/services/firestoreDao.js:309-329", "src/hooks/useTodoManager.js:15-36", "src/utils/ai/context-manager.js:264-301"],
+      "tests": ["src/test/firestoreDao.test.js"],
+      "validation": "Focused DAO tests passed.",
+      "notes": "Freeze is parsed from text, with no expiry timestamp or automatic unfreeze. Todo add uses generated document IDs and has no dedupe key."
+    },
+    {
+      "feature": "Market opportunity stable-key lifecycle",
+      "category": "opportunity",
+      "status": "SOURCE_CONFIRMED_NO_AUTO_EXPIRY",
+      "source": ["src/components/Chat/actionHandlers.js", "src/utils/ai/tools/handlers.js", "src/components/Chat/MarketOpportunityPool.jsx"],
+      "function": ["handleMarketOpportunityRecord", "handleGetMarketOpportunities", "handleUpsertMarketOpportunities", "getActiveMarketOpportunities"],
+      "line": ["src/components/Chat/actionHandlers.js:555-583", "src/utils/ai/tools/handlers.js:2657-2792", "src/components/Chat/MarketOpportunityPool.jsx:8-25"],
+      "tests": ["src/test/workerRouteTopology.test.js"],
+      "validation": "Static source trace; AI tool schema is cross-referenced in 07_TOOL_CATALOG.json.",
+      "notes": "opportunityKey upserts one document; no expiresAt, freeze deadline or delete method found. Invalidated/dismissed records are hidden, not deleted."
+    },
+    {
+      "feature": "Market review records and legacy archive migration",
+      "category": "review_history",
+      "status": "SOURCE_CONFIRMED_INSTANCE_NOT_READ",
+      "source": ["src/components/Chat/actionHandlers.js", "src/utils/ai/market-policy.js", "src/components/Chat/PortfolioChat.jsx"],
+      "function": ["handleScoreRecord", "migrateLegacySnapshots", "selectLatestMarketReviews"],
+      "line": ["src/components/Chat/actionHandlers.js:458-636", "src/utils/ai/market-policy.js:232-255,559-566", "src/components/Chat/PortfolioChat.jsx:271-279,281-335"],
+      "tests": ["src/test/marketReview.test.js"],
+      "validation": "Review policy tests passed.",
+      "notes": "Daily official records use date IDs; degraded attempts use unique timestamp suffixes. One-time migration copies old records and preserves source snapshots; explicit user deletion of legacy snapshots is available."
+    },
+    {
+      "feature": "T+7/T+20 review outcomes",
+      "category": "derived_outcome",
+      "status": "READ_TIME_DERIVATION_CONFIRMED",
+      "source": ["src/utils/ai/market-review-outcomes.js", "src/utils/ai/tools/handlers.js"],
+      "function": ["calculateMarketReviewOutcomes", "handleGetRecentScores"],
+      "line": ["src/utils/ai/market-review-outcomes.js:1-38", "src/utils/ai/tools/handlers.js:2516-2636"],
+      "tests": ["src/test/marketReviewOutcomes.test.js"],
+      "validation": "Outcome unit tests passed.",
+      "notes": "Current history handler computes outcomes from future Shanghai Composite closes into the response. No write of those computed values was found in that read path; existing persisted outcomes are optional."
+    },
+    {
+      "feature": "Wealth goal state",
+      "category": "derived_constraint",
+      "status": "SOURCE_CONFIRMED_VALUES_NOT_READ",
+      "source": ["src/utils/wealthGoal.js", "src/hooks/useFundMetrics.js", "src/hooks/useThemeSettings.js"],
+      "function": ["deriveWealthGoal", "useFundMetrics", "DEFAULT_SETTINGS"],
+      "line": ["src/utils/wealthGoal.js:122-193", "src/hooks/useFundMetrics.js:196-210", "src/hooks/useThemeSettings.js:7-16"],
+      "tests": ["src/test/wealthGoal.test.js"],
+      "validation": "Wealth goal unit tests passed.",
+      "notes": "ACTIVE/CURRENTLY_ACHIEVED/ACHIEVED/OVERDUE are derived outputs. No per-user settlement confirmation was read."
+    },
+    {
+      "feature": "User constraints versus defaults and prompt policy",
+      "category": "user_constraints",
+      "status": "USER_CONFIRMATION_NOT_PROVEN",
+      "source": ["src/hooks/useThemeSettings.js", "src/utils/ai/market-policy.js", "src/utils/ai/context-manager.js"],
+      "function": ["DEFAULT_SETTINGS", "market policy prompt", "ContextManager._buildMemos"],
+      "line": ["src/hooks/useThemeSettings.js:7-16", "src/utils/ai/market-policy.js:573-590", "src/utils/ai/context-manager.js:229-234"],
+      "tests": ["src/test/wealthGoal.test.js"],
+      "validation": "Only source defaults and prompt text were inspected; no user Firestore data was accessed.",
+      "notes": "Hardcoded conservative-profile/12% policy wording has no user provenance field. Do not migrate it as user-confirmed."
+    },
+    {
+      "feature": "Worker schedule, report and archive mode",
+      "category": "automation",
+      "status": "SOURCE_AND_TEMPLATE_CONFIRMED_DEPLOYMENT_UNVERIFIED",
+      "source": ["wrangler-worker.toml.template", "src/worker.js", "README.md"],
+      "function": ["scheduled", "runInspection"],
+      "line": ["wrangler-worker.toml.template:7-12", "src/worker.js:262-325,606-749,752-760", "README.md:60"],
+      "tests": ["src/test/workerRouteTopology.test.js"],
+      "validation": "Worker route tests passed with runInspection, external fetch and microstructure bridge mocked/stubbed.",
+      "notes": "Cron template schedules UTC 06/07/14 daily and 15 Friday. Runtime/deployment not checked. Scheduled data archive is explicitly paused."
+    },
+    {
+      "feature": "Worker LLM execution",
+      "category": "automation",
+      "status": "NO_LLM_CALL_FOUND_IN_WORKER_SOURCE",
+      "source": ["src/worker.js"],
+      "function": ["runInspection"],
+      "line": ["src/worker.js:267-340,348-356,606-749"],
+      "tests": ["src/test/workerRouteTopology.test.js"],
+      "validation": "Worker fetch callsites and model endpoint names were searched; only market/calendar/fund data and notification calls were found.",
+      "notes": "Conclusion is limited to this Worker source; no external deployment or other service was inspected."
+    },
+    {
+      "feature": "Client market gate and holiday cache",
+      "category": "automation",
+      "status": "SOURCE_CONFIRMED",
+      "source": ["src/hooks/useMarketPolling.js", "src/utils/helpers.js", "src/utils/holidayCalendar.js", "src/App.jsx"],
+      "function": ["manualFetch", "checkIsTradingTime", "isHolidayToday", "initHolidayData"],
+      "line": ["src/hooks/useMarketPolling.js:29-72", "src/utils/helpers.js:94-107", "src/utils/holidayCalendar.js:2-25", "src/App.jsx:224-239"],
+      "tests": ["src/test/pwaRuntime.test.js"],
+      "validation": "Static source trace; no live network requests were made.",
+      "notes": "Initial/manual fetch bypasses the interval time gate. Trading hours use Asia/Shanghai, while date-only transaction defaults use UTC ISO dates."
+    },
+    {
+      "feature": "Proxy routes and PWA cache",
+      "category": "network_boundary",
+      "status": "SOURCE_CONFIRMED_DEPLOYMENT_UNVERIFIED",
+      "source": ["src/worker.js", "src/my-cors-proxy.js", "src/services/marketFetcher.js", "public/sw.js"],
+      "function": ["Worker.fetch", "fetchMarketService", "ServiceWorker fetch handler"],
+      "line": ["src/worker.js:141-260", "src/my-cors-proxy.js:185-255", "src/services/marketFetcher.js:76-103", "public/sw.js:36-77"],
+      "tests": ["src/test/workerRouteTopology.test.js", "src/test/pwaRuntime.test.js"],
+      "validation": "Worker route tests passed with upstream fetch stubbed.",
+      "notes": "Service worker skips cross-origin and non-GET requests; deployed proxy reachability was not checked."
+    }
+  ],
+  "test_results": {
+    "successful_command": "rtk npm run test -- --pool=threads --fileParallelism=false src/test/backupExport.test.js src/test/firestoreDao.test.js src/test/hooks/useFirestoreFunds.test.js src/test/wealthGoal.test.js src/test/marketReviewOutcomes.test.js src/test/marketReview.test.js src/test/workerRouteTopology.test.js",
+    "test_files_passed": 7,
+    "assertions_passed": 75,
+    "failures": 0,
+    "network_access": false,
+    "production_database": false,
+    "collector_invocation": false,
+    "runner_note": "The default fork pool produced three EBADF worker-start errors. The same selection passed in a serial thread pool; no source changes were made between runs."
+  },
+  "contradictions_and_gaps": [
+    "Backup export passes the full settings object, while the migration template intentionally excludes sensitive settings.",
+    "Worker sync accepts a userId but stores all input under a fixed USER_DATA KV key; per-user KV isolation is not modeled in source.",
+    "App transaction confirmation is not an external broker execution receipt.",
+    "The conservative-profile and 12 percent equity limit appear as product prompt policy without user-specific provenance.",
+    "Cash is one idleFunds number; in-transit and settlement states are absent.",
+    "Market opportunities and textual todo freezes have no automatic expiry.",
+    "Review outcomes can be computed at read time; the current read handler does not persist those computed outcomes.",
+    "Worker deployment, live Cron bindings, production Firestore rules, notifications and proxy availability were not verified."
+  ]
+}

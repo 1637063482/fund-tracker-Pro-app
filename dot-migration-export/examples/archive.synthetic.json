@@ -1,0 +1,398 @@
+{
+  "exampleNote": "全字段均为合成演示值，不含账户资产、真实行情或真实 Firestore 文档；示例哈希是占位串，不用于完整性验证。为精简 fixture，draft 只展示一条代表性记录，当前 App 采集路径生成六个数据域。",
+  "official": {
+    "day": {
+      "schemaVersion": "data_archive.v2",
+      "dayKey": "2026-08-14",
+      "archivePolicyStartedAt": "2026-08-03",
+      "activeOfficialVersionId": "2026-08-14T070000000Z",
+      "activeLifecycleStatus": "OFFICIAL_READY",
+      "versionCount": 1,
+      "storageBytes": 2350,
+      "writeCount": 4,
+      "domainBytes": {
+        "market": 2190
+      },
+      "summary": {
+        "domainStatuses": {
+          "market": "READY"
+        },
+        "profileStatuses": {
+          "market": "READY"
+        },
+        "issueCount": 0,
+        "blockingIssueCount": 0,
+        "conflictCount": 0,
+        "hasRawEvidence": true
+      },
+      "updatedAt": "2026-08-14T07:00:00.000Z"
+    },
+    "version": {
+      "schemaVersion": "data_archive.v2",
+      "dayKey": "2026-08-14",
+      "versionId": "2026-08-14T070000000Z",
+      "capturedAt": "2026-08-14T07:00:00.000Z",
+      "lifecycleStatus": "OFFICIAL_READY",
+      "expectedRecordCount": 1,
+      "persistedRecordCount": 1,
+      "recordHashes": {
+        "synthetic-market-record": "00000000"
+      },
+      "rawChunkCount": 1,
+      "issueSummary": [],
+      "manifestHash": "00000000",
+      "degradedReason": null,
+      "storageMetrics": {
+        "storageBytes": 2190,
+        "writeCount": 4,
+        "chunkCount": 1,
+        "domainBytes": {
+          "market": 2190
+        }
+      },
+      "qualitySnapshot": {
+        "domainStatuses": {
+          "market": "READY"
+        },
+        "profileStatuses": {
+          "market": "READY"
+        },
+        "issueCount": 0,
+        "blockingIssueCount": 0,
+        "conflictCount": 0,
+        "hasRawEvidence": true
+      },
+      "publishedAt": "2026-08-14T07:00:00.000Z",
+      "updatedAt": "2026-08-14T07:00:00.000Z"
+    },
+    "records": [
+      {
+        "schemaVersion": "data_archive.v2",
+        "recordId": "synthetic-market-record",
+        "dayKey": "2026-08-14",
+        "domainId": "market",
+        "kind": "archive-market",
+        "source": "synthetic source",
+        "sourceUrl": "https://example.invalid/synthetic",
+        "sourceUrls": ["https://example.invalid/synthetic"],
+        "asOf": "2026-08-14T06:59:00.000Z",
+        "capturedAt": "2026-08-14T07:00:00.000Z",
+        "status": "READY",
+        "missingReason": null,
+        "data": {
+          "todayTurnoverYi": 123.45,
+          "assets": [
+            {
+              "name": "合成指数",
+              "code": "000001",
+              "marketCode": "sh000001",
+              "price": 3000,
+              "status": "READY"
+            }
+          ],
+          "intraday": [],
+          "klines": {
+            "day": []
+          }
+        },
+        "derived": null,
+        "quality": {
+          "status": "READY",
+          "fields": [],
+          "issues": []
+        },
+        "meta": {
+          "domain": "market",
+          "pipeline": "archive-only"
+        },
+        "provenance": {
+          "source": "synthetic source",
+          "sourceUrls": ["https://example.invalid/synthetic"],
+          "adapterVersion": "archive-adapter.v2",
+          "profileVersion": "market.v2",
+          "schemaVersion": "archive_snapshot.v1",
+          "runtimeRoute": "browser-cors-proxy-rotation"
+        },
+        "rawHash": "deadbeef",
+        "rawRef": {
+          "chunkCount": 1,
+          "encoding": "json",
+          "rawHash": "deadbeef"
+        },
+        "recordHash": "00000000",
+        "updatedAt": "2026-08-14T07:00:00.000Z"
+      }
+    ],
+    "chunks": [
+      {
+        "schemaVersion": "data_archive.v2",
+        "recordId": "synthetic-market-record",
+        "index": 0,
+        "data": "{\"synthetic\":true}",
+        "updatedAt": "2026-08-14T07:00:00.000Z"
+      }
+    ]
+  },
+  "localDraft": {
+    "dayKey": "2026-08-14",
+    "savedAt": 1786690800000,
+    "expiresAt": 1786777200000,
+    "bundle": {
+      "dayKey": "2026-08-14",
+      "capturedAt": "2026-08-14T07:00:00.000Z",
+      "archiveSnapshot": {
+        "schemaVersion": "archive_snapshot.v1",
+        "asOf": "2026-08-14T06:59:00.000Z",
+        "fetchedAt": "2026-08-14T07:00:00.000Z",
+        "datasets": {
+          "market": {
+            "status": "READY",
+            "source": "synthetic source",
+            "sourceUrl": "https://example.invalid/synthetic",
+            "sourceUrls": ["https://example.invalid/synthetic"],
+            "asOf": "2026-08-14T06:59:00.000Z",
+            "fetchedAt": "2026-08-14T07:00:00.000Z",
+            "reason": null,
+            "values": {
+              "todayTurnoverYi": 123.45,
+              "assets": [],
+              "intraday": [],
+              "klines": {
+                "day": []
+              }
+            }
+          },
+          "breadth": {
+            "status": "READY",
+            "source": "synthetic source",
+            "sourceUrls": [],
+            "asOf": "2026-08-14T06:59:00.000Z",
+            "fetchedAt": "2026-08-14T07:00:00.000Z",
+            "reason": null,
+            "values": {
+              "upCount": 10,
+              "downCount": 5,
+              "flatCount": 2,
+              "totalCount": 17,
+              "limitUpCount": 1,
+              "limitDownCount": 0
+            }
+          },
+          "turnover": {
+            "status": "READY",
+            "source": "synthetic source",
+            "sourceUrls": [],
+            "asOf": "2026-08-14T06:59:00.000Z",
+            "fetchedAt": "2026-08-14T07:00:00.000Z",
+            "reason": null,
+            "values": {
+              "todayTurnoverYi": 123.45,
+              "prior5TurnoverYi": [100, 101, 102, 103, 104],
+              "prior20TurnoverYi": [],
+              "average5TurnoverYi": 102,
+              "average20TurnoverYi": null,
+              "vr": 1.21,
+              "volumeRatio": 1.21,
+              "turnoverSeries": []
+            }
+          },
+          "mainFundFlow": {
+            "status": "MISSING",
+            "source": "synthetic source",
+            "sourceUrls": [],
+            "asOf": "2026-08-14T06:59:00.000Z",
+            "fetchedAt": "2026-08-14T07:00:00.000Z",
+            "reason": "synthetic missing evidence",
+            "values": {
+              "mainNetDirection": "MISSING",
+              "superLargeNetDirection": "MISSING"
+            }
+          },
+          "sectorFlow": {
+            "status": "READY",
+            "source": "synthetic source",
+            "sourceUrls": [],
+            "asOf": "2026-08-14T06:59:00.000Z",
+            "fetchedAt": "2026-08-14T07:00:00.000Z",
+            "reason": null,
+            "values": {
+              "indicator": "今日",
+              "totalSectors": 1,
+              "sectorSnapshotCount": 1,
+              "sectorSnapshotComplete": true,
+              "sectors": []
+            }
+          },
+          "macro": {
+            "status": "MISSING",
+            "source": "synthetic source",
+            "sourceUrls": [],
+            "asOf": "2026-08-14T06:59:00.000Z",
+            "fetchedAt": "2026-08-14T07:00:00.000Z",
+            "reason": "synthetic missing evidence",
+            "values": {
+              "macroIndicators": []
+            }
+          }
+        }
+      },
+      "records": [
+        {
+          "schemaVersion": "data_archive.v1",
+          "recordId": "synthetic-market-record",
+          "dayKey": "2026-08-14",
+          "domainId": "market",
+          "kind": "archive-market",
+          "source": "synthetic source",
+          "sourceUrl": "https://example.invalid/synthetic",
+          "sourceUrls": ["https://example.invalid/synthetic"],
+          "asOf": "2026-08-14T06:59:00.000Z",
+          "capturedAt": "2026-08-14T07:00:00.000Z",
+          "status": "READY",
+          "missingReason": null,
+          "data": {
+            "todayTurnoverYi": 123.45,
+            "assets": [],
+            "intraday": [],
+            "klines": {
+              "day": []
+            }
+          },
+          "derived": null,
+          "quality": {
+            "status": "READY",
+            "fields": [],
+            "issues": []
+          },
+          "meta": {
+            "domain": "market",
+            "pipeline": "archive-only"
+          },
+          "provenance": {
+            "source": "synthetic source",
+            "sourceUrls": ["https://example.invalid/synthetic"],
+            "adapterVersion": "archive-adapter.v2",
+            "profileVersion": "market.v2",
+            "schemaVersion": "archive_snapshot.v1",
+            "runtimeRoute": "browser-cors-proxy-rotation"
+          },
+          "rawPayload": {
+            "status": "READY",
+            "source": "synthetic source",
+            "values": {
+              "synthetic": true
+            }
+          }
+        }
+      ],
+      "qualitySummary": {
+        "fields": [],
+        "domainStatuses": {
+          "market": "READY"
+        },
+        "profileStatuses": {
+          "market": "READY"
+        },
+        "issues": [],
+        "blockingIssues": [],
+        "unresolvedConflicts": [],
+        "canSaveOfficial": true,
+        "canSaveDegraded": false,
+        "requiresDegradedReason": false,
+        "validationVersion": "archive-quality.v2"
+      },
+      "preservedCount": 0
+    }
+  },
+  "legacy": {
+    "day": {
+      "schemaVersion": "data_archive.v1",
+      "dayKey": "2026-08-13",
+      "capturedAt": "2026-08-13T07:00:00.000Z",
+      "updatedAt": "2026-08-13T07:00:01.000Z",
+      "recordCount": 1,
+      "rawRecordCount": 1,
+      "displayRecordCount": 1,
+      "recordIds": ["synthetic-turnover-record"],
+      "kinds": ["archive-turnover"],
+      "statusCounts": {
+        "READY": 1,
+        "DEGRADED": 0,
+        "MISSING": 0,
+        "DISABLED": 0,
+        "STALE": 0,
+        "ERROR": 0
+      },
+      "quality": {
+        "ready": 1,
+        "degraded": 0,
+        "missing": 0,
+        "disabled": 0,
+        "errors": 0
+      }
+    },
+    "records": [
+      {
+        "schemaVersion": "data_archive.v1",
+        "recordId": "synthetic-turnover-record",
+        "dayKey": "2026-08-13",
+        "domainId": "turnover",
+        "kind": "archive-turnover",
+        "source": "synthetic legacy source",
+        "sourceUrl": null,
+        "sourceUrls": [],
+        "asOf": null,
+        "capturedAt": "2026-08-13T07:00:00.000Z",
+        "status": "READY",
+        "missingReason": null,
+        "data": {
+          "todayTurnoverYi": 120
+        },
+        "derived": null,
+        "quality": null,
+        "meta": null,
+        "provenance": null,
+        "rawPayload": null,
+        "rawPayloadChunked": true,
+        "rawPayloadChunkCount": 1,
+        "updatedAt": "2026-08-13T07:00:01.000Z"
+      }
+    ],
+    "chunks": [
+      {
+        "schemaVersion": "data_archive.v1",
+        "recordId": "synthetic-turnover-record",
+        "dayKey": "2026-08-13",
+        "index": 0,
+        "data": "{\"synthetic\":true}",
+        "updatedAt": "2026-08-13T07:00:01.000Z"
+      }
+    ],
+    "adaptedView": {
+      "schemaVersion": "data_archive.v1",
+      "dayKey": "2026-08-13",
+      "sourceSchemaVersion": "data_archive.v1",
+      "evidenceStatus": "LEGACY_PARTIALLY_VERIFIED",
+      "readOnly": true,
+      "records": [
+        {
+          "schemaVersion": "data_archive.v1",
+          "recordId": "synthetic-turnover-record",
+          "dayKey": "2026-08-13",
+          "kind": "archive-turnover",
+          "status": "READY",
+          "data": {
+            "todayTurnoverYi": 120
+          },
+          "readOnly": true,
+          "evidenceStatus": "LEGACY_PARTIALLY_VERIFIED",
+          "certificationStatus": "LEGACY_PARTIALLY_VERIFIED",
+          "quality": {
+            "status": "AVAILABLE",
+            "reason": null
+          }
+        }
+      ]
+    }
+  }
+}

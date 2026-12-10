@@ -406,15 +406,26 @@ export async function handleLedgerTransaction({ action, formData, user, settings
       let currentShares = Number(fundData.shares || 0);
       if (action.actionType === 'buy') currentShares += sharesDelta;
       else if (action.actionType === 'sell') currentShares = Math.max(0, currentShares - sharesDelta);
+      const nextShares = Number(currentShares.toFixed(2));
+      const nextCurrentValue = Math.round(nextShares * currentNav * 100) / 100;
 
       throwIfAborted(signal);
-      await updateDoc(fundDoc.ref, { transactions: updatedTransactions, shares: Number(currentShares.toFixed(2)), lastNav: currentNav, lastNavDate: todayStr });
+      await updateDoc(fundDoc.ref, {
+        transactions: updatedTransactions,
+        shares: nextShares,
+        lastNav: currentNav,
+        lastNavDate: todayStr,
+        ...(fundData.mode !== 'manual' ? { currentValue: nextCurrentValue, currentValueRaw: String(nextCurrentValue) } : {}),
+        updatedAt: new Date().toISOString(),
+      });
     } else {
       const newFundRef = doc(fundsRef, Date.now().toString());
+      const initialShares = action.actionType === 'buy' ? sharesDelta : 0;
+      const initialCurrentValue = Math.round(initialShares * currentNav * 100) / 100;
       throwIfAborted(signal);
       await setDoc(newFundRef, {
         name: action.fundName || action.fundCode, fundCode: action.fundCode, mode: 'auto',
-        shares: action.actionType === 'buy' ? sharesDelta : 0, currentValueRaw: '0', currentValue: 0, isArchived: false,
+        shares: initialShares, currentValueRaw: String(initialCurrentValue), currentValue: initialCurrentValue, isArchived: false,
         lastNav: currentNav, lastNavDate: txDate, transactions: [newTx], updatedAt: new Date().toISOString()
       });
     }

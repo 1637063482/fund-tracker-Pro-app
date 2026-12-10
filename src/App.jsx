@@ -12,7 +12,7 @@ import { collection, doc, setDoc, deleteDoc, onSnapshot, query, addDoc } from 'f
 // --- 引入拆分出来的功能 ---
 import { auth, db, appId } from './config/firebase';
 import { PROXY_NODES } from './config/constants';
-import { evaluateExpression, formatMoney, formatPercent, checkIsTradingTime } from './utils/helpers';
+import { formatMoney, formatPercent, checkIsTradingTime } from './utils/helpers';
 import { fetchFundNavService } from './services/navFetcher';
 import { TREND_DATASET_OPTIONS } from './services/archiveTrend';
 import { AnimatedNumber } from './components/UI/AnimatedNumber';
@@ -38,6 +38,7 @@ import { useAnalysisReports } from './hooks/useAnalysisReports';
 import { useTodoManager } from './hooks/useTodoManager';
 import { useAutoDismissNotice } from './hooks/useAutoDismissNotice';
 import { debugLog } from './utils/debugLog';
+import { buildFundSavePayload, exportBackupJson } from './utils/backupExport';
 import { AnimatedModal } from './components/UI/AnimatedModal';
 import { SmartInput } from './components/UI/SmartInput';
 import { Tooltip } from './components/UI/Tooltip';
@@ -526,43 +527,15 @@ export default function App() {
 
   const handleSaveFund = async (fund) => {
     if (!user || !db) { toast('数据库未连接', 'error'); return; }
-    const fundId = fund.id || Date.now().toString(); 
+    const fundId = fund.id || Date.now().toString();
     const fundRef = doc(db, 'artifacts', appId, 'users', user.uid, 'funds', fundId);
-    
-    // 归档前的市值：auto 用净值×份额，manual 用录入值
-    const preArchiveValue = fund.mode === 'auto'
-      ? (Number(fund.shares) || 0) * (fundNavs[fund.fundCode]?.nav || fund.lastNav || 0)
-      : evaluateExpression(fund.currentValueRaw) || 0;
-
-    let finalCurrentValue = 0;
-    if (fund.isArchived) {
-       finalCurrentValue = 0;
-    } else {
-       finalCurrentValue = preArchiveValue;
-    }
-
-    const payload = {
-      name: fund.name || '未命名基金',
-      transactions: fund.transactions ||[],
-      currentValueRaw: fund.currentValueRaw || '0',
-      currentValue: finalCurrentValue,
-      exitValue: fund.isArchived ? (fund.exitValue || preArchiveValue) : (fund.exitValue || 0),
-      mode: fund.mode === 'auto' ? 'auto' : 'manual',
-      fundCode: fund.fundCode || '',
-      shares: fund.shares ? Number(fund.shares) : 0,
-      isArchived: !!fund.isArchived,
-      lastNav: fundNavs[fund.fundCode]?.nav || fund.lastNav || 0,
-      lastNavDate: fundNavs[fund.fundCode]?.date || fund.lastNavDate || '',
-      redemptionFees: fund.redemptionFees || {},
-      assetAllocation: fund.assetAllocation || { stock: '', bond: '', cash: '', fund: '', other: '' },
-      updatedAt: new Date().toISOString()
-    };
+    const payload = buildFundSavePayload(fund, fundNavs);
 
     try {
-       await setDoc(fundRef, payload, { merge: true });
+      await setDoc(fundRef, payload, { merge: true });
     } catch (err) {
-       console.error("保存失败", err);
-       toast('保存失败，请检查Firebase数据库安全规则: ' + err.message, 'error');
+      console.error("保存失败", err);
+      toast('保存失败，请检查Firebase数据库安全规则: ' + err.message, 'error');
     }
   };
 
@@ -623,13 +596,7 @@ export default function App() {
   };
 
   const exportData = () => {
-    const dataStr = JSON.stringify({ funds, settings }, null, 2);
-    const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
-    const exportFileDefaultName = `fund-tracker-backup-${new Date().toISOString().split('T')[0]}.json`;
-    const linkElement = document.createElement('a');
-    linkElement.setAttribute('href', dataUri);
-    linkElement.setAttribute('download', exportFileDefaultName);
-    linkElement.click();
+    exportBackupJson({ funds, fundNavs, settings });
   };
 
   const { baseFundsData, portfolioStats } = useFundMetrics(funds, fundNavs, settings, fundProfiles);

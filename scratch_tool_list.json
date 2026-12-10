@@ -1,0 +1,32 @@
+{
+  "registeredTools": [],
+  "toolNamesInDef": [
+    "get_realtime_fund_data",
+    "get_batch_fund_data",
+    "get_fund_comparison",
+    "get_fund_history_data",
+    "get_market_historical_intraday",
+    "get_financial_news",
+    "search_fund_products",
+    "google_macro_search",
+    "tavily_news_search",
+    "exa_research",
+    "get_market_opportunities",
+    "upsert_market_opportunities",
+    "update_ledger",
+    "manage_plan_todo",
+    "update_decision_memo",
+    "generate_trend_chart",
+    "execute_javascript",
+    "get_fund_transaction_history",
+    "get_index_valuation",
+    "get_cross_asset_data",
+    "get_bond_market_data",
+    "get_macro_data",
+    "get_fund_risk_metrics",
+    "get_recent_scores",
+    "store_scoring_snapshot",
+    "get_market_microstructure",
+    "get_archive_market_history"
+  ]
+}

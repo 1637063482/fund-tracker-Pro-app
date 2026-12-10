@@ -1,0 +1,624 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "archive_entities.schema.json",
+  "title": "Fund Tracker Pro archive entity model",
+  "description": "Observed Firestore and IndexedDB archive entity payloads. The root is an export envelope that composes separate stored documents; it is not itself a stored document. See $defs for per-entity schemas.",
+  "type": "object",
+  "properties": {
+    "exampleNote": {
+      "type": "string",
+      "description": "Optional export/example annotation; this is not a persisted archive field."
+    },
+    "official": {
+      "type": "object",
+      "description": "Export-only grouping of separately stored V2 day, version, record, and chunk documents.",
+      "properties": {
+        "day": { "$ref": "#/$defs/archiveDayV2" },
+        "version": { "$ref": "#/$defs/archiveVersionV2" },
+        "records": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/archiveRecordV2" }
+        },
+        "chunks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/archiveChunkV2" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "localDraft": { "$ref": "#/$defs/archiveLocalDraft" },
+    "legacy": {
+      "type": "object",
+      "description": "Export-only grouping of historical V1 documents and the non-persisted read-only adapter view.",
+      "properties": {
+        "day": { "$ref": "#/$defs/legacyV1Day" },
+        "records": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/legacyV1Record" }
+        },
+        "chunks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/legacyV1Chunk" }
+        },
+        "adaptedView": { "$ref": "#/$defs/legacyAdaptedDay" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": ["official", "localDraft", "legacy"],
+  "additionalProperties": false,
+  "$defs": {
+    "dayKey": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "Calendar-day key. The application derives capture days using the Shanghai calendar."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "nonNegativeInteger": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "recordStatus": {
+      "type": "string",
+      "enum": ["READY", "DEGRADED", "MISSING", "DISABLED", "STALE", "ERROR"]
+    },
+    "domainStatus": {
+      "type": "string",
+      "enum": ["READY", "DEGRADED", "FAILED"]
+    },
+    "fieldQualityStatus": {
+      "type": "string",
+      "enum": ["AVAILABLE", "MISSING", "STALE", "INVALID", "CONFLICT", "UNAVAILABLE_DEPENDENCY", "NOT_YET_ELIGIBLE"]
+    },
+    "qualityEntry": {
+      "type": "object",
+      "description": "Field-level quality entry produced by the archive quality evaluator; optional diagnostic properties vary by validator.",
+      "properties": {
+        "domainId": { "type": "string" },
+        "fieldId": { "type": "string" },
+        "critical": { "type": "boolean" },
+        "status": { "$ref": "#/$defs/fieldQualityStatus" },
+        "reason": { "type": ["string", "null"] },
+        "value": {},
+        "metrics": { "type": "object", "additionalProperties": true },
+        "expectedCount": { "type": "integer" },
+        "actualCount": { "type": "integer" },
+        "domainFailed": { "type": "boolean" },
+        "resolution": {}
+      },
+      "required": ["domainId", "fieldId", "critical", "status"],
+      "additionalProperties": true
+    },
+    "qualityEvaluation": {
+      "type": "object",
+      "description": "Transient capture evaluation bundled with the local draft; it is not a standalone persisted Firestore entity.",
+      "properties": {
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/qualityEntry" } },
+        "domainStatuses": { "type": "object", "additionalProperties": { "$ref": "#/$defs/domainStatus" } },
+        "profileStatuses": { "type": "object", "additionalProperties": { "$ref": "#/$defs/domainStatus" } },
+        "issues": { "type": "array", "items": { "$ref": "#/$defs/qualityEntry" } },
+        "blockingIssues": { "type": "array", "items": { "$ref": "#/$defs/qualityEntry" } },
+        "unresolvedConflicts": { "type": "array", "items": { "$ref": "#/$defs/qualityEntry" } },
+        "canSaveOfficial": { "type": "boolean" },
+        "canSaveDegraded": { "type": "boolean" },
+        "requiresDegradedReason": { "type": "boolean" },
+        "validationVersion": { "type": "string" }
+      },
+      "required": ["fields", "domainStatuses", "issues", "blockingIssues", "unresolvedConflicts", "canSaveOfficial", "canSaveDegraded", "requiresDegradedReason"],
+      "additionalProperties": true
+    },
+    "qualitySnapshot": {
+      "type": "object",
+      "description": "Compact quality summary copied to the published version and day pointer.",
+      "properties": {
+        "domainStatuses": { "type": "object", "additionalProperties": { "$ref": "#/$defs/domainStatus" } },
+        "profileStatuses": { "type": "object", "additionalProperties": { "$ref": "#/$defs/domainStatus" } },
+        "issueCount": { "$ref": "#/$defs/nonNegativeInteger" },
+        "blockingIssueCount": { "$ref": "#/$defs/nonNegativeInteger" },
+        "conflictCount": { "$ref": "#/$defs/nonNegativeInteger" },
+        "hasRawEvidence": { "type": "boolean" }
+      },
+      "required": ["domainStatuses", "profileStatuses", "issueCount", "blockingIssueCount", "conflictCount", "hasRawEvidence"],
+      "additionalProperties": true
+    },
+    "storageMetrics": {
+      "type": "object",
+      "properties": {
+        "storageBytes": { "$ref": "#/$defs/nonNegativeInteger" },
+        "writeCount": { "$ref": "#/$defs/nonNegativeInteger" },
+        "chunkCount": { "$ref": "#/$defs/nonNegativeInteger" },
+        "domainBytes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/nonNegativeInteger" } }
+      },
+      "required": ["storageBytes", "writeCount", "chunkCount", "domainBytes"],
+      "additionalProperties": true
+    },
+    "marketAsset": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "code": { "type": "string" },
+        "marketCode": { "type": "string" },
+        "price": { "type": ["number", "null"] },
+        "cur": { "type": ["number", "null"] },
+        "amountWan": { "type": ["number", "null"] },
+        "status": { "$ref": "#/$defs/recordStatus" },
+        "reason": { "type": ["string", "null"] }
+      },
+      "additionalProperties": true
+    },
+    "marketPoint": {
+      "type": "object",
+      "properties": {
+        "time": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "datetime": { "type": "string" },
+        "dayKey": { "$ref": "#/$defs/dayKey" },
+        "price": { "type": ["number", "null"] },
+        "close": { "type": ["number", "null"] },
+        "value": { "type": ["number", "null"] }
+      },
+      "additionalProperties": true
+    },
+    "marketSeries": {
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "period": { "type": "string" },
+        "status": { "$ref": "#/$defs/recordStatus" },
+        "reason": { "type": ["string", "null"] },
+        "points": { "type": "array", "items": { "$ref": "#/$defs/marketPoint" } },
+        "rows": { "type": "array", "items": { "type": "object", "additionalProperties": true } }
+      },
+      "additionalProperties": true
+    },
+    "marketData": {
+      "type": "object",
+      "properties": {
+        "todayTurnoverYi": { "type": ["number", "null"] },
+        "assets": { "type": "array", "items": { "$ref": "#/$defs/marketAsset" } },
+        "intraday": { "type": "array", "items": { "$ref": "#/$defs/marketSeries" } },
+        "klines": {
+          "type": "object",
+          "properties": {
+            "day": { "type": "array", "items": { "$ref": "#/$defs/marketSeries" } }
+          },
+          "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/marketSeries" } }
+        }
+      },
+      "additionalProperties": true
+    },
+    "breadthData": {
+      "type": "object",
+      "properties": {
+        "upCount": { "type": ["integer", "null"] },
+        "downCount": { "type": ["integer", "null"] },
+        "flatCount": { "type": ["integer", "null"] },
+        "totalCount": { "type": ["integer", "null"] },
+        "limitUpCount": { "type": ["integer", "null"] },
+        "limitDownCount": { "type": ["integer", "null"] },
+        "upRatio": { "type": ["number", "null"] },
+        "downRatio": { "type": ["number", "null"] },
+        "breadthRatio": { "type": ["number", "null"] },
+        "breadthStatus": { "type": ["string", "null"] },
+        "observedAt": { "type": ["string", "null"] },
+        "requestedDate": { "$ref": "#/$defs/dayKey" },
+        "breadthScope": { "type": ["string", "null"] },
+        "sourceStatus": { "type": ["string", "null"] },
+        "limitSourceStatus": { "type": ["string", "null"] },
+        "distribution": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+        "eastmoneyIndexLimitFields": { "type": "array", "items": { "type": "object", "additionalProperties": true } }
+      },
+      "additionalProperties": true
+    },
+    "turnoverData": {
+      "type": "object",
+      "properties": {
+        "todayTurnoverYi": { "type": ["number", "null"] },
+        "prior5TurnoverYi": { "type": "array", "items": { "type": "number" } },
+        "prior20TurnoverYi": { "type": "array", "items": { "type": "number" } },
+        "average5TurnoverYi": { "type": ["number", "null"] },
+        "average20TurnoverYi": { "type": ["number", "null"] },
+        "vr": { "type": ["number", "null"] },
+        "volumeRatio": { "type": ["number", "null"] },
+        "turnoverSeries": { "type": "array", "items": { "type": "object", "properties": { "date": { "type": "string" }, "value": { "type": "number" } }, "additionalProperties": true } },
+        "reason": { "type": ["string", "null"] }
+      },
+      "additionalProperties": true
+    },
+    "moneyFlowData": {
+      "type": "object",
+      "properties": {
+        "provider": { "type": "string" },
+        "methodLabel": { "type": "string" },
+        "entityId": { "type": "string" },
+        "entityName": { "type": "string" },
+        "rawFieldRefs": { "type": "array", "items": { "type": "string" } },
+        "mainInflow": { "type": ["number", "null"] },
+        "mainOutflow": { "type": ["number", "null"] },
+        "mainNetInflow": { "type": ["number", "null"] },
+        "superLargeInflow": { "type": ["number", "null"] },
+        "superLargeOutflow": { "type": ["number", "null"] },
+        "superLargeNetInflow": { "type": ["number", "null"] },
+        "mainNetDirection": { "type": "string" },
+        "superLargeNetDirection": { "type": "string" },
+        "amountUnit": { "type": "string" },
+        "rawAmountUnit": { "type": "string" },
+        "derivedAmountUnit": { "type": "string" },
+        "amountContextUsable": { "type": "boolean" },
+        "actionUsable": { "type": "boolean" },
+        "scoreUsable": { "type": "boolean" },
+        "valueState": { "type": ["string", "null"] },
+        "fieldProvenance": { "type": "object", "additionalProperties": true },
+        "raw": { "type": "object", "additionalProperties": { "type": ["number", "null"] } },
+        "sourceProvenance": { "type": "object", "additionalProperties": true }
+      },
+      "additionalProperties": true
+    },
+    "sectorFlowData": {
+      "type": "object",
+      "properties": {
+        "indicator": { "type": "string" },
+        "totalSectors": { "type": "integer" },
+        "sectorSnapshotCount": { "type": "integer" },
+        "sectorSnapshotComplete": { "type": "boolean" },
+        "observedAtField": { "type": "string" },
+        "observedAt": { "type": ["string", "null"] },
+        "sectors": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+        "topInflow": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+        "topOutflow": { "type": "array", "items": { "type": "object", "additionalProperties": true } }
+      },
+      "additionalProperties": true
+    },
+    "macroIndicator": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "value": { "type": ["number", "null"] },
+        "period": { "type": ["string", "null"] },
+        "publishedAt": { "type": ["string", "null"] },
+        "effectiveAvailableAt": { "type": ["string", "null"] },
+        "availabilityBasis": { "type": "string" },
+        "expectedLatestPeriod": { "type": "string" },
+        "capturedAt": { "type": "string" },
+        "status": { "$ref": "#/$defs/fieldQualityStatus" }
+      },
+      "additionalProperties": true
+    },
+    "macroData": {
+      "type": "object",
+      "properties": {
+        "cpiYoY": { "type": ["number", "null"] },
+        "cpiYoYReportDate": { "type": ["string", "null"] },
+        "pmi": { "type": ["number", "null"] },
+        "pmiReportDate": { "type": ["string", "null"] },
+        "m2BalanceWanYi": { "type": ["number", "null"] },
+        "m2YoY": { "type": ["number", "null"] },
+        "socialFinancingStockWanYi": { "type": ["number", "null"] },
+        "socialFinancingStockYoY": { "type": ["number", "null"] },
+        "socialFinancingIncrementWanYi": { "type": ["number", "null"] },
+        "pbcReportDate": { "type": ["string", "null"] },
+        "lpr1Y": { "type": ["number", "null"] },
+        "lpr5Y": { "type": ["number", "null"] },
+        "lprReportDate": { "type": ["string", "null"] },
+        "macroIndicators": { "type": "array", "items": { "$ref": "#/$defs/macroIndicator" } }
+      },
+      "additionalProperties": true
+    },
+    "rawDataset": {
+      "type": "object",
+      "description": "Captured external dataset retained as rawPayload; its values are domain-specific and source responses may add fields.",
+      "properties": {
+        "status": { "$ref": "#/$defs/recordStatus" },
+        "source": { "type": "string" },
+        "sourceUrl": { "type": ["string", "null"] },
+        "sourceUrls": { "type": "array", "items": { "type": "string" } },
+        "asOf": { "type": ["string", "null"] },
+        "fetchedAt": { "type": ["string", "null"] },
+        "capturePhase": { "type": ["string", "null"] },
+        "reason": { "type": ["string", "null"] },
+        "values": { "type": "object", "additionalProperties": true }
+      },
+      "additionalProperties": true
+    },
+    "archiveRecordV2": {
+      "type": "object",
+      "description": "Persisted V2 record document at data_archive_days/{dayKey}/versions/{versionId}/records/{recordId}.",
+      "properties": {
+        "schemaVersion": { "const": "data_archive.v2" },
+        "recordId": { "type": "string", "minLength": 1 },
+        "dayKey": { "$ref": "#/$defs/dayKey" },
+        "domainId": { "type": "string" },
+        "kind": { "type": "string", "enum": ["archive-market", "archive-breadth", "archive-turnover", "archive-main-fund-flow", "archive-sectorflow", "archive-macro"] },
+        "source": { "type": "string" },
+        "sourceUrl": { "type": ["string", "null"] },
+        "sourceUrls": { "type": "array", "items": { "type": "string" } },
+        "asOf": { "type": ["string", "null"] },
+        "capturedAt": { "$ref": "#/$defs/timestamp" },
+        "status": { "$ref": "#/$defs/recordStatus" },
+        "missingReason": { "type": ["string", "null"] },
+        "data": {},
+        "derived": { "type": ["object", "null"], "additionalProperties": true },
+        "quality": { "type": ["object", "null"], "additionalProperties": true },
+        "meta": { "type": ["object", "null"], "additionalProperties": true },
+        "provenance": { "type": ["object", "null"], "additionalProperties": true },
+        "rawPayload": {},
+        "rawHash": { "type": "string", "pattern": "^[a-f0-9]{8}$" },
+        "rawRef": {
+          "type": "object",
+          "properties": {
+            "chunkCount": { "type": "integer", "minimum": 1 },
+            "encoding": { "const": "json" },
+            "rawHash": { "type": "string", "pattern": "^[a-f0-9]{8}$" }
+          },
+          "required": ["chunkCount", "encoding", "rawHash"],
+          "additionalProperties": true
+        },
+        "recordHash": { "type": "string", "pattern": "^[a-f0-9]{8}$" },
+        "updatedAt": { "$ref": "#/$defs/timestamp" }
+      },
+      "required": ["schemaVersion", "recordId", "kind", "recordHash"],
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "archive-market" } }, "required": ["kind"] }, "then": { "properties": { "domainId": { "const": "market" }, "data": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/marketData" }] } } } },
+        { "if": { "properties": { "kind": { "const": "archive-breadth" } }, "required": ["kind"] }, "then": { "properties": { "domainId": { "const": "breadth" }, "data": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/breadthData" }] } } } },
+        { "if": { "properties": { "kind": { "const": "archive-turnover" } }, "required": ["kind"] }, "then": { "properties": { "domainId": { "const": "turnover" }, "data": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/turnoverData" }] } } } },
+        { "if": { "properties": { "kind": { "const": "archive-main-fund-flow" } }, "required": ["kind"] }, "then": { "properties": { "domainId": { "const": "mainFundFlow" }, "data": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/moneyFlowData" }] } } } },
+        { "if": { "properties": { "kind": { "const": "archive-sectorflow" } }, "required": ["kind"] }, "then": { "properties": { "domainId": { "const": "sectorFlow" }, "data": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/sectorFlowData" }] } } } },
+        { "if": { "properties": { "kind": { "const": "archive-macro" } }, "required": ["kind"] }, "then": { "properties": { "domainId": { "const": "macro" }, "data": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/macroData" }] } } } }
+      ],
+      "additionalProperties": true
+    },
+    "archiveVersionV2": {
+      "type": "object",
+      "description": "V2 manifest and lifecycle metadata share one version document; there is no separate manifests collection.",
+      "properties": {
+        "schemaVersion": { "const": "data_archive.v2" },
+        "dayKey": { "$ref": "#/$defs/dayKey" },
+        "versionId": { "type": "string", "minLength": 1 },
+        "capturedAt": { "$ref": "#/$defs/timestamp" },
+        "lifecycleStatus": { "type": "string", "enum": ["STAGING", "OFFICIAL_READY", "OFFICIAL_DEGRADED", "SAVE_FAILED", "SUPERSEDED", "VOIDED"] },
+        "expectedRecordCount": { "$ref": "#/$defs/nonNegativeInteger" },
+        "persistedRecordCount": { "$ref": "#/$defs/nonNegativeInteger" },
+        "recordHashes": { "type": "object", "patternProperties": { "^[A-Za-z0-9_-]{1,100}$": { "type": "string", "pattern": "^[a-f0-9]{8}$" } }, "additionalProperties": false },
+        "rawChunkCount": { "$ref": "#/$defs/nonNegativeInteger" },
+        "issueSummary": { "type": "array", "items": { "$ref": "#/$defs/qualityEntry" } },
+        "manifestHash": { "type": "string", "pattern": "^[a-f0-9]{8}$" },
+        "degradedReason": { "type": ["string", "null"] },
+        "storageMetrics": { "$ref": "#/$defs/storageMetrics" },
+        "qualitySnapshot": { "$ref": "#/$defs/qualitySnapshot" },
+        "publishedAt": { "$ref": "#/$defs/timestamp" },
+        "updatedAt": { "$ref": "#/$defs/timestamp" },
+        "supersededBy": { "type": "string" },
+        "supersededAt": { "$ref": "#/$defs/timestamp" },
+        "failedAt": { "$ref": "#/$defs/timestamp" },
+        "failureReason": { "type": "string" },
+        "voidReason": { "type": "string" },
+        "voidedAt": { "$ref": "#/$defs/timestamp" }
+      },
+      "required": ["schemaVersion", "dayKey", "versionId", "capturedAt", "lifecycleStatus", "expectedRecordCount", "persistedRecordCount", "recordHashes", "rawChunkCount", "issueSummary", "manifestHash", "degradedReason", "storageMetrics", "qualitySnapshot", "updatedAt"],
+      "additionalProperties": true
+    },
+    "archiveDayV2": {
+      "type": "object",
+      "description": "Per-day official pointer and storage/quality roll-up at data_archive_days/{dayKey}.",
+      "properties": {
+        "schemaVersion": { "const": "data_archive.v2" },
+        "dayKey": { "$ref": "#/$defs/dayKey" },
+        "archivePolicyStartedAt": { "$ref": "#/$defs/dayKey" },
+        "activeOfficialVersionId": { "type": ["string", "null"] },
+        "activeLifecycleStatus": { "type": "string", "enum": ["OFFICIAL_READY", "OFFICIAL_DEGRADED", "VOIDED"] },
+        "versionCount": { "$ref": "#/$defs/nonNegativeInteger" },
+        "storageBytes": { "$ref": "#/$defs/nonNegativeInteger" },
+        "writeCount": { "$ref": "#/$defs/nonNegativeInteger" },
+        "domainBytes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/nonNegativeInteger" } },
+        "summary": { "$ref": "#/$defs/qualitySnapshot" },
+        "updatedAt": { "$ref": "#/$defs/timestamp" }
+      },
+      "required": ["schemaVersion", "dayKey"],
+      "additionalProperties": true
+    },
+    "archiveChunkV2": {
+      "type": "object",
+      "description": "Chunk document at .../records/{recordId}/chunks/{zero-padded-index}; data is a slice of canonical JSON text.",
+      "properties": {
+        "schemaVersion": { "const": "data_archive.v2" },
+        "recordId": { "type": "string" },
+        "index": { "type": "integer", "minimum": 0 },
+        "data": { "type": "string" },
+        "updatedAt": { "$ref": "#/$defs/timestamp" }
+      },
+      "required": ["schemaVersion", "recordId", "index", "data", "updatedAt"],
+      "additionalProperties": true
+    },
+    "archiveCaptureRecord": {
+      "type": "object",
+      "description": "Normalized V1-shaped record held in the preview bundle before the V2 manifest writer replaces schemaVersion and adds hashes.",
+      "properties": {
+        "schemaVersion": { "const": "data_archive.v1" },
+        "recordId": { "type": "string" },
+        "dayKey": { "$ref": "#/$defs/dayKey" },
+        "domainId": { "type": ["string", "null"] },
+        "kind": { "type": "string" },
+        "source": { "type": "string" },
+        "sourceUrl": { "type": ["string", "null"] },
+        "sourceUrls": { "type": "array", "items": { "type": "string" } },
+        "asOf": { "type": ["string", "null"] },
+        "capturedAt": { "$ref": "#/$defs/timestamp" },
+        "status": { "$ref": "#/$defs/recordStatus" },
+        "missingReason": { "type": ["string", "null"] },
+        "data": {},
+        "derived": { "type": ["object", "null"], "additionalProperties": true },
+        "quality": { "type": ["object", "null"], "additionalProperties": true },
+        "meta": { "type": ["object", "null"], "additionalProperties": true },
+        "provenance": { "type": ["object", "null"], "additionalProperties": true },
+        "rawPayload": {}
+      },
+      "required": ["schemaVersion", "recordId", "kind", "status"],
+      "additionalProperties": true
+    },
+    "archiveSnapshot": {
+      "type": ["object", "null"],
+      "properties": {
+        "schemaVersion": { "const": "archive_snapshot.v1" },
+        "asOf": { "$ref": "#/$defs/timestamp" },
+        "fetchedAt": { "$ref": "#/$defs/timestamp" },
+        "datasets": {
+          "type": "object",
+          "properties": {
+            "market": { "$ref": "#/$defs/rawDataset" },
+            "breadth": { "$ref": "#/$defs/rawDataset" },
+            "turnover": { "$ref": "#/$defs/rawDataset" },
+            "mainFundFlow": { "$ref": "#/$defs/rawDataset" },
+            "sectorFlow": { "$ref": "#/$defs/rawDataset" },
+            "macro": { "$ref": "#/$defs/rawDataset" }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "captureBundle": {
+      "type": "object",
+      "description": "In-memory capture bundle persisted inside IndexedDB draft.bundle.",
+      "properties": {
+        "dayKey": { "$ref": "#/$defs/dayKey" },
+        "capturedAt": { "$ref": "#/$defs/timestamp" },
+        "archiveSnapshot": { "$ref": "#/$defs/archiveSnapshot" },
+        "records": { "type": "array", "items": { "$ref": "#/$defs/archiveCaptureRecord" } },
+        "qualitySummary": { "$ref": "#/$defs/qualityEvaluation" },
+        "preservedCount": { "$ref": "#/$defs/nonNegativeInteger" }
+      },
+      "required": ["dayKey", "capturedAt", "archiveSnapshot", "records", "qualitySummary"],
+      "additionalProperties": true
+    },
+    "archiveLocalDraft": {
+      "type": "object",
+      "description": "IndexedDB value stored under archive-draft:{dayKey}; savedAt and expiresAt are epoch milliseconds.",
+      "properties": {
+        "dayKey": { "$ref": "#/$defs/dayKey" },
+        "bundle": { "$ref": "#/$defs/captureBundle" },
+        "savedAt": { "type": "integer", "minimum": 0 },
+        "expiresAt": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["dayKey", "bundle", "savedAt", "expiresAt"],
+      "additionalProperties": true
+    },
+    "legacyV1Day": {
+      "type": "object",
+      "description": "Historical V1 manifest at artifacts/{appId}/users/{uid}/data_archive_days/{dayKey}. Current V1 writer merges this payload into the day document.",
+      "properties": {
+        "schemaVersion": { "const": "data_archive.v1" },
+        "dayKey": { "$ref": "#/$defs/dayKey" },
+        "capturedAt": { "$ref": "#/$defs/timestamp" },
+        "updatedAt": { "$ref": "#/$defs/timestamp" },
+        "recordCount": { "$ref": "#/$defs/nonNegativeInteger" },
+        "rawRecordCount": { "$ref": "#/$defs/nonNegativeInteger" },
+        "displayRecordCount": { "$ref": "#/$defs/nonNegativeInteger" },
+        "recordIds": { "type": "array", "items": { "type": "string" } },
+        "kinds": { "type": "array", "items": { "type": "string" } },
+        "statusCounts": {
+          "type": "object",
+          "properties": {
+            "READY": { "$ref": "#/$defs/nonNegativeInteger" },
+            "DEGRADED": { "$ref": "#/$defs/nonNegativeInteger" },
+            "MISSING": { "$ref": "#/$defs/nonNegativeInteger" },
+            "DISABLED": { "$ref": "#/$defs/nonNegativeInteger" },
+            "STALE": { "$ref": "#/$defs/nonNegativeInteger" },
+            "ERROR": { "$ref": "#/$defs/nonNegativeInteger" }
+          },
+          "additionalProperties": true
+        },
+        "quality": {
+          "type": "object",
+          "properties": {
+            "ready": { "$ref": "#/$defs/nonNegativeInteger" },
+            "degraded": { "$ref": "#/$defs/nonNegativeInteger" },
+            "missing": { "$ref": "#/$defs/nonNegativeInteger" },
+            "disabled": { "$ref": "#/$defs/nonNegativeInteger" },
+            "errors": { "$ref": "#/$defs/nonNegativeInteger" }
+          },
+          "additionalProperties": true
+        }
+      },
+      "required": ["schemaVersion", "dayKey"],
+      "additionalProperties": true
+    },
+    "legacyV1Record": {
+      "type": "object",
+      "description": "Historical V1 child document under data_archive_days/{dayKey}/records/{recordId}.",
+      "properties": {
+        "schemaVersion": { "const": "data_archive.v1" },
+        "recordId": { "type": "string" },
+        "dayKey": { "$ref": "#/$defs/dayKey" },
+        "domainId": { "type": ["string", "null"] },
+        "kind": { "type": "string" },
+        "source": { "type": "string" },
+        "sourceUrl": { "type": ["string", "null"] },
+        "sourceUrls": { "type": "array", "items": { "type": "string" } },
+        "asOf": { "type": ["string", "null"] },
+        "capturedAt": { "$ref": "#/$defs/timestamp" },
+        "status": { "$ref": "#/$defs/recordStatus" },
+        "missingReason": { "type": ["string", "null"] },
+        "data": {},
+        "derived": { "type": ["object", "null"], "additionalProperties": true },
+        "quality": { "type": ["object", "null"], "additionalProperties": true },
+        "meta": { "type": ["object", "null"], "additionalProperties": true },
+        "provenance": { "type": ["object", "null"], "additionalProperties": true },
+        "rawPayload": {},
+        "rawPayloadChunked": { "type": "boolean" },
+        "rawPayloadChunkCount": { "$ref": "#/$defs/nonNegativeInteger" },
+        "updatedAt": { "$ref": "#/$defs/timestamp" }
+      },
+      "required": ["recordId"],
+      "additionalProperties": true
+    },
+    "legacyV1Chunk": {
+      "type": "object",
+      "description": "Historical V1 payload chunk; the document id is the unpadded numeric index.",
+      "properties": {
+        "schemaVersion": { "const": "data_archive.v1" },
+        "recordId": { "type": "string" },
+        "dayKey": { "$ref": "#/$defs/dayKey" },
+        "index": { "type": "integer", "minimum": 0 },
+        "data": { "type": "string" },
+        "updatedAt": { "$ref": "#/$defs/timestamp" }
+      },
+      "required": ["schemaVersion", "recordId", "dayKey", "index", "data", "updatedAt"],
+      "additionalProperties": true
+    },
+    "legacyAdaptedRecord": {
+      "type": "object",
+      "description": "Read-only adapter projection; these annotations are created in memory, not written back to Firestore.",
+      "properties": {
+        "readOnly": { "const": true },
+        "evidenceStatus": { "type": "string", "enum": ["LEGACY_PARTIALLY_VERIFIED", "LEGACY_SEMANTICALLY_INVALID"] },
+        "certificationStatus": { "type": "string", "enum": ["LEGACY_PARTIALLY_VERIFIED", "LEGACY_SEMANTICALLY_INVALID"] },
+        "quality": {
+          "type": "object",
+          "properties": {
+            "status": { "type": "string", "enum": ["AVAILABLE", "STALE", "MISSING", "INVALID"] },
+            "reason": { "type": ["string", "null"] }
+          },
+          "required": ["status", "reason"],
+          "additionalProperties": true
+        }
+      },
+      "required": ["readOnly", "evidenceStatus", "certificationStatus", "quality"],
+      "additionalProperties": true
+    },
+    "legacyAdaptedDay": {
+      "type": "object",
+      "description": "Read-only transformed V1 day returned by adaptLegacyArchiveDay; not a persisted archive document.",
+      "properties": {
+        "sourceSchemaVersion": { "type": "string" },
+        "evidenceStatus": { "const": "LEGACY_PARTIALLY_VERIFIED" },
+        "readOnly": { "const": true },
+        "records": { "type": "array", "items": { "$ref": "#/$defs/legacyAdaptedRecord" } }
+      },
+      "required": ["sourceSchemaVersion", "evidenceStatus", "readOnly", "records"],
+      "additionalProperties": true
+    }
+  }
+}
