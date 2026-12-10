@@ -1,0 +1,76 @@
+{
+  "files_reviewed": [
+    "scripts/backtest/data_ingest/audit_historical_data_foundation_v2.py",
+    "scripts/backtest/data_ingest/run_all.py",
+    "scripts/backtest/data_ingest/smoke_test.py",
+    "src/components/Chat/PortfolioChat.jsx",
+    "src/test/marketOpportunity.test.jsx",
+    "src/utils/ai/adapters/gemini.js",
+    "src/utils/ai/adapters/openai.js",
+    "src/utils/ai/orchestrator.js",
+    "src/utils/ai/pipelines/chat-pipeline.js",
+    "src/utils/ai/prompts/system.js",
+    "src/utils/ai/tool-budget.js",
+    "src/utils/ai/tools/handlers.js",
+    "src/utils/ai/tools/registry.js"
+  ],
+  "prompt_support_source_copies": 7,
+  "redaction_locations": [
+    {
+      "source": "src/utils/ai/adapters/gemini.js",
+      "line": 39,
+      "kind": "URL credential-like parameter redacted"
+    },
+    {
+      "source": "src/utils/ai/tools/handlers.js",
+      "line": 491,
+      "kind": "URL credential-like parameter redacted"
+    }
+  ],
+  "changes": [
+    "Completed proactive investment research chain in 11",
+    "Clarified active permission/automatic persistence mismatch",
+    "Added exact runtime notice and conditional tool-result source templates",
+    "Corrected quantitative method count to36",
+    "Split entity schema entrypoints and added synthetic examples"
+  ],
+  "not_implemented": [
+    "No business fixes or migrations were executed"
+  ],
+  "traceability": [
+    {
+      "feature": "主动机会发现与候选核验闭环",
+      "category": "investment_workflow",
+      "status": "ACTIVE_WITH_PROMPT_ONLY_STEPS",
+      "source": "src/utils/ai/tools/handlers.js",
+      "function": "handleSearchFundProducts / handleGetFundComparison / handleUpsertMarketOpportunities",
+      "line": 1606,
+      "tests": "src/test/marketOpportunity.test.jsx;src/test/fundCorrelation.test.js",
+      "validation": "Source cross-review plus existing module tests; no live search",
+      "notes": "search only supplies leads; source-read evidence not fully enforced for opportunity records"
+    },
+    {
+      "feature": "历史批处理/数据基础质量对照/命名空间烟测",
+      "category": "research_support",
+      "status": "SOURCE_REVIEWED_NOT_RUN",
+      "source": [
+        "scripts/backtest/data_ingest/run_all.py",
+        "scripts/backtest/data_ingest/audit_historical_data_foundation_v2.py",
+        "scripts/backtest/data_ingest/smoke_test.py"
+      ],
+      "function": [
+        "run_all",
+        "compare_breadth",
+        "validate_fund_flow_namespace"
+      ],
+      "line": [
+        44,
+        36,
+        15
+      ],
+      "tests": "本次未运行这些脚本",
+      "validation": "静态定向读取；不访问数据集",
+      "notes": "run_all仅6个默认子脚本，非覆盖全部V2采集"
+    }
+  ]
+}

@@ -13,7 +13,7 @@ const domainFromKind = kind => ({
   'archive-market': 'market',
   'archive-breadth': 'breadth',
   'archive-turnover': 'turnover',
-  'archive-northbound': 'northbound',
+  'archive-main-fund-flow': 'mainFundFlow',
   'archive-sectorflow': 'sectorFlow',
   'archive-macro': 'macro',
 }[kind]);
@@ -74,8 +74,46 @@ const validateTurnover = record => {
   return Object.entries(result.fields).map(([fieldId, value]) => field('turnover', fieldId, true, value.status, { value: value.value, reason: record?.missingReason || null }));
 };
 
-const validateNorthbound = record => ['totalCumulativeYi', 'shNetFlowYi', 'shCumulativeYi', 'szNetFlowYi', 'szCumulativeYi']
-  .map(fieldId => field('northbound', fieldId, true, finite(record?.data?.[fieldId]) ? 'AVAILABLE' : 'MISSING', { reason: record?.missingReason || null }));
+const MAIN_FUND_FLOW_LABEL = '上证指数主力资金流（东方财富口径）';
+const MAIN_FUND_FLOW_AMOUNT_FIELDS = [
+  ['mainInflow', '主力流入金额'],
+  ['mainOutflow', '主力流出金额'],
+  ['mainNetInflow', '主力净流入金额'],
+  ['superLargeInflow', '超大单流入金额'],
+  ['superLargeOutflow', '超大单流出金额'],
+  ['superLargeNetInflow', '超大单净流入金额'],
+];
+const MAIN_FUND_FLOW_DIRECTION_FIELDS = ['mainNetDirection', 'superLargeNetDirection'];
+const MAIN_FUND_FLOW_DIRECTIONS = new Set(['INFLOW', 'OUTFLOW', 'FLAT']);
+
+const mainFundFlowFailureStatus = record => {
+  const status = String(record?.status || 'MISSING').toUpperCase();
+  if (!record || status === 'MISSING') return 'MISSING';
+  if (status === 'ERROR') return 'UNAVAILABLE_DEPENDENCY';
+  if (status !== 'READY') return 'MISSING';
+  return null;
+};
+
+const validateMainFundFlow = (record) => {
+  const data = record?.data || {};
+  const failureStatus = mainFundFlowFailureStatus(record);
+  const reason = record?.missingReason || `${MAIN_FUND_FLOW_LABEL}证据缺失或未通过完整性校验`;
+  const amountFields = MAIN_FUND_FLOW_AMOUNT_FIELDS.map(([fieldId]) => field(
+    'mainFundFlow',
+    fieldId,
+    true,
+    failureStatus || (finite(data[fieldId]) ? 'AVAILABLE' : 'MISSING'),
+    { reason: failureStatus || !finite(data[fieldId]) ? reason : null },
+  ));
+  const directionFields = MAIN_FUND_FLOW_DIRECTION_FIELDS.map(fieldId => field(
+    'mainFundFlow',
+    fieldId,
+    true,
+    failureStatus || (MAIN_FUND_FLOW_DIRECTIONS.has(data[fieldId]) ? 'AVAILABLE' : 'MISSING'),
+    { reason: failureStatus || !MAIN_FUND_FLOW_DIRECTIONS.has(data[fieldId]) ? reason : null },
+  ));
+  return [...amountFields, ...directionFields];
+};
 
 const validateSector = record => {
   const data = record?.data || {};
@@ -98,7 +136,7 @@ export const evaluateArchiveRecords = ({ dayKey, records = [] } = {}) => {
     ...market.fields,
     ...validateBreadth(byDomain.get('breadth')),
     ...validateTurnover(byDomain.get('turnover')),
-    ...validateNorthbound(byDomain.get('northbound')),
+    ...validateMainFundFlow(byDomain.get('mainFundFlow')),
     ...validateSector(byDomain.get('sectorFlow')),
     ...validateMacro(byDomain.get('macro')),
   ];

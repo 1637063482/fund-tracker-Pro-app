@@ -24,6 +24,227 @@ const quoteLine = ({ name = '上证指数', code = '000001', price = '3809.66' }
 };
 
 describe('archive data pipeline boundary', () => {
+  it('captures post-close main fund flow with raw provenance under its own dataset', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      const target = String(url);
+      if (target.includes('qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => quoteLine(), arrayBuffer: async () => new TextEncoder().encode(quoteLine()).buffer };
+      }
+      if (target.includes('stock/get?secid=1.000001')) {
+        return { ok: true, text: async () => JSON.stringify({ data: { f135: 150, f136: 100, f137: 3, f138: 60, f139: 40, f140: -2 } }) };
+      }
+      throw new Error('test source unavailable');
+    });
+
+    const snapshot = await fetchArchiveSnapshot({}, {
+      fetchImpl,
+      currentTime: '2026-08-25T06:59:59.999Z',
+      capturePhase: 'POST_CLOSE_OFFICIAL',
+      loadPriorTurnover: async () => [],
+    });
+
+    expect(snapshot.datasets.mainFundFlow).toMatchObject({
+      status: 'DEGRADED',
+      observedAt: null,
+      capturePhase: 'POST_CLOSE_OFFICIAL',
+      reason: 'MAIN_FUND_FLOW_OBSERVED_AT_MISSING',
+      values: {
+        raw: { f135: 150, f136: 100, f137: 3, f138: 60, f139: 40, f140: -2 },
+        rawFieldRefs: ['f135', 'f136', 'f137', 'f138', 'f139', 'f140'],
+        amountUnit: 'EASTMONEY_RAW_UNVERIFIED',
+        mainInflow: 150,
+        mainOutflow: 100,
+        mainNetInflow: 3,
+        superLargeInflow: 60,
+        superLargeOutflow: 40,
+        superLargeNetInflow: -2,
+        mainNetDirection: 'INFLOW',
+        superLargeNetDirection: 'OUTFLOW',
+      },
+    });
+    expect(snapshot.datasets.mainFundFlow.effectiveAvailableAt).toBeTruthy();
+    expect(snapshot.datasets).not.toHaveProperty('northbound');
+  });
+
+  it('defaults to post-close capture at 15:00 Asia/Shanghai and requests the main fund flow endpoint', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      const target = String(url);
+      if (target.includes('qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => quoteLine(), arrayBuffer: async () => new TextEncoder().encode(quoteLine()).buffer };
+      }
+      if (target.includes('stock/get?secid=1.000001')) {
+        return { ok: true, text: async () => JSON.stringify({ data: { f135: 150, f136: 100, f137: 3, f138: 60, f139: 40, f140: -2 } }) };
+      }
+      throw new Error('test source unavailable');
+    });
+
+    const snapshot = await fetchArchiveSnapshot({}, {
+      fetchImpl,
+      currentTime: '2026-08-25T07:00:00.000Z',
+      loadPriorTurnover: async () => [],
+    });
+
+    expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('fields=f135,f136,f137,f138,f139,f140'))).toBe(true);
+    expect(snapshot.datasets.mainFundFlow).toMatchObject({
+      status: 'DEGRADED',
+      capturePhase: 'POST_CLOSE_OFFICIAL',
+      reason: 'MAIN_FUND_FLOW_OBSERVED_AT_MISSING',
+    });
+    expect(snapshot.datasets.mainFundFlow.reason).not.toBe('MAIN_FUND_FLOW_POST_CLOSE_REQUIRED');
+  });
+
+  it('records the Eastmoney quote observation time and both raw CNY and derived Yi amounts', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      const target = String(url);
+      if (target.includes('qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => quoteLine(), arrayBuffer: async () => new TextEncoder().encode(quoteLine()).buffer };
+      }
+      if (target.includes('stock/get?secid=1.000001')) {
+        return { ok: true, text: async () => JSON.stringify({ data: {
+          f135: 150, f136: 100, f137: 3, f138: 60, f139: 40, f140: -2, f86: 1787900400,
+        } }) };
+      }
+      throw new Error('test source unavailable');
+    });
+
+    const snapshot = await fetchArchiveSnapshot({}, {
+      fetchImpl,
+      currentTime: '2026-08-28T07:00:00.000Z',
+      capturePhase: 'POST_CLOSE_OFFICIAL',
+      loadPriorTurnover: async () => [],
+    });
+
+    expect(snapshot.datasets.mainFundFlow).toMatchObject({
+      status: 'READY',
+      observedAt: '2026-08-28T07:00:00.000Z',
+      tradingDate: '2026-08-28',
+      values: {
+        rawAmountUnit: 'CNY',
+        derivedAmountUnit: 'CNY_YI',
+        mainInflow: 150,
+        mainInflowYi: 0.0000015,
+        mainNetInflowYi: 0.00000003,
+      },
+    });
+  });
+
+  it('derives only a confirmed missing f135 archive field and preserves raw null provenance', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      const target = String(url);
+      if (target.includes('qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => quoteLine(), arrayBuffer: async () => new TextEncoder().encode(quoteLine()).buffer };
+      }
+      if (target.includes('stock/get?secid=1.000001')) {
+        return { ok: true, text: async () => JSON.stringify({ data: {
+          f135: null, f136: 100, f137: 3, f138: 60, f139: 40, f140: -2, f86: 1787900400,
+        } }) };
+      }
+      throw new Error('test source unavailable');
+    });
+
+    const snapshot = await fetchArchiveSnapshot({}, {
+      fetchImpl,
+      currentTime: '2026-08-28T07:00:00.000Z',
+      capturePhase: 'POST_CLOSE_OFFICIAL',
+      loadPriorTurnover: async () => [],
+    });
+
+    expect(snapshot.datasets.mainFundFlow).toMatchObject({
+      status: 'DEGRADED',
+      values: {
+        raw: expect.objectContaining({ f135: null }),
+        mainInflow: 103,
+        fieldProvenance: {
+          mainInflow: expect.objectContaining({ rawOrDerived: 'DERIVED', inputFields: ['f136', 'f137'] }),
+        },
+      },
+      qualityFlags: expect.arrayContaining(['DERIVED_MAIN_INFLOW']),
+    });
+  });
+
+  it('does not classify an un-timestamped all-zero archive response as flat', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      const target = String(url);
+      if (target.includes('qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => quoteLine(), arrayBuffer: async () => new TextEncoder().encode(quoteLine()).buffer };
+      }
+      if (target.includes('stock/get?secid=1.000001')) {
+        return { ok: true, text: async () => JSON.stringify({ data: {
+          f135: 0, f136: 0, f137: 0, f138: 0, f139: 0, f140: 0,
+        } }) };
+      }
+      throw new Error('test source unavailable');
+    });
+
+    const snapshot = await fetchArchiveSnapshot({}, {
+      fetchImpl,
+      currentTime: '2026-08-28T07:00:00.000Z',
+      capturePhase: 'POST_CLOSE_OFFICIAL',
+      loadPriorTurnover: async () => [],
+    });
+
+    expect(snapshot.datasets.mainFundFlow.status).toBe('MISSING');
+    expect(snapshot.datasets.mainFundFlow.values.mainNetDirection).toBe('MISSING');
+    expect(snapshot.datasets.mainFundFlow.reason).toBe('MAIN_FUND_FLOW_OBSERVED_AT_MISSING');
+  });
+
+  it('keeps a timestamped all-zero archive response as a confirmed flat observation', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      const target = String(url);
+      if (target.includes('qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => quoteLine(), arrayBuffer: async () => new TextEncoder().encode(quoteLine()).buffer };
+      }
+      if (target.includes('stock/get?secid=1.000001')) {
+        return { ok: true, text: async () => JSON.stringify({ data: {
+          f135: 0, f136: 0, f137: 0, f138: 0, f139: 0, f140: 0, f86: 1787900400,
+        } }) };
+      }
+      throw new Error('test source unavailable');
+    });
+
+    const snapshot = await fetchArchiveSnapshot({}, {
+      fetchImpl,
+      currentTime: '2026-08-28T07:00:00.000Z',
+      capturePhase: 'POST_CLOSE_OFFICIAL',
+      loadPriorTurnover: async () => [],
+    });
+
+    expect(snapshot.datasets.mainFundFlow).toMatchObject({
+      status: 'READY',
+      valueState: 'CONFIRMED_FLAT',
+      observedAt: '2026-08-28T07:00:00.000Z',
+      tradingDate: '2026-08-28',
+      qualityFlags: ['CONFIRMED_FLAT'],
+      values: {
+        valueState: 'CONFIRMED_FLAT',
+        mainNetDirection: 'FLAT',
+        superLargeNetDirection: 'FLAT',
+      },
+    });
+  });
+
+  it('keeps main fund flow missing and does not request it before 15:00 Asia/Shanghai', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      if (String(url).includes('qt.gtimg.cn/q=')) {
+        return { ok: true, text: async () => quoteLine(), arrayBuffer: async () => new TextEncoder().encode(quoteLine()).buffer };
+      }
+      throw new Error('test source unavailable');
+    });
+
+    const snapshot = await fetchArchiveSnapshot({}, {
+      fetchImpl,
+      currentTime: '2026-08-25T06:59:59.999Z',
+      loadPriorTurnover: async () => [],
+    });
+
+    expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('stock/get?secid=1.000001'))).toBe(false);
+    expect(snapshot.datasets.mainFundFlow).toMatchObject({
+      status: 'MISSING',
+      capturePhase: 'INTRADAY',
+      reason: 'MAIN_FUND_FLOW_POST_CLOSE_REQUIRED',
+    });
+  });
+
   it('uses the archive index list and does not depend on LLM modules', () => {
     expect(buildArchiveMarketQuoteQuery()).toBe(ARCHIVE_MARKET_ASSETS.map(asset => asset.code).join(','));
 
@@ -56,7 +277,7 @@ describe('archive data pipeline boundary', () => {
       'market',
       'breadth',
       'turnover',
-      'northbound',
+      'mainFundFlow',
       'sectorFlow',
       'macro',
     ]);
@@ -64,7 +285,7 @@ describe('archive data pipeline boundary', () => {
       expect.objectContaining({ marketCode: 'sh000001', name: '上证指数', status: 'READY' }),
       expect.objectContaining({ marketCode: 'sz399001', status: 'MISSING' }),
     ]));
-    expect(snapshot.datasets.northbound.status).toBe('MISSING');
+    expect(snapshot.datasets).not.toHaveProperty('northbound');
     expect(snapshot.datasets.breadth.status).toBe('MISSING');
     expect(snapshot.datasets.macro.status).toBe('MISSING');
   });
@@ -219,6 +440,59 @@ describe('archive data pipeline boundary', () => {
     });
     expect(snapshot.datasets.sectorFlow.values.sectors).toHaveLength(2);
     expect(snapshot.datasets.sectorFlow.values.sectors[0]).toMatchObject({ code: 'BK01', name: '电子', mainNetInflowYi: 8.6 });
+  });
+
+  it('使用支持跨域的延迟行业资金流端点进行收盘归档采集', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      const target = String(url);
+      if (target.includes('qt.gtimg.cn/q=')) {
+        const quote = quoteLine();
+        return {
+          ok: true,
+          text: async () => quote,
+          arrayBuffer: async () => new TextEncoder().encode(quote).buffer,
+        };
+      }
+      if (target.includes('/api/qt/clist/get?')) {
+        if (target.includes('push2delay.eastmoney.com')) {
+          return {
+            ok: true,
+            text: async () => JSON.stringify({
+              rc: 0,
+              data: {
+                total: 1,
+                diff: [{
+                  f12: 'BK01',
+                  f14: '电子',
+                  f3: 1.2,
+                  f62: 860000000,
+                  f184: 1.2,
+                  f204: '某公司',
+                  f205: '000001',
+                  f124: 1788252000,
+                }],
+              },
+            }),
+          };
+        }
+        return { ok: false, status: 502, text: async () => '' };
+      }
+      throw new Error('test source unavailable');
+    });
+
+    const snapshot = await fetchArchiveSnapshot({}, {
+      fetchImpl,
+      currentTime: '2026-09-01T10:54:04.000Z',
+      capturePhase: 'POST_CLOSE_OFFICIAL',
+      loadPriorTurnover: async () => [],
+    });
+
+    expect(snapshot.datasets.sectorFlow).toMatchObject({
+      status: 'READY',
+      values: { totalSectors: 1, sectorSnapshotComplete: true },
+    });
+    expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('push2delay.eastmoney.com/api/qt/clist/get'))).toBe(true);
+    expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('push2.eastmoney.com/api/qt/clist/get'))).toBe(false);
   });
 
   it('保留成交额历史日期并按时间正序生成详情趋势序列', async () => {

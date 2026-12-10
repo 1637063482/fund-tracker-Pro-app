@@ -1,0 +1,5 @@
+本轮已返回市场分析正文，但尚未形成市场复核记录。请在保留原正文和回答协议的前提下，基于本轮真实读取工具结果调用 store_scoring_snapshot。
+本轮可引用的真实读取证据 call.id 及状态：{{callId}} ({{toolName}}; {{STATUS}})
+只可把上面列出的本轮读取工具 call.id 放入 evidenceRefs；READY 证据可形成正式记录，非 READY 证据由运行时降级为 DEGRADED_ATTEMPT。marketAssessment 与许可、金额字段必须由模型基于真实证据填写，代码不会代填。
+本次只补存 market review snapshot，不要为了补全强制新增待办或备忘录；待办/备忘录仍仅在实际计划或跨轮判断需要时由模型自行调用。不要再次调用已经产生 score_record 的快照。
+补全调用后，如需返回最终文本，保留原有面向用户正文，不要把工具字段、claims、proposedActions 或 evidenceRefs 混入正文。

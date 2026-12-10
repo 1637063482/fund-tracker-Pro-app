@@ -19,6 +19,8 @@ import { SourceValidationWorkspace } from './SourceValidationWorkspace';
 import { TodayCaptureWorkspace } from './TodayCaptureWorkspace';
 import { getArchiveKindLabel, getArchiveRecordSubject } from '../../services/dataArchive';
 
+const MAIN_FUND_FLOW_LABEL = '上证指数主力资金流（东方财富口径）';
+
 const WORKSPACES = [
   { id: 'today', label: '今日采集', description: '采集、校验并发布今日正式版本', icon: Clock3 },
   { id: 'history', label: '历史归档', description: '查看完整性、版本与存储增长', icon: History },
@@ -27,7 +29,7 @@ const WORKSPACES = [
 
 const ArchiveRecordDetailModal = ({ record, onClose, triggerRect, speed, openRequest }) => {
   const subject = getArchiveRecordSubject(record);
-  const kindLabel = getArchiveKindLabel(record.kind).zh;
+  const kindLabel = record.kind === 'archive-main-fund-flow' ? MAIN_FUND_FLOW_LABEL : getArchiveKindLabel(record.kind).zh;
   const title = subject && record.kind !== 'archive-market' ? subject : kindLabel;
 
   return (
@@ -89,7 +91,7 @@ export const DataArchiveModal = ({
   const hasRecords = previewRecords.length > 0 || archivedRecords.length > 0;
   const qualitySummary = state.qualitySummary || {};
   const qualityIssues = qualitySummary.issues || qualitySummary.blockingIssues || [];
-  const canSaveOfficial = hasPreview && qualitySummary.canSaveOfficial !== false;
+  const canSaveOfficial = hasPreview && qualitySummary.canSaveOfficial === true;
   const canSaveDegraded = hasPreview && qualitySummary.canSaveDegraded === true;
 
   useEffect(() => {

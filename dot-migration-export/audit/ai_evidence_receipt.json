@@ -1,0 +1,207 @@
+{
+  "schemaVersion": "ai-evidence-recovery-telemetry-receipt.v1",
+  "auditScope": "Source-traced bounded evidence recovery, telemetry event construction, cancellation, Firestore DAO, and rules",
+  "repository": "C:/Users/王豪6207.KEYLIGHTS/fund-tracker-pro",
+  "generatedAtLocal": "2026-12-10",
+  "scopeConstraints": {
+    "businessSourceEdited": false,
+    "writesOutsideDotMigrationExport": false,
+    "realFirestoreCalled": false,
+    "networkCalled": false,
+    "credentialsOrProductionDataRead": false,
+    "deploymentStateVerified": false,
+    "telemetryOptInInvented": false
+  },
+  "files_reviewed": [
+    "src/utils/ai/pipelines/chat-pipeline.js",
+    "src/utils/ai/evidence/telemetry.js",
+    "src/utils/ai/evidence/recovery.js",
+    "src/utils/ai/tools/registry.js",
+    "src/utils/ai/tools/handlers.js",
+    "src/utils/ai/tools/channel.js",
+    "src/utils/ai/evidence/tool-result.js",
+    "src/utils/ai/proxy.js",
+    "src/services/firestoreDao.js",
+    "src/firestore.rules",
+    "src/components/Chat/PortfolioChat.jsx",
+    "src/utils/ai/orchestrator.js",
+    "src/utils/ai/context-router.js",
+    "src/utils/ai/core.js",
+    "src/test/evidenceRecovery.test.js",
+    "src/test/evidenceTelemetry.test.js",
+    "dot-migration-export/schemas/evidence_telemetry.schema.json"
+  ],
+  "deliverables": [
+    "dot-migration-export/21_EVIDENCE_RECOVERY_AND_TELEMETRY.md",
+    "dot-migration-export/schemas/evidence_telemetry.schema.json",
+    "dot-migration-export/audit/ai_evidence_receipt.json",
+    "dot-migration-export/05_AI_RUNTIME_ARCHITECTURE.md (append-only supplement)"
+  ],
+  "counts": {
+    "eventProperties": 14,
+    "dailyProperties": 29,
+    "boundedRecoveryActualHandlerCallSites": 1,
+    "boundedRecoveryMaxPrimaryAttempts": 2,
+    "boundedRecoveryPrimaryRetries": 1,
+    "boundedRecoveryMaxFallbackAttempts": 1,
+    "focusedUnitTestsPassed": 22,
+    "focusedTestFilesPassedIndividually": 2
+  },
+  "source_refs": [
+    "src/utils/ai/evidence/recovery.js:PRIMARY_RETRY_LIMIT/FALLBACK_LIMIT/DEFAULT_TIMEOUT_MS:3-6",
+    "src/utils/ai/evidence/recovery.js:validateEquivalentContract:50-76,createAttemptSignal:108-127,awaitAttemptOperation:151-169,runOneAttempt:178-228,runBoundedRecovery:267-358",
+    "src/utils/ai/tools/registry.js:TOOL_RECOVERY_POLICY:8-11,handlerCtx.recover:130-165",
+    "src/utils/ai/tools/handlers.js:fetchJsonWithHandlerRecovery:67-87,handleGetMarketHistoricalIntraday:1093-1118",
+    "src/utils/ai/proxy.js:buildCorsProxyCandidates:17-27,fetchJsonWithProxyFallback:87-123",
+    "src/utils/ai/pipelines/chat-pipeline.js:buildToolTelemetryEvent:98-115,queueToolTelemetry:136-150,queueCancelledToolTelemetry:152-160,runChatPipeline:730-785",
+    "src/utils/ai/evidence/telemetry.js:field allowlists/privacy rules:4-32,normalizeSourceId:79-109,classifyTelemetryEvent:146-173,buildEvidenceTelemetryEvent:234-275,reduceEvidenceDaily:281-323,reduceRollingSlo:325-377,persistEvidenceTelemetry:417-441,emitEvidenceTelemetry:446-463,TELEMETRY_RETENTION:467-471",
+    "src/services/firestoreDao.js:buildPath:11-22,collection field allowlists:25-52,cleanupCollection:130-140,evidenceTelemetryDao:145-245",
+    "src/firestore.rules:isOwner:6-8,ai_evidence_events:90-119,ai_evidence_daily:121-140",
+    "src/components/Chat/PortfolioChat.jsx:firestoreContext:941-942; src/utils/ai/orchestrator.js:analysisMode and chat context:390-436,559-571",
+    "src/utils/ai/context-router.js:shouldSuppressProposalCards/shouldSuppressMarketPersistence:38-41"
+  ],
+  "traceability": [
+    {
+      "feature": "Bounded recovery budget and equivalent contract",
+      "category": "recovery_policy",
+      "status": "verified_from_current_source",
+      "source": "src/utils/ai/evidence/recovery.js",
+      "function": "validateEquivalentContract; runBoundedRecovery",
+      "line": "50-76; 267-358",
+      "tests": [
+        "src/test/evidenceRecovery.test.js"
+      ],
+      "validation": "Focused recovery test passed in isolated run: 8/8.",
+      "notes": "At most two primary attempts (one retry) and one fallback attempt; default 10000ms per attempt. Fallback must match entity, fields, unit, observation-time semantics, and usage. READY/DEGRADED/STALE stop recovery."
+    },
+    {
+      "feature": "Timeout non-overlap and cancellation",
+      "category": "recovery_execution",
+      "status": "verified_with_abort_compliance_limitation",
+      "source": "src/utils/ai/evidence/recovery.js",
+      "function": "createAttemptSignal; awaitAttemptOperation; runOneAttempt; runBoundedRecovery",
+      "line": "108-169; 178-228; 267-358",
+      "tests": [
+        "src/test/evidenceRecovery.test.js"
+      ],
+      "validation": "Focused recovery test passed in isolated run: 8/8, including timeout no-overlap and caller-abort cases.",
+      "notes": "After a timeout abort, the code waits for the operation to settle before starting the next attempt; this avoids overlap but can remain pending if a source ignores AbortSignal indefinitely. Caller cancellation does not start retry/fallback."
+    },
+    {
+      "feature": "Actual bounded-recovery integration coverage",
+      "category": "runtime_callsite",
+      "status": "one_handler_path_found",
+      "source": "src/utils/ai/tools/handlers.js; src/utils/ai/tools/registry.js; src/utils/ai/proxy.js",
+      "function": "fetchJsonWithHandlerRecovery; handleGetMarketHistoricalIntraday; ToolRegistry.executeOne",
+      "line": "handlers.js:67-87,1093-1118; registry.js:130-165; proxy.js:17-27",
+      "tests": [
+        "src/test/evidenceRecovery.test.js"
+      ],
+      "validation": "Callsite search for ctx.recover/runBoundedRecovery found one concrete collection handler: get_market_historical_intraday.",
+      "notes": "The bounded helper uses only candidates[0] and candidates[1]. Other generic proxy fallback call sites are not wired to recovery metadata and may not increment telemetry retry/fallback counts."
+    },
+    {
+      "feature": "Telemetry event construction and normal pipeline call",
+      "category": "telemetry_event",
+      "status": "verified_from_current_source",
+      "source": "src/utils/ai/pipelines/chat-pipeline.js; src/utils/ai/evidence/telemetry.js",
+      "function": "buildToolTelemetryEvent; queueToolTelemetry; buildEvidenceTelemetryEvent",
+      "line": "chat-pipeline.js:98-150,784; telemetry.js:4-32,234-275",
+      "tests": [
+        "src/test/evidenceTelemetry.test.js"
+      ],
+      "validation": "Telemetry test passed during the two-file focused run: 14/14.",
+      "notes": "Fixed route full_review; event includes only allowlisted identifiers, status, reason code, source id, duration, attempt/recovery booleans, and timestamps."
+    },
+    {
+      "feature": "Cancellation telemetry behavior",
+      "category": "telemetry_cancellation",
+      "status": "verified_from_current_source",
+      "source": "src/utils/ai/pipelines/chat-pipeline.js; src/utils/ai/evidence/telemetry.js",
+      "function": "queueCancelledToolTelemetry; queueToolTelemetry; persistEvidenceTelemetry",
+      "line": "chat-pipeline.js:118-160,730-735; telemetry.js:417-425",
+      "tests": [
+        "src/test/evidenceTelemetry.test.js"
+      ],
+      "validation": "Source trace and existing telemetry unit test; no database invocation.",
+      "notes": "Cancellation catch path queues after setting signal:null, including synthetic CANCELLED events for calls with no result. Already-completed records retain their own status. Ordinary persist checks cancellation only at function entry; a later abort does not undo started writes."
+    },
+    {
+      "feature": "Firestore path, owner permission, event/daily schemas, retention cleanup",
+      "category": "persistence_and_rules",
+      "status": "verified_from_source_not_deployment",
+      "source": "src/services/firestoreDao.js; src/firestore.rules; src/utils/ai/evidence/telemetry.js",
+      "function": "buildPath; evidenceTelemetryDao.recordEvent; mergeDailyAggregate; cleanupExpired; persistEvidenceTelemetry",
+      "line": "firestoreDao.js:11-22,130-245; firestore.rules:6-8,90-140; telemetry.js:417-471",
+      "tests": [],
+      "validation": "Read DAO and rules only; no Firestore SDK call or emulator test was run.",
+      "notes": "Owner-scoped ai_evidence_events and ai_evidence_daily. Event expiry 30 days, daily expiry 180 days; cleanup is write-triggered, per-process owner/day claimed, at most 50 deletions per collection per invocation. Deployment is not verified."
+    },
+    {
+      "feature": "Telemetry opt-in, no-save behavior, and fail-open semantics",
+      "category": "permission_and_failure",
+      "status": "no_opt_in_found_in_src; fail_open_confirmed",
+      "source": "src/utils/ai/evidence/telemetry.js; src/utils/ai/pipelines/chat-pipeline.js; src/utils/ai/context-router.js",
+      "function": "persistEvidenceTelemetry; emitEvidenceTelemetry; queueToolTelemetry; shouldSuppressMarketPersistence",
+      "line": "telemetry.js:417-463; chat-pipeline.js:136-150,784; context-router.js:38-41",
+      "tests": [
+        "src/test/evidenceTelemetry.test.js"
+      ],
+      "validation": "Source search found no telemetryEnabled/telemetryOpt/disableTelemetry configuration; focused fail-open and cancellation tests passed.",
+      "notes": "No user opt-in field was added. Current gating is owner firestoreContext presence and signal state. Explicit market no-save does not suppress telemetry. Writer is fire-and-forget; failures do not fail the AI response, and earlier successful writes are not rolled back."
+    },
+    {
+      "feature": "Telemetry consumer coverage",
+      "category": "product_usage",
+      "status": "no_runtime_consumer_found_in_current_src_search",
+      "source": "src/utils/ai/evidence/telemetry.js; src/services/firestoreDao.js",
+      "function": "reduceRollingSlo; reduceEvidenceDaily; evidenceTelemetryDao",
+      "line": "telemetry.js:281-377,417-463; firestoreDao.js:145-245",
+      "tests": [
+        "src/test/evidenceTelemetry.test.js"
+      ],
+      "validation": "Searched src call sites; persisted writes are present, but no product reader/UI for these collections or caller of rolling SLO reducer was found.",
+      "notes": "This is a current-source search result, not proof that no external consumer exists."
+    },
+    {
+      "feature": "Serialized telemetry schema artifact",
+      "category": "schema_export",
+      "status": "source_aligned",
+      "source": "src/utils/ai/evidence/telemetry.js; src/services/firestoreDao.js; src/firestore.rules",
+      "function": "TELEMETRY_EVENT_FIELDS; TELEMETRY_DAILY_FIELDS; buildEvidenceTelemetryEvent; mergeDailyAggregate",
+      "line": "telemetry.js:4-19,234-275; firestoreDao.js:27-40,161-223; firestore.rules:90-140",
+      "tests": [],
+      "validation": "JSON parse plus field-list equality check against TELEMETRY_EVENT_FIELDS and TELEMETRY_DAILY_FIELDS.",
+      "notes": "No opt-in/consent field is invented. Firestore timestamp conversion is declared as schema metadata; emitter inputs use ISO strings."
+    }
+  ],
+  "validation": {
+    "commands": [
+      {
+        "command": "rtk npm exec -- vitest run src/test/evidenceRecovery.test.js src/test/evidenceTelemetry.test.js",
+        "result": "PARTIAL_FAIL_ENVIRONMENT_BEFORE_RECOVERY_TEST_COLLECTION",
+        "outputSummary": "Telemetry file passed 14/14. Recovery suite did not collect tests: EBADF bad file descriptor while reading node_modules/aria-query/lib/etc/roles/ariaLiteralRoles.js:7:41."
+      },
+      {
+        "command": "rtk npm exec -- vitest run src/test/evidenceRecovery.test.js",
+        "result": "PASS",
+        "outputSummary": "Test Files 1 passed (1); Tests 8 passed (8); duration 2.92s."
+      },
+      {
+        "command": "rtk node -e (inline JSON.parse and exact field-list equality assertions against telemetry.js and firestoreDao.js)",
+        "result": "PASS",
+        "outputSummary": "Valid JSON; 14 event fields and 29 daily fields match both emitter and DAO; no opt-in/consent field."
+      }
+    ],
+    "networkOrDatabase": "NOT_CALLED",
+    "firestoreEmulator": "NOT_RUN",
+    "productionData": "NOT_ACCESSED",
+    "earlierAiTests": "NOT_RERUN"
+  },
+  "unverified": [
+    "Firebase/Firestore rules deployment and live client auth behavior.",
+    "Any product privacy disclosure, account-level consent, external ingestion, analytics export, or deployment-specific TTL configuration.",
+    "Real provider/network behavior, actual proxy cancellation compliance, and production telemetry persistence.",
+    "Whether an external dashboard/worker outside src reads these collections."
+  ]
+}

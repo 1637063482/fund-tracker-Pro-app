@@ -7,9 +7,52 @@ Phase 1 数据源可得性验证脚本
   pip install akshare pandas
   python scripts/backtest/data_ingest/smoke_test.py
 """
+import json
 import sys
+from pathlib import Path
+
+
+def validate_fund_flow_namespace():
+    """Reject f136-f140 contamination of the legacy Northbound output namespace."""
+    output_dir = Path(__file__).resolve().parent.parent / 'output'
+    northbound_path = output_dir / 'northbound_daily.jsonl'
+    if northbound_path.exists():
+        for line_number, line in enumerate(northbound_path.read_text(encoding='utf-8').splitlines(), 1):
+            stripped = line.strip()
+            if not stripped or stripped.startswith('//'):
+                continue
+            try:
+                row = json.loads(stripped)
+            except json.JSONDecodeError:
+                continue
+            raw = row.get('raw') if isinstance(row.get('raw'), dict) else {}
+            if row.get('domain') == 'MAIN_FUND_FLOW' or any(field in raw for field in ('f136', 'f137', 'f138', 'f139', 'f140')):
+                print(f"  [FAIL] northbound_daily.jsonl 第{line_number}行混入 MAIN_FUND_FLOW/f136-f140")
+                return False
+
+    legacy_snapshot = output_dir / 'northbound_snapshot_today.json'
+    if legacy_snapshot.exists():
+        print('  [FAIL] 发现旧 northbound_snapshot_today.json；主力资金流必须使用独立文件名')
+        return False
+
+    main_flow_path = output_dir / 'main_fund_flow_daily.jsonl'
+    if main_flow_path.exists():
+        for line_number, line in enumerate(main_flow_path.read_text(encoding='utf-8').splitlines(), 1):
+            stripped = line.strip()
+            if not stripped:
+                continue
+            row = json.loads(stripped)
+            if row.get('domain') != 'MAIN_FUND_FLOW' or row.get('scoreUsable') is not False or row.get('actionUsable') is not False:
+                print(f"  [FAIL] main_fund_flow_daily.jsonl 第{line_number}行缺少独立主力资金流限制")
+                return False
+    print('  [OK] MAIN_FUND_FLOW 与 Northbound 历史输出命名空间隔离')
+    return True
 
 def main():
+    print("[0] 检查资金流输出命名空间")
+    if not validate_fund_flow_namespace():
+        return 1
+
     try:
         import akshare as ak
     except ImportError:

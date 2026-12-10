@@ -1,0 +1,371 @@
+{
+  "artifactSet": "investment-assistant-remediation-2026-08-24",
+  "scope": "Part 7A Tasks 7.1-7.4 automated/static plus Part 7B Task 7.5 local browser partial evidence and Task 7.7 local Firestore Rules emulator log-safe evidence",
+  "generatedDate": "2026-08-25",
+  "status": "AUTOMATED_ACCEPTED",
+  "part7OverallStatus": "IN_PROGRESS",
+  "rerun": true,
+  "branch": "feat/llm-data-audit-remediation",
+  "candidateHead": "7d905d30bc714aab6f7076bfb9b1a9cac93e1fee",
+  "testedCodeHead": "7d905d30bc714aab6f7076bfb9b1a9cac93e1fee",
+  "mergeBaseMain": "d321069f120c320bdef7c41acc45d5513b2b74e7",
+  "remoteSameBranchRef": "NOT_PRESENT; no inference made",
+  "preCommitStageIntent": [
+    "artifacts/investment-assistant-remediation-2026-08-24/automated.md",
+    "artifacts/investment-assistant-remediation-2026-08-24/browser.md",
+    "artifacts/investment-assistant-remediation-2026-08-24/providers.md",
+    "artifacts/investment-assistant-remediation-2026-08-24/firestore.md",
+    "artifacts/investment-assistant-remediation-2026-08-24/worker-proxy.md",
+    "artifacts/investment-assistant-remediation-2026-08-24/manifest.json",
+    "part_7_acceptance_and_release.md",
+    "firebase.json",
+    "package.json",
+    "package-lock.json",
+    "src/test/firestoreRules.emulator.test.js",
+    "src/test/firestoreRulesEmulatorHarness.test.js",
+    "scripts/test/run-firestore-rules-emulator.mjs"
+  ],
+  "previousAudit": {
+    "candidateHead": "640b0a887d7cc07a9ea5b560fb194d54c5d7d46d",
+    "status": "FAIL_FINDINGS",
+    "semanticFindings": ["P7A-SEM-001", "P7A-SEM-002"],
+    "preserved": true
+  },
+  "correctiveCommits": [
+    {
+      "sha": "ce10673ea4f7daa22cbc5ea8574cfe2dcecca4cb",
+      "summary": "App 当前归档 northbound 残留改为 mainFundFlow，并使用受控 fallback"
+    },
+    {
+      "sha": "7d905d30bc714aab6f7076bfb9b1a9cac93e1fee",
+      "summary": "移除 legacy reasoning HTML 回灌"
+    }
+  ],
+  "freeze": {
+    "worktreeBeforeArtifacts": "CLEAN",
+    "stagingBeforeArtifacts": "CLEAN",
+    "trackedDiffBeforeArtifacts": "EMPTY",
+    "untrackedBeforeArtifacts": "EMPTY",
+    "mainDotHeadCommitCount": 189,
+    "generatedVerificationPathsExcludedFromStage": [".worker-build/**"]
+  },
+  "firestoreEnvironmentCorrection": {
+    "baselineHead": "b3bfdeeaca0a99365749414a64a9e7337ebd67e3",
+    "status": "EMULATOR_ACCEPTED_LOG_SAFE / BLOCKED_EXTERNAL_ACCEPTANCE",
+    "wrapper": "scripts/test/run-firestore-rules-emulator.mjs",
+    "harnessTest": "src/test/firestoreRulesEmulatorHarness.test.js",
+    "allowlist": ["PATH", "SystemRoot", "ComSpec", "PATHEXT", "TEMP", "TMP", "TMPDIR", "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "WINDIR", "JAVA_HOME", "locale", "NO_COLOR"],
+    "debugForwarded": false,
+    "sentinelMatches": {
+      "capturedStdoutStderr": 0,
+      "knownDebugLogs": 0
+    },
+    "unrelatedSecretLikeEnvValueMatches": 0,
+    "realCredentialsUsed": false,
+    "rulesSha256Unchanged": true,
+    "previousRulesEvidenceStillValid": true,
+    "evidenceInfrastructureCommit": "b3bfdeeaca0a99365749414a64a9e7337ebd67e3",
+    "correctionCommit": "6301ef8879fe64cfbb828ff0c6037af174b33982"
+  },
+  "protectedBackup": {
+    "path": ".local-backups/fundtracker-draft-backup-2026-08-18.json",
+    "lengthBytes": 5875641,
+    "lastWriteTimeUtc": "2026-08-18T01:16:40.0000000Z",
+    "attributes": "Archive",
+    "sha256": "6EA12005DC4E7261940251804A5FC4C28BBC24774E33D5BD0D3AC641E9D8BD4A",
+    "matchesFrozenPart0Part1Value": true,
+    "gitStatus": "ignored and not staged",
+    "metadataOnlyRead": true,
+    "contentRead": false,
+    "copiedToArtifact": false,
+    "usedAsFixture": false,
+    "modified": false
+  },
+  "commands": [
+    {
+      "id": "7.2-focused-vitest",
+      "result": "PASS",
+      "exit": 0,
+      "files": 16,
+      "passed": 200,
+      "failed": 0,
+      "skipped": 0,
+      "durationSeconds": 51.06,
+      "command": "npx vitest run src/test/wealthGoal.test.js src/test/targetAmountSemantics.test.js src/test/mainFundFlowEvidence.test.js src/test/answerContract.test.js src/test/chatPipelineTermination.test.js src/test/actionCancellationIntegration.test.js src/test/renderMarkdown.test.jsx src/test/conversationMeta.test.js src/test/evidenceRecovery.test.js src/test/evidenceTelemetry.test.js src/test/archiveHistoryTool.test.js src/test/marketSnapshotStatus.test.js src/test/dataArchiveV2Certification.test.js src/test/portfolioChatRuntimeAcceptance.test.js src/test/appArchiveSemantics.test.js src/test/analysisDispatch.test.js --no-file-parallelism --maxWorkers=1"
+    },
+    {
+      "id": "7.3-full-vitest",
+      "result": "PASS",
+      "exit": 0,
+      "files": 116,
+      "passed": 836,
+      "failed": 0,
+      "skipped": 1,
+      "tests": 837,
+      "durationSeconds": 377.3,
+      "command": "npx vitest run src/test --no-file-parallelism --maxWorkers=1"
+    },
+    {
+      "id": "7.3-build",
+      "result": "PASS",
+      "exit": 0,
+      "modulesTransformed": 1878,
+      "command": "npm run build"
+    },
+    {
+      "id": "7.3-build-worker",
+      "result": "PASS",
+      "exit": 0,
+      "modulesTransformed": 4,
+      "bundle": ".worker-build/worker.js 87.00 kB (gzip 26.04 kB)",
+      "generatedPath": ".worker-build/worker.js",
+      "generatedPathRemoved": true,
+      "command": "npm run build:worker"
+    },
+    {
+      "id": "7.3-lint-llm-regression",
+      "result": "PASS",
+      "exit": 0,
+      "baseline": "d321069f120c320bdef7c41acc45d5513b2b74e7",
+      "files": 4,
+      "baselineErrors": 6,
+      "warnings": 0,
+      "newFiles": 15,
+      "command": "npm run lint:llm:regression"
+    },
+    {
+      "id": "7.3-lint-llm-diff",
+      "result": "PASS",
+      "exit": 0,
+      "base": "d321069f120c320bdef7c41acc45d5513b2b74e7",
+      "changedFiles": 45,
+      "addedLineErrors": 0,
+      "command": "npm run lint:llm:diff"
+    },
+    {
+      "id": "7.3-diff-check",
+      "result": "PASS",
+      "exit": 0,
+      "command": "git diff --check"
+    },
+    {
+      "id": "7.3-full-lint",
+      "result": "BASELINE_BLOCKED",
+      "exit": 1,
+      "errors": 477,
+      "warnings": 7,
+      "problems": 484,
+      "generatedWorkerErrors": 12,
+      "generatedWorkerPath": ".worker-build/worker.js",
+      "command": "npm run lint"
+    },
+    {
+      "id": "7.3-full-lint-excluding-worker-build",
+      "result": "BASELINE_BLOCKED",
+      "exit": 1,
+      "errors": 465,
+      "warnings": 7,
+      "problems": 472,
+      "files": 33,
+      "generatedWorkerExcluded": true,
+      "command": "npx eslint . --ignore-pattern .worker-build"
+    },
+    {
+      "id": "7.4-semantic-scan",
+      "result": "PASS",
+      "exit": 0,
+      "matches": 418,
+      "files": 70,
+      "findings": [],
+      "command": "rg -n -e f136 -e f137 -e f138 -e f139 -e f140 -e northbound -e 北向 -e MAIN_FUND_FLOW -e sanitizeDependentUnsafeConclusions -e reasoning -e MISSING_HISTORY_CONTRACT src docs scripts"
+    },
+    {
+      "id": "7.7-firestore-env-correction",
+      "result": "PASS",
+      "exit": 0,
+      "rulesPassed": 7,
+      "rulesFailed": 0,
+      "capturedStdoutStderrSentinelMatches": 0,
+      "knownDebugLogSentinelMatches": 0,
+      "realCredentialsUsed": false,
+      "command": "npm run test:firestore:rules:emulator (parent debug and sentinel values captured without echo)"
+    },
+    {
+      "id": "7.7-harness-boundary",
+      "result": "PASS",
+      "exit": 0,
+      "files": 1,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "command": "npx vitest run src/test/firestoreRulesEmulatorHarness.test.js --no-file-parallelism --maxWorkers=1"
+    },
+    {
+      "id": "7.7-full-vitest-after-wrapper",
+      "result": "PASS",
+      "exit": 0,
+      "files": 117,
+      "passed": 838,
+      "failed": 0,
+      "skipped": 1,
+      "command": "npx vitest run src/test --exclude src/test/firestoreRules.emulator.test.js --no-file-parallelism --maxWorkers=1"
+    }
+  ],
+  "gates": {
+    "task7_1": "PASS",
+    "task7_2": "PASS",
+    "task7_3_automated": "PASS_WITH_EXISTING_FULL_LINT_BASELINE",
+    "task7_4": "PASS",
+    "task7_5_browser": "PARTIAL",
+    "task7_6_providers": "BLOCKED_EXTERNAL_ACCEPTANCE",
+    "task7_7_firestore": "EMULATOR_ACCEPTED_LOG_SAFE / BLOCKED_EXTERNAL_ACCEPTANCE",
+    "task7_8_worker_proxy": "BLOCKED_EXTERNAL_ACCEPTANCE",
+    "deployment": "NOT_DEPLOYED"
+  },
+  "semanticGate": "PASS",
+  "semanticChecks": [
+    {
+      "id": "P7A-SEM-001-RERUN",
+      "result": "PASS",
+      "scope": "src/App.jsx current archive profile/fallback; src/test/appArchiveSemantics.test.js",
+      "correctiveCommit": "ce10673ea4f7daa22cbc5ea8574cfe2dcecca4cb",
+      "assertion": "production archive uses mainFundFlow and archive-main-fund-flow; controlled fallback does not persist raw error.message"
+    },
+    {
+      "id": "P7A-SEM-002-RERUN",
+      "result": "PASS",
+      "scope": "src/utils/ai/pipelines/analysis-pipeline.js; src/utils/ai/providers/shared.js; PortfolioChat reasoning/action/evidence tests",
+      "correctiveCommit": "7d905d30bc714aab6f7076bfb9b1a9cac93e1fee",
+      "assertion": "reasoning does not enter content or answer HTML; primary chat keeps separate reasoning fold and persistence"
+    },
+    {
+      "id": "P7A-SEM-003",
+      "result": "PASS",
+      "scope": "chat-pipeline.js; evidenceRecovery.test.js; evidenceTelemetry.test.js; actionCancellationIntegration.test.js",
+      "assertion": "evidence gaps degrade only affected claims/actions; optional gaps do not block memo/todo/market-review generation, while writes remain gated"
+    },
+    {
+      "id": "P7A-SEM-004",
+      "result": "PASS",
+      "scope": "src/utils/ai/main-fund-flow.js; src/utils/ai/dataArchiveV2/domain.js; src/utils/ai/dataArchiveV2/legacyAdapter.js",
+      "assertion": "current MAIN_FUND_FLOW is isolated from historical legacy Northbound semantics"
+    },
+    {
+      "id": "P7A-SEM-005",
+      "result": "PASS",
+      "scope": "src/utils/ai/northbound-evidence.js; src/utils/ai/prompts/system.js; northboundDailyTurnover and marketSnapshotEvidence tests",
+      "assertion": "Q44 NORTHBOUND_DAILY_TURNOVER is independent interconnect turnover activity background only, not net flow, not merged with MAIN_FUND_FLOW, and not a trading license"
+    },
+    {
+      "id": "P7A-SEM-006",
+      "result": "PASS",
+      "scope": "src/utils/ai/market-snapshot.js retired Northbound MISSING slot; src/utils/ai/orchestrator.js readiness/action paths",
+      "assertion": "compatibility mismatch slot is explicit MISSING and does not enter current READY/action gate or MAIN_FUND_FLOW injection"
+    }
+  ],
+  "semanticFindings": [],
+  "deployment": "NOT_DEPLOYED",
+  "browserExecution": {
+    "status": "PARTIAL",
+    "date": "2026-08-25",
+    "url": "http://localhost:5173/",
+    "browser": "Chrome extension; VERSION_NOT_EXPOSED_BY_BROWSER_API",
+    "loginCategory": "EXISTING_VISIBLE_LOGIN_STATE",
+    "server": "REUSED_EXISTING_VITE",
+    "serverPort": 5173,
+    "serverProcess": "PID 15396; repository node_modules/vite/vite.js",
+    "candidateBusinessHead": "7d905d30bc714aab6f7076bfb9b1a9cac93e1fee",
+    "evidenceCommitHead": "bb2ff870943572b3a40c5f13dce6de64cac3a057",
+    "browserEvidenceCommitHead": "1c69cca104a6b3a879db3f19977da8194e87a6d5",
+    "viewports": ["desktop default about 2560x1215", "mobile 390x844"],
+    "privacy": "ENABLED_AFTER_LOAD_AND_HARD_REFRESH",
+    "screenshots": "SCREENSHOT_WITHHELD_PRIVACY",
+    "scenarioResults": {
+      "1": "BLOCKED",
+      "2": "BLOCKED",
+      "3": "BLOCKED",
+      "4": "BLOCKED",
+      "5": "BLOCKED",
+      "6": "BLOCKED",
+      "7": "BLOCKED",
+      "8": "BLOCKED",
+      "9": "BLOCKED",
+      "10": "BLOCKED",
+      "11": "PASS"
+    },
+    "restriction": "No real Provider call, no credentials/API keys, no payload inspection, and no memo/todo/ledger write or delete"
+  },
+  "firestoreRulesEmulator": {
+    "status": "EMULATOR_ACCEPTED_LOG_SAFE / BLOCKED_EXTERNAL_ACCEPTANCE",
+    "date": "2026-08-25",
+    "executionBaseHead": "b3bfdeeaca0a99365749414a64a9e7337ebd67e3",
+    "projectId": "demo-fund-tracker-pro",
+    "firestoreHost": "127.0.0.1",
+    "firestorePort": 8088,
+    "rulesFile": "src/firestore.rules",
+    "firebaseTools": "15.28.1",
+    "rulesUnitTesting": "3.0.1",
+    "firebasePeerCompatibility": "firebase ^10.0.0",
+    "node": "v24.14.0",
+    "java": "21.0.11",
+    "command": "npm run test:firestore:rules:emulator",
+    "wrapper": "scripts/test/run-firestore-rules-emulator.mjs",
+    "sentinelMatches": {
+      "capturedStdoutStderr": 0,
+      "knownDebugLogs": 0
+    },
+    "realCredentialsUsed": false,
+    "testFileCount": 1,
+    "tests": {
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0,
+      "exit": 0
+    },
+    "fullVitest": {
+      "result": "PASS",
+      "command": "npx vitest run src/test --exclude src/test/firestoreRules.emulator.test.js --no-file-parallelism --maxWorkers=1",
+      "testFileCount": 117,
+      "passed": 838,
+      "failed": 0,
+      "skipped": 1,
+      "exit": 0,
+      "note": "The emulator file is intentionally excluded from the direct scan because it requires the wrapper to start firebase emulators:exec; the dedicated npm script is the authoritative emulator harness."
+    },
+    "redMutant": {
+      "mutant": "isOwner allowed any authenticated user",
+      "tests": 7,
+      "failed": 4,
+      "expectedCrossUserAssertionFailures": true,
+      "restored": true
+    },
+    "rulesSha256BeforeAfter": "6FDC0E646D4F9C19BBDD5EF1BF5C2DC2E2469B7BEA88F075E1A667BD19406232",
+    "rulesChanged": false,
+    "coverage": [
+      "chat_convs owner content/reasoning/claims isolation",
+      "todos, ai_memos and funds ledger seam owner writes",
+      "ai_evidence_events allowlist and 30-day retention",
+      "ai_evidence_daily dayKey allowlist and 180-day retention",
+      "Archive V2 active/eligible and legacy archive-northbound read/delete boundary",
+      "undeclared collection default deny"
+    ],
+    "notCovered": [
+      "production Firebase project or deployed Rules",
+      "real accounts, real user data, provider, Worker, proxy or deployment acceptance",
+      "distinguishing LLM reader from ordinary owner writer"
+    ],
+    "evidenceInfrastructureCommit": "b3bfdeeaca0a99365749414a64a9e7337ebd67e3",
+    "correctionCommit": "6301ef8879fe64cfbb828ff0c6037af174b33982",
+    "externalAcceptance": "BLOCKED_EXTERNAL_ACCEPTANCE",
+    "productionWrites": false
+  },
+  "artifactHashes": {
+    "automated.md": "ACDDA50EBF799EA8840C753C18B9D0E6937CA62ACAFFD6B54E04F107088A011C",
+    "browser.md": "6366110098C61BE47CDC763EA195EFAD5E439E541D4D5B4476C73E674142458F",
+    "providers.md": "9A01FAA4F49EFBB5FC2FEF47AE437D17B9F2E441E5D843C29E32C38C39A4D9DC",
+    "firestore.md": "6FCAD9BABDD4CBB27C8C51D7232C64F44958AF53C5A98300E876AD2422578D3B",
+    "worker-proxy.md": "B35EAEBEB336FCA8D4FB35FDF5227949FD3074FE323C17F9145020225CA99CF1",
+    "manifest.json": "OMITTED_TO_AVOID_SELF_HASH_CYCLE"
+  },
+  "hashPolicy": "SHA-256 values for non-manifest evidence files are filled after final content review; manifest self-hash is intentionally omitted."
+}

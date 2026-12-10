@@ -1,0 +1,364 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "Fund Tracker Pro LLM 数据审计更新判定（2026-08-12）",
+    "description": "复核 2026-08-09 审计报告在当前代码、最近提交和本地分支状态下是否需要更新。",
+    "generatedAt": "2026-08-12T09:40:44+08:00",
+    "blocks": [
+      {
+        "id": "title",
+        "type": "markdown",
+        "body": "# Fund Tracker Pro LLM 数据审计更新判定（2026-08-12）"
+      },
+      {
+        "id": "executive_summary",
+        "type": "markdown",
+        "body": "## 结论：需要更新报告元数据和归档描述，但核心审计结论不变\n\n当前 `HEAD=d321069`；原报告生成于 2026-08-09 23:10，晚于其生成时间的提交主要落在 Archive V2、研究画布、分时图轴标签和模态动画。复核未发现新的 LLM 数据源、工具或上下文注入路径。原报告登记的 21 项缺陷全部仍成立，其中 5 项 P0、12 项 P1、4 项 P2；没有一项在当前代码中被修复、失效或降级。\n\n因此应发布一个新版本或修订版，以记录当前提交基线、最新验证结果和 Archive V2 的成熟度；不应仅修改日期后把原报告当成全新审计，也不需要重写原报告的工具、注入、缺陷和能力结论。"
+      },
+      {
+        "id": "status_chart_intro",
+        "type": "markdown",
+        "body": "## 21 项问题的严重度分布没有变化\n\n原报告与当前复核的三档数量完全重合。图中两组柱形重叠，表示现状没有修复或新增差异。"
+      },
+      {
+        "id": "status_chart_block",
+        "type": "chart",
+        "chartId": "status_chart"
+      },
+      {
+        "id": "baseline_heading",
+        "type": "markdown",
+        "body": "## 当前审计基线\n\n本次以工作区当前文件为准，并用 Git 历史识别 8 月 9 日报告之后的变化。当前分支比 `origin/main` 多 2 个本地提交；工作树业务代码无未提交修改，只有 `artifacts/` 为未跟踪产物。"
+      },
+      {
+        "id": "baseline_table_block",
+        "type": "table",
+        "tableId": "baseline_table"
+      },
+      {
+        "id": "commit_heading",
+        "type": "markdown",
+        "body": "## 最近提交没有改变 LLM 获取数据的边界\n\nArchive V2 的数据采集、质量门、版本化和研究画布明显增强，但它仍是独立证据库；`src/utils/ai/**` 没有导入或读取该归档。`PortfolioChat.jsx` 的最新变化属于 FLIP 模态动画，现有 `chatWithPortfolioAI` 参数和市场上下文路径未改变。"
+      },
+      {
+        "id": "commit_table_block",
+        "type": "table",
+        "tableId": "commit_table"
+      },
+      {
+        "id": "finding_heading",
+        "type": "markdown",
+        "body": "## 原报告 21 项发现逐项复核\n\n“仍成立”表示当前代码仍包含原报告描述的实现或缺口；它不表示问题已经在真实生产数据上复现。当前行号为本次工作区快照中的定位，后续提交可能发生漂移。"
+      },
+      {
+        "id": "finding_table_block",
+        "type": "table",
+        "tableId": "finding_table"
+      },
+      {
+        "id": "update_heading",
+        "type": "markdown",
+        "body": "## 建议如何更新 8 月 9 日报告\n\n更新应聚焦可复核的版本信息和发生变化的系统边界，不应重复包装未变化的内容。"
+      },
+      {
+        "id": "update_table_block",
+        "type": "table",
+        "tableId": "update_table"
+      },
+      {
+        "id": "validation_notes",
+        "type": "markdown",
+        "body": "## 验证结果与限制\n\n- 当前工具定义 26 个，handler 注册 26 个，双向无缺项。\n- 10 个相关测试文件串行执行通过，共 58 个测试；出现 2 条 jsdom `window.scrollTo` 未实现警告，未导致失败。\n- 测试通过只证明现有断言成立，不证明信用利差、相关性、风险指标、技术指标等计算在生产市场数据上正确。\n- 原报告只记录 `generatedAt`，没有记录 commit SHA；而其生成时点接近 Archive V2 合并，无法仅靠 Git 精确还原当时未提交工作树。当前复核采用可确定的 `HEAD=d321069`。\n- 本次为静态代码、Git 差异和定向测试复核；没有调用真实 DeepSeek、搜索供应商、行情接口或 Firestore 生产数据。"
+      },
+      {
+        "id": "final_recommendation",
+        "type": "markdown",
+        "body": "## 最终建议\n\n保留 2026-08-09 报告作为历史快照，新增一版带 commit 基线的修订报告。修订时：更新生成时间、提交基线、测试证据和行号；把“归档中心未注入”改写为“Archive V2 已成为具备 13 个标的、分时、日/周/月各最多 120 根 K 线、质量门和导出能力的独立证据库，但仍未接入 LLM”；其余 20 项缺陷、26 个工具、15 类注入、能力评级及 5/12/4 的严重度计数保持不变。"
+      }
+    ],
+    "charts": [
+      {
+        "id": "status_chart",
+        "title": "原报告与当前复核的缺陷严重度",
+        "description": "P0、P1、P2 数量均未变化；当前复核没有确认任何已修复或新增缺陷。",
+        "type": "bar",
+        "dataset": "severity_comparison",
+        "source": {
+          "id": "severity_comparison_source",
+          "label": "原报告缺陷登记与当前逐项复核",
+          "path": "artifacts/llm-data-audit-2026-08-09/artifact.json",
+          "query": {
+            "engine": "artifact_snapshot",
+            "description": "将原报告缺陷按严重度汇总，并与当前逐项复核结果比较。",
+            "sql": "SELECT severity, audit, count FROM artifact_snapshot.severity_comparison ORDER BY severity, audit",
+            "tables_used": [
+              "artifact_snapshot.severity_comparison",
+              "artifact_snapshot.finding_status"
+            ],
+            "executed_at": "2026-08-12T09:40:44+08:00"
+          }
+        },
+        "encodings": {
+          "x": {
+            "field": "severity",
+            "type": "nominal"
+          },
+          "y": {
+            "field": "count",
+            "type": "quantitative"
+          },
+          "color": {
+            "field": "audit",
+            "type": "nominal"
+          }
+        }
+      }
+    ],
+    "tables": [
+      {
+        "id": "baseline_table",
+        "title": "版本与范围基线",
+        "description": "区分原报告快照、远端主分支和当前本地审计对象。",
+        "dataset": "baseline",
+        "source": {
+          "id": "baseline_source",
+          "label": "原报告元数据与本地 Git 状态",
+          "path": "artifacts/llm-data-audit-2026-08-09/artifact.json",
+          "query": {
+            "engine": "artifact_snapshot",
+            "description": "合并原报告生成信息与本次只读 Git 检查。",
+            "sql": "SELECT item, value, implication FROM artifact_snapshot.baseline ORDER BY sort_order",
+            "tables_used": [
+              "artifact_snapshot.baseline"
+            ],
+            "executed_at": "2026-08-12T09:40:44+08:00"
+          }
+        },
+        "columns": [
+          { "field": "sort_order", "label": "#" },
+          { "field": "item", "label": "项目" },
+          { "field": "value", "label": "当前值" },
+          { "field": "implication", "label": "审计含义" }
+        ],
+        "defaultSort": { "field": "sort_order", "direction": "asc" }
+      },
+      {
+        "id": "commit_table",
+        "title": "报告生成后主要提交的影响",
+        "description": "只列对本次数据审计范围有解释价值的提交。",
+        "dataset": "commit_impact",
+        "source": {
+          "id": "commit_source",
+          "label": "本地 Git 历史与当前差异",
+          "path": "src/utils/ai/orchestrator.js",
+          "query": {
+            "engine": "artifact_snapshot",
+            "description": "读取 ddba706..HEAD 的提交与 AI 数据链路路径差异。",
+            "sql": "SELECT commit, committed_at, change, llm_data_impact, report_action FROM artifact_snapshot.commit_impact ORDER BY committed_at",
+            "tables_used": [
+              "artifact_snapshot.commit_impact"
+            ],
+            "filters": [
+              "git range: ddba706..d321069",
+              "AI scope: src/utils/ai/** plus PortfolioChat call site and Archive V2"
+            ],
+            "executed_at": "2026-08-12T09:40:44+08:00"
+          }
+        },
+        "columns": [
+          { "field": "commit", "label": "提交" },
+          { "field": "committed_at", "label": "时间" },
+          { "field": "change", "label": "变更" },
+          { "field": "llm_data_impact", "label": "LLM 数据影响" },
+          { "field": "report_action", "label": "报告处理" }
+        ],
+        "defaultSort": { "field": "committed_at", "direction": "asc" }
+      },
+      {
+        "id": "finding_table",
+        "title": "21 项缺陷的当前状态",
+        "description": "逐项对照当前实现；状态均为仍成立。",
+        "dataset": "finding_status",
+        "source": {
+          "id": "finding_source",
+          "label": "原报告缺陷登记与当前源码定位",
+          "path": "artifacts/llm-data-audit-2026-08-09/artifact.json",
+          "query": {
+            "engine": "artifact_snapshot",
+            "description": "按原报告 rank 逐项比对当前代码证据。",
+            "sql": "SELECT rank, severity, component, status, current_evidence, update_note FROM artifact_snapshot.finding_status ORDER BY rank",
+            "tables_used": [
+              "artifact_snapshot.finding_status"
+            ],
+            "executed_at": "2026-08-12T09:40:44+08:00"
+          }
+        },
+        "columns": [
+          { "field": "rank", "label": "#" },
+          { "field": "severity", "label": "级别" },
+          { "field": "component", "label": "组件" },
+          { "field": "status", "label": "当前状态" },
+          { "field": "current_evidence", "label": "当前代码证据" },
+          { "field": "update_note", "label": "更新说明" }
+        ],
+        "defaultSort": { "field": "rank", "direction": "asc" }
+      },
+      {
+        "id": "update_table",
+        "title": "报告字段更新决策",
+        "description": "明确哪些内容应更新、哪些应保留。",
+        "dataset": "update_actions",
+        "source": {
+          "id": "update_source",
+          "label": "本次复核结论",
+          "path": "artifacts/llm-data-audit-2026-08-09/artifact.json",
+          "query": {
+            "engine": "artifact_snapshot",
+            "description": "将复核结果映射到报告各部分。",
+            "sql": "SELECT priority, section, decision, reason FROM artifact_snapshot.update_actions ORDER BY priority",
+            "tables_used": [
+              "artifact_snapshot.update_actions"
+            ],
+            "executed_at": "2026-08-12T09:40:44+08:00"
+          }
+        },
+        "columns": [
+          { "field": "priority", "label": "顺序" },
+          { "field": "section", "label": "报告部分" },
+          { "field": "decision", "label": "决策" },
+          { "field": "reason", "label": "依据" }
+        ],
+        "defaultSort": { "field": "priority", "direction": "asc" }
+      }
+    ],
+    "sources": [
+      {
+        "id": "original_audit",
+        "label": "2026-08-09 LLM 数据审计",
+        "path": "artifacts/llm-data-audit-2026-08-09/artifact.json",
+        "description": "原报告的 15 类注入、26 个工具、21 项缺陷和能力评级。"
+      },
+      {
+        "id": "ai_runtime",
+        "label": "当前 AI 运行链路",
+        "path": "src/utils/ai/orchestrator.js",
+        "description": "当前对话模式、上下文、adapter 和工具管道入口。"
+      },
+      {
+        "id": "tool_handlers",
+        "label": "当前工具定义与实现",
+        "path": "src/utils/ai/tools/handlers.js",
+        "description": "26 个工具 handler 的计算、来源和输出实现。"
+      },
+      {
+        "id": "archive_v2",
+        "label": "当前 Archive V2",
+        "path": "src/services/dataArchiveV2/",
+        "description": "归档版本、质量、完整性、认证、存储和导出实现。"
+      },
+      {
+        "id": "targeted_tests",
+        "label": "当前定向测试",
+        "path": "src/test/",
+        "description": "2026-08-12 串行复跑 10 个相关测试文件，共 58 个测试。"
+      }
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "generatedAt": "2026-08-12T09:40:44+08:00",
+    "status": "ready",
+    "datasets": {
+      "severity_comparison": [
+        { "severity": "P0", "audit": "2026-08-09 原报告", "count": 5 },
+        { "severity": "P0", "audit": "2026-08-12 当前复核", "count": 5 },
+        { "severity": "P1", "audit": "2026-08-09 原报告", "count": 12 },
+        { "severity": "P1", "audit": "2026-08-12 当前复核", "count": 12 },
+        { "severity": "P2", "audit": "2026-08-09 原报告", "count": 4 },
+        { "severity": "P2", "audit": "2026-08-12 当前复核", "count": 4 }
+      ],
+      "baseline": [
+        { "sort_order": 1, "item": "原报告生成时间", "value": "2026-08-09 23:10 +08:00", "implication": "早于 Archive V2 合并提交约 19 分钟；原报告未记录 commit SHA" },
+        { "sort_order": 2, "item": "当前审计时间", "value": "2026-08-12 09:40 +08:00", "implication": "本报告的静态代码与测试快照时间" },
+        { "sort_order": 3, "item": "当前 HEAD", "value": "d321069f120c320bdef7c41acc45d5513b2b74e7", "implication": "本次复核的确定代码基线" },
+        { "sort_order": 4, "item": "origin/main", "value": "c3496afa4f01818f8dcc2ce3f09218629e95fbe5", "implication": "本地 main 比远端多 d184087、d321069 两个提交" },
+        { "sort_order": 5, "item": "工作树", "value": "业务代码干净；仅 artifacts/ 未跟踪", "implication": "本次没有把未提交业务代码误当成正式实现" },
+        { "sort_order": 6, "item": "工具契约", "value": "26 definitions / 26 handlers / 0 差异", "implication": "工具总量与原报告一致" },
+        { "sort_order": 7, "item": "定向测试", "value": "10 files / 58 tests passed", "implication": "与原报告测试规模一致；不替代算法正确性验证" }
+      ],
+      "commit_impact": [
+        { "commit": "4051c49", "committed_at": "2026-08-09 23:29 +08:00", "change": "合并 Data Archive Center V2", "llm_data_impact": "无；归档没有接入 src/utils/ai", "report_action": "更新归档缺口的现状描述" },
+        { "commit": "c3496af", "committed_at": "2026-08-11 13:43 +08:00", "change": "合并归档概览与研究画布", "llm_data_impact": "无；增强证据查看和研究 UI", "report_action": "补充 Archive V2 已成熟，但仍未注入" },
+        { "commit": "d184087", "committed_at": "2026-08-11 19:39 +08:00", "change": "修复分时午休轴标签", "llm_data_impact": "无；仅图表呈现", "report_action": "无需改核心审计数据" },
+        { "commit": "d321069", "committed_at": "2026-08-11 19:43 +08:00", "change": "统一可中断 FLIP 模态动画", "llm_data_impact": "无；PortfolioChat 仅模态交互变化", "report_action": "刷新行号和当前 HEAD" }
+      ],
+      "finding_status": [
+        { "rank": 1, "severity": "P0", "component": "债券/信用利差", "status": "仍成立", "current_evidence": "src/utils/ai/tools/handlers.js:944-948", "update_note": "仍以企业债指数涨跌幅减国债指数涨跌幅并命名信用利差" },
+        { "rank": 2, "severity": "P0", "component": "基金相关性", "status": "仍成立", "current_evidence": "src/utils/ai/tools/handlers.js:228-243", "update_note": "仍直接相关 NAV 水平，并按尾部数组位置对齐" },
+        { "rank": 3, "severity": "P0", "component": "基金风险指标", "status": "仍成立", "current_evidence": "src/utils/ai/tools/handlers.js:1177-1252", "update_note": "代理 wrapper、日期对齐、回撤与恢复逻辑均未修复" },
+        { "rank": 4, "severity": "P0", "component": "技术指标", "status": "仍成立", "current_evidence": "src/utils/ai/tools/handlers.js:360-433,502", "update_note": "MACD、成交量分布和布林分位实现未变化" },
+        { "rank": 5, "severity": "P0", "component": "一键分析模式", "status": "仍成立", "current_evidence": "src/utils/ai/prompts/analysis.js:29,97; orchestrator.js:31", "update_note": "仍宣称绝对 Ground Truth，同时禁用工具" },
+        { "rank": 6, "severity": "P1", "component": "DeepSeek 联网开关", "status": "仍成立", "current_evidence": "src/utils/ai/adapters/openai.js:40; gemini.js:60", "update_note": "OpenAI/DeepSeek adapter 仍不根据 useWebSearch 控制工具" },
+        { "rank": 7, "severity": "P1", "component": "工具轮次预算", "status": "仍成立", "current_evidence": "src/utils/ai/tool-budget.js:2,38; PortfolioChat.jsx:1629", "update_note": "底层上限仍为 6，UI 默认/选项仍与其不一致" },
+        { "rank": 8, "severity": "P1", "component": "持仓预计算缓存", "status": "仍成立", "current_evidence": "src/utils/ai/precompute.js:8-18", "update_note": "缓存键仍只有总市值、持仓数和日期" },
+        { "rank": 9, "severity": "P1", "component": "净值时效", "status": "仍成立", "current_evidence": "src/hooks/useBaseFundsData.js:37-44", "update_note": "回退/手工值仍无 source、date、stale、manual 注入标记" },
+        { "rank": 10, "severity": "P1", "component": "目标进度", "status": "仍成立", "current_evidence": "src/hooks/usePortfolioStats.js:61", "update_note": "目标缺口仍使用 targetAmount - portfolioTotalProfit" },
+        { "rank": 11, "severity": "P1", "component": "市场快照状态", "status": "仍成立", "current_evidence": "src/utils/ai/market-data.js:468-552", "update_note": "顶层 READY 仍不依赖每个资产的分时/K 线完整度" },
+        { "rank": 12, "severity": "P1", "component": "行情时间", "status": "仍成立", "current_evidence": "src/utils/ai/market-data.js:613-616", "update_note": "asOf 仍直接等于 fetchedAt" },
+        { "rank": 13, "severity": "P1", "component": "历史成交额/VR", "status": "仍成立", "current_evidence": "src/utils/ai/market-snapshot.js:423-455", "update_note": "仍未硬性筛选完整官方收盘快照" },
+        { "rank": 14, "severity": "P1", "component": "北向资金", "status": "仍成立", "current_evidence": "src/utils/ai/market-snapshot.js:9,251-272", "update_note": "f136-f140 仍仅凭数值完整即标 READY" },
+        { "rank": 15, "severity": "P1", "component": "跨资产", "status": "仍成立", "current_evidence": "src/utils/ai/tools/handlers.js:915", "update_note": "仍声称 VIX 已在上下文注入，实际未注入" },
+        { "rank": 16, "severity": "P1", "component": "搜索溯源", "status": "仍成立", "current_evidence": "src/utils/ai/search-engines.js:149-181", "update_note": "Exa/Serper 结果仍未保留 URL" },
+        { "rank": 17, "severity": "P1", "component": "微观结构来源", "status": "仍成立", "current_evidence": "src/utils/ai/tools/handlers.js:1306", "update_note": "自动 Worker 数据仍标 HUMAN_REVIEW" },
+        { "rank": 18, "severity": "P2", "component": "宏观状态", "status": "仍成立", "current_evidence": "src/utils/ai/market-snapshot.js:361-362,407-414", "update_note": "READY required 仍不含 CPI/PMI" },
+        { "rank": 19, "severity": "P2", "component": "轻量路由", "status": "仍成立", "current_evidence": "src/utils/ai/context-manager.js:14-26; prompts/wrapper.js", "update_note": "轻量消息仍保留账户汇总和完整系统提示词" },
+        { "rank": 20, "severity": "P2", "component": "OCR 确认重调用", "status": "仍成立", "current_evidence": "src/components/Chat/actionHandlers.js:60-63", "update_note": "重调用仍未传 firestoreContext/onStatus" },
+        { "rank": 21, "severity": "P2", "component": "归档中心", "status": "仍成立", "current_evidence": "src/services/dataArchiveV2/**; src/utils/ai/** 无归档引用", "update_note": "描述需扩充：归档能力已显著成熟，但依旧未接入 LLM" }
+      ],
+      "update_actions": [
+        { "priority": 1, "section": "生成时间与代码基线", "decision": "必须更新", "reason": "原报告无 commit SHA，当前应记录 d321069 及 origin/main=c3496af" },
+        { "priority": 2, "section": "最近提交影响", "decision": "必须新增", "reason": "需要证明 Archive/UI 提交没有改变 LLM 数据链路" },
+        { "priority": 3, "section": "归档中心缺口", "decision": "必须改写描述", "reason": "Archive V2 已具备质量治理和更完整市场证据，但仍未注入" },
+        { "priority": 4, "section": "测试与验证记录", "decision": "必须更新", "reason": "当前 10 文件 58 测试通过，并有两条非失败 jsdom 警告" },
+        { "priority": 5, "section": "源码定位行号", "decision": "建议更新", "reason": "PortfolioChat 等文件因 UI 重构发生行号漂移" },
+        { "priority": 6, "section": "15 类注入与 26 个工具", "decision": "保持不变", "reason": "当前定义、handler 和注入路径没有增删" },
+        { "priority": 7, "section": "21 项缺陷与严重度", "decision": "保持不变", "reason": "逐项复核 21/21 仍成立，P0/P1/P2 仍为 5/12/4" },
+        { "priority": 8, "section": "市场分析能力结论", "decision": "保持不变", "reason": "能辅助观察与生成假设，但仍不足以支持无人复核的精确交易建议" }
+      ]
+    }
+  },
+  "sources": [
+    {
+      "id": "original_audit",
+      "label": "2026-08-09 LLM 数据审计",
+      "path": "artifacts/llm-data-audit-2026-08-09/artifact.json",
+      "description": "原报告的 15 类注入、26 个工具、21 项缺陷和能力评级。"
+    },
+    {
+      "id": "ai_runtime",
+      "label": "当前 AI 运行链路",
+      "path": "src/utils/ai/orchestrator.js",
+      "description": "当前对话模式、上下文、adapter 和工具管道入口。"
+    },
+    {
+      "id": "tool_handlers",
+      "label": "当前工具定义与实现",
+      "path": "src/utils/ai/tools/handlers.js",
+      "description": "26 个工具 handler 的计算、来源和输出实现。"
+    },
+    {
+      "id": "archive_v2",
+      "label": "当前 Archive V2",
+      "path": "src/services/dataArchiveV2/",
+      "description": "归档版本、质量、完整性、认证、存储和导出实现。"
+    },
+    {
+      "id": "targeted_tests",
+      "label": "当前定向测试",
+      "path": "src/test/",
+      "description": "2026-08-12 串行复跑 10 个相关测试文件，共 58 个测试。"
+    }
+  ]
+}

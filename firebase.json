@@ -1,0 +1,10 @@
+{
+  "firestore": {
+    "rules": "src/firestore.rules"
+  },
+  "emulators": {
+    "firestore": {
+      "port": 8088
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "exampleOnly": true,
+  "origin": "HAND_CONSTRUCTED; NOT_FETCHED_FROM_ANY_PROVIDER",
+  "usage": "只展示返回结构与单位，不代表真实基金、市场数据或可交易标识",
+  "eastmoneyConfirmedNavResponse": {
+    "Data": {
+      "LSJZList": [
+        { "FSRQ": "2000-01-04", "DWJZ": "1.0000", "LJJZ": null },
+        { "FSRQ": "2000-01-03", "DWJZ": "0.9900", "LJJZ": null }
+      ]
+    }
+  },
+  "normalizedPriceSeries": [
+    { "date": "2000-01-03", "value": 0.99 },
+    { "date": "2000-01-04", "value": 1.0 }
+  ],
+  "priceSeriesContract": {
+    "valueUnit": "NAV_CNY_PER_SHARE",
+    "dateTimezone": "Asia/Shanghai",
+    "adjustment": "UNIT_NAV_NOT_TOTAL_RETURN",
+    "fundCode": "000000",
+    "identityStatus": "SYNTHETIC_INVALID_FOR_TRADING",
+    "quality": "SIMULATED",
+    "enoughForSharpeOrCorrelation": false
+  },
+  "turnoverCalculationExample": {
+    "todayTurnoverYi": 12000,
+    "priorFiveCompleteTradingDayTurnoverYi": [10000, 11000, 9000, 10500, 9500],
+    "fiveDayAverageTurnoverYi": 10000,
+    "vr": 1.2,
+    "note": "前五日不含当日；这些模拟金额没有实际观察/发布/可得时点，不能标成真实READY证据"
+  },
+  "creditSpreadCalculationExample": {
+    "creditYieldPct": 3.1,
+    "governmentYieldPct": 2.1,
+    "spreadBps": 100,
+    "sameObservationDateRequired": true,
+    "sameMaturityAndFamilyRequired": true,
+    "previousObservation": null,
+    "direction": null
+  }
+}

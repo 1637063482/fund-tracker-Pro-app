@@ -1,0 +1,755 @@
+{
+  "files_reviewed": [
+    "docs/superpowers/plans/market-regime-research-foundation.md",
+    "scripts/backtest/data_ingest/fetch_cross_asset_v2.py",
+    "scripts/backtest/news_research/event_contract.py",
+    "scripts/backtest/news_research/test_event_contract.py",
+    "scripts/backtest/output/processed/canonical_feature_panel_manifest_v1.json",
+    "scripts/backtest/output/research/factor_audit_csi300_20d_v1.json",
+    "scripts/backtest/output/research/factor_audit_csi300_60d_v1.json",
+    "scripts/backtest/output/research/factor_audit_shanghai_20d_v1.json",
+    "scripts/backtest/output/research/factor_audit_shanghai_60d_v1.json",
+    "scripts/backtest/regime_research/__init__.py",
+    "scripts/backtest/regime_research/canonical_panel.py",
+    "scripts/backtest/regime_research/cio_policy.py",
+    "scripts/backtest/regime_research/factor_audit.py",
+    "scripts/backtest/regime_research/factor_evidence.py",
+    "scripts/backtest/regime_research/panel_builder.py",
+    "scripts/backtest/regime_research/replay_daily_regime.py",
+    "scripts/backtest/regime_research/test_canonical_panel.py",
+    "scripts/backtest/regime_research/test_cio_policy.py",
+    "scripts/backtest/regime_research/test_factor_audit.py",
+    "scripts/backtest/regime_research/test_factor_evidence.py",
+    "scripts/backtest/regime_research/test_panel_builder.py",
+    "scripts/backtest/regime_research/test_replay_daily_regime.py",
+    "src/App.jsx",
+    "src/components/Chat/actionHandlers.js",
+    "src/components/Dashboard/CompoundInterestCard.jsx",
+    "src/config/featureFlags.js",
+    "src/hooks/useBaseFundsData.js",
+    "src/hooks/useFundMetrics.js",
+    "src/hooks/usePortfolioStats.js",
+    "src/services/archiveTrend.js",
+    "src/test/aiSeriesMetrics.test.js",
+    "src/test/fundCorrelation.test.js",
+    "src/test/fundRiskMetrics.test.js",
+    "src/test/marketPolicy.test.js",
+    "src/test/marketReviewOutcomes.test.js",
+    "src/test/sharpeMetric.test.js",
+    "src/test/systemPrompt.test.js",
+    "src/test/technicalIndicators.test.js",
+    "src/test/wealthGoal.test.js",
+    "src/utils/ai/benchmark-contract.js",
+    "src/utils/ai/bond-credit-spread.js",
+    "src/utils/ai/fifo.js",
+    "src/utils/ai/main-fund-flow.js",
+    "src/utils/ai/market-data.js",
+    "src/utils/ai/market-decision-mode.js",
+    "src/utils/ai/market-policy.js",
+    "src/utils/ai/market-review-outcomes.js",
+    "src/utils/ai/market-snapshot.js",
+    "src/utils/ai/metrics/risk.js",
+    "src/utils/ai/metrics/series.js",
+    "src/utils/ai/metrics/technical.js",
+    "src/utils/ai/precompute.js",
+    "src/utils/ai/prompts/system.js",
+    "src/utils/ai/tools/handlers.js",
+    "src/utils/fundClassifier.js",
+    "src/utils/helpers.js",
+    "src/utils/wealthGoal.js",
+    "src/worker.js"
+  ],
+  "counts": {
+    "quantitative_methods": 39,
+    "definition": "distinct financial calculation or research method entries; includes explicit legacy/bug items, excludes unavailable requested features"
+  },
+  "source_refs": [
+    {
+      "path": "src/hooks/useFundMetrics.js",
+      "function": "const baseFunds =",
+      "line": 25
+    },
+    {
+      "path": "src/hooks/useFundMetrics.js",
+      "function": "const profit =",
+      "line": 80
+    },
+    {
+      "path": "src/utils/helpers.js",
+      "function": "export const calculateXIRR",
+      "line": 58
+    },
+    {
+      "path": "src/hooks/useFundMetrics.js",
+      "function": "const computedFundsWithMetrics =",
+      "line": 106
+    },
+    {
+      "path": "src/hooks/useFundMetrics.js",
+      "function": "const rate =",
+      "line": 210
+    },
+    {
+      "path": "src/hooks/useFundMetrics.js",
+      "function": "let projectedAssets =",
+      "line": 205
+    },
+    {
+      "path": "src/utils/wealthGoal.js",
+      "function": "export function deriveWealthGoal",
+      "line": 132
+    },
+    {
+      "path": "src/utils/helpers.js",
+      "function": "export const calculatePortfolioXRay",
+      "line": 112
+    },
+    {
+      "path": "src/utils/ai/fifo.js",
+      "function": "export const analyzeHoldingPeriods",
+      "line": 14
+    },
+    {
+      "path": "src/utils/ai/fifo.js",
+      "function": "export const calculate7DayPenalty",
+      "line": 2
+    },
+    {
+      "path": "src/utils/ai/precompute.js",
+      "function": "export const precomputePortfolioInsights",
+      "line": 129
+    },
+    {
+      "path": "src/utils/ai/metrics/series.js",
+      "function": "export const normalizePriceSeries",
+      "line": 58
+    },
+    {
+      "path": "src/utils/ai/metrics/risk.js",
+      "function": "export const calculatePearsonCorrelation",
+      "line": 21
+    },
+    {
+      "path": "src/utils/ai/metrics/risk.js",
+      "function": "export const calculateAnnualizedSharpe",
+      "line": 53
+    },
+    {
+      "path": "src/utils/ai/metrics/risk.js",
+      "function": "export const calculateMaxDrawdown",
+      "line": 91
+    },
+    {
+      "path": "src/utils/ai/metrics/risk.js",
+      "function": "export const calculateBenchmarkRiskMetrics",
+      "line": 141
+    },
+    {
+      "path": "src/utils/ai/metrics/risk.js",
+      "function": "const trackingErrorAnnualized",
+      "line": 178
+    },
+    {
+      "path": "src/utils/ai/tools/handlers.js",
+      "function": "function calcSMA",
+      "line": 1048
+    },
+    {
+      "path": "src/utils/ai/tools/handlers.js",
+      "function": "function calcEMA",
+      "line": 1040
+    },
+    {
+      "path": "src/utils/ai/tools/handlers.js",
+      "function": "function calcATR",
+      "line": 1054
+    },
+    {
+      "path": "src/utils/ai/tools/handlers.js",
+      "function": "function calcRSI",
+      "line": 1066
+    },
+    {
+      "path": "src/utils/ai/metrics/technical.js",
+      "function": "export const calculateMACD",
+      "line": 20
+    },
+    {
+      "path": "src/utils/ai/metrics/technical.js",
+      "function": "export const calculateBollingerWindow",
+      "line": 60
+    },
+    {
+      "path": "src/utils/ai/tools/handlers.js",
+      "function": "let maxHigh =",
+      "line": 1177
+    },
+    {
+      "path": "src/utils/ai/market-snapshot.js",
+      "function": "export const calculateTurnoverFeatures",
+      "line": 441
+    },
+    {
+      "path": "src/utils/ai/market-snapshot.js",
+      "function": "export const calculateBreadthFeatures",
+      "line": 443
+    },
+    {
+      "path": "src/utils/ai/bond-credit-spread.js",
+      "function": "export const calculateCurveSpread",
+      "line": 108
+    },
+    {
+      "path": "src/utils/ai/main-fund-flow.js",
+      "function": "export const createMainFundFlowDataset",
+      "line": 110
+    },
+    {
+      "path": "scripts/backtest/regime_research/factor_evidence.py",
+      "function": "def _valuation_evidence",
+      "line": 61
+    },
+    {
+      "path": "scripts/backtest/regime_research/factor_evidence.py",
+      "function": "def build_daily_factor_evidence",
+      "line": 9
+    },
+    {
+      "path": "src/utils/ai/market-review-outcomes.js",
+      "function": "export const calculateMarketReviewOutcome",
+      "line": 2
+    },
+    {
+      "path": "scripts/backtest/regime_research/replay_daily_regime.py",
+      "function": "def replay_daily_regime",
+      "line": 11
+    },
+    {
+      "path": "scripts/backtest/regime_research/factor_audit.py",
+      "function": "def summarize_factor_outcomes",
+      "line": 62
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_cross_asset_v2.py",
+      "function": "def fetch_futures",
+      "line": 63
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_cross_asset_v2.py",
+      "function": "nr['volatility_20d'] = (var_r**0.5)**0.5",
+      "line": 131
+    },
+    {
+      "path": "src/utils/ai/tools/handlers.js",
+      "function": "let mgmtFee =",
+      "line": 726
+    },
+    {
+      "path": "src/components/Chat/actionHandlers.js",
+      "function": "const txDate = formData.date",
+      "line": 383
+    },
+    {
+      "path": "src/worker.js",
+      "function": "const thresholds =",
+      "line": 548
+    },
+    {
+      "path": "src/worker.js",
+      "function": "// ── 1. 解析回购利率",
+      "line": 792
+    }
+  ],
+  "traceability": [
+    {
+      "feature": "账本现金流与市值",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/hooks/useFundMetrics.js",
+      "function": "const baseFunds =",
+      "line": 25,
+      "tests": "src/test/fundMetricSafety.test.js;src/test/targetAmountSemantics.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "不是券商成交确认器；表达式和回退值缺乏外部核验；终值日期取 UTC ISO 日，与上海 NAV 日可能不同"
+    },
+    {
+      "feature": "累计收益与简单收益率",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/hooks/useFundMetrics.js",
+      "function": "const profit =",
+      "line": 80,
+      "tests": "src/test/fundMetricSafety.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "总投入分母不等于当前成本；历史清仓仍参与累计收益"
+    },
+    {
+      "feature": "XIRR",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/helpers.js",
+      "function": "export const calculateXIRR",
+      "line": 58,
+      "tests": "src/test/fundMetricSafety.test.js;algorithms/js/examples.test.mjs",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "不验证根的括区条件；多根或根超范围不可靠；失败返回0与真实零收益混淆；365日不是ACT/ACT"
+    },
+    {
+      "feature": "持仓权重/收益贡献",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/hooks/useFundMetrics.js",
+      "function": "const computedFundsWithMetrics =",
+      "line": 106,
+      "tests": "src/test/fundMetricSafety.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "contribution 是收益贡献，不是方差风险贡献；分红再投份额需账本准确"
+    },
+    {
+      "feature": "目标基线与界面 Alpha",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/hooks/useFundMetrics.js",
+      "function": "const rate =",
+      "line": 210,
+      "tests": "src/test/targetAmountSemantics.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "这个 alpha 不是市场回归 Alpha；目标利率不是承诺收益"
+    },
+    {
+      "feature": "静态复利推演",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/hooks/useFundMetrics.js",
+      "function": "let projectedAssets =",
+      "line": 205,
+      "tests": "src/test/targetAmountSemantics.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "静态外推且忽略未来现金流，不能作为预测分布"
+    },
+    {
+      "feature": "累计收益目标与自然月拆分",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/wealthGoal.js",
+      "function": "export function deriveWealthGoal",
+      "line": 132,
+      "tests": "src/test/wealthGoal.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "targetAmount 的含义为累计收益目标，不是资产规模；采用运行设备本地日历"
+    },
+    {
+      "feature": "资产穿透 X-Ray",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/helpers.js",
+      "function": "export const calculatePortfolioXRay",
+      "line": 112,
+      "tests": "algorithms/js/examples.test.mjs",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "把全部 fund 占比计入权益是保守代理，不是递归穿透 FOF 底层；未核验配置总和及报告日期"
+    },
+    {
+      "feature": "持有期 FIFO 分层",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/fifo.js",
+      "function": "export const analyzeHoldingPeriods",
+      "line": 14,
+      "tests": "algorithms/js/examples.test.mjs",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "按金额而非份额抵扣；NAV涨跌/确认日/再投使实际赎回费偏差；无真实结算规则"
+    },
+    {
+      "feature": "7日惩罚费旧便利函数",
+      "category": "quantitative",
+      "status": "LEGACY_EXPORT_BUG",
+      "source": "src/utils/ai/fifo.js",
+      "function": "export const calculate7DayPenalty",
+      "line": 2,
+      "tests": "algorithms/js/examples.test.mjs",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "仓内调用检索仅定义/重导出，当前预计算使用analyzeHoldingPeriods而非本函数；独立复制保留缺陷用于审计，不用于迁移执行"
+    },
+    {
+      "feature": "赎回费陷阱与集中度提示",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/precompute.js",
+      "function": "export const precomputePortfolioInsights",
+      "line": 129,
+      "tests": "src/test/aiContextFreshness.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "阈值是人为提示；自定义分界后前两档未必<30天；名称不能取代合同与持仓证明"
+    },
+    {
+      "feature": "价格序列规范化与收益率",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/metrics/series.js",
+      "function": "export const normalizePriceSeries",
+      "line": 58,
+      "tests": "src/test/aiSeriesMetrics.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "缺交易日会形成多日区间收益，后续252日年化未做间隔校正；重复后值可含修订"
+    },
+    {
+      "feature": "Pearson 相关性矩阵",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/metrics/risk.js",
+      "function": "export const calculatePearsonCorrelation",
+      "line": 21,
+      "tests": "src/test/fundCorrelation.test.js;src/test/aiSeriesMetrics.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "两两交集不同、非协方差组合风险模型；单位净值未统一分红复权"
+    },
+    {
+      "feature": "年化 Sharpe",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/metrics/risk.js",
+      "function": "export const calculateAnnualizedSharpe",
+      "line": 53,
+      "tests": "src/test/sharpeMetric.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "2%为固定参数而非实测无风险曲线；依赖日频及同分布年化假设"
+    },
+    {
+      "feature": "历史最大回撤与恢复",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/metrics/risk.js",
+      "function": "export const calculateMaxDrawdown",
+      "line": 91,
+      "tests": "src/test/fundRiskMetrics.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "不是成立以来MDD；单位净值除息可能伪回撤；恢复天数不是从峰值起算"
+    },
+    {
+      "feature": "Beta 与基准回归 Alpha",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/metrics/risk.js",
+      "function": "export const calculateBenchmarkRiskMetrics",
+      "line": 141,
+      "tests": "src/test/fundRiskMetrics.test.js;src/test/fundBenchmarkContract.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "Alpha是算术年化非复合；基金净值与价格指数分红口径不对等；handler拒绝未恢复MDD导致全部风险指标MISSING"
+    },
+    {
+      "feature": "跟踪误差与下行风险",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/metrics/risk.js",
+      "function": "const trackingErrorAnnualized",
+      "line": 178,
+      "tests": "src/test/fundRiskMetrics.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "下行风险不是Sortino；TE可用不代表有信息比率实现"
+    },
+    {
+      "feature": "SMA/MA",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/tools/handlers.js",
+      "function": "function calcSMA",
+      "line": 1048,
+      "tests": "src/test/marketTechnicalSafety.test.js;src/test/technicalIndicators.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "周MA20是20周不是20日；display与calculation样本分离"
+    },
+    {
+      "feature": "EMA",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/tools/handlers.js",
+      "function": "function calcEMA",
+      "line": 1040,
+      "tests": "src/test/technicalIndicators.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "这是EMA，不是Wilder的1/n平滑"
+    },
+    {
+      "feature": "ATR(14)",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/tools/handlers.js",
+      "function": "function calcATR",
+      "line": 1054,
+      "tests": "src/test/marketTechnicalSafety.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "与Wilder ATR不等价；1.5×ATR是经验网格步长"
+    },
+    {
+      "feature": "RSI(14)",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/tools/handlers.js",
+      "function": "function calcRSI",
+      "line": 1066,
+      "tests": "src/test/marketTechnicalSafety.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "极端RSI不能证明反转；没有已验证的自动背离检测"
+    },
+    {
+      "feature": "MACD(12,26,9)",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/metrics/technical.js",
+      "function": "export const calculateMACD",
+      "line": 20,
+      "tests": "src/test/technicalIndicators.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "未实现自动金叉胜率、顶底背离/带宽分位；保留数值可让LLM研究"
+    },
+    {
+      "feature": "布林带(20,2)",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/metrics/technical.js",
+      "function": "export const calculateBollingerWindow",
+      "line": 60,
+      "tests": "src/test/technicalIndicators.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "总体标准差非样本；带宽历史分位和突破胜率未实现"
+    },
+    {
+      "feature": "K线描述统计",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/tools/handlers.js",
+      "function": "let maxHigh =",
+      "line": 1177,
+      "tests": "src/test/marketTechnicalSafety.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "均量只描述窗口，不能直接当沪深全市场VR"
+    },
+    {
+      "feature": "成交额 VR 与5/20日均额",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/market-snapshot.js",
+      "function": "export const calculateTurnoverFeatures",
+      "line": 441,
+      "tests": "src/test/turnoverHistory.test.js;src/test/quantitativeSnapshot.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "不是逐笔量比；盘中累计与完整日分母不等价；有登录用户归档上下文先读严格Archive V2 TURNOVER，非READY/异常才外部回退；无上下文直接外部回退"
+    },
+    {
+      "feature": "市场宽度",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/market-snapshot.js",
+      "function": "export const calculateBreadthFeatures",
+      "line": 443,
+      "tests": "src/test/quantitativeSnapshot.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "代理接口股票池差异不能混合；±0.2不是经验证明的买卖门槛"
+    },
+    {
+      "feature": "同期限信用利差与方向",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/bond-credit-spread.js",
+      "function": "export const calculateCurveSpread",
+      "line": 108,
+      "tests": "src/test/bondCreditSpread.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "AA/AAA、企业债/中票不可混用；单次静态差不能称收窄/走阔"
+    },
+    {
+      "feature": "主力资金流身份及单位",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/main-fund-flow.js",
+      "function": "export const createMainFundFlowDataset",
+      "line": 110,
+      "tests": "src/test/mainFundFlowEvidence.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "不是北向资金或全市场真实资金创造；代码声明单位不等于本轮在线认证，licenseReview仍PENDING；质量READY与允许行动是不同维度"
+    },
+    {
+      "feature": "历史估值因果分位",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "scripts/backtest/regime_research/factor_evidence.py",
+      "function": "def _valuation_evidence",
+      "line": 61,
+      "tests": "scripts/backtest/regime_research/test_factor_evidence.py",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "扩展窗不是固定十年窗；代理指数估值不是目标指数精确估值"
+    },
+    {
+      "feature": "研究趋势/宽度/参与度",
+      "category": "quantitative",
+      "status": "RESEARCH_ONLY",
+      "source": "scripts/backtest/regime_research/factor_evidence.py",
+      "function": "def build_daily_factor_evidence",
+      "line": 9,
+      "tests": "scripts/backtest/regime_research/test_factor_evidence.py;scripts/backtest/regime_research/test_factor_audit.py",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "可用样本累积可能跨缺日；阈值无因果保证、不强制决策"
+    },
+    {
+      "feature": "7/20日市场复核结果",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/market-review-outcomes.js",
+      "function": "export const calculateMarketReviewOutcome",
+      "line": 2,
+      "tests": "src/test/marketReviewOutcomes.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "不是峰谷MDD；若未来全涨此字段可为正；无交易成本/执行差异；不是账户归因"
+    },
+    {
+      "feature": "20/60日研究回放标签",
+      "category": "quantitative",
+      "status": "RESEARCH_ONLY",
+      "source": "scripts/backtest/regime_research/replay_daily_regime.py",
+      "function": "def replay_daily_regime",
+      "line": 11,
+      "tests": "scripts/backtest/regime_research/test_replay_daily_regime.py",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "entry-relative最低收益，非标准MDD；全涨时亦正；未来价格只可作为label"
+    },
+    {
+      "feature": "因子分组事后统计",
+      "category": "quantitative",
+      "status": "RESEARCH_ONLY",
+      "source": "scripts/backtest/regime_research/factor_audit.py",
+      "function": "def summarize_factor_outcomes",
+      "line": 62,
+      "tests": "scripts/backtest/regime_research/test_factor_audit.py",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "重叠观察窗口且无成本；不是策略资金曲线/显著性检验/评分权重优化"
+    },
+    {
+      "feature": "期货多期收益及20日Z分数",
+      "category": "quantitative",
+      "status": "RESEARCH_ONLY",
+      "source": "scripts/backtest/data_ingest/fetch_cross_asset_v2.py",
+      "function": "def fetch_futures",
+      "line": 63,
+      "tests": "源码审计；未重拉网络",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "换月拼接、期货连续与现货不可等价；不是可交易合约收益"
+    },
+    {
+      "feature": "历史脚本 volatility_20d",
+      "category": "quantitative",
+      "status": "RESEARCH_FORMULA_BUG",
+      "source": "scripts/backtest/data_ingest/fetch_cross_asset_v2.py",
+      "function": "nr['volatility_20d'] = (var_r**0.5)**0.5",
+      "line": 131,
+      "tests": "源码公式；audit/quant_receipt.json",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "不能迁移为日波动率，也没年化；需重算依赖此字段的研究数据"
+    },
+    {
+      "feature": "横向对比费率与规模估计",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/utils/ai/tools/handlers.js",
+      "function": "let mgmtFee =",
+      "line": 726,
+      "tests": "src/test/fundCorrelation.test.js;源码审计",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "管理费是人为近似而非基金合同费率，不能用来精确核算或宣称实际收费；totshare单位要源认证，不能用规模估计替代官方规模"
+    },
+    {
+      "feature": "AI账本份额、费用和现金推导",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/components/Chat/actionHandlers.js",
+      "function": "const txDate = formData.date",
+      "line": 383,
+      "tests": "src/test/llmToolEvidenceUnitD.test.js;src/test/actionCancellationIntegration.test.js",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "现金和份额max(0)不等于资金/卖出数量充足校验；基金写成功后现金可能失败/取消；最新NAV不证明用户历史成交价或确认日；无券商回执"
+    },
+    {
+      "feature": "Worker机械基金信标与区间盈亏",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/worker.js",
+      "function": "const thresholds =",
+      "line": 548,
+      "tests": "src/test/workerRouteTopology.test.js（仅入口）；本次未专测阈值有效性",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "阈值未有投资有效性证据；Worker含债即bond与前端可转债含权分类不同；新仓日期还包含fee；当前仍生效的机械通知逻辑，不因旧LLM评分删除而消失"
+    },
+    {
+      "feature": "Worker回购利率代理/期指基差与旗标",
+      "category": "quantitative",
+      "status": "ACTIVE",
+      "source": "src/worker.js",
+      "function": "// ── 1. 解析回购利率",
+      "line": 792,
+      "tests": "src/test/microstructureSource.test.js;src/test/microstructureContract.test.js（定义存在，未本次专测）；无在线验证",
+      "validation": "源码审计；测试执行结果另见 audit/quant-vitest.json 与 audit/quant_receipt.json",
+      "notes": "GC001/GC007不是SHIBOR/DR007原值；返回timestamp是本机组装时间，非上游同步证明；fatal是机器旗标，当前Prompt不再强制减仓/熔断"
+    }
+  ],
+  "validation": [
+    {
+      "command": "node node_modules/vitest/vitest.mjs run src/test/aiSeriesMetrics.test.js src/test/sharpeMetric.test.js src/test/fundRiskMetrics.test.js src/test/fundCorrelation.test.js src/test/technicalIndicators.test.js src/test/marketPolicy.test.js src/test/marketReviewOutcomes.test.js src/test/wealthGoal.test.js --reporter=json --outputFile=dot-migration-export/audit/quant-vitest.json",
+      "exit_code": 0,
+      "status": "PASS",
+      "tests": 49,
+      "passed": 49,
+      "failed": 0,
+      "test_files": 8,
+      "raw_report": "audit/quant-vitest.json"
+    },
+    {
+      "command": "python -m unittest scripts.backtest.regime_research.test_canonical_panel scripts.backtest.regime_research.test_factor_evidence scripts.backtest.regime_research.test_cio_policy scripts.backtest.regime_research.test_replay_daily_regime scripts.backtest.regime_research.test_panel_builder scripts.backtest.regime_research.test_factor_audit scripts.backtest.news_research.test_event_contract",
+      "exit_code": 0,
+      "status": "PASS",
+      "tests": 28,
+      "note": "实际工具输出Ran 28 tests / OK"
+    },
+    {
+      "command": "node dot-migration-export/algorithms/js/examples.test.mjs",
+      "exit_code": 0,
+      "status": "PASS",
+      "assertions": 17,
+      "synthetic_only": true,
+      "observed_legacy_behaviors": [
+        "mature FIFO lot incorrectly treated as 7-day locked amount by legacy convenience export",
+        "entry-relative future minimum can be positive despite maxDrawdownPct field name"
+      ]
+    },
+    {
+      "command": "python -m unittest discover -s scripts/backtest/regime_research -p test_*.py",
+      "working_directory": "dot-migration-export/algorithms/python",
+      "exit_code": 0,
+      "status": "PASS",
+      "tests": 24,
+      "note": "复制的相同研究测试，用于独立可移植验证，不与原28重复相加为新增测试"
+    }
+  ],
+  "contradictions": [
+    "AGENTS async XIRR vs current synchronous useFundMetrics",
+    "legacy F4 max15 vs contextual-only paragraph",
+    "ATR EMA vs Wilder assumption",
+    "entry-relative labels vs standard MDD name",
+    "Python DEFENSIVE available headroom vs JS allowNewRisk=false"
+  ],
+  "gaps": [
+    "No proof old score weights or 5-level ceilings optimal",
+    "No current live endpoint/deployment verification"
+  ],
+  "bugs": [
+    {
+      "id": "FIFO_LEGACY_EMPTY_TIER",
+      "source": "src/utils/ai/fifo.js:4",
+      "scope": "unused convenience export; active path uses analyzeHoldingPeriods"
+    },
+    {
+      "id": "VOLATILITY_FOURTH_ROOT",
+      "source": "scripts/backtest/data_ingest/fetch_cross_asset_v2.py:131",
+      "scope": "research field not valid volatility"
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 // 市场风险许可边界：约束权益风险预算，不替代 LLM 的具体交易判断。
+import { isTradingDayKey } from '../holidayCalendar';
 
 export const EQUITY_RISK_PERMISSIONS = Object.freeze([
   Object.freeze({
@@ -49,20 +50,204 @@ const ENTRY_PLAYBOOK_POSTURES = new Set(['ACT_NOW', 'WAIT_FOR_TRIGGER', 'NO_CHAS
 const ENTRY_PLAN_TARGET_TYPES = new Set(['MARKET']);
 const ENTRY_PLAN_ACTIONS = new Set(['BUY', 'ADD', 'REENTER', 'WAIT', 'REDUCE', 'SELL', 'NO_CHASE']);
 const FUTURE_ENTRY_ACTIONS = new Set(['BUY', 'ADD', 'REENTER', 'WAIT', 'NO_CHASE']);
+const OPTIONAL_EVIDENCE_USES = new Set(['OPTIONAL', 'OPTIONAL_CONTEXT']);
 
 const asText = (value) => (typeof value === 'string' ? value.trim() : '');
+
+const isOptionalContextEvidence = entry => {
+  const requiredFor = Array.isArray(entry?.requiredFor) ? entry.requiredFor : [];
+  return requiredFor.length > 0
+    && requiredFor.every(use => OPTIONAL_EVIDENCE_USES.has(asText(use).toUpperCase()));
+};
+
+const SHANGHAI_TIME_ZONE = 'Asia/Shanghai';
+const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const MARKET_OPEN_MINUTES = 9 * 60 + 30;
+const MARKET_MORNING_CLOSE_MINUTES = 11 * 60 + 30;
+const MARKET_AFTERNOON_OPEN_MINUTES = 13 * 60;
+const MARKET_CLOSE_MINUTES = 15 * 60;
+
+const toValidDate = value => {
+  const date = value instanceof Date ? new Date(value.getTime()) : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+const getShanghaiDateTimeParts = value => {
+  const date = toValidDate(value);
+  if (!date) return null;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: SHANGHAI_TIME_ZONE,
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(date)
+    .filter(part => part.type !== 'literal')
+    .map(part => [part.type, part.value]));
+  const year = Number(parts.year);
+  const month = Number(parts.month);
+  const day = Number(parts.day);
+  const hour = Number(parts.hour);
+  const minute = Number(parts.minute);
+  if (![year, month, day, hour, minute].every(Number.isFinite)) return null;
+  return {
+    dayKey: `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+    minutes: hour * 60 + minute,
+  };
+};
+
+const toDayKey = value => {
+  const text = asText(value);
+  if (DAY_KEY_PATTERN.test(text)) return text;
+  return getShanghaiDateTimeParts(value)?.dayKey || null;
+};
+
+const parseEvidenceCandidate = value => {
+  const text = asText(value);
+  if (!text) return null;
+  if (DAY_KEY_PATTERN.test(text)) return {
+    dayKey: text,
+    timestampMs: null,
+    closeEvidence: true,
+  };
+  const date = toValidDate(text);
+  const parts = getShanghaiDateTimeParts(date);
+  if (!parts) return null;
+  return {
+    dayKey: parts.dayKey,
+    timestampMs: date.getTime(),
+    closeEvidence: parts.minutes >= MARKET_CLOSE_MINUTES,
+  };
+};
+
+const getEvidenceCandidateValues = entry => [
+  entry?.tradingDate,
+  entry?.date,
+  entry?.asOfDate,
+  entry?.asOf,
+  entry?.observedAt,
+  entry?.dataAsOf,
+  entry?.data?.tradingDate,
+  entry?.data?.date,
+  entry?.data?.asOf,
+].filter(Boolean);
+
+const getReadyEvidenceEntries = review => [
+  ...(Array.isArray(review?.evidenceTrace) ? review.evidenceTrace : []),
+  ...(Array.isArray(review?.evidence) ? review.evidence : []),
+].filter(entry => String(entry?.status || '').trim().toUpperCase() === 'READY');
+
+const getReadyEvidenceCandidates = (review, readyEntries) => {
+  const candidates = readyEntries.flatMap(entry => getEvidenceCandidateValues(entry)
+    .map(parseEvidenceCandidate)
+    .filter(Boolean));
+  if (String(review?.evidenceStatus || '').trim().toUpperCase() === 'READY') {
+    candidates.push(...[
+      review?.marketAssessment?.dataAsOf,
+      ...(Array.isArray(review?.marketAssessment?.evidenceSources)
+        ? review.marketAssessment.evidenceSources.map(source => source?.asOf)
+        : []),
+    ].map(parseEvidenceCandidate).filter(Boolean));
+  }
+  return candidates;
+};
+
+const selectLatestEvidenceCandidate = (candidates, now, { closeOnly = false } = {}) => {
+  const reference = getShanghaiDateTimeParts(now);
+  if (!reference) return null;
+  return candidates
+    .filter(candidate => (
+      isTradingDayKey(candidate.dayKey)
+      && candidate.dayKey <= reference.dayKey
+      && (candidate.timestampMs == null || candidate.timestampMs <= toValidDate(now).getTime())
+      && (!closeOnly || candidate.closeEvidence)
+    ))
+    .sort((left, right) => (
+      left.dayKey.localeCompare(right.dayKey)
+      || (left.timestampMs == null ? Number.MAX_SAFE_INTEGER : left.timestampMs)
+        - (right.timestampMs == null ? Number.MAX_SAFE_INTEGER : right.timestampMs)
+    ))
+    .at(-1) || null;
+};
+
+const hasReadyReviewEvidence = (review, readyEntries) => {
+  const evidenceMode = asText(review?.evidenceMode).toUpperCase();
+  const evidenceStatus = asText(review?.evidenceStatus).toUpperCase();
+  if (evidenceMode === 'DATA_GAP' || ['DEGRADED', 'MISSING', 'STALE', 'ERROR', 'DISABLED'].includes(evidenceStatus)) return false;
+  const entries = [
+    ...(Array.isArray(review?.evidenceTrace) ? review.evidenceTrace : []),
+    ...(Array.isArray(review?.evidence) ? review.evidence : []),
+  ];
+  const statuses = entries
+    .filter(entry => !isOptionalContextEvidence(entry))
+    .map(entry => asText(entry?.status).toUpperCase()).filter(Boolean);
+  if (statuses.some(status => !['READY', 'DISABLED'].includes(status))) return false;
+  if (evidenceStatus === 'READY') return true;
+  return evidenceMode === 'READY_BACKED' && readyEntries.length > 0;
+};
+
+export const isActiveMarketSession = (now = new Date()) => {
+  const parts = getShanghaiDateTimeParts(now);
+  if (!parts || !isTradingDayKey(parts.dayKey)) return false;
+  return (parts.minutes >= MARKET_OPEN_MINUTES && parts.minutes <= MARKET_MORNING_CLOSE_MINUTES)
+    || (parts.minutes >= MARKET_AFTERNOON_OPEN_MINUTES && parts.minutes < MARKET_CLOSE_MINUTES);
+};
+
+export const normalizeMarketReviewTiming = (review, now = new Date()) => {
+  if (!review || typeof review !== 'object') return review;
+  if (!['INTRADAY_ALERT', 'CLOSE_OFFICIAL', 'DEGRADED_ATTEMPT'].includes(review.reviewType)) return review;
+
+  const reference = getShanghaiDateTimeParts(now);
+  const readyEntries = getReadyEvidenceEntries(review);
+  const candidates = getReadyEvidenceCandidates(review, readyEntries);
+  const latestEvidence = selectLatestEvidenceCandidate(candidates, now);
+  const latestCloseEvidence = selectLatestEvidenceCandidate(candidates, now, { closeOnly: true });
+  const evidenceReady = hasReadyReviewEvidence(review, readyEntries);
+  const requestedReviewType = MARKET_REVIEW_TYPES.includes(review.requestedReviewType)
+    ? review.requestedReviewType
+    : MARKET_REVIEW_TYPES.includes(review.reviewType) ? review.reviewType : null;
+  const actionDate = toDayKey(review.date);
+  const activeSession = isActiveMarketSession(now);
+
+  if (review.reviewType === 'DEGRADED_ATTEMPT' || !evidenceReady || !latestEvidence
+    || (review.reviewType !== 'INTRADAY_ALERT' && !latestCloseEvidence)
+    || (review.reviewType === 'INTRADAY_ALERT' && !activeSession && !latestCloseEvidence)) {
+    return {
+      ...review,
+      date: latestCloseEvidence?.dayKey || latestEvidence?.dayKey || actionDate || reference?.dayKey || review.date,
+      reviewType: 'DEGRADED_ATTEMPT',
+      requestedReviewType,
+    };
+  }
+
+  if (review.reviewType === 'INTRADAY_ALERT' && activeSession && reference?.dayKey) {
+    return { ...review, date: reference.dayKey, reviewType: 'INTRADAY_ALERT' };
+  }
+
+  return {
+    ...review,
+    date: latestCloseEvidence.dayKey,
+    reviewType: 'CLOSE_OFFICIAL',
+  };
+};
 
 export const getDailyMarketReviewId = (date) => asText(date).replace(/\//g, '-');
 
 export const selectLatestMarketReviews = (reviews) => {
   const latestByDate = new Map();
+  // Prefer a formal review for a date, but keep a degraded attempt visible
+  // when no formal review was successfully persisted for that date.
   for (const review of (Array.isArray(reviews) ? reviews : [])) {
     const date = asText(review?.date);
     if (!date) continue;
     const current = latestByDate.get(date);
     const reviewTime = Date.parse(review?.createdAt || '') || 0;
     const currentTime = Date.parse(current?.createdAt || '') || 0;
-    if (!current || reviewTime >= currentTime) latestByDate.set(date, review);
+    const isFormal = review?.reviewType !== 'DEGRADED_ATTEMPT';
+    const currentIsFormal = current?.reviewType !== 'DEGRADED_ATTEMPT';
+    if (!current
+      || (isFormal && !currentIsFormal)
+      || (isFormal === currentIsFormal && reviewTime >= currentTime)) {
+      latestByDate.set(date, review);
+    }
   }
   return [...latestByDate.values()].sort((left, right) => {
     const rightTime = Date.parse(right?.createdAt || '') || 0;
@@ -142,6 +327,30 @@ export const buildMarketReviewDigest = (review) => {
   if (!review || typeof review !== 'object') return null;
   if (review.decisionSummary && typeof review.decisionSummary === 'object') {
     return compactExistingDecisionSummary(review.decisionSummary);
+  }
+
+  if (review.reviewType === 'DEGRADED_ATTEMPT') {
+    const context = review.assessmentContext && typeof review.assessmentContext === 'object'
+      ? review.assessmentContext
+      : {};
+    return {
+      summaryVersion: 1,
+      date: asText(review.date),
+      ...(review.createdAt ? { createdAt: asText(review.createdAt) } : {}),
+      reviewType: 'DEGRADED_ATTEMPT',
+      requestedReviewType: asText(review.requestedReviewType),
+      evidenceStatus: 'DEGRADED',
+      previousPermission: NO_PREVIOUS_PERMISSION,
+      permissionChanged: false,
+      changeReason: compactSummaryText(review.changeReason),
+      dataAsOf: compactSummaryText(context.dataAsOf, 80),
+      evidence: compactSummaryText(context.evidence),
+      counterEvidence: compactSummaryText(context.counterEvidence),
+      dataGaps: compactSummaryText(context.dataGaps),
+      recommendedPace: compactSummaryText(context.recommendedPace),
+      changeTriggers: compactSummaryText(context.changeTriggers),
+      evidenceSources: [],
+    };
   }
 
   const assessment = review.marketAssessment || review.audit?.marketAssessment;

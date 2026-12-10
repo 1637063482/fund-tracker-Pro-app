@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Brain, ChevronDown, ChevronRight } from 'lucide-react';
 import DOMPurify from 'dompurify';
+import { splitLegacyThinking } from './conversationMeta';
 
 // ========================
 // 安全配置
@@ -15,6 +16,86 @@ const SANITIZE_CONFIG = {
   ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i
 };
 const sanitizeHtml = (html) => DOMPurify.sanitize(html, SANITIZE_CONFIG);
+const escapeHtml = value => String(value || '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+const reasoningToHtml = value => escapeHtml(value).replace(/\r?\n/g, '<br/>');
+
+const isEscapedCharacter = (value, index) => {
+  let backslashCount = 0;
+  for (let i = index - 1; i >= 0 && value[i] === '\\'; i--) backslashCount++;
+  return backslashCount % 2 === 1;
+};
+
+const findListPipeIndexes = (value) => {
+  const indexes = [];
+  let inCode = false;
+  let mathDelimiter = '';
+  let bracketMathClose = '';
+
+  for (let i = 0; i < value.length; i++) {
+    const char = value[i];
+    if (isEscapedCharacter(value, i)) continue;
+
+    if (char === '`') {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) continue;
+
+    if (mathDelimiter) {
+      if (value.startsWith(mathDelimiter, i)) {
+        i += mathDelimiter.length - 1;
+        mathDelimiter = '';
+      }
+      continue;
+    }
+    if (bracketMathClose) {
+      if (char === '\\' && value[i + 1] === bracketMathClose) {
+        i++;
+        bracketMathClose = '';
+      }
+      continue;
+    }
+
+    if (char === '$') {
+      mathDelimiter = value[i + 1] === '$' ? '$$' : '$';
+      if (mathDelimiter === '$$') i++;
+      continue;
+    }
+    if (char === '\\' && (value[i + 1] === '(' || value[i + 1] === '[')) {
+      bracketMathClose = value[i + 1] === '(' ? ')' : ']';
+      i++;
+      continue;
+    }
+    if (char === '|') indexes.push(i);
+  }
+
+  return indexes;
+};
+
+const formatPipeDelimitedListItem = (item) => {
+  const value = String(item || '');
+  const trimmed = value.trim();
+  if (!trimmed || (trimmed.startsWith('|') && trimmed.endsWith('|'))) return value;
+
+  const pipeIndexes = findListPipeIndexes(value);
+  if (pipeIndexes.length < 2) return value;
+
+  let segmentStart = 0;
+  for (const pipeIndex of pipeIndexes) {
+    if (!value.slice(segmentStart, pipeIndex).trim()) return value;
+    segmentStart = pipeIndex + 1;
+  }
+  if (!value.slice(segmentStart).trim()) return value;
+
+  const chars = value.split('');
+  pipeIndexes.forEach(pipeIndex => { chars[pipeIndex] = '·'; });
+  return chars.join('');
+};
 
 // ========================
 // Inline 格式化
@@ -74,8 +155,21 @@ const matchHeading = (line) => {
 // ========================
 // 表格解析 — 支持 | 分隔和 Tab 分隔两种格式
 // ========================
-const isTableRow = (line) => /^\|.+\|$/.test(line.trim()) || /\t.*\t/.test(line.trim());
-const isTableSep = (line) => /^\|[\s\-:|]+\|$/.test(line.trim()) || /^([\t ]*-{2,}[\t ]*)+$/.test(line.trim());
+const stripOptionalOuterPipes = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '');
+const isTableRow = (line) => {
+  const trimmed = line.trim();
+  return (trimmed.includes('|') && stripOptionalOuterPipes(trimmed).trim().length > 0) || trimmed.includes('\t');
+};
+const isTableSep = (line) => {
+  if (typeof line !== 'string') return false;
+  const trimmed = line.trim();
+  if (/^([\t ]*-{2,}[\t ]*)+$/.test(trimmed)) return true;
+  if (!trimmed.includes('|')) return false;
+  return stripOptionalOuterPipes(trimmed)
+    .split('|')
+    .every(cell => /^:?-{2,}:?$/.test(cell.trim()));
+};
+const isTableStart = (lines, index) => isTableRow(lines[index]) && isTableSep(lines[index + 1]);
 
 // Tab 分隔表格 → 统一转为 | 分隔
 const normalizeTable = (lines) => {
@@ -94,6 +188,8 @@ const normalizeTable = (lines) => {
 };
 
 const parseTable = (lines, startIdx) => {
+  if (!isTableStart(lines, startIdx)) return null;
+
   const rawRows = [];
   let i = startIdx;
   while (i < lines.length && isTableRow(lines[i])) {
@@ -109,7 +205,7 @@ const parseTable = (lines, startIdx) => {
   // Tab → Pipe 归一化（仅对数据行，分隔行丢弃）
   const rows = normalizeTable(rawRows);
 
-  const parseCols = (row) => row.replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+  const parseCols = (row) => stripOptionalOuterPipes(row).split('|').map(c => c.trim());
 
   const headers = parseCols(rows[0]);
 
@@ -123,18 +219,18 @@ const parseTable = (lines, startIdx) => {
 
 const renderTable = (table) => {
   const headerHtml = '<tr class="bg-indigo-50 dark:bg-indigo-900/30 border-b-2 border-indigo-200 dark:border-indigo-800">' +
-    table.headers.map(h => '<th class="px-3 py-2 text-left text-[12px] sm:text-sm font-bold text-indigo-700 dark:text-indigo-300 whitespace-nowrap">' + applyInline(h) + '</th>').join('') +
+    table.headers.map(h => '<th class="px-3 py-2 text-left text-[12px] sm:text-sm font-bold text-indigo-700 dark:text-indigo-300 whitespace-normal break-words [overflow-wrap:anywhere]">' + applyInline(h) + '</th>').join('') +
     '</tr>';
 
   const bodyHtml = table.rows.map((row, ri) =>
     '<tr class="border-b border-slate-100 dark:border-slate-800 ' + (ri % 2 === 0 ? 'bg-white dark:bg-slate-800' : 'bg-slate-50 dark:bg-slate-800/50') + ' hover:bg-indigo-50/30 dark:hover:bg-indigo-900/20 transition-colors">' +
-    row.map(cell => '<td class="px-3 py-2 text-[12px] sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">' + applyInline(cell) + '</td>').join('') +
+    row.map(cell => '<td class="px-3 py-2 text-[12px] sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-normal break-words [overflow-wrap:anywhere]">' + applyInline(cell) + '</td>').join('') +
     '</tr>'
   ).join('');
 
   return sanitizeHtml(
     '<div class="overflow-x-auto custom-scrollbar my-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">' +
-    '<table class="w-full text-sm">' +
+    '<table class="w-full min-w-[36rem] table-fixed text-sm">' +
     '<thead>' + headerHtml + '</thead>' +
     '<tbody>' + bodyHtml + '</tbody>' +
     '</table></div>'
@@ -187,7 +283,7 @@ const parseBlocks = (text) => {
     }
 
     // 表格
-    if (isTableRow(line)) {
+    if (isTableStart(lines, i)) {
       const table = parseTable(lines, i);
       if (table) {
         blocks.push({ type: 'table', table });
@@ -237,7 +333,7 @@ const parseBlocks = (text) => {
       !/^[\-\*]\s+/.test(lines[i]) &&
       !/^\d+\.\s+/.test(lines[i]) &&
       !/^(---|\*\*\*|___)\s*$/.test(lines[i].trim()) &&
-      !/^\|.+\|$/.test(lines[i].trim()) &&
+      !isTableStart(lines, i) &&
       !matchHeading(lines[i])) {
       paraLines.push(lines[i]);
       i++;
@@ -315,16 +411,16 @@ const headingStyle = {
 
 const renderTableForPrint = (table) => {
   const thead = '<thead><tr style="background:#eef2ff;border-bottom:2px solid #a5b4fc;">' +
-    table.headers.map(h => '<th style="padding:5px 8px;text-align:left;font-size:10px;font-weight:700;color:#4338ca;white-space:nowrap;">' + applyInlineForPrint(h) + '</th>').join('') +
+    table.headers.map(h => '<th style="padding:5px 8px;text-align:left;font-size:10px;font-weight:700;color:#4338ca;white-space:normal;overflow-wrap:anywhere;word-break:normal;">' + applyInlineForPrint(h) + '</th>').join('') +
     '</tr></thead>';
   const tbody = '<tbody>' + table.rows.map((row, ri) =>
     '<tr style="border-bottom:1px solid #f1f5f9;' + (ri % 2 === 0 ? 'background:#fff;' : 'background:#f8fafc;') + '">' +
-    row.map(cell => '<td style="padding:5px 8px;font-size:10px;color:#334155;line-height:1.45;">' + applyInlineForPrint(cell) + '</td>').join('') +
+    row.map(cell => '<td style="padding:5px 8px;font-size:10px;color:#334155;line-height:1.45;white-space:normal;overflow-wrap:anywhere;word-break:normal;">' + applyInlineForPrint(cell) + '</td>').join('') +
     '</tr>'
   ).join('') + '</tbody>';
   return sanitizeHtml(
     '<div style="overflow-x:auto;margin:8px 0;border-radius:8px;border:1px solid #e2e8f0;">' +
-    '<table style="width:100%;border-collapse:collapse;font-size:10px;">' + thead + tbody + '</table></div>'
+    '<table style="width:100%;min-width:36rem;table-layout:fixed;border-collapse:collapse;font-size:10px;">' + thead + tbody + '</table></div>'
   );
 };
 
@@ -343,13 +439,13 @@ const renderBlockForPrint = (block, key) => {
     }
     case 'ul': {
       const items = block.items.map(item =>
-        '<li style="color:#334155;line-height:1.65;margin-left:20px;margin-bottom:3px;list-style-type:disc;">' + applyInlineForPrint(item) + '</li>'
+        '<li style="color:#334155;line-height:1.65;margin-left:20px;margin-bottom:3px;list-style-type:disc;">' + applyInlineForPrint(formatPipeDelimitedListItem(item)) + '</li>'
       ).join('');
       return '<ul style="margin:6px 0;padding-left:0;">' + items + '</ul>';
     }
     case 'ol': {
       const items = block.items.map((item, ii) =>
-        '<li style="color:#334155;line-height:1.65;margin-left:20px;margin-bottom:3px;list-style-type:decimal;">' + applyInlineForPrint(item) + '</li>'
+        '<li style="color:#334155;line-height:1.65;margin-left:20px;margin-bottom:3px;list-style-type:decimal;">' + applyInlineForPrint(formatPipeDelimitedListItem(item)) + '</li>'
       ).join('');
       return '<ol style="margin:8px 0;padding-left:0;">' + items + '</ol>';
     }
@@ -380,7 +476,7 @@ export function renderMarkdownForPrint(text) {
   if (!text || typeof text !== 'string') return '';
 
   // 剥离 AI 思考过程 HTML 块（分享 PDF 时不需要暴露内部推理过程）
-  let mainText = text.replace(/^### (🧠 AI[\s\S]*?<\/div>\n\n)/, '');
+  let mainText = splitLegacyThinking(text).content;
 
   if (mainText.trim().length < 20) {
     return '<p style="color:#94a3b8;font-style:italic;font-size:10px;">' + mainText.trim() + '</p>';
@@ -421,6 +517,7 @@ const CollapsibleThink = ({ html }) => {
     <div className="my-3 border border-amber-200/60 dark:border-amber-700/40 rounded-[0.875rem] overflow-hidden">
       <button
         type="button"
+        aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
         className="w-full flex items-center gap-2 px-4 py-2.5 bg-amber-50/80 dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/30 transition-colors text-left"
       >
@@ -436,20 +533,89 @@ const CollapsibleThink = ({ html }) => {
   );
 };
 
-export function renderMarkdown(text) {
+// eslint-disable-next-line react-refresh/only-export-components
+const CollapsibleEvidence = ({ title, children }) => {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="my-3 border border-amber-200/60 dark:border-amber-700/40 rounded-[0.875rem] overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setExpanded(!expanded)}
+        className="w-full flex items-center gap-2 px-4 py-2.5 bg-amber-50/80 dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/30 transition-colors text-left"
+      >
+        {expanded ? <ChevronDown size={16} className="text-amber-500 shrink-0" /> : <ChevronRight size={16} className="text-amber-500 shrink-0" />}
+        <span className="text-sm font-medium text-amber-800 dark:text-amber-300">{title}</span>
+        <span className="text-[11px] text-amber-500 dark:text-amber-400 ml-auto">{expanded ? '点击收起' : '点击展开'}</span>
+      </button>
+      {expanded && (
+        <div className="p-4 text-sm text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-800/50 space-y-1">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const CollapsibleClaimAudit = ({ answerContract }) => {
+  const claims = Array.isArray(answerContract?.claims) ? answerContract.claims : [];
+  const [expanded, setExpanded] = useState(false);
+  if (claims.length === 0) return null;
+
+  return (
+    <div className="my-3 border border-indigo-200/70 dark:border-indigo-700/40 rounded-[0.875rem] overflow-hidden">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(value => !value)}
+        className="w-full min-h-[44px] flex items-center gap-2 px-4 py-2.5 bg-indigo-50/80 dark:bg-indigo-900/20 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 transition-colors text-left touch-target"
+      >
+        {expanded ? <ChevronDown size={16} className="text-indigo-500 shrink-0" /> : <ChevronRight size={16} className="text-indigo-500 shrink-0" />}
+        <span className="text-sm font-medium text-indigo-800 dark:text-indigo-300">主张证据审计（{claims.length}）</span>
+        <span className="text-[11px] text-indigo-500 dark:text-indigo-400 ml-auto">{expanded ? '点击收起' : '点击展开'}</span>
+      </button>
+      {expanded && (
+        <div className="p-4 text-sm text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-800/50 space-y-3">
+          {claims.map((claim, index) => (
+            <div key={claim.id || `claim-${index}`} className="rounded-lg border border-slate-200 dark:border-slate-700 p-3">
+              <div className="flex flex-wrap items-center gap-2 mb-1">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">{claim.id || `claim-${index + 1}`}</span>
+                <span className="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700">{claim.supportStatus || 'UNSUPPORTED'}</span>
+                <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300">不确定性：{claim.uncertainty || 'UNKNOWN'}</span>
+              </div>
+              {claim.text && <div className="mb-2">{claim.text}</div>}
+              {Array.isArray(claim.evidenceRefs) && claim.evidenceRefs.length > 0 && (
+                <div className="space-y-1">
+                  {claim.evidenceRefs.map((ref, refIndex) => (
+                    <div key={`${claim.id || index}-evidence-${refIndex}`} className="text-xs">
+                      证据域：{ref.domain || 'unknown'} · 状态：{ref.status || 'MISSING'} · callId：{ref.callId || 'MISSING'}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {Array.isArray(claim.invalidators) && claim.invalidators.length > 0 && (
+                <div className="text-xs text-rose-600 dark:text-rose-300 mt-2">失效条件：{claim.invalidators.join('；')}</div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export function renderMarkdown(text, answerContract = null, reasoning = null) {
   if (!text || typeof text !== 'string') return null;
 
-  // 保留 AI 思考过程 HTML
-  const thinkMatch = text.match(/^### (🧠 AI[\s\S]*?<\/div>\n\n)/);
-  let thinkBlock = '';
-  let mainText = text;
-  if (thinkMatch) {
-    thinkBlock = thinkMatch[1];
-    mainText = text.slice(thinkMatch[0].length);
-  }
+  const legacy = splitLegacyThinking(text);
+  const explicitReasoning = typeof reasoning === 'string' && reasoning.trim() ? reasoning.trim() : '';
+  const thinkBlock = explicitReasoning
+    ? reasoningToHtml(explicitReasoning)
+    : legacy.reasoning;
+  const mainText = legacy.content;
 
   // AI 状态文字（"正在深度思考..."等）不需要渲染
-  if (mainText.trim().length < 20 && !thinkBlock) {
+  const hasContractClaims = Array.isArray(answerContract?.claims) && answerContract.claims.length > 0;
+  if (mainText.trim().length < 20 && !thinkBlock && !hasContractClaims) {
     return <p className="text-slate-400 dark:text-slate-500 italic text-sm">{mainText.trim()}</p>;
   }
 
@@ -474,13 +640,13 @@ export function renderMarkdown(text) {
       }
       case 'ul': {
         const itemsHtml = block.items.map(item =>
-          '<li class="text-slate-700 dark:text-slate-300 leading-7 ml-5 mb-1 list-disc marker:text-indigo-400">' + applyInline(item) + '</li>'
+          '<li class="text-slate-700 dark:text-slate-300 leading-7 ml-5 mb-1 list-disc marker:text-indigo-400">' + applyInline(formatPipeDelimitedListItem(item)) + '</li>'
         ).join('');
         return <div key={key} dangerouslySetInnerHTML={{ __html: sanitizeHtml('<ul class="my-2">' + itemsHtml + '</ul>') }} />;
       }
       case 'ol': {
         const itemsHtml = block.items.map((item, ii) =>
-          '<li class="text-slate-700 dark:text-slate-300 leading-7 ml-5 mb-1 list-decimal marker:text-indigo-400 marker:font-bold">' + applyInline(item) + '</li>'
+          '<li class="text-slate-700 dark:text-slate-300 leading-7 ml-5 mb-1 list-decimal marker:text-indigo-400 marker:font-bold">' + applyInline(formatPipeDelimitedListItem(item)) + '</li>'
         ).join('');
         return <div key={key} dangerouslySetInnerHTML={{ __html: sanitizeHtml('<ol class="my-2">' + itemsHtml + '</ol>') }} />;
       }
@@ -519,6 +685,14 @@ export function renderMarkdown(text) {
   // 渲染每个卡片组
   cards.forEach((card, ci) => {
     if (card.heading) {
+      if (card.heading.startsWith('⚠️ 证据缺口')) {
+        elements.push(
+          <CollapsibleEvidence key={'evidence' + ci} title={card.heading}>
+            {card.blocks.map((b, bi) => renderBlock(b, 'eb' + ci + '-' + bi))}
+          </CollapsibleEvidence>
+        );
+        return;
+      }
       // 带 ### 标题的卡片
       elements.push(
         <div key={'card' + ci} className="bg-white dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700 p-4 sm:px-5 sm:pt-4 mb-4 shadow-sm hover:shadow-md transition-shadow duration-300">
@@ -538,6 +712,10 @@ export function renderMarkdown(text) {
       });
     }
   });
+
+  if (hasContractClaims) {
+    elements.push(<CollapsibleClaimAudit key="claim-audit" answerContract={answerContract} />);
+  }
 
   return <div className="markdown-body max-w-full overflow-x-auto custom-scrollbar">{elements}</div>;
 }

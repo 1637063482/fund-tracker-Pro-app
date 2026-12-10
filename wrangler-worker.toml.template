@@ -1,0 +1,12 @@
+# Worker deployment template. Replace only placeholder binding IDs locally.
+name = "fund-tracker-worker"
+main = "src/worker.js"
+compatibility_date = "2026-08-21"
+
+[triggers]
+crons = ["0 6 * * *", "0 7 * * *", "0 14 * * *", "0 15 * * 5"]
+
+[[kv_namespaces]]
+binding = "FUND_DB"
+id = "<production-kv-namespace-id>"
+preview_id = "<preview-kv-namespace-id>"

@@ -12,7 +12,7 @@ import { collection, doc, setDoc, deleteDoc, onSnapshot, query, addDoc } from 'f
 // --- 引入拆分出来的功能 ---
 import { auth, db, appId } from './config/firebase';
 import { PROXY_NODES } from './config/constants';
-import { evaluateExpression, formatMoney, formatPercent, checkIsTradingTime } from './utils/helpers';
+import { formatMoney, formatPercent, checkIsTradingTime } from './utils/helpers';
 import { fetchFundNavService } from './services/navFetcher';
 import { TREND_DATASET_OPTIONS } from './services/archiveTrend';
 import { AnimatedNumber } from './components/UI/AnimatedNumber';
@@ -34,9 +34,11 @@ import { useThemeSettings } from './hooks/useThemeSettings';
 import { useAutoLogout } from './hooks/useAutoLogout';
 import { useMarketPolling } from './hooks/useMarketPolling';
 import { useFirestoreFunds } from './hooks/useFirestoreFunds';
+import { useAnalysisReports } from './hooks/useAnalysisReports';
 import { useTodoManager } from './hooks/useTodoManager';
 import { useAutoDismissNotice } from './hooks/useAutoDismissNotice';
 import { debugLog } from './utils/debugLog';
+import { buildFundSavePayload, exportBackupJson } from './utils/backupExport';
 import { AnimatedModal } from './components/UI/AnimatedModal';
 import { SmartInput } from './components/UI/SmartInput';
 import { Tooltip } from './components/UI/Tooltip';
@@ -64,6 +66,16 @@ import { createIndexedDbDraftStore, deleteArchiveDraft, loadArchiveDraft, saveAr
 import { buildJsonEvidencePack, buildMarkdownSummary, buildRawPayloadFiles, writeEvidenceWorkbook } from './services/dataArchiveV2/exporters';
 import { buildPromotionContract } from './services/dataArchiveV2/promotionContract';
 import { mergeCaptureRetry } from './services/dataArchiveV2/captureSession';
+
+const ARCHIVE_SNAPSHOT_FETCH_MISSING_REASON = 'ARCHIVE_SNAPSHOT_FETCH_FAILED';
+const ARCHIVE_CURRENT_RECORD_KINDS = Object.freeze([
+  'archive-market',
+  'archive-breadth',
+  'archive-turnover',
+  'archive-main-fund-flow',
+  'archive-sectorflow',
+  'archive-macro',
+]);
 
 // 金额隐私开关按钮
 const PrivacyEyeButton = () => {
@@ -192,6 +204,7 @@ export default function App() {
 
   // ── Hooks: extracted state management ──
   const { settings, setSettings, settingsReady, theme, setTheme, toggleTheme, showAmounts, togglePrivacy, handleSaveSettings, fmt } = useThemeSettings(user);
+  const { getReport, saveReport } = useAnalysisReports(user);
   const archivePreviewBundleRef = useRef(null);
   const { marketData, marketError, isAutoRefresh, setIsAutoRefresh, manualFetch, manualFetchCount, activeProxyIndex } = useMarketPolling(user, settings, settingsReady);
   const { funds, fundNavs, setFundNavs, fetchingNavCodes, setFetchingNavCodes, handleDeleteFund, deleteConfirm, setDeleteConfirm, confirmDeleteFund } = useFirestoreFunds(user);
@@ -514,43 +527,15 @@ export default function App() {
 
   const handleSaveFund = async (fund) => {
     if (!user || !db) { toast('数据库未连接', 'error'); return; }
-    const fundId = fund.id || Date.now().toString(); 
+    const fundId = fund.id || Date.now().toString();
     const fundRef = doc(db, 'artifacts', appId, 'users', user.uid, 'funds', fundId);
-    
-    // 归档前的市值：auto 用净值×份额，manual 用录入值
-    const preArchiveValue = fund.mode === 'auto'
-      ? (Number(fund.shares) || 0) * (fundNavs[fund.fundCode]?.nav || fund.lastNav || 0)
-      : evaluateExpression(fund.currentValueRaw) || 0;
-
-    let finalCurrentValue = 0;
-    if (fund.isArchived) {
-       finalCurrentValue = 0;
-    } else {
-       finalCurrentValue = preArchiveValue;
-    }
-
-    const payload = {
-      name: fund.name || '未命名基金',
-      transactions: fund.transactions ||[],
-      currentValueRaw: fund.currentValueRaw || '0',
-      currentValue: finalCurrentValue,
-      exitValue: fund.isArchived ? (fund.exitValue || preArchiveValue) : (fund.exitValue || 0),
-      mode: fund.mode === 'auto' ? 'auto' : 'manual',
-      fundCode: fund.fundCode || '',
-      shares: fund.shares ? Number(fund.shares) : 0,
-      isArchived: !!fund.isArchived,
-      lastNav: fundNavs[fund.fundCode]?.nav || fund.lastNav || 0,
-      lastNavDate: fundNavs[fund.fundCode]?.date || fund.lastNavDate || '',
-      redemptionFees: fund.redemptionFees || {},
-      assetAllocation: fund.assetAllocation || { stock: '', bond: '', cash: '', fund: '', other: '' },
-      updatedAt: new Date().toISOString()
-    };
+    const payload = buildFundSavePayload(fund, fundNavs);
 
     try {
-       await setDoc(fundRef, payload, { merge: true });
+      await setDoc(fundRef, payload, { merge: true });
     } catch (err) {
-       console.error("保存失败", err);
-       toast('保存失败，请检查Firebase数据库安全规则: ' + err.message, 'error');
+      console.error("保存失败", err);
+      toast('保存失败，请检查Firebase数据库安全规则: ' + err.message, 'error');
     }
   };
 
@@ -611,13 +596,7 @@ export default function App() {
   };
 
   const exportData = () => {
-    const dataStr = JSON.stringify({ funds, settings }, null, 2);
-    const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
-    const exportFileDefaultName = `fund-tracker-backup-${new Date().toISOString().split('T')[0]}.json`;
-    const linkElement = document.createElement('a');
-    linkElement.setAttribute('href', dataUri);
-    linkElement.setAttribute('download', exportFileDefaultName);
-    linkElement.click();
+    exportBackupJson({ funds, fundNavs, settings });
   };
 
   const { baseFundsData, portfolioStats } = useFundMetrics(funds, fundNavs, settings, fundProfiles);
@@ -635,7 +614,7 @@ export default function App() {
         const retrievalObservedDays = days.map(day => day.id || day.dayKey).filter(Boolean);
         const certificationProfiles = [
           ['market', '市场收盘行情', true], ['intraday', '1 分钟分时', true], ['breadth', '市场宽度', true],
-          ['turnover', '成交额与 VR', true], ['northbound', '北向资金', true], ['sectorFlow', '行业资金流', true], ['macro', '宏观数据', false],
+          ['turnover', '成交额与 VR', true], ['mainFundFlow', '上证指数主力资金流（东方财富口径）', false], ['sectorFlow', '行业资金流', true], ['macro', '宏观数据', false],
         ].map(([profileId, label, critical]) => {
           const validObservedDays = days.filter(day => day.schemaVersion === 'data_archive.v2'
             && ['OFFICIAL_READY', 'OFFICIAL_DEGRADED'].includes(day.activeLifecycleStatus)
@@ -749,17 +728,17 @@ export default function App() {
       archiveSnapshot = await fetchArchiveSnapshot(settings, { assets: ARCHIVE_MARKET_ASSETS, db, appId, userId: user?.uid });
       const archiveRecords = mapArchiveSnapshotToRecords({ dayKey, capturedAt, snapshot: archiveSnapshot });
       currentRecords.push(...archiveRecords);
-    } catch (error) {
-      const errorReason = `量化快照获取失败：${error.message}`;
-      ['market', 'breadth', 'turnover', 'northbound', 'macro', 'sectorflow'].forEach(kind => {
+    } catch {
+      debugLog('归档量化快照获取失败', { code: ARCHIVE_SNAPSHOT_FETCH_MISSING_REASON });
+      ARCHIVE_CURRENT_RECORD_KINDS.forEach(kind => {
         currentRecords.push(normalizeArchiveRecord({
           dayKey,
-          kind: `archive-${kind}`,
+          kind,
           source: 'Fund Tracker Pro 手动市场数据采集',
           capturedAt,
           status: 'ERROR',
           data: null,
-          missingReason: errorReason,
+          missingReason: ARCHIVE_SNAPSHOT_FETCH_MISSING_REASON,
         }));
       });
     }
@@ -1079,6 +1058,8 @@ export default function App() {
            profile={fundProfiles[viewingProfileCode]}
            marketData={marketData}
            settings={settings}
+           cachedReport={getReport('fund', viewingProfileCode)}
+           onSaveReport={saveReport}
            onClose={() => setViewingProfileCode(null)}
            triggerRect={modalTriggerRect}
            openRequest={profileOpenRequest}
@@ -1090,6 +1071,8 @@ export default function App() {
            portfolioStats={portfolioStats}
            settings={settings}
            marketData={marketData}
+           cachedReport={getReport('portfolio', 'portfolio')}
+           onSaveReport={saveReport}
            fundProfiles={fundProfiles}
            onClose={() => setPortfolioModalOpen(false)}
            triggerRect={modalTriggerRect}
@@ -1285,7 +1268,7 @@ export default function App() {
                         />
                       </div>
                       <div>
-                        <label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1 block">总目标金额 (元)</label>
+                        <label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1 block">累计收益目标（元）</label>
                         <input
                           type={showAmounts ? 'number' : 'password'}
                           value={settings.targetAmount === '' ? '' : settings.targetAmount}
@@ -1334,15 +1317,30 @@ export default function App() {
                         </span>
                       </div>
                       
-                      <div className="flex justify-between text-sm"><span className="text-slate-500">距总收益目标还差</span><span className="font-bold font-mono text-base"><AnimatedNumber value={portfolioStats.gap} /></span></div>
-                      <div className="flex justify-between text-sm"><span className="text-slate-500">剩余倒数时间</span><span className="font-bold text-base">{portfolioStats.monthsLeft} 个月</span></div>
+                      <div className="flex justify-between text-sm"><span className="text-slate-500">距累计收益目标还差</span><span className="font-bold font-mono text-base"><AnimatedNumber value={portfolioStats.gap} /></span></div>
+                      <div className="flex justify-between text-sm"><span className="text-slate-500">剩余倒数时间</span><span className="font-bold text-base">{portfolioStats.wealthGoal?.remainingDays != null ? (portfolioStats.wealthGoal.remainingDays > 0 ? `${portfolioStats.wealthGoal.remainingDays} 天 (${portfolioStats.wealthGoal.remainingMonthEquivalent.toFixed(1)} 个月)` : '已到期') : `${portfolioStats.monthsLeft} 个月`}</span></div>
                       <div className="w-full bg-slate-100 dark:bg-slate-700 h-2.5 rounded-full overflow-hidden mt-3 mb-1 shadow-inner">
                         <div className="bg-gradient-to-r from-blue-500 to-indigo-500 h-full rounded-full transition-all duration-1000 ease-out" style={{width: `${Math.max(0, Math.min(100, (portfolioStats.totalProfit / (portfolioStats.safeTargetAmount || 1)) * 100))}%`}}></div>
                       </div>
 
                       <div className="flex flex-col text-sm bg-blue-50 dark:bg-blue-900/20 p-4 sm:p-5 rounded-[0.875rem] mt-4 border border-blue-200/60 dark:border-blue-800/40 shadow-apple-sm hover:shadow-apple-md hover:-translate-y-0.5 transition-all duration-300">
-                        <span className="text-blue-700 dark:text-blue-300 font-medium mb-1">为达成目标金额，每月需新增收益：</span>
-                        <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400 break-all"><AnimatedNumber value={portfolioStats.requiredMonthly} /></span>
+                        <div className="flex justify-between items-center mb-1">
+                          <span className="text-blue-700 dark:text-blue-300 font-medium">月均新增收益目标</span>
+                          {portfolioStats.wealthGoal?.status === 'CURRENTLY_ACHIEVED' && (
+                            <span className="text-[10px] bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-full">提前达成</span>
+                          )}
+                          {portfolioStats.wealthGoal?.status === 'ACHIEVED' && (
+                            <span className="text-[10px] bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-full">已达成结算</span>
+                          )}
+                          {portfolioStats.wealthGoal?.status === 'OVERDUE' && (
+                            <span className="text-[10px] bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 font-bold px-2 py-0.5 rounded-full">已到期未达</span>
+                          )}
+                        </div>
+                        {portfolioStats.requiredMonthly !== null ? (
+                          <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400 break-all"><AnimatedNumber value={portfolioStats.requiredMonthly} /></span>
+                        ) : (
+                          <span className="text-sm font-bold font-mono text-slate-500 dark:text-slate-400">已到期（无月均目标）</span>
+                        )}
                       </div>
                       
                       {portfolioStats.totalProfit < 0 && portfolioStats.daysToBreakEven !== null && (

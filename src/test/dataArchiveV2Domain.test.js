@@ -11,11 +11,26 @@ import {
 } from '../services/dataArchiveV2/domain';
 
 describe('data archive v2 domain', () => {
-  it('freezes six domains and separates seven critical from six supplemental assets', () => {
+  it('keeps main fund flow supplemental in domain metadata while its publish fields gate quality', () => {
     expect(ARCHIVE_DOMAINS).toHaveLength(6);
+    expect(ARCHIVE_DOMAINS.some(domain => domain.id === 'northbound')).toBe(false);
+    expect(ARCHIVE_DOMAINS.find(domain => domain.id === 'mainFundFlow')).toMatchObject({ critical: false });
     expect(CRITICAL_MARKET_ASSET_CODES).toHaveLength(7);
     expect(SUPPLEMENTAL_MARKET_ASSET_CODES).toHaveLength(6);
     expect(new Set([...CRITICAL_MARKET_ASSET_CODES, ...SUPPLEMENTAL_MARKET_ASSET_CODES]).size).toBe(13);
+  });
+
+  it('blocks official archive when the main fund flow evidence is missing', () => {
+    const summary = summarizeArchiveQuality([
+      { domainId: 'mainFundFlow', fieldId: 'mainNetInflow', critical: true, status: 'MISSING', reason: '主力资金流字段缺失' },
+    ]);
+
+    expect(summary.domainStatuses.mainFundFlow).toBe('DEGRADED');
+    expect(summary.canSaveOfficial).toBe(false);
+    expect(summary.canSaveDegraded).toBe(true);
+    expect(summary.blockingIssues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ domainId: 'mainFundFlow', fieldId: 'mainNetInflow' }),
+    ]));
   });
 
   it('uses distinct field-quality and official lifecycle vocabularies', () => {
@@ -52,7 +67,7 @@ describe('data archive v2 domain', () => {
 
   it('requires conflict resolution before either official save path', () => {
     const summary = summarizeArchiveQuality([
-      { domainId: 'northbound', fieldId: 'shNetFlowYi', critical: true, status: 'CONFLICT' },
+      { domainId: 'mainFundFlow', fieldId: 'mainNetDirection', critical: false, status: 'CONFLICT' },
     ]);
 
     expect(summary.canSaveOfficial).toBe(false);

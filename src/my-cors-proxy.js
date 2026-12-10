@@ -5,7 +5,8 @@ const ALLOWED_PROXY_DOMAINS = [
   'gtimg.cn', 'sina.com.cn', 'sinajs.cn', 'xueqiu.com',
   '163.com', '1234567.com.cn', 'eastmoney.com', 'danjuanfunds.com',
   'api.exa.ai', 'api.tavily.com', 'google.serper.dev', 'baidu.com', '10jqka.com.cn',
-  'baidubce.com', 'quickchart.io', 'cls.cn', 'jin10.com', 'r.jina.ai', 'pbc.gov.cn'
+  'baidubce.com', 'quickchart.io', 'cls.cn', 'jin10.com', 'r.jina.ai', 'pbc.gov.cn',
+  'sse.com.cn', 'szse.cn', 'chinabond.com.cn', 'cboe.com'
 ];
 
 export function isAllowedProxyTarget(targetUrl) {
@@ -23,6 +24,45 @@ const parseFiniteNumber = (value) => {
   if (value === null || value === undefined || value === '') return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
+};
+
+const parseStrictMicrostructureNumber = (value) => {
+  const text = String(value ?? '').trim();
+  if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text)) return null;
+  const number = Number(text);
+  return Number.isFinite(number) ? number : null;
+};
+
+const parseStrictMicrostructurePercent = (value) => {
+  const text = String(value ?? '').trim();
+  const match = text.match(/^([+-]?(?:\d+(?:\.\d+)?|\.\d+))%$/);
+  if (!match) return null;
+  return parseStrictMicrostructureNumber(match[1]);
+};
+
+const parseSinaMicrostructureTimestamp = (dateValue, timeValue) => {
+  const date = String(dateValue || '').trim();
+  const time = String(timeValue || '').trim().replace(/:/g, '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{6}$/.test(time)) return null;
+  const [, year, month, day] = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const [, hour, minute, second] = time.match(/^(\d{2})(\d{2})(\d{2})$/);
+  const local = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}+08:00`);
+  return Number.isNaN(local.getTime()) ? null : local.toISOString();
+};
+
+const findLatestSinaMicrostructureTimestamp = texts => {
+  const timestamps = [];
+  for (const text of texts) {
+    for (const line of String(text || '').split(';')) {
+      const match = line.match(/var hq_str_\w+="([^"]+)"/);
+      if (!match) continue;
+      const fields = match[1].split(',');
+      const timestamp = parseSinaMicrostructureTimestamp(fields[30], fields[31])
+        || parseSinaMicrostructureTimestamp(fields[17], fields[1]);
+      if (timestamp) timestamps.push(timestamp);
+    }
+  }
+  return timestamps.sort().at(-1) || null;
 };
 
 const stripHtml = (html) => String(html || '')
@@ -125,8 +165,8 @@ const fetchPbcLprReport = async () => {
   };
 };
 
-export default {
-  async fetch(request) {
+const corsProxy = {
+  async fetch(request, env = {}) {
     const corsHeaders = {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -156,10 +196,15 @@ export default {
       const urlKey = url.searchParams.get('key') || '';
       const providedKey = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : urlKey;
       // 从环境变量读取 API Key（兼容 CF Worker secrets 和 wrangler.toml vars）
-      const validKey = (typeof API_KEY !== 'undefined' ? API_KEY :
-                        typeof SECRET !== 'undefined' ? SECRET :
-                        typeof SYNC_SECRET !== 'undefined' ? SYNC_SECRET : null);
-      if (validKey && providedKey !== validKey) {
+      const validKey = [env.API_KEY, env.SECRET, env.SYNC_SECRET]
+        .find(value => typeof value === 'string' && value.length > 0) || null;
+      if (!validKey) {
+        return new Response(JSON.stringify({ error: 'QUANT_ROUTE_NOT_CONFIGURED' }), {
+          status: 503,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      if (providedKey !== validKey) {
         return new Response(JSON.stringify({ error: 'Unauthorized. Provide ?key=<API_KEY> or Authorization: Bearer <API_KEY>' }), {
           status: 401,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }
@@ -198,18 +243,11 @@ export default {
 
     // ── 中国国债收益率曲线（Worker 服务端拉取 chinabond/East Money，无 CORS 限制）──
     if (request.method === 'GET' && url.pathname === '/api/bond-yields') {
-      try {
-        const result = await this.fetchCNBondYields();
-        return new Response(JSON.stringify(result), {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=1800' }
-        });
-      } catch (e) {
-        return new Response(JSON.stringify({ error: e.message, y1: null, y2: null, y5: null, y10: null }), {
-          status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-        });
-      }
+      return new Response(JSON.stringify({ status: 'DISABLED', reason: 'LEGACY_BOND_YIELDS_DISABLED' }), {
+        status: 410,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
     }
-
     // ── 宏观数据（东方财富 CPI/PMI + 央行官方 M2/社融/LPR，服务端拉取）──
     if (request.method === 'GET' && url.pathname === '/api/macro-data') {
       try {
@@ -367,9 +405,9 @@ export default {
             const results = await Promise.all((lids[topic]||[2509]).map(l => proxySina(l, Math.ceil(limit / sources.length / 2))));
             return results.flat();
           }
-          if (src === 'tavily' && query) return await proxyTavily(query, 1, Math.ceil(limit / sources.length));
-          if (src === 'serper' && query) return await proxySerper(query, 'qdr:d', Math.ceil(limit / sources.length));
-          if (src === 'exa' && query) return await proxyExa(query, Math.ceil(limit / sources.length));
+          if (src === 'tavily' && query) return await proxyTavily(query, 1, Math.ceil(limit / sources.length), env.TAVILY_API_KEY);
+          if (src === 'serper' && query) return await proxySerper(query, 'qdr:d', Math.ceil(limit / sources.length), env.SERPER_API_KEY);
+          if (src === 'exa' && query) return await proxyExa(query, Math.ceil(limit / sources.length), env.EXA_API_KEY);
           return [];
         });
         const results = await Promise.all(tasks);
@@ -413,7 +451,7 @@ export default {
       try {
         const { query, days = 1, maxResults = 6 } = await request.json();
         if (!query) throw new Error('Missing query');
-        const items = await proxyTavily(query, days, maxResults);
+        const items = await proxyTavily(query, days, maxResults, env.TAVILY_API_KEY);
         return new Response(JSON.stringify({ items }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' }
         });
@@ -429,7 +467,7 @@ export default {
       try {
         const { query, maxResults = 3 } = await request.json();
         if (!query) throw new Error('Missing query');
-        const items = await proxyExa(query, maxResults);
+        const items = await proxyExa(query, maxResults, env.EXA_API_KEY);
         return new Response(JSON.stringify({ items }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=600' }
         });
@@ -446,7 +484,7 @@ export default {
       try {
         const { query, numResults = 3, serperApiKey = '' } = await request.json();
         if (!query) throw new Error('Missing query');
-        const results = await this.workerSearch(query, numResults, serperApiKey);
+        const results = await this.workerSearch(query, numResults, serperApiKey || env.SERPER_API_KEY);
         return new Response(JSON.stringify({ query, results }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=600' }
         });
@@ -462,7 +500,7 @@ export default {
       try {
         const { query, timeRange = 'qdr:d', num = 6 } = await request.json();
         if (!query) throw new Error('Missing query');
-        const items = await proxySerper(query, timeRange, num);
+        const items = await proxySerper(query, timeRange, num, env.SERPER_API_KEY);
         return new Response(JSON.stringify({ items }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' }
         });
@@ -547,8 +585,27 @@ export default {
         charset = 'UTF-8';
       } else if (targetUrl.hostname.includes('10jqka.com.cn')) {
         referer = 'http://q.10jqka.com.cn/';
-        charset = 'GBK'; // 🌟 核心修复：同花顺是老牌网站，必须指定 GBK 防乱码
+        charset = 'GBK'; // 同花顺网站必须指定 GBK 编码
+      } else if (targetUrl.hostname.includes('sse.com.cn')) {
+        referer = 'https://www.sse.com.cn/';
+        charset = 'UTF-8';
+        userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+      } else if (targetUrl.hostname.includes('szse.cn')) {
+        referer = 'https://www.szse.cn/';
+        charset = 'UTF-8';
+        userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+      } else if (targetUrl.hostname.includes('chinabond.com.cn')) {
+        referer = 'https://yield.chinabond.com.cn/';
+        charset = 'UTF-8';
+        userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+      } else if (targetUrl.hostname.includes('cboe.com')) {
+        referer = 'https://www.cboe.com/';
+        charset = 'UTF-8';
       }
+
+      const forwardedBody = request.method !== 'GET' && request.method !== 'HEAD' && request.body
+        ? await request.arrayBuffer()
+        : null;
 
       const executeRequest = async (useCache = true) => {
         let currentCookie = request.headers.get('Cookie') || '';
@@ -596,11 +653,11 @@ export default {
           headers: safeHeaders
         };
 
-        if (request.method !== 'GET' && request.method !== 'HEAD' && request.body) {
-            fetchOptions.body = request.body;
+        if (forwardedBody?.byteLength > 0) {
+          fetchOptions.body = forwardedBody;
         }
 
-        return await fetch(new Request(targetUrl, fetchOptions));
+        return await fetch(new Request(targetUrl.href, fetchOptions));
       };
 
       let response = await executeRequest(true);
@@ -610,16 +667,20 @@ export default {
         response = await executeRequest(false); 
       }
 
-      const newResponse = new Response(response.body, response);
-      Object.keys(corsHeaders).forEach(key => newResponse.headers.set(key, corsHeaders[key]));
+      const responseHeaders = new Headers(response.headers);
+      Object.keys(corsHeaders).forEach(key => responseHeaders.set(key, corsHeaders[key]));
 
       if (charset === 'GBK') {
-         newResponse.headers.set('Content-Type', 'text/plain;charset=GBK');
+        responseHeaders.set('Content-Type', 'text/plain;charset=GBK');
       } else {
-         newResponse.headers.set('Content-Type', 'application/json;charset=UTF-8');
+        responseHeaders.set('Content-Type', 'application/json;charset=UTF-8');
       }
 
-      return newResponse;
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: responseHeaders,
+      });
 
     } catch (e) {
       return new Response(JSON.stringify({ error: 'Proxy fetch failed', details: e.message }), {
@@ -1190,12 +1251,14 @@ export default {
   // 不依赖 KV，纯外部 API 聚合
   // ============================================================================
   async fetchMicrostructure() {
+    const fetchedAt = new Date().toISOString();
     const result = {
       liquidity: {},
       derivatives: {},
       repo_rates: {},
       market_breadth: null,
-      overall_signal: ''
+      overall_signal: '',
+      fetchedAt,
     };
 
     // ── 并行抓取 3 路数据（涨跌家数由大盘雷达注入，此处不重复拉取）──
@@ -1220,9 +1283,14 @@ export default {
         if (!m) continue;
         const p = m[1].split(',');
         if (p.length < 6) continue;
-        const name = p[0], open = parseFloat(p[1]) || 0, prevClose = parseFloat(p[2]) || 0,
-              current = parseFloat(p[3]) || 0, high = parseFloat(p[4]) || 0, low = parseFloat(p[5]) || 0,
-              change = current - prevClose;
+        const name = p[0];
+        const open = parseStrictMicrostructureNumber(p[1]);
+        const prevClose = parseStrictMicrostructureNumber(p[2]);
+        const current = parseStrictMicrostructureNumber(p[3]);
+        const high = parseStrictMicrostructureNumber(p[4]);
+        const low = parseStrictMicrostructureNumber(p[5]);
+        if ([open, prevClose, current, high, low].some(value => value == null)) continue;
+        const change = current - prevClose;
         result.repo_rates[name] = { name, current, prevClose, high, low, change, open };
         if (name === 'GC001') {
           result.liquidity.ON_rate = current;
@@ -1255,8 +1323,13 @@ export default {
                     name.includes('沪深300') ? 'HS300' : name.includes('上证50') ? 'SZ50' :
                     name.includes('中证500') ? 'ZZ500' : name.includes('中证1000') ? 'ZZ1000' :
                     name.includes('科创') ? 'STAR50' : name.includes('深证') ? 'SZ' : null;
-        if (key) spots[key] = { current: parseFloat(p[3]) || 0, prevClose: parseFloat(p[2]) || 0,
-                                high: parseFloat(p[4]) || 0, low: parseFloat(p[5]) || 0 };
+        const current = parseStrictMicrostructureNumber(p[3]);
+        const prevClose = parseStrictMicrostructureNumber(p[2]);
+        const high = parseStrictMicrostructureNumber(p[4]);
+        const low = parseStrictMicrostructureNumber(p[5]);
+        if (key && [current, prevClose, high, low].every(Number.isFinite)) {
+          spots[key] = { current, prevClose, high, low };
+        }
       }
     }
 
@@ -1273,17 +1346,18 @@ export default {
         for (let j = p.length - 1; j >= Math.max(0, p.length - 6); j--) {
           if (p[j] && /[一-龥]/.test(p[j])) { name = p[j]; break; }
         }
-        const settlement = parseFloat(p[1]) || 0,
-              vol = parseInt(p[4]) || 0, oi = parseInt(p[6]) || 0;
+        const settlement = parseStrictMicrostructureNumber(p[1]);
+        const vol = parseStrictMicrostructureNumber(p[4]);
+        const oi = parseStrictMicrostructureNumber(p[6]);
         const spotKey = name.includes('中证1000') ? 'ZZ1000' : name.includes('沪深300') ? 'HS300' :
                         name.includes('中证500') ? 'ZZ500' : null;
         const futKey  = name.includes('中证1000') ? 'IM' : name.includes('沪深300') ? 'IF' :
                         name.includes('中证500') ? 'IC' : null;
-        if (!spotKey || !futKey) continue;
+        if (!spotKey || !futKey || [settlement, vol, oi].some(value => value == null)) continue;
         const spot = spots[spotKey];
         const basis = spot ? settlement - spot.current : null;
         const basisPct = spot && spot.current > 0 ? (basis / spot.current * 100) : null;
-        result.derivatives[futKey] = { name, settlement, spotClose: spot?.current || null, basis,
+        result.derivatives[futKey] = { name, settlement, spotClose: spot?.current ?? null, basis,
           basisPct: basisPct !== null ? basisPct.toFixed(2) + '%' : null, volume: vol, openInterest: oi };
       }
     }
@@ -1303,7 +1377,7 @@ export default {
       if (vixRes.ok) {
         const vixText = new TextDecoder('gbk').decode(await vixRes.arrayBuffer());
         const vixMatch = vixText.match(/v_us\.VIX="[^"]*~[^"]*~[^"]*~([\d.]+)/);
-        if (vixMatch) vixValue = parseFloat(vixMatch[1]);
+        if (vixMatch) vixValue = parseStrictMicrostructureNumber(vixMatch[1]);
       }
     } catch (e) { /* VIX不可用不影响 */ }
     result.vix = vixValue;
@@ -1313,10 +1387,10 @@ export default {
     const onLvl = result.liquidity.ON_level || '', d7Lvl = result.liquidity.DR007_proxy_level || '';
 
     // ── 流动性收紧判定 ──
-    const gc001Rate = result.liquidity.ON_rate || 0;
-    const gc001Change = result.liquidity.ON_change_bp || 0;
-    const gc001Tight = isQuarterEnd ? (gc001Rate > 4.0) : (gc001Rate > 2.5);
-    const gc001Surge = gc001Change > 50; // 日变>50bp = 急剧变化
+    const gc001Rate = result.liquidity.ON_rate ?? null;
+    const gc001Change = result.liquidity.ON_change_bp ?? null;
+    const gc001Tight = Number.isFinite(gc001Rate) && (isQuarterEnd ? (gc001Rate > 4.0) : (gc001Rate > 2.5));
+    const gc001Surge = Number.isFinite(gc001Change) && gc001Change > 50; // 日变>50bp = 急剧变化
     const liquidityTight = onLvl.includes('收紧') || d7Lvl.includes('收紧');
     if (liquidityTight || gc001Tight) {
       const tag = isQuarterEnd && gc001Rate > 2.5 && gc001Rate <= 4.0
@@ -1333,16 +1407,17 @@ export default {
     const imBasis = result.derivatives.IM?.basisPct || null;
     const ifBasis = result.derivatives.IF?.basisPct || null;
     const icBasis = result.derivatives.IC?.basisPct || null;
-    const imVol = result.derivatives.IM?.volume || 0;
-    const ifVol = result.derivatives.IF?.volume || 0;
-    const icVol = result.derivatives.IC?.volume || 0;
-    const imOI = result.derivatives.IM?.openInterest || 0;
-    const ifOI = result.derivatives.IF?.openInterest || 0;
-    const icOI = result.derivatives.IC?.openInterest || 0;
+    const imVol = result.derivatives.IM?.volume ?? null;
+    const ifVol = result.derivatives.IF?.volume ?? null;
+    const icVol = result.derivatives.IC?.volume ?? null;
+    const imOI = result.derivatives.IM?.openInterest ?? null;
+    const ifOI = result.derivatives.IF?.openInterest ?? null;
+    const icOI = result.derivatives.IC?.openInterest ?? null;
 
     const basisCheck = (basisPct, futKey, threshold, vol, oi) => {
       if (!basisPct) return null;
-      const bps = parseFloat(basisPct);
+      const bps = parseStrictMicrostructurePercent(basisPct);
+      if (bps == null) return null;
       const absBps = Math.abs(bps);
       const volWeight = (vol > 150000 || oi > 150000) ? 1.3 : 1.0;
       const effectiveThreshold = (threshold * vixMultiplier) / volWeight;
@@ -1368,11 +1443,11 @@ export default {
     addBasisWarning(basisCheck(icBasis, 'IC', 1.0, icVol, icOI));
 
     // ── 基差日间变化趋势（期货今日结算 vs 昨结算）──
-    const imSettlement = result.derivatives.IM?.settlement || 0;
-    const ifSettlement = result.derivatives.IF?.settlement || 0;
-    const icSettlement = result.derivatives.IC?.settlement || 0;
+    const imSettlement = result.derivatives.IM?.settlement ?? null;
+    const ifSettlement = result.derivatives.IF?.settlement ?? null;
+    const icSettlement = result.derivatives.IC?.settlement ?? null;
     // 从原始期货数据读昨结算
-    let imPrevSettle = 0, ifPrevSettle = 0, icPrevSettle = 0;
+    let imPrevSettle = null, ifPrevSettle = null, icPrevSettle = null;
     if (sinaFutures.status === 'fulfilled' && sinaFutures.value) {
       const flines = sinaFutures.value.split(';').filter(l => l.includes('hq_str_'));
       for (const line of flines) {
@@ -1380,7 +1455,8 @@ export default {
         if (!m) continue;
         const p = m[1].split(',');
         if (p.length < 8) continue;
-        const prevSettle = parseFloat(p[2]) || 0;
+        const prevSettle = parseStrictMicrostructureNumber(p[2]);
+        if (prevSettle == null) continue;
         let name = '';
         for (let j = p.length - 1; j >= Math.max(0, p.length - 6); j--) {
           if (p[j] && /[一-龥]/.test(p[j])) { name = p[j]; break; }
@@ -1392,7 +1468,7 @@ export default {
     }
     // 日间变化>0.3% → 贴水在加速扩大
     const trendCheck = (settle, prevSettle, futKey) => {
-      if (!settle || !prevSettle || prevSettle <= 0) return null;
+      if (!Number.isFinite(settle) || !Number.isFinite(prevSettle) || prevSettle <= 0) return null;
       const pctDrop = (prevSettle - settle) / prevSettle * 100;
       if (pctDrop > 0.3) return { tag: `${futKey}基差加速扩大(+${pctDrop.toFixed(1)}%)`, severity: 1 };
       return null;
@@ -1428,6 +1504,19 @@ export default {
     result.signal_grades = signalGrades;
     result.vix = vixValue;
     result.timestamp = now.toISOString();
+    result.observedAt = findLatestSinaMicrostructureTimestamp([
+      sinaIndices.value,
+      sinaFutures.value,
+      sinaRepo.value,
+    ]);
+    result.effectiveAvailableAt = result.observedAt || fetchedAt;
+    result.staleAfter = result.observedAt
+      ? new Date(new Date(result.observedAt).getTime() + 15 * 60 * 1000).toISOString()
+      : null;
+    if (!result.observedAt) {
+      result.overall_signal = 'DATA_GAP';
+      result.signal_detail = 'MISSING_SOURCE_OBSERVED_AT_AND_REPLAY_CONTRACT';
+    }
     return result;
   },
 
@@ -1523,7 +1612,7 @@ export default {
 
     // 步骤1: 搜索 (Serper → Google 结果)
     let searchResults = [];
-    const serperKey = serperApiKey || (typeof SERPER_API_KEY !== 'undefined' ? SERPER_API_KEY : null);
+    const serperKey = serperApiKey || null;
     if (serperKey) {
       try {
         const sRes = await fetch('https://google.serper.dev/search', {
@@ -1797,6 +1886,11 @@ export default {
 
 };
 
+// Expose the microstructure handler for the unified Worker entry without duplicating its implementation.
+export const fetchMicrostructure = (...args) => corsProxy.fetchMicrostructure(...args);
+
+export default corsProxy;
+
 // ── 新闻代理函数（LLM 自主决定查询内容，Worker 清洗+缓存）──
 
 async function proxyRSSHub(route, limit = 8) {
@@ -1815,9 +1909,9 @@ async function proxyRSSHub(route, limit = 8) {
   } catch { return []; }
 }
 
-async function proxyTavily(query, days = 1, maxResults = 6) {
+async function proxyTavily(query, days = 1, maxResults = 6, apiKey = '') {
   try {
-    const key = (typeof TAVILY_API_KEY !== 'undefined' ? TAVILY_API_KEY : null);
+    const key = apiKey || null;
     if (!key) return [];
     const body = {
       api_key: key, query,
@@ -1839,9 +1933,9 @@ async function proxyTavily(query, days = 1, maxResults = 6) {
   } catch { return []; }
 }
 
-async function proxyExa(query, maxResults = 3) {
+async function proxyExa(query, maxResults = 3, apiKey = '') {
   try {
-    const key = (typeof EXA_API_KEY !== 'undefined' ? EXA_API_KEY : null);
+    const key = apiKey || null;
     if (!key) return [];
     const sixMonthsAgo = new Date();
     sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
@@ -1880,9 +1974,9 @@ async function proxySina(lid, limit = 6) {
   } catch { return []; }
 }
 
-async function proxySerper(query, timeRange = 'qdr:d', num = 6) {
+async function proxySerper(query, timeRange = 'qdr:d', num = 6, apiKey = '') {
   try {
-    const key = (typeof SERPER_API_KEY !== 'undefined' ? SERPER_API_KEY : null);
+    const key = apiKey || null;
     if (!key) return [];
     const body = { q: query, num };
     if (timeRange && timeRange !== 'all') body.tbs = timeRange;

@@ -1,0 +1,30 @@
+{
+  "checked_at": "2026-12-10T14:27:41.627001+09:00",
+  "status": "PASS",
+  "required_deliverables": 26,
+  "json_files_validated": 40,
+  "schema_documents_validated": 33,
+  "instance_and_tool_checks": [
+    {
+      "instance": "20_ASSET_IMPORT_TEMPLATE.json",
+      "schema": "10_ENTITY_SCHEMAS.json",
+      "status": "PASS"
+    },
+    {
+      "catalog": "07_TOOL_CATALOG.json",
+      "tool_parameter_schemas": 27,
+      "matching_handlers": 27,
+      "status": "PASS"
+    }
+  ],
+  "distinct_concrete_source_line_references": 359,
+  "baseline_files_checked": 489,
+  "baseline_files_changed": [],
+  "sensitive_candidates": [],
+  "limitations": [
+    "Pattern scan is not proof that every possible secret form is impossible. No private backup or production data read.",
+    "Line reference check verifies path existence and range, not semantic truth. Semantic cross-review is separate.",
+    "JSON Schema meta-validation checks schemas, not production database instances."
+  ],
+  "problems": []
+}

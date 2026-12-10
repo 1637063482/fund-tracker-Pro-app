@@ -13,9 +13,10 @@ export class ArchiveSaveError extends Error {
 const joinPath = (...parts) => parts.map(part => String(part).replace(/^\/+|\/+$/g, '')).filter(Boolean).join('/');
 
 const assertSaveGate = ({ qualitySummary = {}, allowDegraded, degradedReason }) => {
-  if (qualitySummary.unresolvedConflicts?.length) throw new ArchiveSaveError('unresolved conflict blocks official save');
-  if (qualitySummary.canSaveOfficial !== false) return 'OFFICIAL_READY';
-  if (!allowDegraded || !qualitySummary.canSaveDegraded) throw new ArchiveSaveError('critical quality issues block ordinary save');
+  const summary = qualitySummary || {};
+  if (summary.unresolvedConflicts?.length) throw new ArchiveSaveError('unresolved conflict blocks official save');
+  if (summary.canSaveOfficial === true) return 'OFFICIAL_READY';
+  if (!allowDegraded || summary.canSaveDegraded !== true) throw new ArchiveSaveError('critical quality issues block ordinary save');
   if (!String(degradedReason || '').trim()) throw new ArchiveSaveError('degraded save reason is required');
   return 'OFFICIAL_DEGRADED';
 };
@@ -116,6 +117,7 @@ export const saveOfficialArchive = async ({
       await store.set(joinPath(dayPath, 'versions', previousVersionId), {
         lifecycleStatus: 'SUPERSEDED',
         supersededBy: manifest.versionId,
+        supersededAt: capturedAt,
         updatedAt: capturedAt,
       }, { merge: true });
     }

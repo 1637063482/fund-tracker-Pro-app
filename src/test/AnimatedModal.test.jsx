@@ -122,8 +122,12 @@ describe('AnimatedModal opening lifecycle', () => {
     expect(root.style.display).toBe('grid');
     expect(root).toHaveAttribute('aria-hidden', 'false');
     expect(root.querySelector('[role="dialog"]')).toBeInTheDocument();
+    expect(document.activeElement).toBe(root.querySelector('button'));
 
     fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(root).toHaveAttribute('aria-hidden', 'true');
+    expect(document.activeElement).toBe(trigger);
     await settleAnimation();
 
     expect(document.body.querySelector('[data-modal-root]')).not.toBeInTheDocument();

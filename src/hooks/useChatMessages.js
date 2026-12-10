@@ -1,9 +1,11 @@
 ﻿// Hook: Chat messages management extracted from PortfolioChat.jsx
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
+
+// ---
 import { db, appId } from '../config/firebase';
 import { chatWithPortfolioAI } from '../utils/ai';
-import { extractDataFromImage } from '../services/fileParser';
+import { extractDataFromImage, resolveOcrPageOrImageIndex } from '../services/fileParser';
 import { handleScoreRecord } from '../components/Chat/actionHandlers';
 import { debugLog } from '../utils/debugLog';
 
@@ -108,11 +110,15 @@ export function useChatMessages(
           toolType: 'data_confirmation',
           status: 'pending',
           extractedText: extractedText,
-          originalMessage: userMessage
+          originalMessage: userMessage,
+          fileName: attachment.name,
+          pageOrImageIndex: resolveOcrPageOrImageIndex(extractedText, attachment.type),
+          extractedAt: new Date().toISOString(),
+          conversationId: requestConvId,
         };
         const finalMessages = [...newMessages, {
           role: 'assistant',
-          content: '我已经为您解析了上传的文件。为确保交易决策基于**绝对真实的数据**，请您先核对以下提取内容，确认无误后再交由大脑进行深度分析：',
+          content: '我已经为您解析了上传文件。请核对 OCR 文本；确认仅表示“用户确认了转录内容”，不会把它升级为实时行情、官方公告或绝对事实：',
           isAction: true,
           actions: [actionCard],
           timestamp: new Date().toISOString()

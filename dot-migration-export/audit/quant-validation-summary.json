@@ -1,0 +1,38 @@
+[
+  {
+    "command": "node node_modules/vitest/vitest.mjs run src/test/aiSeriesMetrics.test.js src/test/sharpeMetric.test.js src/test/fundRiskMetrics.test.js src/test/fundCorrelation.test.js src/test/technicalIndicators.test.js src/test/marketPolicy.test.js src/test/marketReviewOutcomes.test.js src/test/wealthGoal.test.js --reporter=json --outputFile=dot-migration-export/audit/quant-vitest.json",
+    "exit_code": 0,
+    "status": "PASS",
+    "tests": 49,
+    "passed": 49,
+    "failed": 0,
+    "test_files": 8,
+    "raw_report": "audit/quant-vitest.json"
+  },
+  {
+    "command": "python -m unittest scripts.backtest.regime_research.test_canonical_panel scripts.backtest.regime_research.test_factor_evidence scripts.backtest.regime_research.test_cio_policy scripts.backtest.regime_research.test_replay_daily_regime scripts.backtest.regime_research.test_panel_builder scripts.backtest.regime_research.test_factor_audit scripts.backtest.news_research.test_event_contract",
+    "exit_code": 0,
+    "status": "PASS",
+    "tests": 28,
+    "note": "实际工具输出Ran 28 tests / OK"
+  },
+  {
+    "command": "node dot-migration-export/algorithms/js/examples.test.mjs",
+    "exit_code": 0,
+    "status": "PASS",
+    "assertions": 17,
+    "synthetic_only": true,
+    "observed_legacy_behaviors": [
+      "mature FIFO lot incorrectly treated as 7-day locked amount by legacy convenience export",
+      "entry-relative future minimum can be positive despite maxDrawdownPct field name"
+    ]
+  },
+  {
+    "command": "python -m unittest discover -s scripts/backtest/regime_research -p test_*.py",
+    "working_directory": "dot-migration-export/algorithms/python",
+    "exit_code": 0,
+    "status": "PASS",
+    "tests": 24,
+    "note": "复制的相同研究测试，用于独立可移植验证，不与原28重复相加为新增测试"
+  }
+]

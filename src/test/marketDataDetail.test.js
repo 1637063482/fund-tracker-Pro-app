@@ -125,18 +125,18 @@ describe('market data detail model', () => {
         data: { code: 'sh000001', period: 'day', rows: [['2026-08-01', '3800', '3810', '3820', '3790', '123456']] },
       },
       {
-        kind: 'quant-northbound',
+        kind: 'quant-main-fund-flow',
         capturedAt: '2026-08-03T07:00:00.000Z',
-        data: { totalCumulativeYi: 100, shNetFlowYi: 20, szNetFlowYi: 30 },
+        data: { mainNetDirection: 'INFLOW', superLargeNetDirection: 'OUTFLOW' },
       },
     ]);
 
     expect(result.indices[0]).toMatchObject({ name: '上证指数', price: 3809.66 });
     expect(result.intraday[0].points).toEqual([{ time: '09:30', price: 3809.66 }]);
     expect(result.kline.day[0].close).toBe(3810);
-    expect(result.northbound.fields).toMatchObject({ totalCumulativeYi: 100 });
+    expect(result.mainFundFlow.fields).toMatchObject({ mainNetDirection: 'INFLOW' });
     expect(result.breadth).toMatchObject({ upCount: 3912, downCount: 1299 });
-    expect(result.sectionTitles).toEqual(['大盘指数', '分时走势', '日K线', '周K线', '月K线', '成交额与VR', '北向资金', '行业资金流', '宏观数据', '涨跌家数与市场宽度']);
+    expect(result.sectionTitles).toEqual(['大盘指数', '分时走势', '日K线', '周K线', '月K线', '成交额与VR', '上证指数主力资金流（东方财富口径）', '行业资金流', '宏观数据', '涨跌家数与市场宽度']);
     expect(result.sectionTitles).not.toContain('Market Data');
   });
 
@@ -312,20 +312,62 @@ describe('market data detail model', () => {
     expect(screen.queryByText('日期：2026-08-03')).not.toBeInTheDocument();
   });
 
-  it('按红涨绿跌规则突出显示北向资金净流入流出', () => {
+  it('主力资金流详情展示东方财富原始金额并使用 A 股资金流颜色语义', () => {
     render(React.createElement(MarketDataDetail, { records: [{
-      kind: 'quant-northbound',
+      kind: 'quant-main-fund-flow',
       capturedAt: '2026-08-03T07:00:00.000Z',
       data: {
-        totalCumulativeYi: 3682.4013,
-        shNetFlowYi: -197.4864,
-        szNetFlowYi: 169.2637,
-        shCumulativeYi: 1153.9101,
+        amountUnit: 'EASTMONEY_RAW_UNVERIFIED',
+        mainInflow: 150,
+        mainOutflow: 100,
+        mainNetInflow: 3,
+        superLargeInflow: 60,
+        superLargeOutflow: 40,
+        superLargeNetInflow: -2,
+        mainNetDirection: 'OUTFLOW',
+        superLargeNetDirection: 'INFLOW',
       },
     }] }));
 
-    expect(screen.getByText('-197.4864')).toHaveClass('text-green-500', 'font-semibold');
-    expect(screen.getByText('+169.2637')).toHaveClass('text-red-500', 'font-semibold');
-    expect(screen.getByText('3,682.4013')).not.toHaveClass('text-red-500', 'text-green-500');
+    expect(screen.getByText('主力流入金额').parentElement).toHaveTextContent('150');
+    expect(screen.getByText('主力流出金额').parentElement).toHaveTextContent('100');
+    expect(screen.getByText('主力净流入金额').parentElement).toHaveTextContent('+3');
+    expect(screen.getByText('超大单净流入金额').parentElement).toHaveTextContent('-2');
+    expect(screen.getByText('主力流出金额').parentElement.querySelector('.negative-text')).toBeInTheDocument();
+    expect(screen.getByText('主力流入金额').parentElement.querySelector('.positive-text')).toBeInTheDocument();
+    expect(screen.getByText('主力净流入金额').parentElement.querySelector('.positive-text')).toBeInTheDocument();
+    expect(screen.getByText('超大单净流入金额').parentElement.querySelector('.negative-text')).toBeInTheDocument();
+    expect(screen.getByText('主力净流向方向').parentElement).toHaveTextContent('OUTFLOW');
+    expect(screen.getByText(/东方财富原始金额；单位待核验/)).toBeInTheDocument();
+  });
+
+  it('主力资金流记录整体缺失时保留 MISSING 证据状态', () => {
+    render(React.createElement(MarketDataDetail, { records: [{
+      kind: 'archive-main-fund-flow',
+      status: 'MISSING',
+      missingReason: '收盘后接口未返回完整字段',
+      data: null,
+    }] }));
+
+    expect(screen.getByText('主力流入金额').parentElement).toHaveTextContent('MISSING');
+    expect(screen.getByText('超大单净流入金额').parentElement).toHaveTextContent('MISSING');
+  });
+
+  it('旧归档缺少 f135 时安全显示 MISSING 而不把缺失当作零', () => {
+    render(React.createElement(MarketDataDetail, { records: [{
+      kind: 'archive-main-fund-flow',
+      status: 'READY',
+      data: {
+        amountUnit: 'EASTMONEY_RAW_UNVERIFIED',
+        mainOutflow: 100,
+        mainNetInflow: 3,
+        superLargeInflow: 60,
+        superLargeOutflow: 40,
+        superLargeNetInflow: -2,
+      },
+    }] }));
+
+    expect(screen.getByText('主力流入金额').parentElement).toHaveTextContent('MISSING');
+    expect(screen.getByText('主力流出金额').parentElement).toHaveTextContent('100');
   });
 });

@@ -11,7 +11,10 @@ export const buildReasoningConfig = (effort) => {
 
 // 工具名称 → 用户友好状态提示
 export const TOOL_LABELS = {
-  'get_realtime_fund_data': '📊 读取实时净值…',
+  'get_archive_market_history': '🗂️ 读取只读归档历史…',
+  'get_market_opportunities': '🎯 读取市场机会池…',
+  'upsert_market_opportunities': '📝 更新市场机会池…',
+  'get_realtime_fund_data': '📊 读取最新确认净值…',
   'get_batch_fund_data': '📊 批量拉取基金数据…',
   'get_fund_history_data': '📈 回溯历史走势…',
   'get_fund_comparison': '⚖️ 多维度对比分析…',
@@ -33,6 +36,8 @@ export const TOOL_LABELS = {
   'get_macro_data': '📡 采集宏观指标…',
   'get_recent_scores': '📋 读取历史市场复核…',
   'store_scoring_snapshot': '💾 保存市场复核快照…',
+  'get_fund_risk_metrics': '📐 计算基金风险指标…',
+  'get_market_microstructure': '🔬 读取市场微观结构…',
 };
 
 // Token 估算工具（中文约1.8字符/token）
@@ -128,12 +133,7 @@ export const executeAIRequest = async (settings, provider, apiKey, modelName, pr
         throw new Error(`API 返回空数据: ${JSON.stringify(data)}`);
       }
       const msg = data.choices[0].message;
-      let finalContent = msg.content || '';
-      if (msg.reasoning_content) {
-        const thinkProcess = msg.reasoning_content.replace(/\n/g, '<br/>');
-        finalContent = `### 🧠 AI 深度思考过程\n<div class="text-slate-400 dark:text-slate-500 text-xs opacity-90 border-l-4 border-slate-300 dark:border-slate-600 pl-3 py-2 mb-4 bg-slate-50 dark:bg-slate-900/50 rounded-r-lg">${thinkProcess}</div>\n\n` + finalContent;
-      }
-      return finalContent;
+      return msg.content || '';
     }
   } catch (error) {
     console.error("AI API Error:", error);

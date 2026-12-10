@@ -1,0 +1,10 @@
+{
+  "exampleOnly": true,
+  "target": "GLOBAL_CONSTITUTION",
+  "targetName": "合成宪法样例，未确认",
+  "decisionType": "REVIEW_REQUIRED",
+  "coreLogic": "这里只演示长期约束与短期观点分离，不含真实用户投资偏好；所有数值约束待用户确认。",
+  "updatedAt": "2000-01-04T08:15:00Z",
+  "sourceClaimIds": [],
+  "evidenceRefs": []
+}

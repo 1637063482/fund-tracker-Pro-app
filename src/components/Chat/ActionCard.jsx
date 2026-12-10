@@ -65,6 +65,14 @@ export const ActionCard = React.memo(({ action, onConfirm, onCancel, todos = [] 
         </span>
       </div>
 
+      {isPending && action.evidenceStatus === 'DEGRADED' && (
+        <div role="alert" className="mb-3 rounded-[0.75rem] border border-amber-300 bg-amber-100 px-3 py-2 text-xs font-semibold leading-relaxed text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
+          {action.toolType === 'todo'
+            ? '数据未完全就绪，仅创建待办，确认不代表已交易'
+            : '数据未完全就绪，仅保存备忘录，确认不代表证据已验证'}
+        </div>
+      )}
+
       <div className={`text-sm space-y-1 font-mono ${action.status === 'completed' ? 'text-green-800/70 dark:text-green-200/70' : action.status === 'cancelled' ? 'text-slate-500 dark:text-slate-400' : 'text-slate-600 dark:text-slate-400'}`}>
 
         <div>标的代码：<span className={isPending ? 'font-bold text-indigo-600 dark:text-indigo-400' : ''}>{action.fundCode || action.target || targetTodo?.fundCode}</span></div>
@@ -240,6 +248,7 @@ export const ActionCard = React.memo(({ action, onConfirm, onCancel, todos = [] 
     prevProps.action.condition === nextProps.action.condition &&
     prevProps.action.manageType === nextProps.action.manageType &&
     prevProps.action.actionType === nextProps.action.actionType &&
+    prevProps.action.evidenceStatus === nextProps.action.evidenceStatus &&
     prevProps.todos === nextProps.todos
   );
 });

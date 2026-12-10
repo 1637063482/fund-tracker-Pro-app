@@ -1,0 +1,15 @@
+{
+  "exampleOnly": true,
+  "recordType": "proposed migration task",
+  "id": "SYNTHETIC_TODO_001",
+  "status": "AWAITING_USER_CONFIRMATION",
+  "target": null,
+  "task": "补齐候选基金官方费率与持仓报告，核验后重新研究",
+  "trigger": "来源资料可得",
+  "expiresAt": null,
+  "amountCny": null,
+  "evidenceRefs": [
+    "SYNTHETIC_READ_001"
+  ],
+  "doesNotRepresentTrade": true
+}

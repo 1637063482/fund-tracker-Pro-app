@@ -1,0 +1,27 @@
+{
+  "bundleType": "fund-tracker-pro-asset-import-template",
+  "schemaVersion": 1,
+  "sourceSystem": "SYNTHETIC_TEMPLATE",
+  "capturedAt": null,
+  "assets": [],
+  "plannedActions": [],
+  "trades": [],
+  "memories": [],
+  "todos": [],
+  "marketOpportunities": [],
+  "marketReviews": [],
+  "userConstraints": {
+    "status": "NOT_CAPTURED",
+    "constraints": []
+  },
+  "cash": {
+    "availableAmountCny": null,
+    "availabilityStatus": "NOT_CAPTURED",
+    "inTransitAmountCny": null,
+    "inTransitStatus": "NOT_MODELED"
+  },
+  "settings": {
+    "sensitiveSettingsExcluded": true
+  },
+  "workerSnapshots": []
+}

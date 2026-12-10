@@ -1,0 +1,1678 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "observed entity entrypoints; complete dependency definitions retained",
+  "$comment": "Observed is source-supported. Migration is a proposal, not existing Firestore state.",
+  "$defs": {
+    "nullableString": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "numberStringOrNull": {
+      "type": [
+        "number",
+        "string",
+        "null"
+      ]
+    },
+    "timestampLike": {
+      "description": "Observed sources primarily write ISO strings; historical Firebase Timestamp serialization may also appear.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "observedFundTransaction": {
+      "$comment": "Observed nested funds.transactions[] payload. Fields are optional for manual and legacy rows.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "date": {
+          "type": "string"
+        },
+        "amountRaw": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "buy",
+            "sell",
+            "dividend_cash",
+            "dividend_reinvest",
+            "fee"
+          ]
+        },
+        "unitNav": {
+          "type": "number"
+        },
+        "sharesDelta": {
+          "type": "number"
+        },
+        "fee": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedFundDocument": {
+      "$comment": "Observed source: src/utils/backupExport.js buildFundSavePayload. Firestore document ID is outside document data and is returned as id by fundsDao.getAll.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "transactions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/observedFundTransaction"
+          }
+        },
+        "currentValueRaw": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "currentValue": {
+          "type": "number"
+        },
+        "exitValue": {
+          "type": "number"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "auto"
+          ]
+        },
+        "fundCode": {
+          "type": "string"
+        },
+        "shares": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "isArchived": {
+          "type": "boolean"
+        },
+        "lastNav": {
+          "type": "number"
+        },
+        "lastNavDate": {
+          "type": "string"
+        },
+        "redemptionFees": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "assetAllocation": {
+          "type": "object",
+          "properties": {
+            "stock": {
+              "$ref": "#/$defs/numberStringOrNull"
+            },
+            "bond": {
+              "$ref": "#/$defs/numberStringOrNull"
+            },
+            "cash": {
+              "$ref": "#/$defs/numberStringOrNull"
+            },
+            "fund": {
+              "$ref": "#/$defs/numberStringOrNull"
+            },
+            "other": {
+              "$ref": "#/$defs/numberStringOrNull"
+            }
+          },
+          "additionalProperties": true
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/timestampLike"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedSettingsDocument": {
+      "$comment": "Observed settings/general shape is open-ended. Credential-bearing fields are deliberately omitted from the migration output schema.",
+      "type": "object",
+      "properties": {
+        "targetAmount": {
+          "$ref": "#/$defs/numberStringOrNull"
+        },
+        "targetDate": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "targetAnnualRate": {
+          "$ref": "#/$defs/numberStringOrNull"
+        },
+        "idleFunds": {
+          "$ref": "#/$defs/numberStringOrNull"
+        },
+        "theme": {
+          "type": "string"
+        },
+        "dataSource": {
+          "type": "string"
+        },
+        "navDataSource": {
+          "type": "string"
+        },
+        "marketRefreshInterval": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedMemoDocument": {
+      "$comment": "Observed ai_memos/{target} payload; source does not include a dedicated user confirmation flag or validity interval.",
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string"
+        },
+        "targetName": {
+          "type": "string"
+        },
+        "decisionType": {
+          "type": "string"
+        },
+        "coreLogic": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/timestampLike"
+        },
+        "sourceClaimIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedTodoDocument": {
+      "$comment": "Observed todos/{auto document ID}; source IDs are returned by DAO and are not necessarily payload fields.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "fundCode": {
+          "type": "string"
+        },
+        "fundName": {
+          "type": "string"
+        },
+        "actionType": {
+          "type": "string"
+        },
+        "amount": {
+          "$ref": "#/$defs/numberStringOrNull"
+        },
+        "condition": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "marketOpportunity": {
+          "type": "boolean"
+        },
+        "isCompleted": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/timestampLike"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/timestampLike"
+        },
+        "completedAt": {
+          "$ref": "#/$defs/timestampLike"
+        },
+        "sourceClaimIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedMarketOpportunityDocument": {
+      "$comment": "Observed market_opportunities/{opportunityKey}; current code has no expiry or freeze field.",
+      "type": "object",
+      "properties": {
+        "opportunityKey": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": [
+            "THEME",
+            "FUND"
+          ]
+        },
+        "fundCode": {
+          "type": "string"
+        },
+        "fundName": {
+          "type": "string"
+        },
+        "strategy": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "WATCHING",
+            "ARMED",
+            "ENTERABLE",
+            "INVALIDATED",
+            "DISMISSED"
+          ]
+        },
+        "entryTrigger": {
+          "type": "string"
+        },
+        "invalidation": {
+          "type": "string"
+        },
+        "dataAsOf": {
+          "type": "string"
+        },
+        "permissionAtDecision": {
+          "type": "string"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/timestampLike"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/timestampLike"
+        },
+        "lastReviewedAt": {
+          "$ref": "#/$defs/timestampLike"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedMarketOutcome": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "PENDING",
+            "READY"
+          ]
+        },
+        "benchmark": {
+          "type": "string"
+        },
+        "horizonTradingDays": {
+          "type": "integer"
+        },
+        "entryDate": {
+          "type": "string"
+        },
+        "entryClose": {
+          "type": "number"
+        },
+        "asOfDate": {
+          "type": "string"
+        },
+        "endClose": {
+          "type": "number"
+        },
+        "returnPct": {
+          "type": "number"
+        },
+        "maxDrawdownPct": {
+          "type": "number"
+        },
+        "reviewRequired": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedMarketAssessmentDocument": {
+      "$comment": "Observed market_assessments record. T+7/T+20 outcomes are optional and can be computed at read time.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/timestampLike"
+        },
+        "reviewType": {
+          "type": "string",
+          "enum": [
+            "CLOSE_OFFICIAL",
+            "INTRADAY_ALERT",
+            "DEGRADED_ATTEMPT"
+          ]
+        },
+        "requestedReviewType": {
+          "type": "string"
+        },
+        "previousPermission": {
+          "type": "string"
+        },
+        "permissionChanged": {
+          "type": "boolean"
+        },
+        "changeReason": {
+          "type": "string"
+        },
+        "decisionSummary": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "marketAssessment": {
+          "$ref": "#/$defs/observedMarketAssessmentPayload"
+        },
+        "audit": {
+          "type": "object",
+          "properties": {
+            "marketAssessment": {
+              "$ref": "#/$defs/observedMarketAssessmentPayload"
+            }
+          },
+          "additionalProperties": true
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "outcomes": {
+          "type": "object",
+          "properties": {
+            "t7": {
+              "$ref": "#/$defs/observedMarketOutcome"
+            },
+            "t20": {
+              "$ref": "#/$defs/observedMarketOutcome"
+            }
+          },
+          "additionalProperties": true
+        },
+        "outcomeComputedAt": {
+          "$ref": "#/$defs/timestampLike"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedConversationDocument": {
+      "$comment": "Observed chat_convs/{convId}; message content is embedded in the document array.",
+      "type": "object",
+      "properties": {
+        "messages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "title": {
+          "type": "string"
+        },
+        "titleLocked": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/timestampLike"
+        },
+        "lastActiveAt": {
+          "$ref": "#/$defs/timestampLike"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedAnalysisReportDocument": {
+      "$comment": "Observed ai_analysis_reports/{kind_key} payload.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "key": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "generatedAt": {
+          "$ref": "#/$defs/timestampLike"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedWorkerUserData": {
+      "$comment": "Observed shape mirrored to the Worker KV USER_DATA key; no user documents were read.",
+      "type": "object",
+      "properties": {
+        "funds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/observedFundDocument"
+          }
+        },
+        "settings": {
+          "$ref": "#/$defs/observedSettingsDocument"
+        },
+        "portfolioStats": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedWorkerProfitHistory": {
+      "$comment": "Observed Worker KV PROFIT_HISTORY_V2 shape; daily and weekly are latest baselines rather than an append-only archive.",
+      "type": "object",
+      "properties": {
+        "daily": {
+          "$ref": "#/$defs/observedWorkerProfitPeriod"
+        },
+        "weekly": {
+          "$ref": "#/$defs/observedWorkerProfitPeriod"
+        }
+      },
+      "additionalProperties": true
+    },
+    "observedWorkerProfitPeriod": {
+      "type": "object",
+      "properties": {
+        "totalProfit": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "funds": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "sourceRef": {
+      "type": "object",
+      "properties": {
+        "system": {
+          "type": "string"
+        },
+        "collection": {
+          "type": "string"
+        },
+        "documentId": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "fieldPath": {
+          "$ref": "#/$defs/nullableString"
+        }
+      },
+      "required": [
+        "system"
+      ],
+      "additionalProperties": false
+    },
+    "migrationAsset": {
+      "$comment": "Recommended normalized asset. assetType supports a future cash/security model beyond the current fund-only asset collection.",
+      "type": "object",
+      "properties": {
+        "assetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "assetType": {
+          "type": "string",
+          "enum": [
+            "FUND",
+            "CASH",
+            "STOCK",
+            "BOND",
+            "OTHER",
+            "NOT_CLASSIFIED"
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "symbol": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "fundCode": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "accountRef": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ACTIVE",
+            "ARCHIVED",
+            "CLOSED",
+            "UNKNOWN"
+          ]
+        },
+        "quantity": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "currency": {
+          "type": "string",
+          "default": "CNY"
+        },
+        "valuation": {
+          "type": "object",
+          "properties": {
+            "marketValue": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "asOf": {
+              "$ref": "#/$defs/nullableString"
+            },
+            "source": {
+              "$ref": "#/$defs/nullableString"
+            },
+            "verification": {
+              "type": "string",
+              "enum": [
+                "USER_ENTERED_UNVERIFIED",
+                "SOURCE_QUOTED",
+                "BROKER_CONFIRMED",
+                "UNKNOWN"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "assetAllocation": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "stock": {
+              "$ref": "#/$defs/numberStringOrNull"
+            },
+            "bond": {
+              "$ref": "#/$defs/numberStringOrNull"
+            },
+            "cash": {
+              "$ref": "#/$defs/numberStringOrNull"
+            },
+            "fund": {
+              "$ref": "#/$defs/numberStringOrNull"
+            },
+            "other": {
+              "$ref": "#/$defs/numberStringOrNull"
+            }
+          },
+          "additionalProperties": false
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef"
+        },
+        "sourceRaw": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "assetId",
+        "assetType",
+        "status",
+        "sourceRef"
+      ],
+      "additionalProperties": false
+    },
+    "migrationTrade": {
+      "$comment": "Recommended normalized event; planned actions must remain outside this array.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "assetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "eventType": {
+          "type": "string",
+          "enum": [
+            "BUY",
+            "SELL",
+            "CASH_DIVIDEND",
+            "REINVESTED_DIVIDEND",
+            "FEE",
+            "ADJUSTMENT",
+            "UNKNOWN"
+          ]
+        },
+        "eventDate": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "amount": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "currency": {
+          "type": "string",
+          "default": "CNY"
+        },
+        "unitNav": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unitsDelta": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "fee": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "recordStatus": {
+          "type": "string",
+          "enum": [
+            "APP_CONFIRMED",
+            "USER_ENTERED",
+            "PLANNED",
+            "UNKNOWN"
+          ]
+        },
+        "externalExecutionStatus": {
+          "type": "string",
+          "enum": [
+            "BROKER_CONFIRMED",
+            "NOT_VERIFIED",
+            "NOT_APPLICABLE",
+            "UNKNOWN"
+          ]
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef"
+        },
+        "sourceRaw": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "eventId",
+        "assetId",
+        "eventType",
+        "recordStatus",
+        "sourceRef"
+      ],
+      "additionalProperties": false
+    },
+    "migrationPlan": {
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "assetId": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "action": {
+          "type": "string"
+        },
+        "condition": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "plannedAmount": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low",
+            "unknown"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ACTIVE",
+            "FROZEN",
+            "COMPLETED",
+            "DELETED",
+            "UNKNOWN"
+          ]
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef"
+        },
+        "sourceRaw": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "planId",
+        "status",
+        "sourceRef"
+      ],
+      "additionalProperties": false
+    },
+    "migrationMemory": {
+      "$comment": "Recommended memory provenance. The source memo document itself does not identify who confirmed its text.",
+      "type": "object",
+      "properties": {
+        "memoryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "GLOBAL_CONSTITUTION",
+            "GLOBAL_MARKET",
+            "ASSET",
+            "OTHER"
+          ]
+        },
+        "subjectRef": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "text": {
+          "type": "string"
+        },
+        "decisionType": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "authorityStatus": {
+          "type": "string",
+          "enum": [
+            "USER_CONFIRMED",
+            "AI_SUGGESTED",
+            "APP_DEFAULT",
+            "UNKNOWN",
+            "CONFLICTED"
+          ]
+        },
+        "validFrom": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "validUntil": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef"
+        },
+        "sourceRaw": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "memoryId",
+        "scope",
+        "text",
+        "authorityStatus",
+        "sourceRef"
+      ],
+      "additionalProperties": false
+    },
+    "migrationOpportunity": {
+      "$comment": "Recommended explicit expiry and review metadata; these are not present in the current opportunity writer.",
+      "type": "object",
+      "properties": {
+        "opportunityId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dedupeKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": [
+            "THEME",
+            "FUND"
+          ]
+        },
+        "assetId": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "WATCHING",
+            "ARMED",
+            "ENTERABLE",
+            "INVALIDATED",
+            "DISMISSED"
+          ]
+        },
+        "entryTrigger": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "invalidation": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "permissionAtDecision": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "dataAsOf": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "lastReviewedAt": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef"
+        },
+        "sourceRaw": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "opportunityId",
+        "dedupeKey",
+        "status",
+        "sourceRef"
+      ],
+      "additionalProperties": false
+    },
+    "migrationMarketReview": {
+      "type": "object",
+      "properties": {
+        "reviewId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reviewDate": {
+          "type": "string"
+        },
+        "reviewClass": {
+          "type": "string",
+          "enum": [
+            "CLOSE_OFFICIAL",
+            "INTRADAY_ALERT",
+            "DEGRADED_ATTEMPT",
+            "LEGACY_UNCLASSIFIED"
+          ]
+        },
+        "previousPermission": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "permissionChanged": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "changeReason": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "decisionSummary": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "assessment": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "derivedOutcomes": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "benchmark": {
+              "$ref": "#/$defs/nullableString"
+            },
+            "t7": {
+              "$ref": "#/$defs/observedMarketOutcome"
+            },
+            "t20": {
+              "$ref": "#/$defs/observedMarketOutcome"
+            },
+            "computedAt": {
+              "$ref": "#/$defs/nullableString"
+            }
+          },
+          "additionalProperties": false
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef"
+        },
+        "sourceRaw": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "reviewId",
+        "reviewDate",
+        "reviewClass",
+        "sourceRef"
+      ],
+      "additionalProperties": false
+    },
+    "migrationConstraint": {
+      "type": "object",
+      "properties": {
+        "constraintId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "statement": {
+          "type": "string"
+        },
+        "sourceAuthority": {
+          "type": "string",
+          "enum": [
+            "USER_EXPLICIT",
+            "USER_CONFIRMED_MEMORY",
+            "APP_SETTING",
+            "APP_DEFAULT",
+            "PROMPT_POLICY",
+            "DERIVED",
+            "UNKNOWN"
+          ]
+        },
+        "confirmationStatus": {
+          "type": "string",
+          "enum": [
+            "CONFIRMED",
+            "UNCONFIRMED",
+            "CONFLICTED",
+            "UNKNOWN"
+          ]
+        },
+        "sourceRef": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "validFrom": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "validUntil": {
+          "$ref": "#/$defs/nullableString"
+        }
+      },
+      "required": [
+        "constraintId",
+        "statement",
+        "sourceAuthority",
+        "confirmationStatus"
+      ],
+      "additionalProperties": false
+    },
+    "migrationUserConstraints": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "CONFIRMED",
+            "UNCONFIRMED",
+            "NOT_CAPTURED",
+            "CONFLICTED"
+          ]
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migrationConstraint"
+          }
+        }
+      },
+      "required": [
+        "status",
+        "constraints"
+      ],
+      "additionalProperties": false
+    },
+    "migrationCash": {
+      "type": "object",
+      "properties": {
+        "availableAmountCny": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "availabilityStatus": {
+          "type": "string",
+          "enum": [
+            "CONFIRMED",
+            "USER_ENTERED_UNVERIFIED",
+            "NOT_CAPTURED",
+            "UNKNOWN"
+          ]
+        },
+        "inTransitAmountCny": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "inTransitStatus": {
+          "type": "string",
+          "enum": [
+            "MODELLED",
+            "NOT_MODELED",
+            "NOT_CAPTURED",
+            "UNKNOWN"
+          ]
+        },
+        "sourceRef": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "availableAmountCny",
+        "availabilityStatus",
+        "inTransitAmountCny",
+        "inTransitStatus"
+      ],
+      "additionalProperties": false
+    },
+    "migrationSettings": {
+      "$comment": "Allowlisted, non-secret settings only; excludes API keys, worker sync credentials and notification tokens.",
+      "type": "object",
+      "properties": {
+        "targetCumulativeProfitCny": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "targetDate": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "targetAnnualRatePct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "marketRefreshIntervalMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "dataSource": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "navDataSource": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "theme": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "sensitiveSettingsExcluded": {
+          "const": true
+        }
+      },
+      "required": [
+        "sensitiveSettingsExcluded"
+      ],
+      "additionalProperties": false
+    },
+    "migrationBundle": {
+      "type": "object",
+      "properties": {
+        "bundleType": {
+          "type": "string",
+          "enum": [
+            "fund-tracker-pro-migration",
+            "fund-tracker-pro-asset-import-template"
+          ]
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "sourceSystem": {
+          "type": "string"
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/nullableString",
+          "format": "date-time"
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migrationAsset"
+          }
+        },
+        "plannedActions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migrationPlan"
+          }
+        },
+        "trades": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migrationTrade"
+          }
+        },
+        "memories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migrationMemory"
+          }
+        },
+        "todos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migrationPlan"
+          }
+        },
+        "marketOpportunities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migrationOpportunity"
+          }
+        },
+        "marketReviews": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migrationMarketReview"
+          }
+        },
+        "userConstraints": {
+          "$ref": "#/$defs/migrationUserConstraints"
+        },
+        "cash": {
+          "$ref": "#/$defs/migrationCash"
+        },
+        "settings": {
+          "$ref": "#/$defs/migrationSettings"
+        },
+        "workerSnapshots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "snapshotType": {
+                "type": "string",
+                "enum": [
+                  "USER_DATA",
+                  "PROFIT_HISTORY_V2",
+                  "OTHER"
+                ]
+              },
+              "capturedAt": {
+                "$ref": "#/$defs/nullableString"
+              },
+              "sourceRef": {
+                "$ref": "#/$defs/sourceRef"
+              },
+              "payload": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "snapshotType",
+              "sourceRef"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "bundleType",
+        "schemaVersion",
+        "sourceSystem",
+        "assets",
+        "plannedActions",
+        "trades",
+        "memories",
+        "todos",
+        "marketOpportunities",
+        "marketReviews",
+        "userConstraints",
+        "cash",
+        "settings",
+        "workerSnapshots"
+      ],
+      "additionalProperties": false
+    },
+    "observedMarketAssessmentPayload": {
+      "type": "object",
+      "description": "市场风险许可快照。保存可追溯证据与操作边界，不使用F1-F4总分。",
+      "properties": {
+        "permission": {
+          "type": "string",
+          "enum": [
+            "BLOCK",
+            "DEFENSIVE",
+            "NEUTRAL",
+            "OPPORTUNISTIC",
+            "TREND_ALLOWED"
+          ]
+        },
+        "equityCeilingPct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 12,
+          "description": "权益/含权风险资产合计上限，最大12"
+        },
+        "currentEquityPct": {
+          "type": "number",
+          "description": "当前权益/含权风险资产占比；无法确认时省略"
+        },
+        "allowNewRisk": {
+          "type": "boolean"
+        },
+        "dataAsOf": {
+          "type": "string",
+          "description": "证据所覆盖的最新日期/时间"
+        },
+        "outlook7d": {
+          "type": "object",
+          "description": "未来7个交易日的可证伪情景，不是收益保证",
+          "properties": {
+            "scenario": {
+              "type": "string",
+              "enum": [
+                "RISK_ON",
+                "RANGE",
+                "RISK_OFF"
+              ]
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "LOW",
+                "MEDIUM",
+                "HIGH"
+              ]
+            },
+            "rationale": {
+              "type": "string",
+              "description": "当日证据支持的判断"
+            },
+            "invalidation": {
+              "type": "string",
+              "description": "该情景失效的可观察条件"
+            }
+          },
+          "required": [
+            "scenario",
+            "confidence",
+            "rationale",
+            "invalidation"
+          ]
+        },
+        "outlook20d": {
+          "type": "object",
+          "description": "未来20个交易日的可证伪情景，不是收益保证",
+          "properties": {
+            "scenario": {
+              "type": "string",
+              "enum": [
+                "RISK_ON",
+                "RANGE",
+                "RISK_OFF"
+              ]
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "LOW",
+                "MEDIUM",
+                "HIGH"
+              ]
+            },
+            "rationale": {
+              "type": "string",
+              "description": "当日证据支持的判断"
+            },
+            "invalidation": {
+              "type": "string",
+              "description": "该情景失效的可观察条件"
+            }
+          },
+          "required": [
+            "scenario",
+            "confidence",
+            "rationale",
+            "invalidation"
+          ]
+        },
+        "evidence": {
+          "type": "string",
+          "description": "支持该许可的关键可追溯证据"
+        },
+        "counterEvidence": {
+          "type": "string",
+          "description": "反证或不确定性"
+        },
+        "dataGaps": {
+          "type": "string",
+          "description": "缺失、滞后或质量限制"
+        },
+        "recommendedPace": {
+          "type": "string",
+          "description": "总量与分批节奏；不操作时写新增风险=0"
+        },
+        "changeTriggers": {
+          "type": "string",
+          "description": "改变许可或操作的可观察触发条件"
+        },
+        "entryPlaybook": {
+          "type": "object",
+          "description": "未来入场剧本。即使当前不买或减仓，也必须给出重新介入/等待条件，不能只写观望。",
+          "properties": {
+            "posture": {
+              "type": "string",
+              "enum": [
+                "ACT_NOW",
+                "WAIT_FOR_TRIGGER",
+                "NO_CHASE",
+                "RISK_REDUCE"
+              ]
+            },
+            "rationale": {
+              "type": "string",
+              "description": "当前立刻行动或等待的理由"
+            },
+            "noChaseRule": {
+              "type": "string",
+              "description": "行情强但高位时的禁止追高规则；非高位也写明不追涨约束"
+            },
+            "nextReviewTrigger": {
+              "type": "string",
+              "description": "下次必须复核的可观察市场条件"
+            },
+            "plans": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "description": "市场、行业或风格方向；具体基金必须另写待办/备忘录"
+                  },
+                  "targetType": {
+                    "type": "string",
+                    "enum": [
+                      "MARKET"
+                    ]
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "BUY",
+                      "ADD",
+                      "REENTER",
+                      "WAIT",
+                      "REDUCE",
+                      "SELL",
+                      "NO_CHASE"
+                    ]
+                  },
+                  "entryWindow": {
+                    "type": "string",
+                    "description": "明确净值/价格/估值/回撤窗口；无当前买点时写未来窗口"
+                  },
+                  "trigger": {
+                    "type": "string",
+                    "description": "进入窗口后仍须满足的可观察确认条件"
+                  },
+                  "amountPlan": {
+                    "type": "string",
+                    "description": "金额与分批节奏；等待时明确新增风险为0及未来分批方案"
+                  },
+                  "invalidation": {
+                    "type": "string",
+                    "description": "该入场计划失效或暂停的条件"
+                  },
+                  "expiry": {
+                    "type": "string",
+                    "description": "该计划何时过期或必须重新评估"
+                  }
+                },
+                "required": [
+                  "target",
+                  "targetType",
+                  "action",
+                  "entryWindow",
+                  "trigger",
+                  "amountPlan",
+                  "invalidation",
+                  "expiry"
+                ]
+              }
+            }
+          },
+          "required": [
+            "posture",
+            "rationale",
+            "noChaseRule",
+            "nextReviewTrigger",
+            "plans"
+          ]
+        },
+        "evidenceSources": {
+          "type": "array",
+          "description": "每条被引用证据的来源清单；行情工具、估值、新闻和人工数据都要记录来源与数据时点",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "description": "数据或新闻来源名称"
+              },
+              "asOf": {
+                "type": "string",
+                "description": "该来源的数据时间或发布时间"
+              },
+              "url": {
+                "type": "string",
+                "description": "原始链接；行情工具无URL时传空字符串"
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "SUPPORT",
+                  "COUNTER",
+                  "CONTEXT"
+                ]
+              }
+            },
+            "required": [
+              "source",
+              "asOf",
+              "url",
+              "role"
+            ]
+          }
+        }
+      },
+      "required": [
+        "permission",
+        "equityCeilingPct",
+        "allowNewRisk",
+        "dataAsOf",
+        "outlook7d",
+        "outlook20d",
+        "evidence",
+        "counterEvidence",
+        "dataGaps",
+        "recommendedPace",
+        "changeTriggers",
+        "entryPlaybook",
+        "evidenceSources"
+      ],
+      "$comment": "从当前store_scoring_snapshot输入Schema提取，结合market-policy.js:487正规化；非声称真实用户已存此对象。"
+    }
+  },
+  "anyOf": [
+    {
+      "$ref": "#/$defs/observedFundTransaction"
+    },
+    {
+      "$ref": "#/$defs/observedFundDocument"
+    },
+    {
+      "$ref": "#/$defs/observedSettingsDocument"
+    },
+    {
+      "$ref": "#/$defs/observedMemoDocument"
+    },
+    {
+      "$ref": "#/$defs/observedTodoDocument"
+    },
+    {
+      "$ref": "#/$defs/observedMarketOpportunityDocument"
+    },
+    {
+      "$ref": "#/$defs/observedMarketOutcome"
+    },
+    {
+      "$ref": "#/$defs/observedMarketAssessmentDocument"
+    },
+    {
+      "$ref": "#/$defs/observedConversationDocument"
+    },
+    {
+      "$ref": "#/$defs/observedAnalysisReportDocument"
+    },
+    {
+      "$ref": "#/$defs/observedWorkerUserData"
+    },
+    {
+      "$ref": "#/$defs/observedWorkerProfitHistory"
+    },
+    {
+      "$ref": "#/$defs/observedWorkerProfitPeriod"
+    },
+    {
+      "$ref": "#/$defs/observedMarketAssessmentPayload"
+    }
+  ]
+}

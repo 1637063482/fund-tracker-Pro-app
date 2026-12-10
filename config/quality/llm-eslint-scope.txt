@@ -1,0 +1,5 @@
+# LLM 整改差异门禁范围（与 d321069 审计命令一致）
+src/utils/ai
+src/components/Chat
+src/hooks/useBaseFundsData.js
+src/hooks/usePortfolioStats.js

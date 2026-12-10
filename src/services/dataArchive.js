@@ -27,17 +27,19 @@ export const ARCHIVE_KIND_LABELS = Object.freeze({
   'quant-breadth': { zh: '涨跌家数与市场宽度' },
   'quant-turnover': { zh: '成交额与VR' },
   'worker-turnover': { zh: '成交额与VR' },
-  'quant-northbound': { zh: '北向资金' },
+  'quant-northbound': { zh: '历史误标北向记录' },
+  'quant-main-fund-flow': { zh: '主力资金流（上下文）' },
   'quant-macro': { zh: '宏观数据' },
   'quant-sector-flow': { zh: '行业资金流' },
   'quant-sectorflow': { zh: '行业资金流' },
-  northbound: { zh: '北向资金' },
+  northbound: { zh: '历史误标北向记录' },
   macro: { zh: '宏观数据' },
   turnover: { zh: '成交额与VR' },
   'sector-flow': { zh: '行业资金流' },
   'quantitative-summary': { zh: '量化快照汇总' },
   'worker-market-quote': { zh: '行情报价' },
-  'worker-northbound': { zh: '北向资金' },
+  'worker-northbound': { zh: '历史误标北向记录' },
+  'worker-main-fund-flow': { zh: '主力资金流（上下文）' },
   'worker-sector-flow': { zh: '行业资金流' },
   'worker-macro': { zh: '宏观数据' },
   'worker-intraday': { zh: '分时数据' },
@@ -53,7 +55,8 @@ export const getArchiveKindLabel = (kind) => {
   const archiveLabels = {
     'archive-market': '大盘指数',
     'archive-turnover': '成交额与VR',
-    'archive-northbound': '北向资金',
+    'archive-northbound': '历史误标北向记录',
+    'archive-main-fund-flow': '主力资金流（上下文）',
     'archive-sectorflow': '行业资金流',
     'archive-breadth': '涨跌家数与市场宽度',
     'archive-macro': '宏观数据',
@@ -83,6 +86,9 @@ const getArchiveAssetLabel = (asset = {}) => {
   return { zh };
 };
 
+const isLegacyNorthboundRecord = record => ['archive-northbound', 'quant-northbound', 'worker-northbound', 'northbound'].includes(String(record?.kind || '').toLowerCase())
+  || String(record?.domainId || '').toLowerCase() === 'northbound';
+
 export const getArchiveRecordSubject = (record = {}) => {
   const assets = Array.isArray(record.data?.assets) ? record.data.assets : [];
   if (assets.length > 0) {
@@ -102,7 +108,8 @@ export const getArchiveRecordSubject = (record = {}) => {
   }
   if (record.kind === 'quant-turnover' || record.kind === 'worker-turnover') return '沪深两市成交额、近5日、近20日与VR';
   if (record.kind === 'quant-breadth') return '涨跌家数与市场宽度';
-  if (record.kind === 'quant-northbound' || record.kind === 'worker-northbound') return '北向资金总额、沪股通与深股通';
+  if (isLegacyNorthboundRecord(record)) return '历史误标北向记录（仅审计）';
+  if (record.kind === 'quant-main-fund-flow' || record.kind === 'worker-main-fund-flow') return '上证指数主力资金流方向';
   if (record.kind === 'quant-macro' || record.kind === 'worker-macro') return 'CPI、PMI、M2、社融与LPR';
   if (record.kind === 'quant-sectorflow' || record.kind === 'quant-sector-flow' || record.kind === 'worker-sector-flow') return '行业主力净流入与净流出';
   return '';
@@ -147,7 +154,8 @@ const getArchiveRecordSortKey = (record = {}) => {
   const code = getRecordAssetCode(record);
   if (kind === 'archive-market') return [1, 0];
   if (kind === 'archive-turnover') return [2, 0];
-  if (kind === 'archive-northbound') return [3, 0];
+  if (kind === 'archive-northbound') return [98, 0];
+  if (kind === 'archive-main-fund-flow') return [3, 1];
   if (kind === 'archive-sectorflow') return [4, 0];
   if (kind === 'archive-breadth') return [5, 0];
   if (kind === 'archive-macro') return [6, 0];
@@ -157,7 +165,8 @@ const getArchiveRecordSortKey = (record = {}) => {
     return [1, 99];
   }
   if (['quant-turnover', 'worker-turnover'].includes(kind)) return [2, 0];
-  if (['quant-northbound', 'worker-northbound'].includes(kind)) return [3, 0];
+  if (['quant-northbound', 'worker-northbound'].includes(kind)) return [98, 0];
+  if (['quant-main-fund-flow', 'worker-main-fund-flow'].includes(kind)) return [3, 1];
   if (['quant-sectorflow', 'quant-sector-flow', 'worker-sector-flow'].includes(kind)) return [4, 0];
   if (kind === 'quant-breadth') return [5, 0];
   if (['quant-macro', 'worker-macro'].includes(kind)) return [6, 0];
@@ -182,9 +191,9 @@ export const getFocusedArchiveRecords = (records = []) => {
   const repeatableKinds = new Set([
     'market', 'market-index', 'quant-market', 'worker-intraday',
     'worker-kline-day', 'worker-kline-week', 'worker-kline-month',
-    'quant-turnover', 'worker-turnover', 'quant-northbound', 'worker-northbound',
+    'quant-turnover', 'worker-turnover',
     'quant-macro', 'worker-macro', 'quant-sectorflow', 'quant-sector-flow', 'worker-sector-flow', 'quant-breadth',
-    'archive-market', 'archive-turnover', 'archive-northbound', 'archive-sectorflow', 'archive-breadth', 'archive-macro',
+    'archive-market', 'archive-turnover', 'archive-main-fund-flow', 'archive-sectorflow', 'archive-breadth', 'archive-macro',
   ]);
   const getRepeatableKey = (record) => {
     if (record.kind.startsWith('archive-')) return record.kind;
@@ -194,7 +203,7 @@ export const getFocusedArchiveRecords = (records = []) => {
     if (record.kind === 'worker-kline-week') return `周K线:${getArchiveRecordSubject(record)}`;
     if (record.kind === 'worker-kline-month') return `月K线:${getArchiveRecordSubject(record)}`;
     if (record.kind === 'quant-turnover' || record.kind === 'worker-turnover') return '成交额与VR';
-    if (record.kind === 'quant-northbound' || record.kind === 'worker-northbound') return '北向资金';
+    if (record.kind === 'quant-main-fund-flow' || record.kind === 'worker-main-fund-flow') return '主力资金流（上下文）';
     if (record.kind === 'quant-macro' || record.kind === 'worker-macro') return '宏观数据';
     if (record.kind === 'quant-sectorflow' || record.kind === 'quant-sector-flow' || record.kind === 'worker-sector-flow') return '行业资金流';
     if (record.kind === 'quant-breadth') return '涨跌家数与市场宽度';
@@ -210,6 +219,7 @@ export const getFocusedArchiveRecords = (records = []) => {
     }
   });
   return records.filter((record) => {
+    if (isLegacyNorthboundRecord(record)) return false;
     if (!repeatableKinds.has(record.kind)) return true;
     const key = getRepeatableKey(record);
     return latestByKey.get(key)?.recordId === record.recordId;
@@ -357,6 +367,394 @@ export const buildArchiveCollectionPath = (appId, userId) => [
   'artifacts', appId, 'users', userId, ARCHIVE_COLLECTION,
 ];
 
+// 鏁版嵁褰掓。V2 鍘嗗彶璇诲彇锛氬彧杩斿洖鎵€鏈夋潈銆佸叧闂悗銆佸畬鏁村彲鐢ㄧ殑瀹樻柟鐗堟湰
+export const ARCHIVE_HISTORY_DOMAINS = Object.freeze([
+  'TURNOVER',
+  'INDEX_DAILY',
+  'MARKET_BREADTH',
+  'MAIN_FUND_FLOW',
+]);
+
+export const ARCHIVE_HISTORY_METHOD_VERSION = 'archive-v2-history-reader.v2';
+
+const ARCHIVE_HISTORY_COMPATIBILITY_FLAGS = Object.freeze({
+  INFERRED_SUPERSEDED_AT: 'SUPERSEDED_AT_INFERRED_FROM_UPDATED_AT',
+});
+
+const ARCHIVE_HISTORY_DOMAIN_ALIASES = Object.freeze({
+  TURNOVER: 'TURNOVER',
+  'MARKET_TURNOVER': 'TURNOVER',
+  'QUANT_TURNOVER': 'TURNOVER',
+  'WORKER_TURNOVER': 'TURNOVER',
+  INDEX_DAILY: 'INDEX_DAILY',
+  INDEXDAILY: 'INDEX_DAILY',
+  DAILY_INDEX: 'INDEX_DAILY',
+  INDEX: 'INDEX_DAILY',
+  MARKET: 'INDEX_DAILY',
+  MARKET_INDEX: 'INDEX_DAILY',
+  MARKET_BREADTH: 'MARKET_BREADTH',
+  BREADTH: 'MARKET_BREADTH',
+  QUANT_BREADTH: 'MARKET_BREADTH',
+  MAIN_FUND_FLOW: 'MAIN_FUND_FLOW',
+  MAINFUNDFLOW: 'MAIN_FUND_FLOW',
+  QUANT_MAIN_FUND_FLOW: 'MAIN_FUND_FLOW',
+  WORKER_MAIN_FUND_FLOW: 'MAIN_FUND_FLOW',
+});
+
+const ARCHIVE_HISTORY_REASON_CODES = Object.freeze({
+  INVALID_DOMAIN: 'INVALID_DOMAIN',
+  INVALID_START_DAY: 'INVALID_START_DAY',
+  INVALID_END_DAY: 'INVALID_END_DAY',
+  INVALID_DATE_RANGE: 'INVALID_DATE_RANGE',
+  INVALID_AS_OF: 'INVALID_AS_OF',
+  INVALID_LIMIT: 'INVALID_LIMIT',
+  AUTH_CONTEXT_REQUIRED: 'AUTH_CONTEXT_REQUIRED',
+  ARCHIVE_STORE_REQUIRED: 'ARCHIVE_STORE_REQUIRED',
+});
+
+const createArchiveHistoryInputError = (code, message) => {
+  const error = new Error(message || code);
+  error.code = code;
+  return error;
+};
+
+const isIsoDayKey = value => {
+  const text = String(value || '');
+  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return false;
+  const [, yearText, monthText, dayText] = match;
+  const date = new Date(Date.UTC(Number(yearText), Number(monthText) - 1, Number(dayText)));
+  return date.getUTCFullYear() === Number(yearText)
+    && date.getUTCMonth() === Number(monthText) - 1
+    && date.getUTCDate() === Number(dayText);
+};
+
+const isIsoTimestamp = value => typeof value === 'string'
+  && /^\d{4}-\d{2}-\d{2}T/.test(value)
+  && !Number.isNaN(Date.parse(value));
+
+const normalizeArchiveHistoryRequest = (input = {}) => {
+  const domain = ARCHIVE_HISTORY_DOMAIN_ALIASES[String(input.domain || '').trim().toUpperCase()];
+  if (!domain) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.INVALID_DOMAIN, 'domain must be a supported archive history domain');
+
+  const startDay = String(input.startDay || '').trim();
+  if (!isIsoDayKey(startDay)) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.INVALID_START_DAY, 'startDay must be YYYY-MM-DD');
+
+  const endDay = String(input.endDay || '').trim();
+  if (!isIsoDayKey(endDay)) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.INVALID_END_DAY, 'endDay must be YYYY-MM-DD');
+  if (startDay > endDay) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.INVALID_DATE_RANGE, 'startDay must not be after endDay');
+
+  const asOf = String(input.asOf || '').trim();
+  if (!isIsoTimestamp(asOf)) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.INVALID_AS_OF, 'asOf must be an ISO timestamp');
+
+  const limit = Number(input.limit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 60) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.INVALID_LIMIT, 'limit must be an integer from 1 to 60');
+
+  return { domain, startDay, endDay, asOf: new Date(asOf).toISOString(), limit };
+};
+
+export const validateArchiveHistoryRequest = normalizeArchiveHistoryRequest;
+
+const createArchiveHistoryBackend = ({ db, store } = {}) => {
+  if (store && typeof store.list === 'function') return store;
+  if (!db) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.ARCHIVE_STORE_REQUIRED, 'archive read context is unavailable');
+  return {
+    async list(path) {
+      const snapshot = await getDocs(collection(db, ...path));
+      return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+    },
+    async get(path) {
+      const snapshot = await getDoc(doc(db, ...path));
+      return snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null;
+    },
+  };
+};
+
+const normalizeHistoryDomain = record => {
+  const raw = String(record?.domainId || record?.domain || record?.meta?.domain || record?.kind || '').trim().toUpperCase();
+  const normalized = raw.replace(/[^A-Z0-9]+/g, '_');
+  return ARCHIVE_HISTORY_DOMAIN_ALIASES[normalized] || null;
+};
+
+const firstDefined = (...values) => values.find(value => value !== undefined && value !== null && value !== '');
+
+const inheritedArchiveField = (record, version, field) => Object.prototype.hasOwnProperty.call(record || {}, field)
+  ? record[field]
+  : version?.[field];
+
+const upperValue = value => String(value || '').trim().toUpperCase();
+
+const ownerMismatch = (value, userId) => {
+  const declaredOwner = firstDefined(value?.ownerId, value?.uid, value?.userId, value?.ownerUid);
+  return declaredOwner !== undefined && String(declaredOwner) !== String(userId);
+};
+
+const isLegacyArchiveRecord = (record, version) => {
+  const explicitStatus = upperValue(firstDefined(
+    record?.certificationStatus,
+    record?.evidenceStatus,
+    record?.legacyStatus,
+    record?.quality?.status === 'LEGACY_UNKNOWN' ? record.quality.status : null,
+    version?.certificationStatus,
+    version?.evidenceStatus,
+    version?.legacyStatus,
+    version?.quality?.status === 'LEGACY_UNKNOWN' ? version.quality.status : null,
+  ));
+  if (explicitStatus === 'LEGACY_SEMANTICALLY_INVALID') return explicitStatus;
+  if (explicitStatus === 'LEGACY_UNKNOWN') return explicitStatus;
+  const legacyDomain = upperValue(record?.domainId || record?.kind).replace(/[^A-Z0-9]+/g, '_');
+  if (['NORTHBOUND', 'QUANT_NORTHBOUND', 'WORKER_NORTHBOUND', 'ARCHIVE_NORTHBOUND'].includes(legacyDomain)) return 'LEGACY_SEMANTICALLY_INVALID';
+  const schemaVersion = String(firstDefined(record?.schemaVersion, version?.schemaVersion, '')).toLowerCase();
+  if (!schemaVersion) return 'LEGACY_UNKNOWN';
+  if (schemaVersion && schemaVersion !== 'data_archive.v2') return 'LEGACY_UNKNOWN';
+  return null;
+};
+
+const isRawArchiveKey = key => /^(raw$|raw[_-]|rawpayload|rawdata|source[_-]?payload|payload|chunks?|chunkrefs?)/i.test(String(key || ''));
+const isDecisionOnlyKey = key => /(^|_)(score|vr|signal|action|recommendation|position|confidence|probability)($|_)/i.test(String(key || ''));
+
+const sanitizeArchiveValue = (value, { stripDecisionFields = false } = {}, seen = new WeakSet()) => {
+  if (value === null || value === undefined || typeof value !== 'object') return value;
+  if (seen.has(value)) return null;
+  seen.add(value);
+  if (Array.isArray(value)) return value.map(item => sanitizeArchiveValue(item, { stripDecisionFields }, seen));
+  return Object.fromEntries(Object.entries(value)
+    .filter(([key]) => !isRawArchiveKey(key) && !(stripDecisionFields && isDecisionOnlyKey(key)))
+    .map(([key, item]) => [key, sanitizeArchiveValue(item, { stripDecisionFields }, seen)]));
+};
+
+const buildArchiveProvenance = ({ record, version, dayKey, versionId }) => {
+  const source = String(firstDefined(record?.source, version?.source, record?.provenance?.source, version?.provenance?.source, 'archive-v2')).trim();
+  const sourceUrls = Array.from(new Set([
+    ...(Array.isArray(record?.sourceUrls) ? record.sourceUrls : []),
+    ...(record?.sourceUrl ? [record.sourceUrl] : []),
+    ...(Array.isArray(record?.provenance?.sourceUrls) ? record.provenance.sourceUrls : []),
+    ...(Array.isArray(version?.sourceUrls) ? version.sourceUrls : []),
+  ].filter(Boolean).map(String)));
+  return {
+    source,
+    sourceUrls,
+    schemaVersion: firstDefined(record?.schemaVersion, version?.schemaVersion, 'data_archive.v2'),
+    adapterVersion: firstDefined(record?.provenance?.adapterVersion, version?.provenance?.adapterVersion, null),
+    profileVersion: firstDefined(record?.provenance?.profileVersion, version?.provenance?.profileVersion, null),
+    runtimeRoute: firstDefined(record?.provenance?.runtimeRoute, version?.provenance?.runtimeRoute, null),
+    archiveDayKey: dayKey,
+    versionId,
+  };
+};
+
+const projectArchiveRecord = ({ record, version, dayKey, versionId, domain }) => {
+  const publishedAt = inheritedArchiveField(record, version, 'publishedAt');
+  const effectiveAvailableAt = inheritedArchiveField(record, version, 'effectiveAvailableAt');
+  const provenance = buildArchiveProvenance({ record, version, dayKey, versionId });
+  return {
+    recordId: String(firstDefined(record?.recordId, record?.id, `${domain.toLowerCase()}-${dayKey}`)),
+    dayKey,
+    domain,
+    schemaVersion: firstDefined(record?.schemaVersion, version?.schemaVersion, 'data_archive.v2'),
+    data: sanitizeArchiveValue(record?.data ?? record?.values ?? null, { stripDecisionFields: domain === 'MAIN_FUND_FLOW' }),
+    observedAt: firstDefined(record?.observedAt, record?.asOf, record?.capturedAt, version?.observedAt, null),
+    fetchedAt: firstDefined(record?.fetchedAt, version?.fetchedAt, null),
+    publishedAt,
+    effectiveAvailableAt,
+    capturePhase: firstDefined(record?.capturePhase, version?.capturePhase),
+    completeness: firstDefined(record?.completeness, version?.completeness),
+    lifecycleStatus: 'OFFICIAL_READY',
+    publicationStatus: 'OFFICIAL_READY',
+    source: provenance.source,
+    sourceUrls: provenance.sourceUrls,
+    provenance,
+  };
+};
+
+const addReason = (reasons, reasonCode) => {
+  if (!reasonCode) return;
+  reasons[reasonCode] = (reasons[reasonCode] || 0) + 1;
+};
+
+const collectRecordExclusionReasons = ({ record, version, day, userId, domain, asOf }) => {
+  const reasons = [];
+  if (ownerMismatch(day, userId) || ownerMismatch(version, userId) || ownerMismatch(record, userId)) reasons.push('OWNER_MISMATCH');
+  const legacyCode = isLegacyArchiveRecord(record, version);
+  if (legacyCode) reasons.push(legacyCode);
+
+  const lifecycleStatus = upperValue(firstDefined(record?.lifecycleStatus, record?.publicationStatus, version?.lifecycleStatus, version?.publicationStatus));
+  if (lifecycleStatus === 'SUPERSEDED') reasons.push('SUPERSEDED');
+  if (lifecycleStatus === 'VOIDED') reasons.push('VOIDED');
+  if (lifecycleStatus === 'OFFICIAL_DEGRADED' || upperValue(record?.quality?.status) === 'DEGRADED' || ['DEGRADED', 'OFFICIAL_DEGRADED'].includes(upperValue(record?.status))) reasons.push('OFFICIAL_DEGRADED');
+  if (lifecycleStatus && lifecycleStatus !== 'OFFICIAL_READY' && !['SUPERSEDED', 'VOIDED', 'OFFICIAL_DEGRADED'].includes(lifecycleStatus)) reasons.push('RECORD_NOT_OFFICIAL_READY');
+
+  const capturePhase = upperValue(inheritedArchiveField(record, version, 'capturePhase'));
+  if (capturePhase !== 'POST_CLOSE') reasons.push('CAPTURE_PHASE_NOT_POST_CLOSE');
+  const completeness = upperValue(inheritedArchiveField(record, version, 'completeness'));
+  if (completeness !== 'COMPLETE') reasons.push('COMPLETENESS_NOT_COMPLETE');
+
+  const publishedAt = inheritedArchiveField(record, version, 'publishedAt');
+  if (!isIsoTimestamp(publishedAt)) reasons.push('MISSING_PUBLISHED_AT');
+  else if (new Date(publishedAt).getTime() > new Date(asOf).getTime()) reasons.push('PUBLISHED_AFTER_AS_OF');
+  const effectiveAvailableAt = inheritedArchiveField(record, version, 'effectiveAvailableAt');
+  if (!isIsoTimestamp(effectiveAvailableAt)) reasons.push('MISSING_EFFECTIVE_AVAILABLE_AT');
+  else if (new Date(effectiveAvailableAt).getTime() > new Date(asOf).getTime()) reasons.push('EFFECTIVE_AFTER_AS_OF');
+
+  if (normalizeHistoryDomain(record) !== domain) return [];
+  return reasons;
+};
+
+const versionTimestamp = (version, records, field) => {
+  if (isIsoTimestamp(version?.[field])) return version[field];
+  return (Array.isArray(records) ? records : []).map(record => record?.[field]).find(isIsoTimestamp) || null;
+};
+
+const resolveSupersededBoundary = version => {
+  if (isIsoTimestamp(version?.supersededAt)) return { value: version.supersededAt, inferred: false };
+  if (upperValue(firstDefined(version?.lifecycleStatus, version?.publicationStatus)) === 'SUPERSEDED'
+    && isIsoTimestamp(version?.updatedAt)) {
+    return { value: version.updatedAt, inferred: true };
+  }
+  return { value: null, inferred: false };
+};
+
+const versionLifecycle = version => upperValue(firstDefined(version?.lifecycleStatus, version?.publicationStatus));
+
+const selectVersionForAsOf = ({ version, records, userId, asOf, compatibilityFlags }) => {
+  const reasons = [];
+  if (ownerMismatch(version, userId)) reasons.push('OWNER_MISMATCH');
+  const legacyCode = isLegacyArchiveRecord({}, version);
+  if (legacyCode) reasons.push(legacyCode);
+
+  const lifecycle = versionLifecycle(version);
+  const supersededBoundary = resolveSupersededBoundary(version);
+  if (supersededBoundary.inferred) compatibilityFlags.add(ARCHIVE_HISTORY_COMPATIBILITY_FLAGS.INFERRED_SUPERSEDED_AT);
+  const asOfMs = new Date(asOf).getTime();
+  const boundaryMs = supersededBoundary.value ? new Date(supersededBoundary.value).getTime() : null;
+  const isActiveSupersededVersion = lifecycle === 'SUPERSEDED'
+    && Number.isFinite(boundaryMs)
+    && asOfMs < boundaryMs;
+
+  if (lifecycle === 'SUPERSEDED' && !isActiveSupersededVersion) reasons.push('SUPERSEDED');
+  if (lifecycle === 'VOIDED') reasons.push('VOIDED');
+  if (lifecycle === 'OFFICIAL_DEGRADED') reasons.push('OFFICIAL_DEGRADED');
+  if (lifecycle && lifecycle !== 'OFFICIAL_READY' && lifecycle !== 'SUPERSEDED'
+    && !['VOIDED', 'OFFICIAL_DEGRADED'].includes(lifecycle)) reasons.push('VERSION_NOT_OFFICIAL_READY');
+  if (lifecycle === 'OFFICIAL_READY' && Number.isFinite(boundaryMs) && asOfMs >= boundaryMs) reasons.push('SUPERSEDED');
+
+  const publishedAt = versionTimestamp(version, records, 'publishedAt');
+  if (publishedAt && new Date(publishedAt).getTime() > asOfMs) reasons.push('PUBLISHED_AFTER_AS_OF');
+  const effectiveAvailableAt = versionTimestamp(version, records, 'effectiveAvailableAt');
+  if (effectiveAvailableAt && new Date(effectiveAvailableAt).getTime() > asOfMs) reasons.push('EFFECTIVE_AFTER_AS_OF');
+
+  const activeVersion = isActiveSupersededVersion
+    ? { ...version, lifecycleStatus: 'OFFICIAL_READY', publicationStatus: 'OFFICIAL_READY' }
+    : version;
+  return {
+    reasons: Array.from(new Set(reasons)),
+    activeVersion,
+    publishedAt,
+    effectiveAvailableAt,
+    versionId: String(firstDefined(version?.versionId, version?.id, '')),
+  };
+};
+
+const compareArchiveRecords = (left, right) => `${left.dayKey}|${left.publishedAt || ''}|${left.recordId}`
+  .localeCompare(`${right.dayKey}|${right.publishedAt || ''}|${right.recordId}`);
+
+const compareVersionCandidates = (left, right) => `${left.publishedAt || ''}|${left.effectiveAvailableAt || ''}|${left.versionId}`
+  .localeCompare(`${right.publishedAt || ''}|${right.effectiveAvailableAt || ''}|${right.versionId}`);
+
+export const readArchiveMarketHistory = async ({
+  db,
+  store,
+  appId,
+  userId,
+  domain,
+  startDay,
+  endDay,
+  asOf,
+  limit: limitCount,
+} = {}) => {
+  const request = normalizeArchiveHistoryRequest({ domain, startDay, endDay, asOf, limit: limitCount });
+  if (!String(userId || '').trim()) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.AUTH_CONTEXT_REQUIRED, 'authenticated archive owner is required');
+  if (!String(appId || '').trim()) throw createArchiveHistoryInputError(ARCHIVE_HISTORY_REASON_CODES.ARCHIVE_STORE_REQUIRED, 'archive application scope is required');
+  const backend = createArchiveHistoryBackend({ db, store });
+  const excludedCounts = {};
+  const eligible = [];
+  const compatibilityFlags = new Set();
+  const dayDocs = await backend.list(buildArchiveCollectionPath(appId, userId));
+
+  for (const dayDoc of Array.isArray(dayDocs) ? dayDocs : []) {
+    const dayKey = String(firstDefined(dayDoc?.dayKey, dayDoc?.id, '')).trim();
+    if (!isIsoDayKey(dayKey) || dayKey < request.startDay || dayKey > request.endDay) continue;
+    if (ownerMismatch(dayDoc, userId)) {
+      addReason(excludedCounts, 'OWNER_MISMATCH');
+      continue;
+    }
+    const dayPath = buildArchivePath(appId, userId, dayKey);
+    const versions = await backend.list([...dayPath, 'versions']);
+    if (!Array.isArray(versions) || versions.length === 0) {
+      addReason(excludedCounts, 'NO_VERSION_HISTORY');
+      continue;
+    }
+
+    const candidates = [];
+    for (const versionDoc of versions) {
+      const versionId = String(firstDefined(versionDoc?.versionId, versionDoc?.id, '')).trim();
+      if (!versionId) {
+        addReason(excludedCounts, 'INVALID_VERSION_ID');
+        continue;
+      }
+      const records = await backend.list([...dayPath, 'versions', versionId, 'records']);
+      if (!Array.isArray(records) || records.length === 0) {
+        addReason(excludedCounts, versionLifecycle(versionDoc) === 'OFFICIAL_DEGRADED' ? 'OFFICIAL_DEGRADED' : 'NO_RECORDS');
+        continue;
+      }
+      const selection = selectVersionForAsOf({
+        version: versionDoc,
+        records,
+        userId,
+        asOf: request.asOf,
+        compatibilityFlags,
+      });
+      if (selection.reasons.length > 0) {
+        selection.reasons.forEach(reasonCode => addReason(excludedCounts, reasonCode));
+        continue;
+      }
+      candidates.push({ ...selection, records });
+    }
+
+    const selected = candidates.sort(compareVersionCandidates).at(-1);
+    if (!selected) continue;
+    for (const record of selected.records) {
+      if (normalizeHistoryDomain(record) !== request.domain) continue;
+      const reasons = collectRecordExclusionReasons({ record, version: selected.activeVersion, day: dayDoc, userId, domain: request.domain, asOf: request.asOf });
+      if (reasons.length > 0) {
+        Array.from(new Set(reasons)).forEach(reasonCode => addReason(excludedCounts, reasonCode));
+        continue;
+      }
+      eligible.push(projectArchiveRecord({ record, version: selected.activeVersion, dayKey, versionId: selected.versionId, domain: request.domain }));
+    }
+  }
+
+  eligible.sort(compareArchiveRecords);
+  // Historical windows keep the newest limit records while preserving chronological order for consumers.
+  const returnedEligible = eligible.slice(-request.limit);
+  const excludedSummary = Object.entries(excludedCounts)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([reasonCode, count]) => ({ reasonCode, count }));
+  const inputRefs = returnedEligible.flatMap(record => [
+    `archive:${record.dayKey}:${record.recordId}`,
+    ...record.sourceUrls,
+  ]).filter((value, index, values) => values.indexOf(value) === index);
+  return {
+    eligibleRecords: returnedEligible,
+    excludedSummary,
+    asOf: request.asOf,
+    methodVersion: ARCHIVE_HISTORY_METHOD_VERSION,
+    inputRefs,
+    compatibilityFlags: Array.from(compatibilityFlags).sort(),
+    status: eligible.length > 0 ? (excludedSummary.length > 0 ? 'DEGRADED' : 'READY') : (excludedSummary.length > 0 ? 'DEGRADED' : 'MISSING'),
+  };
+};
+
 export const buildArchiveChunksPath = (appId, userId, dayKey, recordId, chunkIndex) => [
   ...buildArchivePath(appId, userId, dayKey, recordId),
   'chunks',
@@ -381,6 +779,7 @@ export const normalizeArchiveRecord = (input = {}) => {
     'archive-breadth': 'breadth',
     'archive-turnover': 'turnover',
     'archive-northbound': 'northbound',
+    'archive-main-fund-flow': 'mainFundFlow',
     'archive-sectorflow': 'sectorFlow',
     'archive-macro': 'macro',
   }[kind] || null);
@@ -411,7 +810,7 @@ const ARCHIVE_DATASET_DEFINITIONS = Object.freeze([
   { key: 'market', kind: 'archive-market', label: '大盘指数' },
   { key: 'breadth', kind: 'archive-breadth', label: '涨跌家数与市场宽度' },
   { key: 'turnover', kind: 'archive-turnover', label: '成交额与VR' },
-  { key: 'northbound', kind: 'archive-northbound', label: '北向资金' },
+  { key: 'mainFundFlow', kind: 'archive-main-fund-flow', label: '主力资金流（上下文）' },
   { key: 'sectorFlow', kind: 'archive-sectorflow', label: '行业资金流' },
   { key: 'macro', kind: 'archive-macro', label: '宏观数据' },
 ]);

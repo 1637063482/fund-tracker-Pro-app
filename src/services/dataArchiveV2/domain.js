@@ -8,7 +8,8 @@ export const ARCHIVE_DOMAINS = Object.freeze([
   { id: 'market', label: '市场行情', critical: true },
   { id: 'breadth', label: '市场宽度', critical: true },
   { id: 'turnover', label: '成交额与 VR', critical: true },
-  { id: 'northbound', label: '北向资金', critical: true },
+  // 领域元数据仍用于下游补充分析，但 quality.js 将收盘后证据字段纳入正式发布门禁。
+  { id: 'mainFundFlow', label: '上证指数主力资金流（东方财富口径）', critical: false },
   { id: 'sectorFlow', label: '行业资金流', critical: true },
   { id: 'macro', label: '宏观数据', critical: true },
 ]);
@@ -91,15 +92,18 @@ const legacyKindDomain = kind => ({
   'archive-market': 'market',
   'archive-breadth': 'breadth',
   'archive-turnover': 'turnover',
-  'archive-northbound': 'northbound',
   'archive-sectorflow': 'sectorFlow',
   'archive-macro': 'macro',
 }[kind] || String(kind || 'unknown').replace(/^archive-/, ''));
+
+const isLegacyNorthboundRecord = record => ['archive-northbound', 'quant-northbound', 'worker-northbound', 'northbound'].includes(String(record?.kind || '').toLowerCase())
+  || String(record?.domainId || '').toLowerCase() === 'northbound';
 
 export const summarizeLegacyArchiveRecords = (records = []) => {
   const fields = [];
   records.forEach((record) => {
     const domainId = legacyKindDomain(record.kind);
+    if (isLegacyNorthboundRecord(record)) return;
     if (record.kind === 'archive-turnover' && record.data?.todayTurnoverYi !== null && record.data?.todayTurnoverYi !== undefined) {
       fields.push({ domainId, fieldId: 'todayTurnoverYi', critical: true, status: 'AVAILABLE' });
       ['average5TurnoverYi', 'average20TurnoverYi', 'vr'].forEach(fieldId => fields.push({

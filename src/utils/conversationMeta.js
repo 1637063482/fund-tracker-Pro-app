@@ -1,5 +1,47 @@
 // 对话标题与最近活跃对话的元数据规则
 
+const LEGACY_THINKING_PATTERN = /^###\s+[^\n]*\bAI\b[^\n]*(?:\r?\n)<div\b[^>]*>([\s\S]*?)<\/div>\s*/i;
+const THINK_TAG_PATTERN = /<think>([\s\S]*?)<\/think>\s*/ig;
+const INTERNAL_AUDIT_FIELDS = ['auditMetadata', 'internalAuditMetadata', 'evidenceIssues', 'terminationReason'];
+
+export function splitLegacyThinking(content) {
+  if (typeof content !== 'string' || !content) return { content, reasoning: null };
+
+  let mainContent = content;
+  const reasoningParts = [];
+  const legacyMatch = mainContent.match(LEGACY_THINKING_PATTERN);
+  if (legacyMatch) {
+    reasoningParts.push(legacyMatch[1]);
+    mainContent = mainContent.slice(legacyMatch[0].length);
+  }
+
+  mainContent = mainContent.replace(THINK_TAG_PATTERN, (_, embeddedReasoning) => {
+    reasoningParts.push(embeddedReasoning);
+    return '';
+  });
+
+  return {
+    content: mainContent.trim(),
+    reasoning: reasoningParts.length > 0 ? reasoningParts.join('\n\n').trim() : null,
+  };
+}
+
+const serializeConversationMessage = message => {
+  if (!message || typeof message !== 'object') return message;
+  const serialized = { ...message };
+  for (const field of INTERNAL_AUDIT_FIELDS) delete serialized[field];
+
+  if (Object.prototype.hasOwnProperty.call(message, 'reasoning')) {
+    serialized.reasoning = typeof message.reasoning === 'string' && message.reasoning.trim()
+      ? message.reasoning.trim()
+      : null;
+  }
+  if (Object.prototype.hasOwnProperty.call(message, 'pendingActions')) {
+    serialized.pendingActions = Array.isArray(message.pendingActions) ? message.pendingActions : [];
+  }
+  return serialized;
+};
+
 const pad2 = value => String(value).padStart(2, '0');
 const GENERATED_TITLE_PATTERN = /^新对话(?:\s+\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}|\s+\d{1,2}月\d{1,2}日\s+\d{2}:\d{2})$/;
 
@@ -46,7 +88,7 @@ export function buildConversationPatch(messages = [], metadata = {}, now = new D
   const timestamp = now instanceof Date ? now.toISOString() : new Date(now).toISOString();
 
   return {
-    messages,
+    messages: messages.map(serializeConversationMessage),
     title: getConversationTitle(messages, { ...metadata, titleLocked }),
     titleLocked,
     createdAt: metadata.createdAt || timestamp,

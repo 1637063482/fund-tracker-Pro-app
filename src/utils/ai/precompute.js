@@ -1,7 +1,9 @@
 // 本地预计算层 — 将确定性的、规则化的计算前置到 JS 端
 // 避免 AI 每轮重新分析同一份原始数据，节省输入 + 输出 token
+import { deriveWealthGoal } from '../wealthGoal';
 import { analyzeHoldingPeriods } from './fifo';
 import { classifyFundType, classifyAssetClass } from '../fundClassifier';
+import { createContextFreshness } from './context-manager';
 
 // ============================================================================
 // DataCache — 同次对话内缓存预计算结果，避免重复遍历
@@ -12,14 +14,102 @@ let _cache = null;
 export const getDataCache = (portfolioStats, settings) => {
   const currentDate = new Date().toDateString();
   const currentValue = portfolioStats.totalCurrentValue || 0;
-  const fundCount = portfolioStats.computedFundsWithMetrics?.filter(f => f.currentValue > 0 && !f.isArchived).length || 0;
-  const snapshotKey = `${currentValue}|${fundCount}|${currentDate}`;
+  const allFunds = portfolioStats.computedFundsWithMetrics || [];
+  const activeFunds = allFunds.filter(f => f.currentValue > 0 && !f.isArchived);
+  // NAV 覆盖率只针对需要单位净值的持仓；手工估值不应污染 NAV 分母，
+  // 零市值但仍有份额的自动持仓也必须保留在缺失证据的覆盖统计中。
+  const navTrackedFunds = allFunds.filter(f => (
+    !f.isArchived
+    && (f.mode === 'auto' || Boolean(f.navEvidence))
+    && (Number(f.currentValue) > 0 || Number(f.shares) > 0)
+  ));
+  const fundCount = navTrackedFunds.length;
+  const allNavEvidence = navTrackedFunds.map(fund => fund.navEvidence).filter(Boolean);
+  const navEvidence = allNavEvidence.filter(item => (
+    item?.sourceDate
+    && item?.observedAt
+    && item?.fetchedAt
+    && item?.effectiveAvailableAt
+    && item?.staleAfter
+  ));
+  const latestValue = (field) => navEvidence
+    .map(item => item?.[field])
+    .filter(Boolean)
+    .sort()
+    .at(-1) || null;
+  const oldestValue = (field) => navEvidence
+    .map(item => item?.[field])
+    .filter(Boolean)
+    .sort()
+    .at(0) || null;
+  const evidenceCoverage = fundCount > 0 ? navEvidence.length / fundCount : 0;
+  const evidenceFlags = evidenceCoverage < 1 ? ['PARTIAL_FUND_COVERAGE'] : [];
+  const sourceRefs = [...new Set(navEvidence.map(item => item.source).filter(Boolean))].sort();
+  const sourceDates = [...new Set(navEvidence.map(item => item.sourceDate).filter(Boolean))].sort();
+  const latestTransactionDate = activeFunds
+    .flatMap(fund => fund.transactions || [])
+    .map(transaction => transaction.date || transaction.createdAt)
+    .filter(Boolean)
+    .sort()
+    .at(-1) || null;
+  const portfolioSignature = JSON.stringify(activeFunds.map(fund => ({
+    fundCode: fund.fundCode,
+    currentValue: fund.currentValue,
+    shares: fund.shares,
+    transactions: (fund.transactions || []).map(transaction => [transaction.id, transaction.date, transaction.createdAt, transaction.amount, transaction.shares]),
+    navEvidence: fund.navEvidence,
+  })));
+  const snapshotKey = [
+    currentValue,
+    fundCount,
+    currentDate,
+    latestValue('observedAt'),
+    latestValue('fetchedAt'),
+    latestTransactionDate,
+    settings?.idleFunds,
+    settings?.targetAnnualRate,
+    portfolioSignature,
+  ].join('|');
 
   if (_cache && _cache._snapshotKey === snapshotKey) return _cache;
 
   const insights = precomputePortfolioInsights(portfolioStats, settings);
   _cache = {
     _snapshotKey: snapshotKey,
+    freshnessByDomain: {
+      portfolioLedger: createContextFreshness({
+        domain: 'PORTFOLIO_LEDGER',
+        observedAt: latestTransactionDate,
+        fetchedAt: new Date().toISOString(),
+        ttlMs: null,
+        source: 'PORTFOLIO_LEDGER',
+        sourceDate: latestTransactionDate,
+      }),
+      nav: createContextFreshness({
+        domain: 'NAV',
+        observedAt: oldestValue('observedAt'),
+        fetchedAt: oldestValue('fetchedAt'),
+        effectiveAvailableAt: oldestValue('effectiveAvailableAt'),
+        staleAfter: oldestValue('staleAfter'),
+        ttlMs: null,
+        source: sourceRefs.join(',') || 'UNKNOWN',
+        sourceDate: sourceDates.at(0) || null,
+        coverage: evidenceCoverage,
+        qualityFlags: evidenceFlags,
+      }),
+      portfolioNavSnapshot: createContextFreshness({
+        domain: 'PORTFOLIO_NAV_SNAPSHOT',
+        observedAt: oldestValue('observedAt'),
+        fetchedAt: oldestValue('fetchedAt'),
+        effectiveAvailableAt: oldestValue('effectiveAvailableAt'),
+        staleAfter: oldestValue('staleAfter'),
+        ttlMs: null,
+        source: sourceRefs.join(',') || 'UNKNOWN',
+        sourceDate: sourceDates.at(0) || null,
+        coverage: evidenceCoverage,
+        qualityFlags: evidenceFlags,
+      }),
+    },
     ...insights,
     getFund(fundCode) {
       return (insights.fundList || []).find(f => f.code === fundCode) || null;
@@ -127,6 +217,12 @@ export const precomputePortfolioInsights = (portfolioStats, settings) => {
     }
   }
 
+  const wealthGoal = portfolioStats.wealthGoal || deriveWealthGoal({
+    targetCumulativeProfit: Number(settings?.targetAmount) || 0,
+    currentCumulativeProfit: portfolioStats.totalProfit || 0,
+    targetDate: settings?.targetDate,
+  });
+
   // --- 2. 组合摘要 ---
   const summary = {
     totalValue: Math.round(portfolioStats.totalCurrentValue || 0),
@@ -135,8 +231,13 @@ export const precomputePortfolioInsights = (portfolioStats, settings) => {
     simpleReturn: portfolioStats.overallSimpleReturn || 0,
     idleFunds,
     fundCount: activeFunds.length,
-    monthsLeft: portfolioStats.monthsLeft || 0,
-    requiredMonthly: portfolioStats.requiredMonthly || 0,
+    targetCumulativeProfit: wealthGoal.targetCumulativeProfit,
+    currentCumulativeProfit: wealthGoal.currentCumulativeProfit,
+    targetProfitGap: wealthGoal.gap,
+    targetDate: wealthGoal.targetDate,
+    goalStatus: wealthGoal.status,
+    monthlyAverageTarget: wealthGoal.monthlyAverageTarget,
+    targetAmountContractState: 'RESOLVED_TARGET_CUMULATIVE_PROFIT',
     alpha: portfolioStats.alpha || 0,
     deviationAmount: portfolioStats.deviationAmount || 0,
   };

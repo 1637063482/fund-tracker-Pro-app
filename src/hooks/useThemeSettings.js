@@ -7,11 +7,11 @@ import { db } from '../config/firebase';
 const DEFAULT_SETTINGS = {
   targetAmount: 100000, targetDate: '2030-12-31', targetAnnualRate: 5,
   proxyMode: 'custom', customProxyUrl: '', dataSource: 'tencent', navDataSource: 'tiantian',
-  aiProvider: 'gemini', aiApiKey: '', ntfyTopic: '', idleFunds: 0,
+  aiProvider: 'gemini', aiApiKey: '', openaiApiKey: '', openaiModel: 'gpt-4o', ntfyTopic: '', idleFunds: 0,
   tavilyApiKey: '', exaApiKey: '', serperApiKey: '',
   cfWorkerUrl: '', cfWorkerSecret: '',
   reasoningEffort: 'max', temperature: 0.1, topP: 0.1, maxOutputTokens: 8192,
-  maxHistoryMessages: 20, maxToolLoops: 12, marketRefreshInterval: 5000,
+  maxHistoryMessages: 20, maxToolLoops: 6, marketRefreshInterval: 5000,
   autoLogoutMinutes: 15, searchResultCount: 6
 };
 

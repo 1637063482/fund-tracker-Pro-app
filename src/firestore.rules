@@ -86,6 +86,67 @@ service cloud.firestore {
         allow read, write: if isOwner(userId);
       }
 
+      // ---------- 9.1 隐私安全证据遥测：事件 30 天、日聚合 180 天 ----------
+      match /ai_evidence_events/{eventId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && request.resource.data.keys().hasOnly(['route', 'toolName', 'domain', 'finalStatus', 'reasonCode', 'source', 'durationMs', 'attemptCount', 'retried', 'fallbackUsed', 'recovered', 'cancelled', 'createdAt', 'expiresAt'])
+          && request.resource.data.keys().hasAll(['route', 'toolName', 'domain', 'finalStatus', 'durationMs', 'attemptCount', 'retried', 'fallbackUsed', 'recovered', 'cancelled', 'createdAt', 'expiresAt'])
+          && request.resource.data.route is string
+          && request.resource.data.route.matches('^[a-z0-9][a-z0-9._:-]{0,95}$')
+          && request.resource.data.toolName is string
+          && request.resource.data.toolName.matches('^[a-z0-9][a-z0-9._:-]{0,95}$')
+          && request.resource.data.domain is string
+          && request.resource.data.domain.matches('^[a-z0-9][a-z0-9._:-]{0,95}$')
+          && request.resource.data.finalStatus in ['READY', 'MIXED', 'DEGRADED', 'STALE', 'MISSING', 'ERROR', 'DISABLED', 'CANCELLED', 'SKIPPED']
+          && (request.resource.data.reasonCode == null || request.resource.data.reasonCode is string)
+          && request.resource.data.source is string
+          && request.resource.data.source.matches('^[a-z0-9][a-z0-9._:-]{0,95}$')
+          && request.resource.data.durationMs is number
+          && request.resource.data.durationMs >= 0
+          && request.resource.data.attemptCount is number
+          && request.resource.data.attemptCount >= 1
+          && request.resource.data.retried is bool
+          && request.resource.data.fallbackUsed is bool
+          && request.resource.data.recovered is bool
+          && request.resource.data.cancelled is bool
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.createdAt <= request.resource.data.expiresAt
+          && request.resource.data.expiresAt <= request.resource.data.createdAt + duration.value(30, 'd');
+        allow update: if false;
+        allow delete: if isOwner(userId);
+      }
+
+      match /ai_evidence_daily/{dayKey} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.keys().hasOnly(['dayKey', 'eventCount', 'readyCount', 'mixedCount', 'degradedCount', 'missingCount', 'errorCount', 'disabledCount', 'cancelledCount', 'nonTradingSkipCount', 'optionalUnreferencedCount', 'providerFormatErrorCount', 'proxyErrorCount', 'coreEligibleCount', 'coreReadyMixedCount', 'coreMissingErrorCount', 'unexpectedFailureCount', 'recoveryEligibleCount', 'recoveredCount', 'retryCount', 'fallbackCount', 'durationMsP50', 'durationMsP95', 'coreReadyMixedRate', 'coreMissingErrorRate', 'recoverySuccessRate', 'cancellationRate', 'updatedAt', 'expiresAt'])
+          && request.resource.data.keys().hasAll(['dayKey', 'eventCount', 'updatedAt', 'expiresAt'])
+          && request.resource.data.dayKey is string
+          && request.resource.data.eventCount is number
+          && request.resource.data.eventCount >= 0
+          && request.resource.data.dayKey == dayKey
+          && request.resource.data.dayKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt >= request.resource.data.updatedAt
+          && request.resource.data.expiresAt <= request.resource.data.updatedAt + duration.value(180, 'd');
+        allow delete: if isOwner(userId);
+      }
+
+      // ---------- 10. AI 分析历史报告（单基/组合） ----------
+      match /ai_analysis_reports/{reportId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.kind in ['fund', 'portfolio']
+          && request.resource.data.key is string
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 100000
+          && request.resource.data.generatedAt is string;
+        allow delete: if isOwner(userId);
+      }
+
       // ---------- 9. 数据归档中心：按日清单、来源记录与大响应分片 ----------
       match /data_archive_days/{dayId} {
         allow read, create, update: if isOwner(userId);

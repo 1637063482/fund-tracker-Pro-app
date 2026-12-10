@@ -12,7 +12,7 @@ const SECTION_TITLES = Object.freeze([
   '周K线',
   '月K线',
   '成交额与VR',
-  '北向资金',
+  '上证指数主力资金流（东方财富口径）',
   '行业资金流',
   '宏观数据',
   '涨跌家数与市场宽度',
@@ -279,7 +279,7 @@ export const buildMarketDetailData = (records = []) => {
     intraday: [],
     kline: { day: [], week: [], month: [] },
     turnover: {},
-    northbound: { fields: {} },
+    mainFundFlow: { fields: {} },
     sectorFlow: { topInflow: [], topOutflow: [] },
     macro: {},
     breadth: {},
@@ -306,7 +306,7 @@ export const buildMarketDetailData = (records = []) => {
     }
 
     if (record.kind === 'quant-turnover' || record.kind === 'worker-turnover' || record.kind === 'archive-turnover') Object.assign(result.turnover, data);
-    if (record.kind === 'quant-northbound' || record.kind === 'worker-northbound' || record.kind === 'archive-northbound') Object.assign(result.northbound.fields, data);
+    if (record.kind === 'quant-main-fund-flow' || record.kind === 'worker-main-fund-flow' || record.kind === 'archive-main-fund-flow') Object.assign(result.mainFundFlow.fields, data);
     if (record.kind === 'quant-macro' || record.kind === 'worker-macro' || record.kind === 'archive-macro') Object.assign(result.macro, data);
     if (record.kind === 'quant-sectorflow' || record.kind === 'quant-sector-flow' || record.kind === 'archive-sectorflow') {
       result.sectorFlow.topInflow = data.topInflow || [];

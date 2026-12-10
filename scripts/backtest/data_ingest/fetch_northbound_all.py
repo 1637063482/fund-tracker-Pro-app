@@ -1,9 +1,9 @@
 """
-北向资金 — 历史+快照混合采集
+历史北向数据与主力资金流方向快照（分离输出）
 ========================================
 免费API探测结论：
   - akshare stock_hsgt_hist_em（底层=datacenter-web）：✅ 2014-11 ~ 2024-08-16，2264条有效
-  - push2delay（snapshot）：✅ 当日快照 f136-f140（用户提供）
+  - push2delay（snapshot）：✅ 当日主力资金流方向快照 f137/f140
   - push2his（历史fflow）：❌ 被代理拦截
   - Sina/Tencent/雪球等替代源：❌ 均不可用
   - datacenter-web.NET_DEAL_AMT：❌ 2024-08-16后返回null
@@ -11,10 +11,7 @@
 结论：东财免费API在2024-08-16后停止提供北向资金净买入明细数据。
       无法补全历史，只能从"今天"起每日快照积累。
 
-策略：
-  1. 主数据源：akshare历史（到2024-08-16）
-  2. 当日快照：push2delay API（记录今日累计值）
-  3. 每日运行此脚本积累当日快照
+策略：北向历史文件保持只读兼容；主力资金流快照写入独立命名空间，不进入北向历史。
 """
 import os, sys, json
 from datetime import datetime
@@ -42,11 +39,17 @@ def fetch_snapshot():
             return None
         return {
             'date': datetime.now().strftime('%Y-%m-%d'),
-            'sh_net_flow': round(data.get('f137', 0) / 1e8, 2),
-            'sz_net_flow': round(data.get('f140', 0) / 1e8, 2),
-            'total_cumulative': round(data.get('f136', 0) / 1e8, 2),
-            'sh_cumulative': round(data.get('f138', 0) / 1e8, 2),
-            'sz_cumulative': round(data.get('f139', 0) / 1e8, 2),
+            'domain': 'MAIN_FUND_FLOW',
+            'entityId': '1.000001',
+            'entityName': '上证指数',
+            'main_net_direction': 'INFLOW' if data.get('f137', 0) > 0 else 'OUTFLOW' if data.get('f137', 0) < 0 else 'FLAT',
+            'super_large_net_direction': 'INFLOW' if data.get('f140', 0) > 0 else 'OUTFLOW' if data.get('f140', 0) < 0 else 'FLAT',
+            'raw_field_refs': ['f137', 'f140'],
+            'raw': {field: data.get(field) for field in ('f136', 'f137', 'f138', 'f139', 'f140')},
+            'observedAt': None,
+            'amountsUsable': False,
+            'scoreUsable': False,
+            'actionUsable': False,
         }
     except Exception as e:
         print(f"  [FAIL] 快照获取失败: {e}")
@@ -92,11 +95,12 @@ def main():
     print("\n[2] 获取今日快照...")
     snap = fetch_snapshot()
     if snap:
-        print(f"  [OK] {snap['date']}: 沪={snap['sh_net_flow']}亿 深={snap['sz_net_flow']}亿")
+        print(f"  [OK] {snap['date']}: 主力净流向={snap['main_net_direction']} 超大单净流向={snap['super_large_net_direction']}")
 
     # 3. 写入JSONL
     print("\n[3] 保存数据...")
     fp = os.path.join(OUTPUT_DIR, "northbound_daily.jsonl")
+    main_flow_fp = os.path.join(OUTPUT_DIR, "main_fund_flow_daily.jsonl")
     with open(fp, 'w', encoding='utf-8') as f:
         gap_note = json.dumps({
             "_gap_markers": {
@@ -105,7 +109,7 @@ def main():
                 "api_data_end": "2024-08-16",
                 "note": "东财免费API 2024-08-16后停止提供北向资金净买入明细。当日快照来自push2delay"
             },
-            "_data_source": "akshare + push2delay snapshot",
+            "_data_source": "akshare historical northbound only; post-2024 snapshots are not spliced",
             "_updated": datetime.now().isoformat()
         })
         f.write(f"// {gap_note}\n")
@@ -113,15 +117,14 @@ def main():
         for r in history:
             f.write(json.dumps(r, ensure_ascii=False) + '\n')
 
-        if snap:
+    if snap:
+        with open(main_flow_fp, 'a', encoding='utf-8') as f:
             f.write(json.dumps(snap, ensure_ascii=False) + '\n')
-            print(f"  [INFO] 已追加今日快照")
-
-    print(f"  [SAVE] {len(history) + (1 if snap else 0)} 条 → northbound_daily.jsonl")
+        print(f"  [SAVE] 主力资金流方向 → main_fund_flow_daily.jsonl")
+    print(f"  [SAVE] {len(history)} 条北向历史 → northbound_daily.jsonl（只读历史，不追加 f136-f140）")
     print(f"\n{'=' * 50}")
     if snap:
-        print(f"今日北向资金: 沪={snap['sh_net_flow']}亿 深={snap['sz_net_flow']}亿")
-        print(f"累计净买入: {snap['total_cumulative']}亿")
+        print(f"今日主力资金流方向: 主力={snap['main_net_direction']} 超大单={snap['super_large_net_direction']}")
     print(f"历史数据: {len(history)} 条 (至 {history[-1]['date'] if history else '?'})")
     print(f"2024-08-19后的明细数据需付费数据源(Wind/Choice/iFinD)")
 

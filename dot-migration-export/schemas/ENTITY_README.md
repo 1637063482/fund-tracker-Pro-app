@@ -1,0 +1,1 @@
+Observed与migration分卷的anyOf列出可选入口；各观察实体为兼容历史而字段宽松，可能同时匹配多个分支，因此验证具体实体应选定对应$defs，不把anyOf当成实体类型推断。10_ENTITY_SCHEMAS.json是完整包Schema；20模板按其migrationBundle验证。

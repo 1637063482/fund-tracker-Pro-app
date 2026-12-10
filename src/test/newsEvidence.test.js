@@ -11,10 +11,42 @@ describe('news evidence contract', () => {
       time: '2026-08-02T09:00:00+08:00',
       source: '人民银行',
       eventCluster: 'liquidity-policy-20260802',
+      retrieval: 'direct_source_document',
     }], 'macro', '2026-08-02T10:00:00+08:00');
 
     expect(packet.items[0]).toMatchObject({ sourceTier: 'primary', evidenceEligible: true });
     expect(packet.actionableClusters).toEqual(['liquidity-policy-20260802']);
+  });
+
+  it('does not promote a search summary linking to an official domain into the original document', () => {
+    const packet = buildNewsEvidencePacket([{
+      title: '货币政策搜索摘要', content: '搜索引擎摘要。',
+      url: 'https://www.pbc.gov.cn/example.html', time: '2026-08-02T09:00:00+08:00',
+      source: 'Tavily', eventCluster: 'search-primary', retrieval: 'keyword_news',
+    }], 'macro', '2026-08-02T10:00:00+08:00');
+
+    expect(packet.items[0]).toMatchObject({
+      sourceTier: 'primary', evidenceForm: 'SEARCH_SUMMARY', evidenceEligible: false,
+      qualityFlags: ['SEARCH_SUMMARY_NOT_ORIGINAL_DOCUMENT'],
+    });
+  });
+
+  it('does not count two professional search summaries as independently verified reporting', () => {
+    const packet = buildNewsEvidencePacket([
+      {
+        title: '搜索摘要A', content: '摘要。', url: 'https://www.caixin.com/a.html',
+        time: '2026-08-02T09:00:00+08:00', source: 'Tavily', eventCluster: 'search-pair',
+        retrieval: 'keyword_news',
+      },
+      {
+        title: '搜索摘要B', content: '摘要。', url: 'https://www.yicai.com/b.html',
+        time: '2026-08-02T09:05:00+08:00', source: 'Exa', eventCluster: 'search-pair',
+        retrieval: 'semantic_news',
+      },
+    ], 'macro', '2026-08-02T10:00:00+08:00');
+
+    expect(packet.items.every(item => item.evidenceEligible === false)).toBe(true);
+    expect(packet.actionableClusters).toEqual([]);
   });
 
   it('requires two independent professional domains for the same event', () => {

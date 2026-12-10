@@ -1,0 +1,3805 @@
+{
+  "version": "1.0",
+  "baseline_head": "6ed3bac1b9fb9c7c3f7a374a6bc924e8c03b3ee2",
+  "branch": "feat/llm-data-audit-remediation",
+  "captured_at": "2026-12-10T12:21:28.394556+09:00",
+  "count_definitions": {
+    "semantic_module_review_files": "模块审计回执实际读取的仓内文件去重并集；排除导出文件及外部规则；局部定向读取与完整读取不混称逐行人工认证",
+    "eligible_text_files_scanned": "在允许范围内实际解码扫描全部内容的文件数；不等于语义审计",
+    "baseline_files": "基线哈希盘点；含仅元数据盘点的材料"
+  },
+  "counts": {
+    "baseline_files": 489,
+    "eligible_text_files_scanned": 462,
+    "semantic_module_review_files": 173,
+    "technical_history_bodies_extracted": 8,
+    "initial_metadata_only_scope_entries": 27,
+    "metadata_only_privacy_excluded": 13,
+    "traceability_rows": 204
+  },
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "d3443364744a45dc55144abc45949917173b5575db604324add83a3319ca0b94",
+      "bytes": 17403,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "CHANGELOG.md",
+      "sha256": "5b99ed70f7a4785fa42fa1744f3f8c5f8fe130d05195196749eb3278486cd3d8",
+      "bytes": 26843,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "CONTEXT.md",
+      "sha256": "f91464fc64b872bbb2d29ad98b04014c3c7a7a07ed0ed18b43b877a7c2a14b9e",
+      "bytes": 4495,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "DEVELOPMENT.md",
+      "sha256": "0be13ab702518cbc0a61a114b3d53503d794b10cf45a0a4d7df6a0cbfa3b5082",
+      "bytes": 21561,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "INVESTMENT_ASSISTANT_IMPLEMENTATION_PLAN.md",
+      "sha256": "62e324b4987c2e1859603906fc8bd78ec8c30785cdd681e6199d30fc652ab2a7",
+      "bytes": 43721,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "LLM_TOOL_EVIDENCE_AUDIT.md",
+      "sha256": "d583638a136ec0b315a444d569d6316ad84e6df1e2d79d28ae26883645b743cc",
+      "bytes": 37437,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "README.md",
+      "sha256": "11ddf561800724812e5297cd3ef93363293388a5b950c2c66910cede87724f86",
+      "bytes": 16770,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "_gen_app.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "_patch-pchat.mjs",
+      "sha256": "b0aa913d06a6f5cf42de04d05ecfd211ad820566307dd96c67a23c06d8a1d515",
+      "bytes": 4401,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "_patch-safe.mjs",
+      "sha256": "f400c5a4f801923d52dbb52c5be1ebcd6dee58525b0983a332122be0e44c7226",
+      "bytes": 1275,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "_patch.mjs",
+      "sha256": "0d649845a057d34121868c5c1e15dfe9f3ad757a54cdded14ee0dbe3048fde5b",
+      "bytes": 1887,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "_patch2.mjs",
+      "sha256": "7e1beb3fe5b316b823ba86cf605defcaf06e28a4b817d57e9a3a25fe9dd484a8",
+      "bytes": 3077,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "add_imports.py",
+      "sha256": "5f5800f2be4d27ffb38041f99efe9e2ae17467a6dd23466638e91266e58e7cc4",
+      "bytes": 807,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "capacitor.config.json",
+      "sha256": "a2b5dc5b56c2b6bd96ca9fe920e534b6f7a30a405d504977722dcc5492563654",
+      "bytes": 164,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "eslint.config.js",
+      "sha256": "a00906618d7e24e5909691443d98c86fe4365651c1e4dddb28796b93ec61492e",
+      "bytes": 855,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "firebase.json",
+      "sha256": "13b917c9863dbcb5d5f99c3aaa75ca287e7ad45feddc31c46f58b8067a44301b",
+      "bytes": 126,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "fix_aiparams.ps1",
+      "sha256": "af200288daddcd1596378e869754a0ff8419b218d29ed6930d2d85c776ccb828",
+      "bytes": 2465,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "gen-app.mjs",
+      "sha256": "7ca0e4f2f4c54b2568b8bc1def17b40c3be433dae24a38d604545bc33fc161c5",
+      "bytes": 123,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "gen-portfoliochat.mjs",
+      "sha256": "1ba9924380971e533396663443248d504169fba066bd8ca6117e673e84343e74",
+      "bytes": 329,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "index.html",
+      "sha256": "494aefb112ea92d2a089b7cc3a2c78f67e03de8759f5391b707d417e6bb811c6",
+      "bytes": 4946,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "dd18061cfa647cfaef3db6a64b258c34b838945137c68790c0cc78cc4a9b58fe",
+      "bytes": 759855,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "package.json",
+      "sha256": "f31e1d0ca26023a7b4410803ccca2e9a2841ce32a9a2c947232c8772d0a79379",
+      "bytes": 2337,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "part_0_execution_baseline.md",
+      "sha256": "db163696f98f22e2cc5d954e58df19f5ee5a6499ab4321965b57624c893fab75",
+      "bytes": 12083,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "part_1_wealth_goal.md",
+      "sha256": "6e06abaa16475754084f5ec7332e5fcc6c9b6e838e50537f4d4c31964bb34db8",
+      "bytes": 9048,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "part_2_main_fund_flow.md",
+      "sha256": "3741b49a78e3d071088b0312a0e3456054efce0a2af8fbaeb0579e6696f4d458",
+      "bytes": 16391,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "part_3_answer_evidence_and_actions.md",
+      "sha256": "ae3c2d5b831c3afb812d1dcb2e5a83ddac9e531e6685f2e31883dbc6ac60f902",
+      "bytes": 16007,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "part_4_reasoning_persistence.md",
+      "sha256": "46ae8dfe5652cddaec9c9476718324852cceb92bfdcaf2d9152c5d644d5a6609",
+      "bytes": 9148,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "part_5_evidence_recovery_and_telemetry.md",
+      "sha256": "7cdd43124b249a4ab73bdfc29f71769bb2978f0fb00cdf573ebb31d2e14c96c2",
+      "bytes": 15580,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "part_6_archive_v2_and_vr.md",
+      "sha256": "e91d1dee5f6c41b8d806702a5af681458f35e3a1e0f234327246ec24f6a7da37",
+      "bytes": 12846,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "part_7_acceptance_and_release.md",
+      "sha256": "1f82acd0e1d40a3850ef83d2601dab982095c2ab84c8b60f065aa7ce44385da1",
+      "bytes": 24033,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "postcss.config.js",
+      "sha256": "b554e0e63770163ec5e5023f0cdbe7b13acbce9ae1665225667a358cf84ea89c",
+      "bytes": 84,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "reduce_sizes.py",
+      "sha256": "db1e7c7664f6ca5c9b838aebec0588a04f28038400b39221564b6f1497474434",
+      "bytes": 1301,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "reduce_sizes2.py",
+      "sha256": "305777353853beee556df66236c106330ac2e0d309eaefd4d38a9eb7d3cce873",
+      "bytes": 1076,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scratch_extracted_funcs.json",
+      "sha256": "74d2c33bb697c480c496e0cb4729b5e86085260a7f34409e6249cf11102c6f88",
+      "bytes": 77488,
+      "review": "METADATA_ONLY_DUPLICATE_OR_POTENTIALLY_SENSITIVE",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "scratch_handlers_detail.json",
+      "sha256": "f73499b4d22dbf2c298f973f9b99411a2b1466452c532297bfbc47f56eee8956",
+      "bytes": 177717,
+      "review": "METADATA_ONLY_DUPLICATE_OR_POTENTIALLY_SENSITIVE",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "scratch_tool_audit_summary.json",
+      "sha256": "a57c469986749038435a8c77f777cb7f2a8f94337f3daa02dbb57688c708e4d7",
+      "bytes": 28597,
+      "review": "METADATA_ONLY_DUPLICATE_OR_POTENTIALLY_SENSITIVE",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "scratch_tool_list.json",
+      "sha256": "c75a045ac95ae6cb0cdfa0c53105ee15aa01d4ec3923159581bd5a28888984e4",
+      "bytes": 817,
+      "review": "METADATA_ONLY_DUPLICATE_OR_POTENTIALLY_SENSITIVE",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "tailwind.config.js",
+      "sha256": "018a67654b9d04d5b1c319ba0125813e18db568af73c25fd8c5f80f6b29451bb",
+      "bytes": 3453,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "vite.config.js",
+      "sha256": "750208b9a069c9f61cfe497ff048a2b3971d7935c2bb341cfdd91c262e3a1b38",
+      "bytes": 1741,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "vite.worker.config.js",
+      "sha256": "2e60b1e0867d4fa54a944627bdf269ca666ab31547654658c270014b6a0b4743",
+      "bytes": 343,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/build.gradle",
+      "sha256": "46ade7db7afeb8049ccea59fce83095dca736ceb8c9acd79cc944e988c3357d9",
+      "bytes": 637,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/capacitor.settings.gradle",
+      "sha256": "b488e162f552d6efb8286793c7871bbc1061c9bf5ca3a6a495fdeb8988a541c7",
+      "bytes": 207,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/gradle.properties",
+      "sha256": "3bab15c5b8bc4c2f4b6cf525497d15ad4abca53a460e6dd2eb0f0135817d31e6",
+      "bytes": 987,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/settings.gradle",
+      "sha256": "6ce098d15ebd69b44c4ecd786bca1bdc366340d2459b2af4d7bb0ab317aa9669",
+      "bytes": 208,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/variables.gradle",
+      "sha256": "83d502c9ed8fcf1dd4791482067abeedbebae49fafe9cd14a8a1f5891deb0d88",
+      "bytes": 498,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/app/build.gradle",
+      "sha256": "0075d178151e845364091771dac5a7b311b5fe1bec7b68fd4560a48486fef633",
+      "bytes": 2124,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/app/capacitor.build.gradle",
+      "sha256": "7051cadfdbc532197d2cfd4f8a11684d81367f23cf7952e5a208f7b6aa0833e0",
+      "bytes": 370,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/app/src/main/AndroidManifest.xml",
+      "sha256": "07f20ad4f3a68466fe4aee4dd749ba141d24e3fbbebc070614eb195fd82fa7ad",
+      "bytes": 1481,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/app/src/main/res/drawable/ic_launcher_background.xml",
+      "sha256": "718ba51adf166bb55c3e9936bb8199a0148457f7f0191aaa2f37a94f3159d6ec",
+      "bytes": 5606,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml",
+      "sha256": "a8514094f754b099d3e55ce1d6e0b2de79db418b2eeacb0fc2a6bb0bfadef221",
+      "bytes": 1880,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/app/src/main/res/layout/activity_main.xml",
+      "sha256": "5d770feb791313b947020cbfc57e5c733c556dac5e9e49261a1190e527073253",
+      "bytes": 535,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+      "sha256": "70f2c6a1478441deb70762f95abf87a8ab8b2b38d53715edc1f7b73df8e5f8df",
+      "bytes": 380,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
+      "sha256": "70f2c6a1478441deb70762f95abf87a8ab8b2b38d53715edc1f7b73df8e5f8df",
+      "bytes": 380,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/app/src/main/res/values/colors.xml",
+      "sha256": "d7f34acb6a8cdc7d69b327d6c38dc682bdeeb33b65630f739d2f3ef2743fb34d",
+      "bytes": 120,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/app/src/main/res/values/ic_launcher_background.xml",
+      "sha256": "cd40bafe618ff506f4088778b135cb4faa15f25e0c9b475e22d730c74b7be115",
+      "bytes": 120,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/app/src/main/res/values/strings.xml",
+      "sha256": "fda8720d37066ddcca504d2528ad5b4f7b88699fb9b8dc6151179b04929a435c",
+      "bytes": 288,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/app/src/main/res/values/styles.xml",
+      "sha256": "203b3146929a4531119451ad85eea4a3d51fddde27ccb2ed695b67cc91a1910d",
+      "bytes": 1391,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/app/src/main/res/xml/config.xml",
+      "sha256": "e9dcda493e663c5c4db9e3cb3bd968477a6e90aa8840bcbba40d72ed54b767ce",
+      "bytes": 185,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/app/src/main/res/xml/file_paths.xml",
+      "sha256": "a46ed43ef65c90cb6778f4581decf3556e3f0055aad8f36d69dae16f9a0e99aa",
+      "bytes": 213,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/capacitor-cordova-android-plugins/build.gradle",
+      "sha256": "28e3fa281f4d1e388bf98abc7f5bb31e672516e385c165c719d201ed54b8236e",
+      "bytes": 1668,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/capacitor-cordova-android-plugins/cordova.variables.gradle",
+      "sha256": "b13104b34f7738abceec358ae8226ba5e64855e97babde54a115880e9b9bd47b",
+      "bytes": 312,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/capacitor-cordova-android-plugins/src/main/AndroidManifest.xml",
+      "sha256": "2e3e383475f0e6cb76f0a7b46017a546663fba8e5bd1ef2a537412afac2ee9b5",
+      "bytes": 210,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "android/gradle/wrapper/gradle-wrapper.properties",
+      "sha256": "9a479a85aa879bb55284fc16d0de5b81a745c3854f4e2d88c42e7debaf007435",
+      "bytes": 253,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/artifact.json",
+      "sha256": "912cfd3297921ecad6dbbfb106b55616a5f4eaafbdd20c93efa2b29b888d6245",
+      "bytes": 47089,
+      "review": "TECHNICAL_HISTORY_BODY_EXTRACTION",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/report.html",
+      "sha256": "396ee8b9339a13bb00cb8b18cea73ba9cda55d0743c5e501986551db45b6283d",
+      "bytes": 504423,
+      "review": "METADATA_ONLY_DUPLICATE_OR_POTENTIALLY_SENSITIVE",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/fund-tracker-pro-strategy-2026-08-26/source-notes.md",
+      "sha256": "d6381f49379d03603c620630cf3ff4fa7b71eb71253d92363330ba91866fa60c",
+      "bytes": 5856,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/investment-assistant-remediation-2026-08-24/automated.md",
+      "sha256": "acdda50ebf799ea8840c753c18b9d0e6937ca62acaffd6b54e04f107088a011c",
+      "bytes": 13961,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/investment-assistant-remediation-2026-08-24/browser.md",
+      "sha256": "6366110098c61be47cdc763ea195efad5e439e541d4d5b4476c73e674142458f",
+      "bytes": 4331,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/investment-assistant-remediation-2026-08-24/firestore.md",
+      "sha256": "6fcad9babdd4cbb27c8c51d7232c64f44958af53c5a98300e876ad2422578d3b",
+      "bytes": 5461,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/investment-assistant-remediation-2026-08-24/manifest.json",
+      "sha256": "c2e3ef6f3574e57e2e84d0ab05f572098521ffadaee3c28597da002e179215dc",
+      "bytes": 14990,
+      "review": "METADATA_ONLY_DUPLICATE_OR_POTENTIALLY_SENSITIVE",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/investment-assistant-remediation-2026-08-24/providers.md",
+      "sha256": "9a01faa4f49efbb5fc2fef47ae437d17b9f2e441e5d843c29e32c38c39a4d9dc",
+      "bytes": 871,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/investment-assistant-remediation-2026-08-24/worker-proxy.md",
+      "sha256": "b35eaebeb336fca8d4fb35fdf5227949fd3074fe323c17f9145020225ca99cf1",
+      "bytes": 658,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/llm-data-audit-2026-08-09/artifact.json",
+      "sha256": "9a352762afc1c26e32a8fcd84e5581d5e902b765c2238932079c101110a3b784",
+      "bytes": 46352,
+      "review": "TECHNICAL_HISTORY_BODY_EXTRACTION",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/llm-data-audit-2026-08-09/report.html",
+      "sha256": "37c098985080d5f5eecbfadc66d327880cb69e727e14a92ab27b0b6a5c2a30f2",
+      "bytes": 486043,
+      "review": "METADATA_ONLY_DUPLICATE_OR_POTENTIALLY_SENSITIVE",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/llm-data-audit-post-remediation-2026-08-13/artifact.json",
+      "sha256": "87ccae1ab913604f257eb95c26772ada47bff67caee186e4eb46541b6797fc3c",
+      "bytes": 39249,
+      "review": "TECHNICAL_HISTORY_BODY_EXTRACTION",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/llm-data-audit-post-remediation-2026-08-13/report.html",
+      "sha256": "707802e53460c0c4e7480cdce296af50510bf2621bdba2b06dd3411163703c11",
+      "bytes": 445347,
+      "review": "METADATA_ONLY_DUPLICATE_OR_POTENTIALLY_SENSITIVE",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/llm-data-audit-post-remediation-2026-08-14/artifact.json",
+      "sha256": "1e5bcfeb884fa7d24caabfdaf31b9119b2266cfd07399e455faa6360fa84ffdf",
+      "bytes": 47053,
+      "review": "TECHNICAL_HISTORY_BODY_EXTRACTION",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/llm-data-audit-post-remediation-2026-08-14/report.html",
+      "sha256": "4a1352baf86ac533dd79c1b992999aa237b9827f618f08399d3fc13bceeb64ad",
+      "bytes": 13483,
+      "review": "METADATA_ONLY_DUPLICATE_OR_POTENTIALLY_SENSITIVE",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/llm-data-audit-post-remediation-2026-08-20/artifact.json",
+      "sha256": "df340b9e0fea7181597447f3822d088231811b80626590e5ce356673ea9c63ba",
+      "bytes": 53272,
+      "review": "TECHNICAL_HISTORY_BODY_EXTRACTION",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/llm-data-audit-post-remediation-2026-08-20/report.html",
+      "sha256": "71251ae80ebb45d366a34eb25d420a96bba119af9440f2db66ddb4a3efac6911",
+      "bytes": 17681,
+      "review": "METADATA_ONLY_DUPLICATE_OR_POTENTIALLY_SENSITIVE",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/llm-data-audit-post-remediation-2026-08-21/artifact.json",
+      "sha256": "342ac0055a1cca24df9c53320589e918b20ccd899a403e82cf837e7db5ccf3eb",
+      "bytes": 54136,
+      "review": "TECHNICAL_HISTORY_BODY_EXTRACTION",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/llm-data-audit-post-remediation-2026-08-21/report.html",
+      "sha256": "5bc7e699927fe2779a58dff469d366ed2612556efe0a072dcc7b89e7d618b8c8",
+      "bytes": 18301,
+      "review": "METADATA_ONLY_DUPLICATE_OR_POTENTIALLY_SENSITIVE",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/llm-data-audit-refresh-2026-08-12/artifact.json",
+      "sha256": "9d9744d8f0cd66b79419379ea7fbcde0ffe26b2fa943df46621b52a9d4d758f7",
+      "bytes": 22894,
+      "review": "TECHNICAL_HISTORY_BODY_EXTRACTION",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/llm-data-audit-refresh-2026-08-12/report.html",
+      "sha256": "b64fab23073b9cfd7a821a145583e4401706c5fc31a79d012140e5f4834ee994",
+      "bytes": 421459,
+      "review": "METADATA_ONLY_DUPLICATE_OR_POTENTIALLY_SENSITIVE",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/llm-data-audit-revision-2026-08-12/artifact.json",
+      "sha256": "53f9d48850b8f241a17fd46e174302ac4cf0d18955bc54e1d9452fa57d14523c",
+      "bytes": 26282,
+      "review": "TECHNICAL_HISTORY_BODY_EXTRACTION",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "artifacts/llm-data-audit-revision-2026-08-12/report.html",
+      "sha256": "1900b5c1c415413b8f42c3fa63ebf0eaab79597ef33697cb7fe95468d8f38647",
+      "bytes": 428185,
+      "review": "METADATA_ONLY_DUPLICATE_OR_POTENTIALLY_SENSITIVE",
+      "initial_content_audit_allowed": false
+    },
+    {
+      "path": "config/quality/llm-eslint-baseline.json",
+      "sha256": "f99d27990c965967f4e03b74daa3438ef0c6a9b9168bae3b61e9c4cced0c281a",
+      "bytes": 3128,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "config/quality/llm-eslint-scope.txt",
+      "sha256": "a7e409cd7c38a7ecda468b35f3ef45f88d87050ea4fde50b0a056807a4bf0e17",
+      "bytes": 166,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/MARKET_REVIEW_USAGE_GUIDE.md",
+      "sha256": "2c0dced361273c92b8bae97f613da6816b2037343237309c6a172c01f7ee9f49",
+      "bytes": 8731,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/worker-firestore-archive.md",
+      "sha256": "8bd461039cae4d4c2f7d78c3da22a0c980e2f8eee105d9ef6021cda2047f6f2b",
+      "bytes": 11819,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/adr/0001-versioned-official-archive.md",
+      "sha256": "bff0820f8506390a3f495212ae6c75dc46bfdfcd23f7173565bcf208d5dbc2eb",
+      "bytes": 872,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/adr/0002-separate-archive-and-llm-acquisition.md",
+      "sha256": "e5623ba05845a4ee11afc483113d8e1eafd71d0a2ddbd2df13a481e9a325a293",
+      "bytes": 876,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/ai/ANALYSIS_REGENERATION_DEPLOYMENT_CHECKLIST.md",
+      "sha256": "b5b7843a29ebc7d8d9599d931f61d0f7a5bc52dc0c8646866eb60bdb0f7fa125",
+      "bytes": 5173,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/ai/CCDC_CREDIT_SPREAD_IMPLEMENTATION.md",
+      "sha256": "d42faf7f4a7610be808c415a434c448dfa89ca1791d4d08ab417a1dda088e881",
+      "bytes": 5060,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/ai/EVIDENCE_TELEMETRY_PERMISSION_AUDIT_2026-08-31.md",
+      "sha256": "6bfc8b01f7417409f905f03a6f3fd9605b6be6eb60509be0a34c27c2d369f1e1",
+      "bytes": 4991,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/ai/LLM_DATA_REMEDIATION_MATRIX.md",
+      "sha256": "61e71e4d94509e069ec215a6c6eb7249092f24e0af92a34f78e912d21a8840f0",
+      "bytes": 21148,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/ai/LLM_RUNTIME_ACCEPTANCE.md",
+      "sha256": "242236f7d571560fb51ee27816270d4f9f2293429014632cd80cd62ebb783d47",
+      "bytes": 11939,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/ai/NORTHBOUND_FIELD_CONTRACT.md",
+      "sha256": "f97e83db2ee57c2b558e6c0d5a81646f9107b7d7aebd0bed9395c333e9402abd",
+      "bytes": 36049,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/ai/VR_HISTORY_SOURCE_DECISION.md",
+      "sha256": "14781210efb3e9e6583433e4924dabef714c774d68a9f958c6b83406d8e16e9b",
+      "bytes": 2808,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/ai/rfcs/LLM_DATA_SOURCE_BACKLOG.md",
+      "sha256": "10fe1fa0b6f01f7966e7c61d741ba0ee4d1d2ee93d93512b4f644f37a0b67e37",
+      "bytes": 2444,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/data-archive/DATA_ARCHIVE_V2_SPEC.md",
+      "sha256": "86a2a5be504180597b8b9b305df60b0c13be220ce60ed56b09c2e0dc989e01e3",
+      "bytes": 10909,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/data-archive/TRACEABILITY_MATRIX.md",
+      "sha256": "d819d578634d123b4b9a8e7e189a3c64e24ade524cfb5a4cd7ebd5fe61526b06",
+      "bytes": 6623,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/data-archive/UI_ACCEPTANCE_MATRIX.md",
+      "sha256": "f39dee68bc9eab8cbc47b15b2f0605077d3d7d2152f31f931937b9677a1cb8d0",
+      "bytes": 11377,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-04-archive-trend-interaction.md",
+      "sha256": "4315546c4d6281282716aff7cb5a29ed61316db1730f3a2adac04fa55b1b178a",
+      "bytes": 2400,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-09-data-archive-center-v2.md",
+      "sha256": "309a15fff1f249c66c3c0d8d4a78b274a9d6846c83dde9ad66d5e273fb0e0ac9",
+      "bytes": 11043,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-11-interruptible-flip-modal-merge.md",
+      "sha256": "c78a37b4c9382cbf64e0390acc942c292bbdc1f79caa18ec4a7a46c6603dfdb2",
+      "bytes": 3302,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-llm-batch-0-analysis-safety.md",
+      "sha256": "0805b4f7dab36d0ae8b07e2e0759e0d4b2fedfc405c9e1c3b57ab3ff2dd06be9",
+      "bytes": 3718,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-llm-batch-1-risk-containment.md",
+      "sha256": "9037e217ad39701ebc7510576cade014f97c88c5a718f2fdf200d95604dc560b",
+      "bytes": 2684,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-llm-batch-2-calculation-integrity.md",
+      "sha256": "5f10e58c5bde49f95f6024915ea4289f054424fb3273484c97e0b5e3e0c1a418",
+      "bytes": 4660,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-llm-batch-3-call-context-consistency.md",
+      "sha256": "a9ebc1d8a5b098cdd599e33014ad24c1124df2a38f1c5d6651a54cf0836ba82f",
+      "bytes": 4864,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-llm-batch-4-evidence-history.md",
+      "sha256": "43f89ec6d9b9ee04af2fff0661a642029faf5ef27c1cf3bc4007a34f3b61721b",
+      "bytes": 5278,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-llm-batch-5-validation-closeout.md",
+      "sha256": "e1449c210804ce311142d56905a8c38061cf81b7f2171e8893a4f555e9c92bdd",
+      "bytes": 4496,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-llm-data-audit-remediation.md",
+      "sha256": "10073cb65ea109aa560e2ad20d72c672977e3f1d1ebbeeb5f1eff212f7a4f4d6",
+      "bytes": 554,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/superpowers/plans/2026-08-12-llm-remediation-index.md",
+      "sha256": "c7f6dbfb651a5c787f9197713e9191c073c59a960c466ee2656589ca0f0e41f7",
+      "bytes": 2693,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/superpowers/plans/archive-realtime-listener-2026-08-03.md",
+      "sha256": "cfa68d2df3fe758320f7c6ee5b1ea250b017f9b73a3bfd72627be53f7e5c4417",
+      "bytes": 1397,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/superpowers/plans/data-archive-center-2026-08-03.md",
+      "sha256": "4383c66dbc800b5e1162b67ecde76fdedb3e87896453c281e5a95ec221796574",
+      "bytes": 6306,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/superpowers/plans/market-opportunity-lifecycle.md",
+      "sha256": "335ecdad67e7e4b17e4351de807184275a9c9a93f67976d7b2a089e7d264d02a",
+      "bytes": 2232,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/superpowers/plans/market-regime-research-foundation.md",
+      "sha256": "79900c289b6923cac2391d683920caea41846819c2602f2729e2c4167525a985",
+      "bytes": 15472,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "docs/superpowers/plans/proactive-market-opportunity-pool.md",
+      "sha256": "808852812f73e86deacac71795e114881281eb84588dbe441b2be276d3aa5ce6",
+      "bytes": 4718,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "public/manifest.json",
+      "sha256": "1112c46d0aacfd013e061b61a1a3fdbfc0623469302e4c754f65fca63e161a63",
+      "bytes": 482,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "public/sw.js",
+      "sha256": "f0c0cecab200849aedd1269ec7367b96a92f372b224df58ba53d523b44d3bb8e",
+      "bytes": 2252,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/audit/audit-classification-summary.mjs",
+      "sha256": "4a9add2a9294d1653c0a9ca8aa172a4a4c38c307083ce4d9594c356fbfbeb4f1",
+      "bytes": 1992,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/audit/generate-llm-post-remediation.mjs",
+      "sha256": "8f8031b40e5e952b7a276c293cd91fb587886da9e645b81b83a395a593cd2133",
+      "bytes": 40905,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/audit/render-llm-post-remediation.mjs",
+      "sha256": "64a6043e0e9a58854b3358cbb724db41ea2f705bb8cf4be1b227f191ea55d761",
+      "bytes": 6201,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/README.md",
+      "sha256": "a2092409fe67451ec5eff3c8614cdadcabdb0ba0a8fa2d5008b31459c7875ef7",
+      "bytes": 598,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/audit_historical_data_foundation_v2.py",
+      "sha256": "9af366a6938826bcf88f9c158cb0a810ff3cd25113655383b8280ede162c3199",
+      "bytes": 11203,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_bond.py",
+      "sha256": "9ca0481d5f391c06591bd5cb9b8d5ceb77211d18851123acb5e313696f99c483",
+      "bytes": 6228,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_breadth.py",
+      "sha256": "61cdce42c0eca1578bdc19dcb019189ac8a565fc13db5bf2aa1740b57d3d6a60",
+      "bytes": 4891,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_breadth_intraday.py",
+      "sha256": "932f9a553b9919844c9edec7a18710f6c70570eae63c155905ac6625057c07d9",
+      "bytes": 6664,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_credit_spread_v2.py",
+      "sha256": "2408fe48b5b1d1bcbad87bdb511a8697f76deaf9415a9ac0fe4312e85a987215",
+      "bytes": 8269,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_cross_asset_history_v2.py",
+      "sha256": "452440e4134d7a0531e906be42689a1295c56eea413509e12ed1f83531e1e04f",
+      "bytes": 11020,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_cross_asset_v2.py",
+      "sha256": "50ba30befd86aa42a2d50b2ecd6ce666798a025bd0015d36c1d03b1e1b958ace",
+      "bytes": 12615,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_kline.py",
+      "sha256": "5d6f65aef97212b776e07e02e2fd94c4eb3457fbbdc16df2c67c585c55aa65f7",
+      "bytes": 6039,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_macro.py",
+      "sha256": "c78b1e0d605dce793c7c3a02ff333d9fdec43ad8816fcd850cedd02aada8a7fa",
+      "bytes": 4941,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_microstructure.py",
+      "sha256": "f7a3c84ce77c5f20acfb411ec1557a33fcb6f61853231c323fff31563963ce31",
+      "bytes": 5179,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_northbound.py",
+      "sha256": "a0c7218c01c246fb5e736887137027adf8825aefc6265abfc0c14b2786824048",
+      "bytes": 5142,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_northbound_all.py",
+      "sha256": "03c241b06b04e7de3e0665bff85500da0263008e07dedbcfa2d2f60502e7ee08",
+      "bytes": 5863,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_northbound_enhanced.py",
+      "sha256": "73644b50526d443f484dee34bd43acb15a16303ed2deb688ae343031dcb822c3",
+      "bytes": 6606,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/fetch_valuation.py",
+      "sha256": "c6c5a770f1d33871c79abfe0f4d71aba3e119141b5f9746382b0d6e340d24781",
+      "bytes": 4827,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/parse_tdx_full_a_v2.py",
+      "sha256": "48db4bc45f2e69d746a68528d321cb87ade18002643a8b03e69a33e2fbe8e746",
+      "bytes": 13701,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/requirements.txt",
+      "sha256": "22ba74759a558bc4cbbef0c08784d9485bb624ac4870954d3feb89ac72002cbf",
+      "bytes": 67,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/run_all.py",
+      "sha256": "cf8c77734222a990cb942677cb7e8a11f5e3df55aaabbccbb95122ba3395a592",
+      "bytes": 4176,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/smoke_test.py",
+      "sha256": "5da06f91732b8435d9171ea9007532abdb7320807646d07e579c41e7df9d1a9d",
+      "bytes": 4003,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/source_registry_v2.json",
+      "sha256": "0429a21c2b423100d916d976e4920799d3791d9be7892c70b4c78b9485efff55",
+      "bytes": 4291,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/test_fetch_breadth_intraday.py",
+      "sha256": "fc7ae9407d8fc4dc7b4df040d5da44c3ccb22ccba6384eb05bd4ebc67ea1303d",
+      "bytes": 1873,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/test_fetch_credit_spread_v2.py",
+      "sha256": "77d3970aa5e60155bad1e1d547709684dcfd19cea51e91c2c93717781bddc2e1",
+      "bytes": 2115,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/test_fetch_cross_asset_history_v2.py",
+      "sha256": "52713366b1ba3c00fd84c671c08e7c32a324e2fabcd19b4aa7a1a3d656055a22",
+      "bytes": 3797,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/data_ingest/test_parse_tdx_full_a_v2.py",
+      "sha256": "204493b67b75756a243161543aa37e26e2f89cd341551190ea100dbdec83db33",
+      "bytes": 3130,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/news_research/README.md",
+      "sha256": "8fe6552bc2856e4e3b587b8a0dd72b27d9d72dc02e8ae22469633bdaa914ba14",
+      "bytes": 946,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/news_research/__init__.py",
+      "sha256": "dbac99056d83150c08598811f788da9f0f908fe2d5616ca0e32e2eee170430f3",
+      "bytes": 53,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/news_research/event_contract.py",
+      "sha256": "1501af02e5e97859a00a35b3b4d221b6892ae62235dcb8a0d8411ad0456bfcee",
+      "bytes": 6288,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/news_research/test_event_contract.py",
+      "sha256": "69f02056249961f3bfb0b81205610e48117048cc859a59dfc1bcc0983459735a",
+      "bytes": 3031,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/normalized/credit_spread_v2/manifest.json",
+      "sha256": "8c9503543a42cd6ae26997599ff894c8abe05e6ec30c66d413452d7f74f2e313",
+      "bytes": 3690,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/normalized/cross_asset_v2/au0_daily.manifest.json",
+      "sha256": "9ae32141f1b033a20a8863bd1908409fcd41090ecaf828d1637bc1e420450252",
+      "bytes": 504,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/normalized/cross_asset_v2/au9999_daily.manifest.json",
+      "sha256": "720a06ba9d3608a246a8a54a1bad6bc7044553ced968c327a3718c3ec007477a",
+      "bytes": 547,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/normalized/cross_asset_v2/catalog.json",
+      "sha256": "428902eaf3a040e75803fd9a48f9e4fa3e8e88054f79bffee847a76aaedf550c",
+      "bytes": 2467,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/normalized/cross_asset_v2/cu0_daily.manifest.json",
+      "sha256": "c451b795cb206c9c035b226d6041629f905d41969dd3fd760c9a0a245274432f",
+      "bytes": 504,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/normalized/cross_asset_v2/sc0_daily.manifest.json",
+      "sha256": "2d0447c2ba431a4ee9c3e67edcb9a079fba03e130e11d616d1adac78ec57c456",
+      "bytes": 504,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/normalized/full_a_daily_v2_1_2026-07-15/manifest.json",
+      "sha256": "57f9c9d3017cc64d67d8d0cbdcdf9054bb0389fdc83d3d1c499e76b67ff83c13",
+      "bytes": 4146,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/processed/canonical_feature_panel_manifest_v1.json",
+      "sha256": "b2efb662d7c026c8f28f30a3d4330758d03be519915a0731abb6bc0c7e692aec",
+      "bytes": 19178,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/processed/cross_asset_manifest_v2.json",
+      "sha256": "707ddff00a0c86e703746075a55b3038397cf7ee42c184566b2f8a5e53e84895",
+      "bytes": 2367,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/fx_usd_cny_frankfurter_raw.json",
+      "sha256": "7b676ddd298697d2462538bc4edf754bde02516a5bcdbf54fe46a8d939c9dde0",
+      "bytes": 165244,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2015-01-01_2015-11-27.json",
+      "sha256": "1a16677821f8f298ee4b8ab9e62f9ad7d884c0a30ff9ce3e64130e6f7786acf2",
+      "bytes": 139033,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2015-11-28_2016-10-23.json",
+      "sha256": "c8b0feade9e83c23087eb04e3ef6df478b93da3b3e495329b8a525121e999a0c",
+      "bytes": 138468,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2016-10-24_2017-09-19.json",
+      "sha256": "6791f3ca39592cead669f921169ddeef57bfea59dccf970346d66d79486a77a6",
+      "bytes": 142717,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2017-09-20_2018-08-16.json",
+      "sha256": "24ffd97ce9931ae0cf01ee50d1bbeaa876d78603cf80d7a9ce3d0d128e52997f",
+      "bytes": 140856,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2018-08-17_2019-07-13.json",
+      "sha256": "0c515611ec3b5b538b119cb208c053e4272f7648ac30d5622ed52266a1d248ba",
+      "bytes": 140192,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2019-07-14_2020-06-08.json",
+      "sha256": "5a0e422c89a960c387b3cfe8f6ac28c8f5f571834b527e76c3ea6722cfe93b70",
+      "bytes": 138496,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2020-06-09_2021-05-05.json",
+      "sha256": "eee9866963c4646320b613b88dc2a1bbcaf5884acdc315059058ebb7a181a14f",
+      "bytes": 139028,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2021-05-06_2022-04-01.json",
+      "sha256": "95c1b29666573ac5d6b178118ce840791ec8a91373ccdaec687c72d77f0f0ecc",
+      "bytes": 141474,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2022-04-02_2023-02-26.json",
+      "sha256": "860728f60ef0dddef64bbaadbaacdf4e06a50ef8683e78a3050144347f757a06",
+      "bytes": 138996,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2023-02-27_2024-01-23.json",
+      "sha256": "d6db32bb5a15dcffcd92c15ae1a931c2fc70ba0940ff0b7d1d224b64cac339f9",
+      "bytes": 142130,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2024-01-24_2024-12-19.json",
+      "sha256": "b3b2a01dcb648464bc280fc2d6d95af6f39baee1fec96ff00368c7fcbc02c71b",
+      "bytes": 139880,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2024-12-20_2025-11-15.json",
+      "sha256": "ce1b7fc421a4a0ea4288cc3adef1fb1c63c42c67867a44730dbeeb397b64b9a3",
+      "bytes": 137286,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2025-11-16_2026-07-15.json",
+      "sha256": "ae8ef2d5daaef110f8e74cc2398703dcab46b792fe48271cbce3205a3aa98fcb",
+      "bytes": 101236,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2025-11-16_2026-07-31.json",
+      "sha256": "49a09a9afd6a7269110bb8f4eb1436fe89caf5992313fb27e4c0d6dde71779b2",
+      "bytes": 108016,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/credit_spread_v2/chinabond_2025-11-16_2026-08-02.json",
+      "sha256": "f99a97b1a3508023b3a19efcd52a0d900b0693e824a3d3d841a87210183714ab",
+      "bytes": 108632,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/cross_asset_v2/au0_akshare_raw.json",
+      "sha256": "d2c98f934dd9e33b9fde8bb644816ab69e817ad7ed41d4c3a54b0f597507d947",
+      "bytes": 489812,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/cross_asset_v2/au9999_akshare_raw.json",
+      "sha256": "829ceefc544b340b2e88189dd36cf8350d36aeba9f4ab63523b3c6d6f627a83c",
+      "bytes": 207654,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/cross_asset_v2/cu0_akshare_raw.json",
+      "sha256": "5ba08af3e3ee82ea441de554dde1fc8babcc590383703d36d6127aede977a71c",
+      "bytes": 480996,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/cross_asset_v2/sc0_akshare_raw.json",
+      "sha256": "a97c186aa954d0bed6ffa5bf762361ea7061a57fbad277568d09796ebfda4650",
+      "bytes": 344017,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/raw/tdx/full_a_daily_2015_2026_v2/manifest.json",
+      "sha256": "4b24d897285e38d069bcda313199602abab606f2fd50777dd6d3b2e84572b264",
+      "bytes": 4013,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/research/factor_audit_csi300_20d_v1.json",
+      "sha256": "dbe6b414b46c0b3142b66a8bb4d21921cd5d24c68fb1504db5c9b718e3b4871b",
+      "bytes": 5833,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/research/factor_audit_csi300_60d_v1.json",
+      "sha256": "b343e9bbab28d19760123594555461a71b41622dd0edfcf6037498805ac16f41",
+      "bytes": 5824,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/research/factor_audit_shanghai_20d_v1.json",
+      "sha256": "0f10aa79f8292757514e18827d6d37fbe53e4a20a4a9b26526f358695cfa6374",
+      "bytes": 5823,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/output/research/factor_audit_shanghai_60d_v1.json",
+      "sha256": "f2deb5005976858f8c93e259ef0b954b698dd18977068569fe0548d10fea91bc",
+      "bytes": 5823,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/regime_research/README.md",
+      "sha256": "bcda816de289d262815705b798b46909d72d0b623e960f1e18f89502ad5f3945",
+      "bytes": 1555,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/regime_research/__init__.py",
+      "sha256": "c97d46e941d2e7acd4193c6f6d40d46ef4d28fe737e04a66b14299a91f48dd57",
+      "bytes": 57,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/regime_research/canonical_panel.py",
+      "sha256": "5d16d831caac8eaee3b3974d39880a18efc74a2c0d2cecb74cfeeaee0c337eeb",
+      "bytes": 5116,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/regime_research/cio_policy.py",
+      "sha256": "900a7fa973226594b0b283cd6acfaf72e3e1f2a30af479d22ec01387a289f40e",
+      "bytes": 2808,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/regime_research/factor_audit.py",
+      "sha256": "7f8627b06227f06076c2b2fb0561295b5cb0578257bd337eb8c964a5339e8caf",
+      "bytes": 8527,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/regime_research/factor_evidence.py",
+      "sha256": "c95503bb4a44f18ebf7b474aac20262d9c56b77efeea8b3e67870cb11e5778c0",
+      "bytes": 5778,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/regime_research/panel_builder.py",
+      "sha256": "5a4b0ea3e0fc469ed4b08fc8084f9d7204dd0319b0f0cc327f8fa998788cf6ef",
+      "bytes": 8048,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/regime_research/replay_daily_regime.py",
+      "sha256": "293672d621aa9afa8bbbc088a7863ea6992dc9574510004b0f9faaed9f2f9ff2",
+      "bytes": 3385,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/regime_research/test_canonical_panel.py",
+      "sha256": "edf470fe4443d128ff9efa360dabbad28e714bbd97bef623ef5c1e00b1cbf0bc",
+      "bytes": 4781,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/regime_research/test_cio_policy.py",
+      "sha256": "0a74d2b0439110a226fb7855ef55669f872a4da626af3207f6331cf31c05f2d9",
+      "bytes": 2479,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/regime_research/test_factor_audit.py",
+      "sha256": "f4e3a9bb9f72e733c11c012fa4ace15124c39288fb0a85d3d473fd5c28869cc9",
+      "bytes": 3277,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/regime_research/test_factor_evidence.py",
+      "sha256": "785e798972dfbd98527da57a7fc888552c8e16f9e044b448c3464ad162690393",
+      "bytes": 3422,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/regime_research/test_panel_builder.py",
+      "sha256": "6ebcd4fbbdd38d4928176d59846ea600d82c6a7c30729fea7c0a31710339d29c",
+      "bytes": 4932,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/backtest/regime_research/test_replay_daily_regime.py",
+      "sha256": "6caecc7cdec32f75d11930bea0c3b4d3056f4cb9d4a92e12ca3368459499c37f",
+      "bytes": 2588,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/quality/capture-eslint-baseline.mjs",
+      "sha256": "eb603398ef037b4b1a649205e6a5de099ea89437ad8465e8d42a2ff884ba3035",
+      "bytes": 2162,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/quality/check-eslint-diff.mjs",
+      "sha256": "6954af04775f906f9d3c9b746dabef528126c445160aa2aa56dfd3ea44add099",
+      "bytes": 1926,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/quality/check-eslint-regression.mjs",
+      "sha256": "3b338c3f34ff50ba0f07c059a4a31ab21c867ceaa89b6cc01027fa9d3d4a95b3",
+      "bytes": 2462,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/quality/eslint-gate-lib.mjs",
+      "sha256": "f8b0c6ab03b35b73cbd7467747a58a9eca48d76a3c34eddbf487e6d100cc852e",
+      "bytes": 9734,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/quality/run-llm-lint-gates.mjs",
+      "sha256": "783a9dafd2aa7b7bd43ad75e519b5d5b9ced2301b97bdd2f8ebcbdd36a77a6a7",
+      "bytes": 830,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "scripts/test/run-firestore-rules-emulator.mjs",
+      "sha256": "c6f3d91ccaa7d08a01d3115ff6fdcd8c34bbbf900c7baee3f303a1a8ea4e1389",
+      "bytes": 4299,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/App.jsx",
+      "sha256": "b69a6f16839f14f7f34f49cfe21da9716c2f5c32961ac6ee79099d9e5eb91ddd",
+      "bytes": 76839,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/firestore.rules",
+      "sha256": "6fdc0e646d4f9c19bbdd5ef1bf5c2dc2e2469b7bea88f075e1a667bd19406232",
+      "bytes": 9056,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/index.css",
+      "sha256": "06af85038f702b60b21dc5b9f1f36b010807e128dc9bb5a49f742547c7166929",
+      "bytes": 14356,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/main.jsx",
+      "sha256": "1e866595b7566c93cfe7e60ac3cbcf3765005474513a7e0d515e14e01e0134ee",
+      "bytes": 448,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/my-cors-proxy.js",
+      "sha256": "8abe305fcfe4159d7f4323b37be792423e2d7a135007ae40671bead6ee9bdd94",
+      "bytes": 89650,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/worker.js",
+      "sha256": "d3ee9c90adc2f3235fc9b940eb1ac12771f647b36defc614dd86fa8a3aafce0a",
+      "bytes": 42511,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Auth/LoginScreen.jsx",
+      "sha256": "129c35f9b76a6383b78a9fb829f3b6229d0bb42d1058a74a5df0747048c694ef",
+      "bytes": 6099,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Chat/ActionCard.jsx",
+      "sha256": "8e769180c314db7206341cd122ae447f730ac8200e70e4169b580aaec5372ced",
+      "bytes": 18172,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Chat/MarketOpportunityPool.jsx",
+      "sha256": "e09e055566160219375b3237780074b4eba8b5f697a83183cd2e090255c07d1e",
+      "bytes": 6166,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Chat/PortfolioChat.jsx",
+      "sha256": "384fd9a2e0744c683d627dc7ee0c7e29ff3c8b8f2991ed56a6fac30aef85336c",
+      "bytes": 115089,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Chat/actionHandlers.js",
+      "sha256": "d2dfd9993cebf479a4ffa24091fdfea72e2e4016b19eb1e59ac71214323d7614",
+      "bytes": 30449,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Chat/requestController.js",
+      "sha256": "45facb5a8ff48c8b85d2c017c9df62b7b01544c5501041fc85e77a4950e01fed",
+      "bytes": 662,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Dashboard/CompoundInterestCard.jsx",
+      "sha256": "ce3a8d45c2248261d9bf589e55281445ef9d491470d109a7a1830ec2ff18571f",
+      "bytes": 2359,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Dashboard/FundTable.jsx",
+      "sha256": "509de3b65253d18ddf0c1539870a18d87877474b7e82d6b4815f23b95e69646e",
+      "bytes": 14027,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Dashboard/MarketCardsGrid.jsx",
+      "sha256": "d34c5d252c94e48dcd02622bacb42db57292aba964a2aff572ac7ee3e3019597",
+      "bytes": 4136,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Dashboard/MarketTimeIndicator.jsx",
+      "sha256": "1729efc09fa636061c170f9a16d0c63897566bd88a4238f1b58e36a73db58f7f",
+      "bytes": 4332,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Dashboard/OvernightUSMarkets.jsx",
+      "sha256": "4bd8e59a312f45e641c04863d3c9cc2a87152cd4b9e4aaf1092a65e7ffd47a27",
+      "bytes": 5788,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Dashboard/TodoListCard.jsx",
+      "sha256": "5931a7702b8b2920d5aa0952008905e8fcf5c1e015582e73f05a9075b2db1e29",
+      "bytes": 16812,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/DataArchive/ArchiveHistoryWorkspace.jsx",
+      "sha256": "fe5d5784b0a6869b3d963a71aa0e7f61f2e1d9fe278d112c2cbe4640d4b161db",
+      "bytes": 19733,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/DataArchive/ArchiveTrendModal.jsx",
+      "sha256": "052031771a75b3e6ccfdf4880ee4ec27ea0ed07c5f0a60806c4a369e774c314e",
+      "bytes": 45407,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/DataArchive/DataArchiveModal.jsx",
+      "sha256": "48483d133e65959779a11175a64143e6ead02b85bf2a66a30c98500302936066",
+      "bytes": 13898,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/DataArchive/MarketDataDetail.jsx",
+      "sha256": "7587467c96ca0975a3443a1a505e6ab6ce30c441a0b6fdabbbf84668ff959c92",
+      "bytes": 50989,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/DataArchive/SourceValidationWorkspace.jsx",
+      "sha256": "c721c1263fb49d4f2601e54f5eab08ebb3e9f085ee44bf365b3079bd236af420",
+      "bytes": 11770,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/DataArchive/TodayCaptureWorkspace.jsx",
+      "sha256": "b2ab674252461234258ef43fec23a5206f652858c9d47f1c69c66a4b1125a1da",
+      "bytes": 15115,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/DataArchive/chartLayout.js",
+      "sha256": "7848e2b0d0b6f61e70404a55a1bf341b5cb8ebda224a7973f8c4fe4f1a73a7d1",
+      "bytes": 836,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/DataArchive/marketDetail.js",
+      "sha256": "1b870ab948dab8924fb58db6ff864d8e8ad1349db0b9bdba516f1fd7728d3ba6",
+      "bytes": 14120,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Effects/FireworksBackground.jsx",
+      "sha256": "b1a5835dabf05040b93909d79b090506736a458e9bbe2692d515013f79228f43",
+      "bytes": 23708,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Fund/FundEditor.jsx",
+      "sha256": "84ed93ccabfc15d33fc15cfb4a8ecb8c156b17e1d0c7840982bd7bd137843520",
+      "bytes": 30224,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Fund/FundProfileModal.jsx",
+      "sha256": "f2a4fc5fb8180ac6cc5c055fe87b6994fb910b6813385fac8252a3054a1437e5",
+      "bytes": 19725,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Fund/SmartBadges.jsx",
+      "sha256": "82cdcbcb02825b37b84f6aa3b57b2c923e9a132a36375e912bceb601c9272754",
+      "bytes": 2675,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Portfolio/PortfolioAnalysisModal.jsx",
+      "sha256": "a253f2dd244a3824ad463e2d1c1eb38005c3f7e606589ba6b276af83ce2a8952",
+      "bytes": 17873,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/Settings/ProxySettingsModal.jsx",
+      "sha256": "a45b289c81cc3069c6b6492d738c76007e4ace91a8e9a2303abd75c356eed9ce",
+      "bytes": 34160,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/UI/AnimatedModal.jsx",
+      "sha256": "271042d58ee52f6e0a758a8abe8404aa1e7ee8035802e99a4534e07bc5aa2de5",
+      "bytes": 1820,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/UI/AnimatedNumber.jsx",
+      "sha256": "c906bbd50152625dfde4f9d0a9dad3e5c321c1ad4362af1126bc97c038fd2428",
+      "bytes": 1754,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/UI/AppleDatePicker.jsx",
+      "sha256": "7bb7dba0f6d6d1fdbe2a9c918666ab0b40189a6ad74f774e454ce0da488e896b",
+      "bytes": 9902,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/UI/AppleSelect.jsx",
+      "sha256": "9adcda347d254ce0b05f8097a8c31a25b69a12d93a8edb3e49090ea46c875744",
+      "bytes": 4840,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/UI/DonutChart.jsx",
+      "sha256": "219193cf0a419e8bdf81ace1cb03f597404fa2cc0f151897240c22efaa2d238a",
+      "bytes": 6157,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/UI/ErrorBoundary.jsx",
+      "sha256": "d9494e2fc17c687e1cce87af3797cfdd44d8adc8fd95b45360515e6b472c3163",
+      "bytes": 2335,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/UI/ImageModal.jsx",
+      "sha256": "7370b18f5762fff7db3c658cf4b1c505f20648672437a7c1c5e07337990acb91",
+      "bytes": 5661,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/UI/SmartInput.jsx",
+      "sha256": "649149c9cad4f379650af345429c34aa6724fd2a1a89d9e7b2c9323ac57b1d32",
+      "bytes": 1980,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/UI/Toast.jsx",
+      "sha256": "e7c6d3ede97121aa03e51ce4dae476260d74c43517bea621d62bb3e37f5898bc",
+      "bytes": 2816,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/components/UI/Tooltip.jsx",
+      "sha256": "d0229bd3fb0e670556d0da437486cd7a6555910e23c87dfceb920b97ee645f0b",
+      "bytes": 1192,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/config/constants.js",
+      "sha256": "a42f93eab81ad69881bc6ffe16468b218e7a782fc604ae45ad1a4f8ecab90f54",
+      "bytes": 1597,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/config/featureFlags.js",
+      "sha256": "9678b7d4eee10433e510664ec9104b5dd63de0e0a182ccfce41c663b7aa302c1",
+      "bytes": 375,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/config/firebase.js",
+      "sha256": "cc69004c4f6f105243fd98d05641dc75eef0ca1aad457c0164d80afab33e1a0d",
+      "bytes": 905,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/contexts/PrivacyModeContext.jsx",
+      "sha256": "4826745f976766b11d6845039122b8e1f70349e7bfb73dbcfb9e1a936a83f911",
+      "bytes": 502,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/useAnalysisReports.js",
+      "sha256": "68f576116945342948bea1c792186f569ac04beb57603c483c7f5172c19454d5",
+      "bytes": 1620,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/useAutoDismissNotice.js",
+      "sha256": "912cbf4acbc5e6495bda374645a01a567338c643239b8818b0db7bf51a095d1e",
+      "bytes": 469,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/useAutoLogout.js",
+      "sha256": "db1e6f05a176a300673d8d02507df4ded4a2247ce4d3f8175cfd43bb805aa174",
+      "bytes": 1769,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/useBaseFundsData.js",
+      "sha256": "71a6f2b1de9c34198186072a3f4886b8dd3ec515fb235c91415d88d89546f053",
+      "bytes": 2935,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/useChatMessages.js",
+      "sha256": "2afb2ff7c44f8e28e755b884ad81278e03a3c15a077b85ff1faaaef4e958aaa0",
+      "bytes": 11366,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/useConversations.js",
+      "sha256": "b7600bf9cebcd5ccf0abf61e817650668a0b39bc1236fd419ccb9a14fc4a20ab",
+      "bytes": 8219,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/useFileUpload.js",
+      "sha256": "f2e66b1140cb84162890e383a5226ccd22c7d314c29145cd9f3b6cb188e00b8d",
+      "bytes": 925,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/useFirestoreFunds.js",
+      "sha256": "bd38923da08bb67923f9b09ccc443ab8bf08dda47ce0a1f285834927fb8c2904",
+      "bytes": 1624,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/useFocusTrap.js",
+      "sha256": "fddefe5c4327670d944a69599991bf1f355e16eb0efd3c8a32c915c6c3d64f80",
+      "bytes": 1817,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/useFundMetrics.js",
+      "sha256": "8fe6df39f7a67da6fdb79f0e2cc97894aa703501ccc5fbf976fa06a90b1d9d8f",
+      "bytes": 10566,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/useMarketPolling.js",
+      "sha256": "c651d1148534d213d058ed3616cd73ce96a95233da71e7c00c05355a09df9188",
+      "bytes": 2971,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/useMemoManager.js",
+      "sha256": "4ab2de63d34d66539a59e9ecba23168f7f44e1cf697dd674449469a8d280707a",
+      "bytes": 5103,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/useModalAnimation.js",
+      "sha256": "9c7a1ba09c4a77eae2cc2fa12a7a2f9d35ecdb9b7e90ecb05000873c9dae5d4f",
+      "bytes": 16569,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/usePortfolioStats.js",
+      "sha256": "e0c398266b31d0fc785d4be6baeae644f60937ef8170ee2ae292fbff81f3bd98",
+      "bytes": 5290,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/usePrivacyFormat.js",
+      "sha256": "3385b5bace3646ea3a2c0e5a0775756d91f3e8d49ced435b44f210feebc40d9a",
+      "bytes": 491,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/useScrollLock.js",
+      "sha256": "310e565432c28757ef13d52db58c7bca527878f096615380a9170f773ebc6350",
+      "bytes": 1276,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/useThemeSettings.js",
+      "sha256": "14a4bfbd93b161cde2dbfbe0a2059e5e586cf2545d86244b582128c3db68b291",
+      "bytes": 6177,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/hooks/useTodoManager.js",
+      "sha256": "403dc5b4dc361221b699480f6529d4d7940186d52f598fda07b30b80a3e9fa70",
+      "bytes": 1191,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/archiveDataFetcher.js",
+      "sha256": "77819175f91d79ff8efb0567e29f06ceffce935556b5217d78f46d7edaffeff0",
+      "bytes": 49377,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/archiveMarketConfig.js",
+      "sha256": "8d261c114977ba0d7fadb67ea2f05f20d070c59b6b5d26abf29cdf3dd9f4719f",
+      "bytes": 1198,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/archiveTrend.js",
+      "sha256": "2cbee062e29f17d6541b1507a91b80216f8d36b134957378d0535f2e65b80efa",
+      "bytes": 14160,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/dataArchive.js",
+      "sha256": "67dca850d71344b4dc1c62fa3489678647d1f683abe156c3c27b7653ea5fc8d0",
+      "bytes": 55541,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/fileParser.js",
+      "sha256": "3d1110c478238a55df17fbfce63c1a14ec9fbaccd08348c0a9c1f837d73d087d",
+      "bytes": 6360,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/firestoreDao.js",
+      "sha256": "ca0a95c6cb4e04d35034be7ea776582d5615bbbd1d907af797604b46cda07185",
+      "bytes": 17338,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/marketFetcher.js",
+      "sha256": "4e40cf17a0c667cb902bd3757961c226c9f93c128eaa26ad9aaafd3f9a2c4090",
+      "bytes": 4176,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/navFetcher.js",
+      "sha256": "9eaa9d5d82e707013ed2c1bbaaf61948adfb4dc410cd6b554e2bee46e3856bd9",
+      "bytes": 7637,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/dataArchiveV2/captureSession.js",
+      "sha256": "333167ce0e6d181806acc3d6b3767abac4b703760ecf1c35bc3e54a409a01c4b",
+      "bytes": 841,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/dataArchiveV2/certification.js",
+      "sha256": "9aee93ccf2622cf2fee17b5812757370903a4425b6c218f4c7e7335fd66d24a4",
+      "bytes": 2504,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/dataArchiveV2/completeness.js",
+      "sha256": "e65134f3254ce3faa45658fa9fd1b290dd9145afd900b5b204dadac8bbbfa9bc",
+      "bytes": 767,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/dataArchiveV2/domain.js",
+      "sha256": "588de2a6dd22df1cf637b06f9fdf1fb7a435ffb06083856cbf3258042ad38c2b",
+      "bytes": 5567,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/dataArchiveV2/draftRepository.js",
+      "sha256": "c2049445a485a436ed02fd5f15a43ef7709640dc9c3e50385a59394cd46202ae",
+      "bytes": 2178,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/dataArchiveV2/exporters.js",
+      "sha256": "131460d807e500e65d5ebc773b159ec2cea1e294f9faee28b350a7a1887e52a0",
+      "bytes": 4528,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/dataArchiveV2/firestoreStore.js",
+      "sha256": "682256c6a6fcc24329e0547226af47fb92cb5818704626802aad9d8e8c8b5947",
+      "bytes": 698,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/dataArchiveV2/legacyAdapter.js",
+      "sha256": "4997ec20efc60607f837c8238ab4672afcde0c3abd351fd09b870753ed5c19d7",
+      "bytes": 1185,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/dataArchiveV2/manifest.js",
+      "sha256": "35f3cf85a8fc8be7c6de5ac899aeaa295eeef1e1628a1aee34ff9d76b651dbab",
+      "bytes": 3183,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/dataArchiveV2/projections.js",
+      "sha256": "051d23d4ff9059d7f784da2169b19570dd09de1cf2afbf8c00d86670c84a65e7",
+      "bytes": 3029,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/dataArchiveV2/promotionContract.js",
+      "sha256": "4eb14ee19e7d55f7d3e84ac4cd410fac9f5dc565bf4fc17e7a68dded70f3848b",
+      "bytes": 1017,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/dataArchiveV2/quality.js",
+      "sha256": "d8ba915270ac9705fd5a5715b094358ac2b1f156e06344fe8a2ee9237c5c7e42",
+      "bytes": 8126,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/dataArchiveV2/repository.js",
+      "sha256": "8cf16b47d06795e0a37ed28aa363f48c0cb4c39e8e636a99b97a77525dfa716b",
+      "bytes": 8328,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/dataArchiveV2/storageMetrics.js",
+      "sha256": "72f72710dfbfd69bc21b3808538cd7764ad6723426dc0bc7195169631e86c28a",
+      "bytes": 969,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/services/dataArchiveV2/validators.js",
+      "sha256": "0f096529db1774cfc4306c828b8f9433a8513baecbecaa3c0a6bff9b97132ffc",
+      "bytes": 7322,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/AnimatedModal.test.jsx",
+      "sha256": "2afe2adb24d25704462e6a09fa49954dfe59545ce287ceaab6a65a34237b2260",
+      "bytes": 4321,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/ArchiveTrendModal.test.jsx",
+      "sha256": "9c5e3c36cff0979d08263820b6eef5b0f1d549066a5897985eb132c9b72d57cb",
+      "bytes": 30892,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/DataArchiveExperienceV2.test.jsx",
+      "sha256": "67310f1d40cdb84aa568b34e3a6760d49bd5ec2b07587e6c977ca070d51c9977",
+      "bytes": 22196,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/DataArchiveModal.test.jsx",
+      "sha256": "7835477b136b1d1a853a0b852ecfc00d339c3e461167c35b7027ec67bc84e808",
+      "bytes": 9764,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/DonutChart.test.jsx",
+      "sha256": "500d113965f4716dbfb1479512488acba39c215ff85d1d2373d187d8183d99d9",
+      "bytes": 960,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/FundEditor.test.jsx",
+      "sha256": "0369bb28ab480c7ac694995fa56c0599a8b6f4491a65cacc6fb978415d050394",
+      "bytes": 3195,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/FundTable.test.jsx",
+      "sha256": "40903633e2ad7ae3da5bc7ac23f639bbc6552f6b71f7485d7e970e2e4fe245d7",
+      "bytes": 1373,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/Tooltip.test.jsx",
+      "sha256": "d7ec11971d0ecd396a4456f074e70edd9792603b9ee91b2fd56b6a2d07dee467",
+      "bytes": 589,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/actionCancellationIntegration.test.js",
+      "sha256": "4657de3aa2b017c12c319958599458cde7d8535c458666d123996020cf73e5c3",
+      "bytes": 15674,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/actionCardEvidence.test.jsx",
+      "sha256": "d6eaad17dae3c8d7ad45fb9a649ff5814ae86ed3a439feed815dc600c7b2649d",
+      "bytes": 1045,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/aiAnalysisFeatureFlag.test.jsx",
+      "sha256": "5d3190bca7e5bacfac0e693f265faa21e80eba380d41771d5334f5b2fb3d5e8d",
+      "bytes": 5921,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/aiContextFreshness.test.js",
+      "sha256": "0678530a35b6a4cff38d31cdc2c7ed8513077e5cbdb8a4dcccbc411e8a7833c1",
+      "bytes": 8395,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/aiSeriesMetrics.test.js",
+      "sha256": "5cdf1ba4a327d7e99c79567e1dd4a44d2a578d3a7b761c54d5d17201907ab5c3",
+      "bytes": 4284,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/analysisCancellation.test.js",
+      "sha256": "56a2eec1a0c7d50eaeb05994f13f0302c9c891d7402169a9b04723279d627175",
+      "bytes": 10266,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/analysisDegradedChain.test.js",
+      "sha256": "0c3cb6cb3b94a5963411bd69e9107d72f223fcae0ac7862bb1a44f25a0417617",
+      "bytes": 3200,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/analysisDispatch.test.js",
+      "sha256": "3110b43bb57cfb915013d254846f19f368b41e41b71a57cc08f9fd86c327f35f",
+      "bytes": 10672,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/analysisFlagDispatch.test.js",
+      "sha256": "62cbd8ea9313d929091a817a4c6afd7dde0ad15aa011ee9fb6b40c9a2777567c",
+      "bytes": 844,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/analysisModalIntegration.test.jsx",
+      "sha256": "2ebef37efa3980df6e87783eb0e4e0bb0ffea531cb85c6fe4ee233c949fde27f",
+      "bytes": 11429,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/analysisPrompt.test.js",
+      "sha256": "adab73c1fcdd8309c5e5fabe482646511286de2284972109b9f52c61f90ac68f",
+      "bytes": 11450,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/androidSplashConfig.test.js",
+      "sha256": "fe4f68e6c3d5652d432f2da23c6986f7360886e4c63e87b527a563d9b68d0e69",
+      "bytes": 1364,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/answerContract.test.js",
+      "sha256": "a8cfb8ba137800494568a7e7238554dca6e99a6b24a2e3c412671a1ff9c7fa8f",
+      "bytes": 6692,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/answerContractEvidenceBinding.test.js",
+      "sha256": "2916e7e6fa5b9bd503b2840f1bcb78bca52d993591e136148778441159ad5610",
+      "bytes": 12038,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/appArchiveSemantics.test.js",
+      "sha256": "b766ccf3b643569d23d2f66c5d2605292aa54d21a842edba7dcbba7bed70a8f8",
+      "bytes": 1996,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/archiveDataFetcher.test.js",
+      "sha256": "43badadcb8d8d836fb0ecf7672ec36f55db2fa3afa0bb8b04afdd1f5e034de50",
+      "bytes": 20718,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/archiveHistoryTool.test.js",
+      "sha256": "5622787c09e721592c7ea62ff57bb37ece11c759e1677d3b0b916936c55ca4d3",
+      "bytes": 8545,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/archiveMarketConfig.test.js",
+      "sha256": "43989e14958530eff490d68c7891d32da692cff4bb65976670555e4a6db9b764",
+      "bytes": 1558,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/archiveRealtime.test.js",
+      "sha256": "b8890c527e7f7071770814dc1229a2bc175c376c241a73b2b64576a2dbe6ca9f",
+      "bytes": 2974,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/archiveTrend.test.js",
+      "sha256": "b43c1971196d7d8e734ee680bd79e0108c5a2122b97f10e5d2e7cdc026de0aac",
+      "bytes": 5387,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/auditClassificationSummary.test.js",
+      "sha256": "f7231638ff59f99037119a1392f5996fb67eba9d11ca12386d40de17a7c9b032",
+      "bytes": 2702,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/autoLogout.test.js",
+      "sha256": "3e32050277cfd9675cf4fc59cc302f1bf9160892a63d437871bc6968f3fe9bac",
+      "bytes": 1708,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/backupExport.test.js",
+      "sha256": "5288bce6381b61a30f831896405cec208aef2b8decbdc35ab802adaa0be18779",
+      "bytes": 6646,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/bondCreditSpread.test.js",
+      "sha256": "7377a7a525f557c785358f3da6b50cf70ecdf6b422a71344dfaf68c16943ae46",
+      "bytes": 7392,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/bondCreditSpreadWorker.test.js",
+      "sha256": "1edcd2c017eb7e1dacec80bb96f7bb6fd34258a04438748b284df72b8f398838",
+      "bytes": 5316,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/bondMarketTool.test.js",
+      "sha256": "404faea0876af2c5e7c5ba902a5f8a475cf84358393d0cbfebbba0e456ffdd14",
+      "bytes": 14184,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/chatCancellationIntegration.test.js",
+      "sha256": "0e8112893cae6bd5d13fa377c29cb3c18c18c549665bdc5224e24858aaab25cb",
+      "bytes": 1870,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/chatPipelineTermination.test.js",
+      "sha256": "6f248d4b9c066789ebf36cd10a433fefd73695881ed386a1f8b4e54fff9b4ddb",
+      "bytes": 81674,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/contextRoutingSemantics.test.js",
+      "sha256": "42606da31c5d8f29a8ef6306736fb0cb3286e1c52a4af082e4e8f5c9376de809",
+      "bytes": 21425,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/conversationHistory.test.js",
+      "sha256": "2f6b48d403c6954c8f0c4006b4184aedc0c9f7404ab7bc6a8b2334057d8d2336",
+      "bytes": 5162,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/conversationMeta.test.js",
+      "sha256": "3a923d2cb496abf96ef42412a6f9abe1db39c6b0f89976e7aea02842d8b6afc0",
+      "bytes": 5389,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/dataArchive.test.js",
+      "sha256": "b0ee69a714824bf61b7e5fbbceea113ead6bed17bf210473bc127a62db52ebb4",
+      "bytes": 13121,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/dataArchiveCaptureSession.test.js",
+      "sha256": "5556868113d6bdf8f9449a8ba96acb83c2272ec24c120f80018253071fffc171",
+      "bytes": 1307,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/dataArchiveCompleteness.test.js",
+      "sha256": "c3e663df549b1cc84fa5a5b50fb5acca88aabcecd3f9816ca99be252a5129ada",
+      "bytes": 837,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/dataArchiveDocumentation.test.js",
+      "sha256": "aea65283ff237396d7d57a8fa6917c504f6d6870566ce7eaed35731e74dbb37b",
+      "bytes": 2368,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/dataArchiveDraftRepository.test.js",
+      "sha256": "a927fa23f92c1271e7473eaa97fb096f51b8b657093040ba36ed96f053565089",
+      "bytes": 1457,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/dataArchiveV2Certification.test.js",
+      "sha256": "7158247e0904bad6a6b9de35c38b790b0b914ea6b3d3faf32c1279afade016f5",
+      "bytes": 18680,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/dataArchiveV2Domain.test.js",
+      "sha256": "1a803f59e51b65752a942e0ccfecf65ed0797d2e132173520887a1e1500de589",
+      "bytes": 4132,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/dataArchiveV2Legacy.test.js",
+      "sha256": "dc448301368f108a53312b0677d387f27b5eed64df60157d735fbcbb46ef4044",
+      "bytes": 715,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/dataArchiveV2Manifest.test.js",
+      "sha256": "0a8223e2e483a2cb6ac975e948e661b209c48a48faf7d7d954f1749cbbfc2a11",
+      "bytes": 1539,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/dataArchiveV2Projections.test.js",
+      "sha256": "b592d29e43ce3747b42cc65014ae255a48f74ed5cd1e9d0c3202bbc0ccd99209",
+      "bytes": 2660,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/dataArchiveV2Quality.test.js",
+      "sha256": "cedc547689a8b7fae42a696ec5e4d27546a92ecb7a7cbdeb66a57f1997ce05b7",
+      "bytes": 7191,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/dataArchiveV2Repository.test.js",
+      "sha256": "89d43b4a3693f3556973328394f4453cc9610eb50e25d89de6c097e26c693068",
+      "bytes": 5862,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/dataArchiveV2SupportingServices.test.js",
+      "sha256": "ffe5aeb0a41479721bb9f9e8dd90410458ac63f51b36d08f0329aece661ed3d3",
+      "bytes": 3399,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/dataArchiveV2Validators.test.js",
+      "sha256": "e198b387f6832df1fd3f9ef3cfb367cf58eecb8d90a94cf2e2d37f2c422ed433",
+      "bytes": 3941,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/eslintRegressionGate.test.js",
+      "sha256": "3fb563e9c4c27309d90c68a055e161b9401fea6a380fe881a937043b1babb753",
+      "bytes": 4014,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/evidenceEnvelope.test.js",
+      "sha256": "7a92fecc1b4e6c072dc47d3da1a472e0f623ff93d21719e6199f24b0372fd945",
+      "bytes": 4562,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/evidenceProvenance.test.js",
+      "sha256": "5097b66bced98ad46ed7d5ea6560cd547da7192a3e36a873d2c877b01112e36c",
+      "bytes": 7122,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/evidenceRecovery.test.js",
+      "sha256": "f9d3b642c4de6f6f3cff5685ebac79ea39a28cc968442f1dff199a0b6a7224fa",
+      "bytes": 9149,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/evidenceTelemetry.test.js",
+      "sha256": "db8acbbca0b2c06ceb9c8fa5b90db85b0ad8d9b3552b22a044d296a0bba44d90",
+      "bytes": 12010,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/firestoreDao.test.js",
+      "sha256": "24ed530348215ee69d8aa0153614a5ae7a7d5e7af9c04d52731107cdd10feaeb",
+      "bytes": 14545,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/firestoreRules.emulator.test.js",
+      "sha256": "065a032f3783bf1723c578f4593ab892684090e627135552dd881740bc8312d9",
+      "bytes": 10699,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/firestoreRules.test.js",
+      "sha256": "bfaf44a1e8a8e2a70aff4045071c9d697b8cd5a292855741a09f6ff030b7a233",
+      "bytes": 4062,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/firestoreRulesEmulatorHarness.test.js",
+      "sha256": "a69f3940d8f37d9ea541544db406b6d0955f1e80a18fdb9f8e1bf510041addf7",
+      "bytes": 3295,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/fundBenchmarkContract.test.js",
+      "sha256": "7cfde98d51a66c05c47f5d42f7b20843179506d6cf11a4dc5d1cd41415e40a84",
+      "bytes": 4697,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/fundCorrelation.test.js",
+      "sha256": "8c28c239f066e792ad0f2402b3f6b9f717f71257522999aa3a88721f833823a1",
+      "bytes": 5043,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/fundMetricSafety.test.js",
+      "sha256": "8e18e297e874104dffbe4e0deaa0c9b94595a57951f9f762ac92c566c7376881",
+      "bytes": 14509,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/fundRiskMetrics.test.js",
+      "sha256": "14810fc35904db28d7809c0cfe74657bdc56a9c5738aa5d7c0627f658966b704",
+      "bytes": 12472,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/geminiToolResultIdentity.test.js",
+      "sha256": "f467d48b6934b9ab553711ff12bfaf58f8b9e402d32c90026e276565bfb2c779",
+      "bytes": 3134,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/handlerNativeEvidence.test.js",
+      "sha256": "e0a954de78c3ab8cc71bc9cad821081de07a19080a858159b1c7ef07ceeb04ee",
+      "bytes": 4764,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/highRiskEvidenceMigration.test.js",
+      "sha256": "82868133726bdd63b44e9c705ba6289d9cd4fb6c9617768f40a1ee41bd7dced5",
+      "bytes": 11649,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/historicalMarketSourceContract.test.js",
+      "sha256": "d3b603ca0c47da060466a72b970f237679e024d91b6c41345fb04aa6c56dbba3",
+      "bytes": 6771,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/llmLintCommand.test.js",
+      "sha256": "f15141696b14b0264dcd1fb44179b3f36ed1a2ba1c501c094671fa638f9aebd4",
+      "bytes": 806,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/llmToolContract.test.js",
+      "sha256": "a47458f0b2f8de8a895d505d447d41bbeec54acaad0759f99d2856944abf9f45",
+      "bytes": 9391,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/llmToolEvidenceUnitB.test.js",
+      "sha256": "6ac2dd9d65d597539880795924925a3e45ee9a621cbbd8835dc6faf7a9375cf5",
+      "bytes": 16995,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/llmToolEvidenceUnitC.test.js",
+      "sha256": "69444db5c06fe8558ef5da90b0c18774b20322322d9d0407ad84d1822ae98d36",
+      "bytes": 17559,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/llmToolEvidenceUnitD.test.js",
+      "sha256": "2b018b50c403a7dc4381f33d4d34334cbae9b1a68670a52ea8090b9500649b44",
+      "bytes": 27791,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/llmToolEvidenceUnitE.actions.test.js",
+      "sha256": "29af4628c04eac68711babd91c81835c6577913c393ef285f8ffcce83f8670a9",
+      "bytes": 10481,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/llmToolEvidenceUnitE.test.js",
+      "sha256": "36eb593c833cecb8085ebb181a233cd86157e6fcb755806e1dd3c8ff9e5c9a78",
+      "bytes": 22430,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/mainFundFlowEvidence.test.js",
+      "sha256": "87014bb4bd442f6bc28b048a2f3150fd443cc6d0ed041f2c65aa3463ec397325",
+      "bytes": 6753,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/marketData.test.js",
+      "sha256": "452c06e19f341d438ad201e5ef7e47b548e376b5ca05cf414bac2e9bcd9ad802",
+      "bytes": 17856,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/marketDataDetail.test.js",
+      "sha256": "b6239c807ec5545f5fea80c77b8917783df992d16e6e88b453dd49c161f7b554",
+      "bytes": 16921,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/marketOpportunity.test.jsx",
+      "sha256": "d434a8f86e7480610c20f733bb78e5c180619855ce3a874a8d41a168cae320fc",
+      "bytes": 2070,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/marketPolicy.test.js",
+      "sha256": "2d2027aa92cd84d674a55c30ad4b557049e565597fca4a902076d1ee99035605",
+      "bytes": 9314,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/marketReview.test.js",
+      "sha256": "2b7009a4df3e4948e4d6592e3ade38f211a70a687582d85b0b733fa6b96a7c75",
+      "bytes": 18428,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/marketReviewOutcomes.test.js",
+      "sha256": "1cafeb4d87d20764567b663fd04c8243dc9890b2518c7b0e1483e4133564ba8b",
+      "bytes": 1352,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/marketSnapshotEvidence.test.js",
+      "sha256": "ed7fe770f8f020e179aad39090553f3bf97f2b4d77e3d99d3586d43d070b6440",
+      "bytes": 17888,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/marketSnapshotStatus.test.js",
+      "sha256": "d7d62af886cd1867c913a6909ad090fe88501a18037234da5b70a0a6df4247e3",
+      "bytes": 26222,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/marketTechnicalSafety.test.js",
+      "sha256": "2886470c98e5db016496836c5b10013eb37dfc942d1b77c54d3c692e6db0d1e7",
+      "bytes": 12553,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/marketToolProxyFreshness.test.js",
+      "sha256": "d782eac0b78bb59041d9c7637d76d4fc93d47ff454f803e4ef390b6e95da992a",
+      "bytes": 31682,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/microstructureContract.test.js",
+      "sha256": "418a95e84cd2b134bccce03eba836b71b8f150894f1ef4bd9c34744ca678999f",
+      "bytes": 3009,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/microstructureSource.test.js",
+      "sha256": "b7a124d860e6f7b8858c9aac54c169f2a267fadc8830637efff57698302171df",
+      "bytes": 2306,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/myCorsProxy.test.js",
+      "sha256": "ed7aa66892352646424f20a0684a1217988f0e14415ec705b9c342c8c5a28ec8",
+      "bytes": 9653,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/navFetcherTransport.test.js",
+      "sha256": "4950c0d7c58321351697b132f6ba6dd24a93f85ddbb0b1fe9c02d7a44cae43df",
+      "bytes": 5285,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/newsEvidence.test.js",
+      "sha256": "29660e013cb72ebd232f10e0b4a1998229bb6f09996c6d7654c8b70bbe38dd71",
+      "bytes": 3778,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/newsTransportContract.test.js",
+      "sha256": "721b52f8180dda1bb5a8db6d96d1086aae34e76838fa1c2e325130d2a988a3a9",
+      "bytes": 1563,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/northboundDailyTurnover.test.js",
+      "sha256": "fafff8bb214cbe37a807722f71f30b840f4006c80895c0427c2caf3dec223cdc",
+      "bytes": 11928,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/ocrConfirmationCancellation.test.js",
+      "sha256": "7a524539594fdb307c8d9ed9d4ccb09fc8d4eeb86e1f321e850fe3b23aa825c6",
+      "bytes": 2991,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/ocrContextInjection.test.js",
+      "sha256": "d307256e74f9869be6889f6513f0ec9a548acd036615d9eb57abba529dec1cbe",
+      "bytes": 2401,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/openaiAdapterResponse.test.js",
+      "sha256": "fafdf49628b50aaa55d0d65e1b37923e0691a843823cbe0e4a527b2db965cada",
+      "bytes": 9751,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/pendingEvidenceDecisions.test.js",
+      "sha256": "911f08cb34d2b0949a2adaa3f906f8bb8d6f3b9152370e0bfe6fda0e427e8784",
+      "bytes": 4092,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/portfolioChatRuntimeAcceptance.test.js",
+      "sha256": "0d032e788789478f00c8130cb286481d5c6a3b317b47ff152f4e0e9737e15266",
+      "bytes": 26463,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/providerAnswerContract.test.js",
+      "sha256": "3709c424eaf1e1ff34c56173f811cb57fcc96216627cfe97a16b9cef949ca550",
+      "bytes": 20206,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/proxyFallback.test.js",
+      "sha256": "45e04b8ecc29014c073528e4334075b1d58f6ed598e151de5f1c3eef6dc1ec8c",
+      "bytes": 2631,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/pwaRuntime.test.js",
+      "sha256": "528b24d0adca97e47dda75c8b9735d602e67b44cc71c1831e2797fa9593e9163",
+      "bytes": 5303,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/quantitativeSnapshot.test.js",
+      "sha256": "502c75a2a60e4ab2e19ea2f3569af2cb241f84c303e4676f313dbf26190052fc",
+      "bytes": 23811,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/radarPreparation.test.js",
+      "sha256": "d36fc141cd886fe3b0fac91fb7285460a1c530b042173520659324f8175bf198",
+      "bytes": 6841,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/recentScoresEvidence.test.js",
+      "sha256": "8147e4bfa9a92fb744c560637fb2cec21788dbfe8738439c51bbbf8e88c3c898",
+      "bytes": 3307,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/renderMarkdown.test.jsx",
+      "sha256": "34348e8584f51b6c3d1fb68486ebf9370df0c67cf48861d127e0c5f1451477c7",
+      "bytes": 10496,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/requestController.test.js",
+      "sha256": "4a7eef1b16ef421d49bfd0755dffcd240b39224aad66e9da5ab5d21d276ea0cc",
+      "bytes": 2239,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/searchTransportContract.test.js",
+      "sha256": "9453fbe2a66c646b8d8b212b4910640b4d0b2ff234012c62feae151565c3140b",
+      "bytes": 2592,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/settingsProvider.test.jsx",
+      "sha256": "3fbcdf012f8a4ce5aa18ac9fa51be2ea6c61ea2eef7301fb7fd0f7517909ff9e",
+      "bytes": 1160,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/setup.js",
+      "sha256": "daddd6128cb039254f752f28259983133d232cbb92ffa7755fa3e404caae2d4a",
+      "bytes": 650,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/sharpeMetric.test.js",
+      "sha256": "9037f53239b01d4b68ff5173f26ffe1c2a0b5fcc545f126218ae71b63fe05cd9",
+      "bytes": 2195,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/systemPrompt.test.js",
+      "sha256": "8117b2f1d85bc7eedc3345e90bef1efa85bad2ab59d33eb5372e02ea642230cc",
+      "bytes": 17996,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/targetAmountSemantics.test.js",
+      "sha256": "c19f0ca59e867a041f890a38e7fd7584a789695472dc322b4d75721bef2cd922",
+      "bytes": 4555,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/technicalIndicators.test.js",
+      "sha256": "70d3ee18368d08903c191b75197ac98f916f16b7d98579aa6e3815aca15b41e2",
+      "bytes": 3251,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/toolBudget.test.js",
+      "sha256": "765b2e9627f78c87e4cb3dfcd3bcfd4d1b947aa87c9e301f04426bb2e4770084",
+      "bytes": 5389,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/toolCapabilityPolicy.test.js",
+      "sha256": "41d2dbc98763b3b24d34feb72e2ffebd68435d33ed1fc65b7a84fa5e961f0f45",
+      "bytes": 4149,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/toolEvidenceChannel.test.js",
+      "sha256": "9593981f8eccdf691728defcdfe26c4c1b26674bd85db8a904829a2fdf9caf3e",
+      "bytes": 13930,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/toolResultChannel.test.js",
+      "sha256": "6e21953d76c906f8c8c00d2c8471fc36cdced8c39f54b75d698d0d346f7997a3",
+      "bytes": 478,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/turnoverHistory.test.js",
+      "sha256": "3ecd6627247c5fa41e57631568bbf61df248aa2ccd6a882a9aaca3863489d5b7",
+      "bytes": 10230,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/vixOvernightEvidence.test.js",
+      "sha256": "6c77216bb411bc812369114397b065f7afa674711e4a92fd9256272362b88015",
+      "bytes": 7626,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/wealthGoal.test.js",
+      "sha256": "32c93107fdc3f49c6988178d93e53ae524dd231715a482e8a74a63b92796a868",
+      "bytes": 7173,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/workerBuildContract.test.js",
+      "sha256": "d9c9aca1b00ceaec41288c187657426562891cd91993fee7dd3a1cb42ef8e30b",
+      "bytes": 1715,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/workerDeploymentDocsContract.test.js",
+      "sha256": "c7c617b400bc77f87f528260a344cf113a2ef5a070d0c71065d824e38b823e21",
+      "bytes": 1896,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/workerRouteTopology.test.js",
+      "sha256": "0cc7dbf370959d13e706de1fab7a1996c083ded722d7c3f58ceef27a39e0bbf9",
+      "bytes": 5831,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/hooks/useAnalysisReports.test.js",
+      "sha256": "64a7610961197cfbf4548333cae532a41ea83e4b831f50e878f21f4c1dcbd932",
+      "bytes": 2436,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/hooks/useAutoDismissNotice.test.js",
+      "sha256": "d5d0e14efc726fbc28b3ab9365d87244c2eda78cc605f0d0570cee898fc96067",
+      "bytes": 1540,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/hooks/useChatMessages.test.js",
+      "sha256": "ea554219575daa4b19efcd519210f6e5089454458454eb769c20cf0d55a8f676",
+      "bytes": 5179,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/hooks/useConversations.test.js",
+      "sha256": "ebe204f618162a96fcd02c2a399063d9c50b8aba8e74d8fd283830dcf22135a8",
+      "bytes": 2662,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/hooks/useFirestoreFunds.test.js",
+      "sha256": "5458e48106f2552e153fa960c114a946e0f7f58c565f7a0798423b29ebcedcc2",
+      "bytes": 1133,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/hooks/useModalAnimation.test.js",
+      "sha256": "ae60b6d08412e191d693709dae56bc383362e0c6cf1a066ed2cf39dc8fecfba8",
+      "bytes": 10287,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/test/hooks/useThemeSettings.test.js",
+      "sha256": "1385b5dcc1b01fe14924d70e5776517356e54e4454cf937fcf47bd945d036f3d",
+      "bytes": 3892,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai.js",
+      "sha256": "efc14752a6cac2979fc781183c0fc9b91b7e1fbd69bdc6826ef2eeaec0f99d4f",
+      "bytes": 230,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/backupExport.js",
+      "sha256": "f86ef3bc347c7320a65a360b5dffd6888786ceadd7aef98660163bfb3b411558",
+      "bytes": 4973,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/conversationMeta.js",
+      "sha256": "ba45b4fb27c72a1321600973af544744ea784889df49337d7f68c19cb810b385",
+      "bytes": 5114,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/debugLog.js",
+      "sha256": "3e8d573e4f9778907dd421fcb078d5df5a795673d6f35cd56c3e5d1fefd6dbe6",
+      "bytes": 458,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/feishuMarkdown.js",
+      "sha256": "07df52bad60e696423a7a3e7d51d93339deff0d26a6ffff90a37b87fd49ac908",
+      "bytes": 4427,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/fundClassifier.js",
+      "sha256": "256581878172a409e722ee71fe0c83071d27fdcd53f5f0f78823db8a2329088a",
+      "bytes": 1830,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/helpers.js",
+      "sha256": "8bb40eb31b507a23f7e7747cee2fd88ee74e787c6cbf5ebd825fd68014d41971",
+      "bytes": 5443,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/holidayCalendar.js",
+      "sha256": "bb154a2ab1e787999d4ce54400f76ab9e800319dc3a1172de11021952ba70964",
+      "bytes": 2833,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/renderMarkdown.jsx",
+      "sha256": "3c27362e91a8d984fadc837b519e35a025bd639e94760138575e38c687668b11",
+      "bytes": 31476,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/wealthGoal.js",
+      "sha256": "458a6fc431ea124fe3dacaec48908a1113098ddd7d1a4649ad492a38e4dd4098",
+      "bytes": 6519,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/answer-contract.js",
+      "sha256": "e392d5b16f36c890cabbbb43bc963f6de35cd9066bfe4719b1ba3a4e25edee84",
+      "bytes": 21383,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/benchmark-contract.js",
+      "sha256": "7e72f65edbf2f8434c577953fe2804882f44fcdd886441024c34abbb7098f533",
+      "bytes": 3091,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/bond-credit-spread.js",
+      "sha256": "d7e6a3162a9fa9d5ba47259c02df8644dbc9a3b7fa58dff0d19fe8ebefcb4ed1",
+      "bytes": 10421,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/context-manager.js",
+      "sha256": "49b80abd1de94fb7670f122e9c67318206d30b3c39407e2bfba51df38232a47a",
+      "bytes": 18305,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/context-router.js",
+      "sha256": "4625a0fce5462a7cb685a731b06296ca133b18e761c503154c9bf8bc693f5ed9",
+      "bytes": 3378,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/core.js",
+      "sha256": "76b16bd289ae68e91dbd993a749055644d7d527d24cf1cb4fa77c44053d495c3",
+      "bytes": 7449,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/fifo.js",
+      "sha256": "329836f5015582ddf41839fa55e9c5c6c7983b6a18a5e94eaa119ca955038f20",
+      "bytes": 3066,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/financial-news.js",
+      "sha256": "51b7c52c7d425366b8585e89c8f4c523db98144d6ed3833a0af5747cf78571ef",
+      "bytes": 7799,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/index.js",
+      "sha256": "ac52b2649e227f27801817202c6fae6ea48d17e8ffedd2050bb00af443c748a8",
+      "bytes": 1988,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/intent-router.js",
+      "sha256": "438bd74ff5cb695c195ae43c56916dc2ffbde4a64f19eb66a7668c11cc4d1700",
+      "bytes": 9686,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/main-fund-flow.js",
+      "sha256": "26d3d8857c0f5725351b51d6a2f83d17de3026c4b48eac85a8ba3f91dc85f61d",
+      "bytes": 11069,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/market-data.js",
+      "sha256": "2a7b0a4b1675b9caa799ad951a9476a7499934b710340a580edf9c0184aef24e",
+      "bytes": 42312,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/market-decision-mode.js",
+      "sha256": "8ce13f5b149ec7a2771ba4b1f7ddab99e4988985c5cd105b543f9d4c737fa292",
+      "bytes": 5948,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/market-policy.js",
+      "sha256": "bcb7b9120e9cfe22ade5235fdf606d1fcceb923f4dc64b2ae6db7d077fe3788d",
+      "bytes": 26725,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/market-review-outcomes.js",
+      "sha256": "8beda02d53c1157fb2758618ae1098376b17f3e4f4aacc86e1319f12611c7301",
+      "bytes": 1671,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/market-snapshot.js",
+      "sha256": "02057386255a9093bd81d381b4decd0774e2fcc7f4cb73f9b29900efa35cefd1",
+      "bytes": 91833,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/news-evidence.js",
+      "sha256": "d07e272e9d18cf2575ac41f2f4afff8111dcf32c04bf76598f9e66922230ad29",
+      "bytes": 4725,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/northbound-evidence.js",
+      "sha256": "b086f5d1939caf7dc86bd475ae51723594782f2786b03eba6d52f598caefabba",
+      "bytes": 11499,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/orchestrator.js",
+      "sha256": "1eb1c900eaffa196fff289945dbd467c26d9d06cf7ec7922f62800c30cc6c69b",
+      "bytes": 23717,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/precompute.js",
+      "sha256": "e8191eb3ea8d2b82ccb84a9e0506bf9bb42678345b6c81a6e0ae8e303bd15886",
+      "bytes": 11045,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/prompts.js",
+      "sha256": "4e20b665ffc2803e18d7b1c6b04a3e0d33f0b3688da4b9c6049ead477a269473",
+      "bytes": 311,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/providers.js",
+      "sha256": "ae884cd7e7e6be61f0bc35a106f12ed86dede5a3cbe3922a95fadcfc2af11f21",
+      "bytes": 3299,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/proxy.js",
+      "sha256": "025462a59e16b85b4bf68953f3371242a7e75515a4bae0f899015ed0c1742d4f",
+      "bytes": 5184,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/result-provenance.js",
+      "sha256": "032620defce70c49859d2fbb994b156d692272072df805316045596e8c897c80",
+      "bytes": 453,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/search-engines.js",
+      "sha256": "37c1c63f237208d7cdd1f379a4ad0bf7045faefd3b8fe613c3db4dc6d5afa824",
+      "bytes": 8627,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/tool-budget.js",
+      "sha256": "ab76da7ccd2c8cbad6d397e109678431c0f789d4feea145809226cd5f89fc0f5",
+      "bytes": 3338,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/tool-handlers.js",
+      "sha256": "4183b35beadf3f954a06e8aedfb468d28ac4d84354c20223d21f84062f20682f",
+      "bytes": 1810,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/tools-definitions.js",
+      "sha256": "05dea10baa106cd062cc44507263689063f3b8acbc44b26c34bf384fdf53d1d0",
+      "bytes": 32583,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/adapters/base.js",
+      "sha256": "369746e5586d1289e12d4f36aeb60d32fdf7efc7dd9268f7d9b7b9637a2e3896",
+      "bytes": 7134,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/adapters/gemini.js",
+      "sha256": "610f6c0d7f4863e5f2b4ed5c63e6de737ca79d826a1de84faace8a7a37c22e27",
+      "bytes": 8444,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/adapters/index.js",
+      "sha256": "ed71504181e62a6c17fe15d318eec1c09cc213bc4f12ac034685edfcb4225455",
+      "bytes": 484,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/adapters/openai.js",
+      "sha256": "17c4b048e668248937d17d1f5854cfb25754fa5f3d9b167ebf673c785ebd5fd7",
+      "bytes": 13211,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/context/history.js",
+      "sha256": "816f302d33dfffb9f2f7c42a13cbef1d72537d62bbb9cc2ead7ce2100ec4609f",
+      "bytes": 6465,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/evidence/normalize.js",
+      "sha256": "43aadc92ae5c9636b294fb2732c823c8a33c05d50d7223eb013536d15e9ee4ca",
+      "bytes": 4875,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/evidence/recovery.js",
+      "sha256": "11ee7f079b951229c9800a7438c91e610cc64cddd1396070feebedbf958297cd",
+      "bytes": 12829,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/evidence/schema.js",
+      "sha256": "59016e696bfb4af9f95e0eb081414dac916709eb4c4c438c0d963b34c77b0e16",
+      "bytes": 930,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/evidence/telemetry.js",
+      "sha256": "047d897c855609198dff5fa2f431bc847b6ccabbe48362ab873f821b0e2a57b0",
+      "bytes": 20885,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/evidence/tool-result.js",
+      "sha256": "384afd2b84cf53b9f6f2cf657cb76776b56608a931cc2a4dd9362f8c6c9707d9",
+      "bytes": 2060,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/metrics/risk.js",
+      "sha256": "6a07e5bb0fba9d5e8b533b67482b7677c6e0cef61ac922e63865c4e45f68da4c",
+      "bytes": 8425,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/metrics/series.js",
+      "sha256": "fa2c5126b9bffdf45fb04224b01113e5f4e632bada49edae3f7e5b002aab321d",
+      "bytes": 4710,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/metrics/technical.js",
+      "sha256": "cb4b0aa67742b08de037a5b5cc5cf834be12ff4e770bdd913eb23e7703af3de3",
+      "bytes": 3391,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/pipelines/analysis-pipeline.js",
+      "sha256": "b5015545c285254e4218459868fe3476b9b75fed0b481de550a5a1c62f3e4102",
+      "bytes": 877,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/pipelines/chat-pipeline.js",
+      "sha256": "8e52b9e794d77393aadce32c6932e20a28ded222b3cbedea96c8034fe05a2e7a",
+      "bytes": 46835,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/prompts/analysis.js",
+      "sha256": "f8eb01578fa42340ae2ea67ac4143ced3f2de922adc365b7dd1d0d20d76516a2",
+      "bytes": 10899,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/prompts/index.js",
+      "sha256": "f049fcb6d9c497722f72a6cfb4ec9cb5c771bb2ac291582641f12cdcfae6a352",
+      "bytes": 452,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/prompts/inspection.js",
+      "sha256": "1a6bf98f597b710f8655730c4f094fa356f60c80aa865ee6e6a8e8b3b9dd9f72",
+      "bytes": 888,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/prompts/modules.js",
+      "sha256": "1a4f5a9b15ad032544cf49615b3589d6bafa364ad9f50dd60a9d406174aea9bc",
+      "bytes": 333,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/prompts/system.js",
+      "sha256": "f64a38cdbff12d7e96fd75b2294754d1eb084158c510f9cf4264a4f82fece978",
+      "bytes": 56658,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/prompts/wrapper.js",
+      "sha256": "f7bfbe898c53cf088428c2af3bce4d6b904931c33dce662ce1b87a7002eca704",
+      "bytes": 5859,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/providers/shared.js",
+      "sha256": "69d06409db3a9a331c49def679f93a8cec1a5e2d316bb9b924f6f3a5983c0552",
+      "bytes": 6479,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/tools/channel.js",
+      "sha256": "d454047ecac32fcfab33198ae98a147ce8d3a45f011986a8029aef33be09bbe9",
+      "bytes": 8170,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/tools/colors.js",
+      "sha256": "a987ef91bc82400deccf9c47ba1e25ea1cd8745d2c9ae3224612c49741696b64",
+      "bytes": 1757,
+      "review": "FULL_TEXT_LEXICAL_SCAN",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/tools/handlers.js",
+      "sha256": "c2d63b67a436fdc019d5bc80db86f745ddd41044850220e3ecae3e3e837eada6",
+      "bytes": 184298,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "src/utils/ai/tools/registry.js",
+      "sha256": "cf381c3a3b2a7d25c0b9a42b1ddc643cd1d945ca927ed18ee30df28e7d93bc47",
+      "bytes": 8331,
+      "review": "SEMANTIC_MODULE_REVIEW",
+      "initial_content_audit_allowed": true
+    },
+    {
+      "path": "wrangler-worker.toml.template",
+      "review": "SEMANTIC_MODULE_REVIEW_ADDITIONAL",
+      "exists": true
+    }
+  ],
+  "external_guidance_or_generated_context": [
+    "C:/Users/王豪6207.KEYLIGHTS/.codex/RTK.md",
+    "dot-migration-export/02_FINANCIAL_DATA_SOURCES.md",
+    "dot-migration-export/03_DATA_SOURCE_REGISTRY.json",
+    "dot-migration-export/07_TOOL_CATALOG.json",
+    "dot-migration-export/12_NEWS_AND_MACRO_RESEARCH.md",
+    "dot-migration-export/13_DATA_QUALITY_AND_EVIDENCE.md",
+    "dot-migration-export/audit/ai_receipt.json",
+    "dot-migration-export/audit/baseline.json",
+    "dot-migration-export/audit/data_finalize.py",
+    "dot-migration-export/audit/data_receipt.json",
+    "dot-migration-export/audit/data_source_coverage.json",
+    "dot-migration-export/audit/generate_ai_export.mjs",
+    "dot-migration-export/audit/source-scan-index.json",
+    "dot-migration-export/audit/url-candidate-index.json",
+    "dot-migration-export/prompts/active/source/ui-file-prompt-fragments.md",
+    "dot-migration-export/schemas/data_source_registry.schema.json",
+    "dot-migration-export/schemas/evidence_telemetry.schema.json"
+  ],
+  "module_receipts": [
+    {
+      "file": "audit/data_receipt.json",
+      "counts": {
+        "filesReviewedCount": 71,
+        "filesReviewedDefinition": "Unique local paths actually read or searched during source review and artifact validation; excludes paths merely found in candidate indexes, test files only loaded by the prior test runner, private backup/output contents, and rejected commands that returned no source output.",
+        "testFilesExecutedCount": 18,
+        "testFilesExecutedDefinition": "Vitest 命令列出的 13 个测试文件与 Python unittest 列出的 5 个模块；和 filesReviewedCount 分开计数",
+        "registryEndpointCount": 93,
+        "registryEndpointCountDefinition": "One record per separately traced external URL call path, library function interface, internal route/helper, archive parser source, or explicit unresolved research candidate. This is not a count of unique live providers or certified endpoints.",
+        "traceabilityRows": 93,
+        "traceabilityRowsDefinition": "Exactly one row per registry source id. Each row links its source path and line references, callable/route function label, static status, tests and test evidence, and handling notes.",
+        "filesWrittenCount": 8,
+        "filesWritten": [
+          "dot-migration-export/02_FINANCIAL_DATA_SOURCES.md",
+          "dot-migration-export/03_DATA_SOURCE_REGISTRY.json",
+          "dot-migration-export/12_NEWS_AND_MACRO_RESEARCH.md",
+          "dot-migration-export/13_DATA_QUALITY_AND_EVIDENCE.md",
+          "dot-migration-export/audit/data_receipt.json",
+          "dot-migration-export/audit/data_source_coverage.json",
+          "dot-migration-export/audit/data_finalize.py",
+          "dot-migration-export/schemas/data_source_registry.schema.json"
+        ],
+        "publicUpstreamCallRecords": 53,
+        "uniquePublicUpstreamHostPathPairs": 34,
+        "libraryFunctionInterfaceRecords": 16,
+        "projectRouteRecords": 21
+      },
+      "validation": {
+        "test_execution": {
+          "priorVitestRun": {
+            "command": "rtk npm test -- --run src/test/navFetcherTransport.test.js src/test/marketData.test.js src/test/newsEvidence.test.js src/test/newsTransportContract.test.js src/test/northboundDailyTurnover.test.js src/test/bondCreditSpread.test.js src/test/bondCreditSpreadWorker.test.js src/test/archiveDataFetcher.test.js src/test/dataArchiveV2Quality.test.js src/test/marketSnapshotStatus.test.js src/test/turnoverHistory.test.js src/test/dataArchiveV2Certification.test.js src/test/dataArchiveV2SupportingServices.test.js",
+            "result": "FAIL_WITH_ONE_STALE_FIXTURE_EXPECTATION",
+            "summary": "13 files: 12 passed, 1 failed; tests: 124 passed, 1 skipped, 1 failed. Only failure: src/test/marketSnapshotStatus.test.js > market snapshot status and time contracts > preserves date-only publication granularity in CPI and PMI evidence. Expected READY; actual CPI/PMI statuses STALE because fixture publication dates are 2026-08 and execution date is 2026-12-10. No production code changed.",
+            "safety": "Vitest targeted mocks/fixtures; no external network or database call was requested by this command."
+          },
+          "priorPythonUnittestRun": {
+            "command": "rtk python -m unittest scripts.backtest.data_ingest.test_fetch_breadth_intraday scripts.backtest.data_ingest.test_fetch_credit_spread_v2 scripts.backtest.data_ingest.test_fetch_cross_asset_history_v2 scripts.backtest.data_ingest.test_parse_tdx_full_a_v2 scripts.backtest.news_research.test_event_contract",
+            "result": "PASS",
+            "summary": "Ran 18 tests in 0.035s; OK.",
+            "safety": "Local parser/contract tests only; no data collectors or live endpoints run."
+          },
+          "rerunDuringDirectedFollowup": false,
+          "failurePreserved": "The single stale CPI/PMI fixture expectation remains reported unchanged; no test was altered or rerun in this follow-up."
+        },
+        "export_integrity": {
+          "registryJsonParsed": true,
+          "registrySourceCount": 93,
+          "uniqueIds": true,
+          "requiredSourceAndResponseFieldsPresent": true,
+          "traceabilityRowsEqualRegistryRecords": true,
+          "allLiveChecksRemainNotPerformed": true,
+          "jsonSchema": {
+            "schema": "schemas/data_source_registry.schema.json",
+            "dialect": "Draft 2020-12",
+            "result": "PASS",
+            "errors": 0
+          },
+          "sensitivePatternCounts": {
+            "google_api_key": 0,
+            "bearer_value": 0,
+            "eastmoney_unredacted_ut": 0
+          }
+        },
+        "auto_review_blocks": [
+          {
+            "action": "Extract URL hostnames from broad config-related UI component paths",
+            "result": "Rejected by automatic review because configured/private proxy hostnames could be exposed.",
+            "handling": "No host values or source content were returned; candidate path/line refs remain an explicit unresolved item."
+          },
+          {
+            "action": "Broad HTTP/request grep in scripts/backtest/news_research",
+            "result": "Rejected by automatic review because private endpoint or credential text could be printed.",
+            "handling": "No source output was returned; the module is not claimed as endpoint-exhaustive in this follow-up."
+          }
+        ]
+      },
+      "contradictions": null,
+      "gaps": null
+    },
+    {
+      "file": "audit/ai_receipt.json",
+      "counts": {
+        "toolDefinitionsMax": 27,
+        "toolDefinitionsWithoutSearchKeys": 24,
+        "conditionalSchemaNames": [
+          "google_macro_search",
+          "tavily_news_search",
+          "exa_research"
+        ],
+        "toolHandlers": 27,
+        "missingHandlers": 0,
+        "unadvertisedHandlers": 0,
+        "runtimeExposureScenarios": 5,
+        "promptArtifactsActive": 20,
+        "promptArtifactsLegacy": 4,
+        "targetedTestFilesPassed": 9,
+        "targetedTestsPassed": 120
+      },
+      "validation": {
+        "commands": [
+          {
+            "command": "rtk node dot-migration-export/audit/generate_ai_export.mjs",
+            "result": "PASS",
+            "outputSummary": "definitionCount=27; handlerCount=27; missingHandlers=[]; unadvertisedHandlers=[]"
+          },
+          {
+            "command": "rtk node -e \"const fs=require('node:fs'); const p='dot-migration-export/'; const c=JSON.parse(fs.readFileSync(p+'07_TOOL_CATALOG.json','utf8')); const r=JSON.parse(fs.readFileSync(p+'audit/ai_receipt.json','utf8')); if(c.definitionCount!==27||c.handlerCount!==27||c.missingHandlers.length||c.unadvertisedHandlers.length) process.exit(1); if(r.counts.targetedTestFilesPassed!==9||r.counts.targetedTestsPassed!==120) process.exit(2); console.log(JSON.stringify({catalogDefinitions:c.definitionCount,handlers:c.handlerCount,scenarioCounts:c.runtimeExposure.scenarios.map(x=>[x.id,x.availableTools.length]),reviewedFiles:r.files_reviewed.length,traceability:r.traceability.length,testCounts:[r.counts.targetedTestFilesPassed,r.counts.targetedTestsPassed]},null,2))\"",
+            "result": "PASS",
+            "outputSummary": "Both JSON files parse; catalog 27 definitions/27 handlers; exposure counts 22, 27, 22, 27, 23; receipt 46 reviewed files/10 traceability entries; tests 9 files/120 tests."
+          },
+          {
+            "command": "rtk npm exec -- vitest run src/test/systemPrompt.test.js src/test/analysisPrompt.test.js src/test/contextRoutingSemantics.test.js src/test/toolCapabilityPolicy.test.js src/test/toolBudget.test.js src/test/toolResultChannel.test.js src/test/answerContractEvidenceBinding.test.js src/test/analysisDispatch.test.js",
+            "result": "PASS",
+            "outputSummary": "Test Files 8 passed (8); Tests 107 passed (107); duration 4.99s."
+          },
+          {
+            "command": "rtk npm exec -- vitest run src/test/toolEvidenceChannel.test.js",
+            "result": "PASS",
+            "outputSummary": "Test Files 1 passed (1); Tests 13 passed (13); duration 3.69s."
+          }
+        ],
+        "networkOrDatabase": "NOT_CALLED",
+        "productionData": "NOT_ACCESSED"
+      },
+      "contradictions": null,
+      "gaps": null
+    },
+    {
+      "file": "audit/entities_receipt.json",
+      "counts": {
+        "baseline_files": {
+          "count": 489,
+          "meaning": "Entries recorded in baseline.json; not all contents were opened."
+        },
+        "baseline_content_disallowed": {
+          "count": 27,
+          "meaning": "Entries marked content_audit_allowed=false; metadata only, content not opened."
+        },
+        "source_files_reviewed": {
+          "count": 39,
+          "meaning": "Source, test configuration, deployment template, or project documentation reviewed for this subtask."
+        },
+        "test_files_run": {
+          "count": 7,
+          "meaning": "Focused local test files selected below."
+        },
+        "focused_tests_passed": {
+          "count": 75,
+          "meaning": "Vitest assertion count from serial thread-pool run."
+        },
+        "deliverables_written": {
+          "count": 8,
+          "meaning": "Five Markdown reports, two JSON schema/template artifacts, and this receipt."
+        }
+      },
+      "validation": {
+        "successful_command": "rtk npm run test -- --pool=threads --fileParallelism=false src/test/backupExport.test.js src/test/firestoreDao.test.js src/test/hooks/useFirestoreFunds.test.js src/test/wealthGoal.test.js src/test/marketReviewOutcomes.test.js src/test/marketReview.test.js src/test/workerRouteTopology.test.js",
+        "test_files_passed": 7,
+        "assertions_passed": 75,
+        "failures": 0,
+        "network_access": false,
+        "production_database": false,
+        "collector_invocation": false,
+        "runner_note": "The default fork pool produced three EBADF worker-start errors. The same selection passed in a serial thread pool; no source changes were made between runs."
+      },
+      "contradictions": [
+        "Backup export passes the full settings object, while the migration template intentionally excludes sensitive settings.",
+        "Worker sync accepts a userId but stores all input under a fixed USER_DATA KV key; per-user KV isolation is not modeled in source.",
+        "App transaction confirmation is not an external broker execution receipt.",
+        "The conservative-profile and 12 percent equity limit appear as product prompt policy without user-specific provenance.",
+        "Cash is one idleFunds number; in-transit and settlement states are absent.",
+        "Market opportunities and textual todo freezes have no automatic expiry.",
+        "Review outcomes can be computed at read time; the current read handler does not persist those computed outcomes.",
+        "Worker deployment, live Cron bindings, production Firestore rules, notifications and proxy availability were not verified."
+      ],
+      "gaps": null
+    },
+    {
+      "file": "audit/quant_receipt.json",
+      "counts": {
+        "quantitative_methods": 39,
+        "definition": "distinct financial calculation or research method entries; includes explicit legacy/bug items, excludes unavailable requested features"
+      },
+      "validation": [
+        {
+          "command": "node node_modules/vitest/vitest.mjs run src/test/aiSeriesMetrics.test.js src/test/sharpeMetric.test.js src/test/fundRiskMetrics.test.js src/test/fundCorrelation.test.js src/test/technicalIndicators.test.js src/test/marketPolicy.test.js src/test/marketReviewOutcomes.test.js src/test/wealthGoal.test.js --reporter=json --outputFile=dot-migration-export/audit/quant-vitest.json",
+          "exit_code": 0,
+          "status": "PASS",
+          "tests": 49,
+          "passed": 49,
+          "failed": 0,
+          "test_files": 8,
+          "raw_report": "audit/quant-vitest.json"
+        },
+        {
+          "command": "python -m unittest scripts.backtest.regime_research.test_canonical_panel scripts.backtest.regime_research.test_factor_evidence scripts.backtest.regime_research.test_cio_policy scripts.backtest.regime_research.test_replay_daily_regime scripts.backtest.regime_research.test_panel_builder scripts.backtest.regime_research.test_factor_audit scripts.backtest.news_research.test_event_contract",
+          "exit_code": 0,
+          "status": "PASS",
+          "tests": 28,
+          "note": "实际工具输出Ran 28 tests / OK"
+        },
+        {
+          "command": "node dot-migration-export/algorithms/js/examples.test.mjs",
+          "exit_code": 0,
+          "status": "PASS",
+          "assertions": 17,
+          "synthetic_only": true,
+          "observed_legacy_behaviors": [
+            "mature FIFO lot incorrectly treated as 7-day locked amount by legacy convenience export",
+            "entry-relative future minimum can be positive despite maxDrawdownPct field name"
+          ]
+        },
+        {
+          "command": "python -m unittest discover -s scripts/backtest/regime_research -p test_*.py",
+          "working_directory": "dot-migration-export/algorithms/python",
+          "exit_code": 0,
+          "status": "PASS",
+          "tests": 24,
+          "note": "复制的相同研究测试，用于独立可移植验证，不与原28重复相加为新增测试"
+        }
+      ],
+      "contradictions": [
+        "AGENTS async XIRR vs current synchronous useFundMetrics",
+        "legacy F4 max15 vs contextual-only paragraph",
+        "ATR EMA vs Wilder assumption",
+        "entry-relative labels vs standard MDD name",
+        "Python DEFENSIVE available headroom vs JS allowNewRisk=false"
+      ],
+      "gaps": [
+        "No proof old score weights or 5-level ceilings optimal",
+        "No current live endpoint/deployment verification"
+      ]
+    },
+    {
+      "file": "audit/primary-review-receipt.json",
+      "counts": null,
+      "validation": null,
+      "contradictions": null,
+      "gaps": null
+    },
+    {
+      "file": "audit/ai_evidence_receipt.json",
+      "counts": {
+        "eventProperties": 14,
+        "dailyProperties": 29,
+        "boundedRecoveryActualHandlerCallSites": 1,
+        "boundedRecoveryMaxPrimaryAttempts": 2,
+        "boundedRecoveryPrimaryRetries": 1,
+        "boundedRecoveryMaxFallbackAttempts": 1,
+        "focusedUnitTestsPassed": 22,
+        "focusedTestFilesPassedIndividually": 2
+      },
+      "validation": {
+        "commands": [
+          {
+            "command": "rtk npm exec -- vitest run src/test/evidenceRecovery.test.js src/test/evidenceTelemetry.test.js",
+            "result": "PARTIAL_FAIL_ENVIRONMENT_BEFORE_RECOVERY_TEST_COLLECTION",
+            "outputSummary": "Telemetry file passed 14/14. Recovery suite did not collect tests: EBADF bad file descriptor while reading node_modules/aria-query/lib/etc/roles/ariaLiteralRoles.js:7:41."
+          },
+          {
+            "command": "rtk npm exec -- vitest run src/test/evidenceRecovery.test.js",
+            "result": "PASS",
+            "outputSummary": "Test Files 1 passed (1); Tests 8 passed (8); duration 2.92s."
+          },
+          {
+            "command": "rtk node -e (inline JSON.parse and exact field-list equality assertions against telemetry.js and firestoreDao.js)",
+            "result": "PASS",
+            "outputSummary": "Valid JSON; 14 event fields and 29 daily fields match both emitter and DAO; no opt-in/consent field."
+          }
+        ],
+        "networkOrDatabase": "NOT_CALLED",
+        "firestoreEmulator": "NOT_RUN",
+        "productionData": "NOT_ACCESSED",
+        "earlierAiTests": "NOT_RERUN"
+      },
+      "contradictions": null,
+      "gaps": null
+    },
+    {
+      "file": "audit/archive_entities_receipt.json",
+      "counts": {
+        "source_files_reviewed": {
+          "count": 12,
+          "meaning": "Archive source modules opened or targeted for persisted shape and writer call path."
+        },
+        "test_files_referenced": {
+          "count": 6,
+          "meaning": "Existing focused test definitions cited as source evidence; none rerun for this supplement."
+        },
+        "archive_schema_definitions": {
+          "count": 34,
+          "meaning": "Named $defs in schemas/archive_entities.schema.json, including observed day/version/record/chunk, draft/capture, V1 and adapter shapes."
+        },
+        "deliverables_written": {
+          "count": 4,
+          "meaning": "One entity schema, one model report, one wholly synthetic example and this receipt."
+        }
+      },
+      "validation": {
+        "schema_json_parse": "PASS",
+        "schema_draft_2020_12_meta_validation": "PASS",
+        "synthetic_example_instance_validation": "PASS",
+        "source_reference_path_and_line_bounds": "PASS",
+        "archive_tests_rerun": false,
+        "tests_run_this_supplement": [],
+        "existing_test_definitions_only": [
+          "src/test/dataArchiveV2Repository.test.js",
+          "src/test/dataArchiveV2Manifest.test.js",
+          "src/test/dataArchiveDraftRepository.test.js",
+          "src/test/dataArchiveCaptureSession.test.js",
+          "src/test/dataArchiveV2Legacy.test.js",
+          "src/test/dataArchive.test.js"
+        ],
+        "limitations": [
+          "No production Firestore/IndexedDB data inspected; actual deployed contents, document counts, and historical shape distribution remain unverified.",
+          "No archive tests rerun because the parent requested schema meta-validation and synthetic example validation only.",
+          "The schema models source-confirmed envelopes while leaving evolving external market payload properties open; it is not an integrity or deployed-data conformance audit."
+        ]
+      },
+      "contradictions": null,
+      "gaps": null
+    },
+    {
+      "file": "audit/history_receipt.json",
+      "counts": {
+        "historical_markdown_files_reviewed": 6,
+        "report_body_files_extracted_automatically": 8,
+        "historical_copies": 14,
+        "remaining_metadata_only_entries": 13
+      },
+      "validation": null,
+      "contradictions": null,
+      "gaps": null
+    }
+  ]
+}

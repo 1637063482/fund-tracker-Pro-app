@@ -1,5 +1,5 @@
 // 基金详情弹窗组件：展示单只基金的 AI 深度分析报告，支持从 Firestore 缓存读取或重新生成
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RefreshCw, X, BarChart2, Award, User, PieChart, Calendar, TrendingDown, Target, Activity, Sparkles, AlertTriangle, Send, Check } from 'lucide-react';
 import { renderMarkdown } from '../../utils/renderMarkdown';
@@ -7,8 +7,10 @@ import { analyzeFundWithAI } from '../../utils/ai';
 import { toFeishuMarkdown } from '../../utils/feishuMarkdown';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useModalAnimation } from '../../hooks/useModalAnimation';
+import { ENABLE_AI_ANALYSIS_REGENERATION } from '../../config/featureFlags';
+import { getProviderLabel, hasConfiguredProviderKey } from '../../utils/ai/providers';
 
-export const FundProfileModal = ({ fund, profile, marketData, settings, onClose, triggerRect, openRequest = 0 }) => {
+export const FundProfileModal = ({ fund, profile, marketData, settings, cachedReport, onSaveReport, onClose, triggerRect, openRequest = 0 }) => {
   const {
     isOpen,
     close,
@@ -25,30 +27,62 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, onClose,
     panelRef.current = node;
     focusRef.current = node;
   }, [focusRef, panelRef]);
-  const[aiReport, setAiReport] = useState(null);
+  const[aiReport, setAiReport] = useState(() => cachedReport?.text || null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
+  const analysisAbortRef = useRef(null);
+
+  useEffect(() => {
+    setAiReport(cachedReport?.text || null);
+  }, [cachedReport?.text]);
+
+  useEffect(() => () => analysisAbortRef.current?.abort(), []);
   
   const[isPushing, setIsPushing] = useState(false);
   const [pushSuccess, setPushSuccess] = useState(false);
 
-  const handleClose = () => close();
-
   const handleRunAiAnalysis = async () => {
-    if (!settings.aiApiKey && !settings.geminiApiKey && !settings.deepseekApiKey && !settings.siliconflowApiKey) {
+    if (!ENABLE_AI_ANALYSIS_REGENERATION) return;
+    if (!hasConfiguredProviderKey(settings)) {
       setAiError("请先在页面右上角设置中心配置 AI 模型 API Key");
       return;
     }
+    analysisAbortRef.current?.abort();
+    const controller = new AbortController();
+    analysisAbortRef.current = controller;
     setAiLoading(true);
     setAiError('');
     try {
-      const report = await analyzeFundWithAI(settings, fund, profile, marketData);
+      const report = await analyzeFundWithAI(settings, fund, profile, marketData, {
+        useWebSearch: false,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
       setAiReport(report);
+      void onSaveReport?.('fund', fund?.fundCode || fund?.id || fund?.name, report);
     } catch (err) {
-      setAiError(err.message);
+      setAiError(controller.signal.aborted || err.code === 'AI_REQUEST_CANCELLED'
+        ? '分析已取消'
+        : err.code === 'AI_MARKET_DATA_UNAVAILABLE'
+          ? `行情数据 ${err.status || 'MISSING'}，已阻止分析生成。${err.reason || err.message}`
+          : err.message);
     } finally {
-      setAiLoading(false);
+      if (analysisAbortRef.current === controller) {
+        analysisAbortRef.current = null;
+        setAiLoading(false);
+      }
     }
+  };
+
+  const handleCancelAiAnalysis = () => {
+    analysisAbortRef.current?.abort();
+    setAiLoading(false);
+    setAiError('分析已取消');
+  };
+
+  const handleClose = () => {
+    analysisAbortRef.current?.abort();
+    close();
   };
 
   /// 智能多通道发送请求的方法
@@ -111,7 +145,7 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, onClose,
 
   if (!profile) {
     return createPortal(
-      <div ref={overlayRef} data-modal-root style={overlayStyle} aria-hidden={ariaHidden} onClick={close}>
+      <div ref={overlayRef} data-modal-root style={overlayStyle} aria-hidden={ariaHidden} onClick={handleClose}>
         <div ref={backdropRef} data-modal-backdrop aria-hidden="true" style={backdropStyle} />
         <div ref={setPanelRef} role="dialog" aria-modal="true" style={panelStyle} className="bg-white dark:bg-slate-900 p-8 rounded-[1.25rem] flex flex-col items-center shadow-apple-2xl" onClick={e => e.stopPropagation()}>
           <RefreshCw size={32} className="animate-spin text-blue-500 mb-4" />
@@ -138,16 +172,10 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, onClose,
   const yieldHistory = derived.yield_history ||[];
   const investTarget = profile.invest_target || profile.invest_orientation || '这只基金的基金经理很懒，什么都没写。';
   
-  const annualPerformance = (derived.annual_performance_list ||[])
-    .filter(a => !a.period.includes('以来'))
-    .slice(0, 5)
-    .reverse();
-
-  const aiName = settings.aiProvider === 'siliconflow' ? 'SiliconFlow (DeepSeek)'
-               : (settings.aiProvider === 'deepseek' ? 'DeepSeek 官方' : 'Google Gemini');
+  const aiName = getProviderLabel(settings);
 
   return createPortal(
-    <div ref={overlayRef} data-modal-root style={overlayStyle} aria-hidden={ariaHidden} onClick={close}>
+    <div ref={overlayRef} data-modal-root style={overlayStyle} aria-hidden={ariaHidden} onClick={handleClose}>
       <div ref={backdropRef} data-modal-backdrop aria-hidden="true" style={backdropStyle} />
       <div ref={setPanelRef} role="dialog" aria-modal="true" style={panelStyle} className="bg-white dark:bg-slate-900 rounded-[1.25rem] shadow-apple-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col border border-slate-200/60 dark:border-slate-700/40" onClick={e => e.stopPropagation()}>
         
@@ -164,7 +192,7 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, onClose,
                 {profile.fd_name || fund?.name}
               </h2>
             </div>
-            <button onClick={close} className="p-1.5 bg-white/10 hover:bg-white/30 rounded-full transition-colors active:scale-90 shrink-0 shadow-sm">
+            <button onClick={handleClose} className="p-1.5 bg-white/10 hover:bg-white/30 rounded-full transition-colors active:scale-90 shrink-0 shadow-sm">
               <X size={20} />
             </button>
           </div>
@@ -175,30 +203,44 @@ export const FundProfileModal = ({ fund, profile, marketData, settings, onClose,
           {/* AI 诊断面板区域 */}
           <div className="p-4 sm:p-6 bg-gradient-to-b from-purple-50 to-white dark:from-purple-900/20 dark:to-slate-900 border-b border-slate-100 dark:border-slate-700">
              {!aiReport && !aiLoading && !aiError && (
-               <button onClick={handleRunAiAnalysis} className="w-full py-3.5 bg-purple-600 hover:bg-purple-700 text-white rounded-full font-bold text-sm shadow-apple-sm transition-all active:scale-[0.97] flex items-center justify-center">
-                 <Sparkles size={18} className="mr-2" /> 召唤 {aiName} 全息诊断 (含现金流轨迹)
-               </button>
+               ENABLE_AI_ANALYSIS_REGENERATION ? (
+                 <button onClick={handleRunAiAnalysis} className="w-full py-3.5 bg-purple-600 hover:bg-purple-700 text-white rounded-full font-bold text-sm shadow-apple-sm transition-all active:scale-[0.97] flex items-center justify-center">
+                   <Sparkles size={18} className="mr-2" /> 召唤 {aiName} 全息诊断 (含现金流轨迹)
+                 </button>
+               ) : (
+                 <button type="button" disabled className="w-full py-3.5 bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded-full font-bold text-sm flex items-center justify-center cursor-not-allowed">
+                   <AlertTriangle size={18} className="mr-2" /> 分析链路维护中
+                 </button>
+               )
              )}
              
              {aiLoading && (
                <div className="flex flex-col items-center justify-center py-6 animate-pulse text-purple-600 dark:text-purple-400">
                  <RefreshCw size={28} className="animate-spin mb-3" />
                  <p className="text-sm font-medium">{aiName} 正在分析历史现金流并结合当下宏观环境推演...</p>
+                 <button type="button" onClick={handleCancelAiAnalysis} className="mt-3 px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-600 rounded-lg">
+                   取消分析
+                 </button>
                </div>
              )}
 
              {aiError && (
-               <div className="bg-red-50 dark:bg-red-900/20 p-4 rounded-[0.875rem] text-red-600 dark:text-red-400 text-sm flex items-start border border-red-200/60 dark:border-red-800/40">
+               <div role="alert" className="bg-red-50 dark:bg-red-900/20 p-4 rounded-[0.875rem] text-red-600 dark:text-red-400 text-sm flex items-start border border-red-200/60 dark:border-red-800/40">
                  <AlertTriangle size={18} className="mr-2 shrink-0 mt-0.5" />
                  <div>
-                    <span className="font-bold">分析失败：</span>{aiError}
-                    <button onClick={() => setAiError('')} className="ml-3 underline hover:text-red-700">重试</button>
+                    <span className="font-bold">{aiError === '分析已取消' ? '分析已取消' : '分析失败：'}</span>{aiError === '分析已取消' ? null : aiError}
+                    {aiError !== '分析已取消' && <button onClick={() => setAiError('')} className="ml-3 underline hover:text-red-700">重试</button>}
                  </div>
                </div>
              )}
 
              {aiReport && (
                <div className="apple-card p-5 animate-in slide-in-from-top-4 duration-500 relative">
+                 {!ENABLE_AI_ANALYSIS_REGENERATION && (
+                   <div role="status" className="mb-3 text-xs font-medium text-slate-500 dark:text-slate-400">
+                     分析链路维护中，当前展示历史报告
+                   </div>
+                 )}
                  <div className="absolute -top-3 -left-3 bg-gradient-to-r from-purple-500 to-indigo-500 text-white p-1.5 rounded-full shadow-md">
                    <Sparkles size={16} />
                  </div>

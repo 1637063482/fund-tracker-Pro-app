@@ -9,7 +9,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_realtime_fund_data",
-      description: "获取单只公募基金的最新净值、同类排名、阶段涨跌幅。≤3只，≥4只用get_batch_fund_data。",
+      description: "获取单只公募基金的最新确认日净值、同类排名、阶段涨跌幅；不是盘中实时估值。≤3只，≥4只用get_batch_fund_data。",
       parameters: { type: "object", properties: { fundCode: { type: "string", description: "6位数基金代码" } }, required: ["fundCode"] }
     }
   });
@@ -18,7 +18,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_batch_fund_data",
-      description: "批量查询多只基金(≤15只)最新净值和表现。4只及以上优先用此。",
+      description: "批量查询多只基金(≤15只)的最新确认日净值和阶段表现；非盘中实时估值。4只及以上优先用此。",
       parameters: {
         type: "object",
         properties: { fundCodes: { type: "array", items: { type: "string" }, description: "基金代码数组，最多15只", maxItems: 15 } },
@@ -31,7 +31,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_fund_comparison",
-      description: "横向对比2-5只基金：收益/排名/回撤/波动率/费率/规模/经理/相关性矩阵，输出综合评级。选基/换仓/阵型补充的核心工具。",
+      description: "横向对比2-5只基金的基础资料、最新确认日净值、阶段表现和费率；日期对齐收益率相关性仅在至少20个同日区间收益率样本可用时返回。Beta/Alpha/Sharpe 等风险派生指标请使用独立的显式基准工具。",
       parameters: {
         type: "object",
         properties: {
@@ -47,7 +47,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_fund_history_data",
-      description: "获取单只基金近30个交易日净值序列，用于走势分析、画图、相关性计算。",
+      description: "获取单只基金近30个交易日的原始确认日净值序列，并以最新确认日标识时效；用于走势展示，不是盘中实时估值，不得用于重建当前已禁用的基金关系或风险派生指标。",
       parameters: { type: "object", properties: { fundCode: { type: "string", description: "6位数基金代码" } }, required: ["fundCode"] }
     }
   });
@@ -56,13 +56,13 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_market_historical_intraday",
-      description: "获取指数/ETF多周期OHLC(开高低收)K线，日K含ATR/RSI/MACD/筹码分布等量化指标。日K上线250根(1年)。",
+      description: "获取指数/ETF多周期原始 OHLCV、MA、ATR、RSI，以及完成暖机时的 MACD(12,26,9)和严格20窗口布林带。【POC/VA：DISABLED】日线 OHLCV 不能解释为真实 volume-at-price。日K上线250根(1年)。",
       parameters: {
         type: "object",
         properties: {
           code: { type: "string", description: "sh000001(上证)/sh511260(国债ETF)/sz399006(创业板)等" },
-          period: { type: "string", enum: ["day", "week", "month"], description: "day默认60根/week=20根/month=12根" },
-          count: { type: "number", description: "返回根数，日K最大250(筹码分析用≥120根)" }
+          period: { type: "string", enum: ["day", "week", "month"], description: "day默认20根/week=20根/month=12根；日K指标计算至少保留60根，周K至少保留34根暖机样本，展示仍按请求根数" },
+          count: { type: "number", description: "展示返回根数，日K/周K会额外抓取指标暖机样本，最大250" }
         },
         required: ["code"]
       }
@@ -198,7 +198,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "update_ledger",
-      description: "记录买入/卖出/补录交易，支持批量。",
+      description: "记录买入/卖出/删除/补录交易，支持批量；仅在用户确认卡片后写入真实账本，必须引用本轮读取证据。撤销交易必须传入原交易的 transactionId，按精确 ID 定位，不按金额猜测。",
       parameters: {
         type: "object",
         properties: {
@@ -212,9 +212,12 @@ export const defineTools = (settings) => {
                 fundName: { type: "string", description: "基金名称" },
                 amount: { type: "number", description: "交易金额(元)" },
                 actionType: { type: "string", enum: ["buy", "sell", "delete"] },
-                date: { type: "string", description: "交易日期 YYYY-MM-DD" }
+                transactionId: { type: "string", description: "撤销交易必填：原账本交易的稳定 transactionId，必须精确匹配" },
+                date: { type: "string", description: "交易日期 YYYY-MM-DD" },
+                evidenceMode: { type: "string", enum: ["READY_BACKED", "DATA_GAP"], description: "本轮读取证据状态；DATA_GAP 不得直接写入真实账本" },
+                evidenceRefs: { type: "array", minItems: 1, items: { type: "string" }, description: "本轮实际依赖的读取类工具 call.id；不得填写写入工具自身 ID" }
               },
-              required: ["fundCode", "amount", "actionType"]
+              required: ["fundCode", "amount", "actionType", "evidenceMode", "evidenceRefs"]
             }
           }
         },
@@ -227,7 +230,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "manage_plan_todo",
-      description: "增删改交易计划。日期必须绝对格式(如5/28)，禁用相对时间词。更新/删除需传入待办ID。",
+      description: "增删改具体基金的交易计划。日期必须绝对格式(如5/28)，禁用相对时间词；指数只能作为市场复核/备忘录中的观察条件，不得创建指数交易计划。更新/删除需传入待办ID。",
       parameters: {
         type: "object",
         properties: {
@@ -245,9 +248,11 @@ export const defineTools = (settings) => {
                 amount: { type: "number" },
                 condition: { type: "string", description: "触发条件。绝对日期(5/28)或价格锚点(跌破1.5)。禁相对词。" },
                 priority: { type: "string", enum: ["high", "medium", "low"] },
-                marketOpportunity: { type: "boolean" }
+                marketOpportunity: { type: "boolean" },
+                evidenceMode: { type: "string", enum: ["READY_BACKED", "DATA_GAP"], description: "READY_BACKED=由完整证据支持；DATA_GAP=可生成带条件/金额的候选待办卡，但必须人工确认，仅创建待办，不代表交易授权、不得自动记账或执行" },
+                evidenceRefs: { type: "array", minItems: 1, items: { type: "string" }, description: "本轮实际依赖的读取类工具 call.id 列表；不得填写写入工具自身ID或臆造ID" }
               },
-              required: ["manageType"]
+              required: ["manageType", "evidenceMode", "evidenceRefs"]
             }
           }
         },
@@ -267,9 +272,11 @@ export const defineTools = (settings) => {
           target: { type: "string", description: "GLOBAL_CONSTITUTION/GLOBAL_MARKET/基金代码" },
           targetName: { type: "string" },
           decisionType: { type: "string", enum: ["BUY_STRATEGY", "HOLD_STRATEGY", "BLACK_LIST", "WATCH_GRID", "GLOBAL_MACRO"] },
-          coreLogic: { type: "string", description: "核心逻辑。日期用绝对格式(5/28),价格锚点用数字。支持Markdown。" }
+          coreLogic: { type: "string", description: "核心逻辑。日期用绝对格式(5/28),价格锚点用数字。支持Markdown。" },
+          evidenceMode: { type: "string", enum: ["READY_BACKED", "DATA_GAP"], description: "DATA_GAP 记录盲区、条件和复核路径，可生成备忘录候选卡供人工确认，但不代表证据已验证或交易许可" },
+          evidenceRefs: { type: "array", minItems: 1, items: { type: "string" }, description: "本轮实际依赖的读取类工具 call.id 列表" }
         },
-        required: ["target", "targetName", "decisionType", "coreLogic"]
+        required: ["target", "targetName", "decisionType", "coreLogic", "evidenceMode", "evidenceRefs"]
       }
     }
   });
@@ -321,7 +328,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "execute_javascript",
-      description: "JS数学引擎：执行任意JavaScript代码；需要返回计算结果时使用return。支持复利、XIRR、蒙特卡洛、情景模拟、组合优化、相关性分析及其他探索性计算。结果来源标记为LLM计算。",
+      description: "JS数学引擎：执行任意JavaScript代码；需要返回计算结果时使用return。支持复利、XIRR、蒙特卡洛、情景模拟、组合优化及其他探索性计算。不得重建任何已禁用的金融派生指标。结果来源标记为LLM计算。",
       parameters: {
         type: "object",
         properties: {
@@ -374,7 +381,7 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_bond_market_data",
-      description: "获取国债指数(000012)与企债指数(000013)走势，输出信用利差方向和风险偏好信号。固收打分前必须调用。",
+      description: "读取中债（中央国债登记结算有限责任公司）公开收益率曲线，按同日同期限计算 AAA 中短期票据/商业银行普通债相对国债的到期收益率信用利差；单位 bp，返回评级、期限、原始收益率、观测时点和来源；仅在同时取得前一有效交易日同期限记录时返回 deltaBps/收窄或走阔方向。缺行、陈旧、方向前日缺失或来源不可用时必须报告 DATA_GAP，不得使用债券指数涨跌幅替代。",
       parameters: { type: "object", properties: {}, required: [] }
     }
   });
@@ -393,13 +400,23 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_fund_risk_metrics",
-      description: "计算基金风险指标：年化收益/波动率/Sharpe/MDD(最大回撤+恢复天数)/vs基准(超额收益+跟踪误差+IR信息比率)。用于击球区MDD约束和选基决策。",
+      description: "使用显式兼容基准计算日期对齐收益率上的 Beta/Alpha/下行风险/跟踪误差/Sharpe，并计算峰谷回撤与恢复日。当前来源只支持 CN 价格指数或 ETF 价格基准；缺合同、样本不足或来源不支持时返回 MISSING。",
       parameters: {
         type: "object",
-        properties: {
-          fundCode: { type: "string", description: "基金6位数代码" },
-          benchmark: { type: "string", description: "基准代码,默认sh000001(上证),可选sh000300(沪深300)" }
-        },
+          properties: {
+            fundCode: { type: "string", description: "基金6位数代码" },
+            benchmark: {
+              type: "object",
+              description: "显式基准合同；四个字段缺一不可，且市场/币种必须与应用保存的可信基金元数据兼容。模型不得自行提供或猜测基金元数据。",
+              properties: {
+                code: { type: "string", description: "基准代码，例如 sh000300" },
+                market: { type: "string", description: "基准市场，例如 CN/US/GLOBAL" },
+                currency: { type: "string", description: "基准计价币种，例如 CNY/USD/HKD" },
+                priceType: { type: "string", enum: ["PRICE_INDEX", "TOTAL_RETURN_INDEX", "NAV", "ETF_PRICE"], description: "基准价格口径" }
+              },
+              required: ["code", "market", "currency", "priceType"]
+            }
+          },
         required: ["fundCode"]
       }
     }
@@ -423,15 +440,17 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "store_scoring_snapshot",
-      description: "保存市场复核快照到云端。必须标明盘中预警或收盘正式复核、与上次正式许可的比较、7/20交易日情景、数据时间、反证、缺口与操作触发条件；系统会生成精简决策摘要供历史注入，完整审计信息仅供追溯；不使用F1-F4总分。",
+      description: "生成市场复核快照待持久化记录。必须标明盘中预警或收盘正式复核、与上次正式许可的比较、7/20交易日情景、数据时间、反证、缺口与操作触发条件；系统会自动保存并生成精简决策摘要供历史注入，完整审计信息仅供追溯；不使用F1-F4总分。",
       parameters: {
         type: "object",
         properties: {
           date: { type: "string", description: "市场复核日期 ISO，如 2026-08-02" },
           reviewType: { type: "string", enum: ["INTRADAY_ALERT", "CLOSE_OFFICIAL"], description: "盘中预警不得提高上次正式许可；仅收盘正式复核可提高风险预算" },
+          evidenceMode: { type: "string", enum: ["READY_BACKED", "DATA_GAP"], description: "READY_BACKED=所有关键依赖可用；DATA_GAP=保留真实盲区并保存为降级复核尝试，不得伪称正式许可" },
           previousPermission: { type: "string", enum: ["NONE", "BLOCK", "DEFENSIVE", "NEUTRAL", "OPPORTUNISTIC", "TREND_ALLOWED"], description: "最近一次收盘正式许可；首条记录传 NONE" },
           permissionChanged: { type: "boolean", description: "本次许可是否不同于最近一次收盘正式许可" },
           changeReason: { type: "string", description: "许可变化或维持的关键事实；不得填写空泛情绪" },
+          evidenceRefs: { type: "array", minItems: 1, items: { type: "string" }, description: "本轮实际依赖的读取类工具 call.id 列表；若存在数据边界，保留真实状态并在快照中记录 DATA_GAP，不得伪造 READY" },
           marketAssessment: {
             type: "object",
             description: "市场风险许可快照。保存可追溯证据与操作边界，不使用F1-F4总分。",
@@ -519,7 +538,7 @@ export const defineTools = (settings) => {
           overallXirr: { type: "number", description: "当日年化XIRR(小数,如0.08=8%)" },
           verdict: { type: "string", description: "可选的当轮人工复盘备注；不用于滞回或自动交易。" }
         },
-        required: ["date", "reviewType", "previousPermission", "permissionChanged", "changeReason", "marketAssessment"]
+        required: ["date", "reviewType", "previousPermission", "permissionChanged", "changeReason", "evidenceRefs", "marketAssessment"]
       }
     }
   });
@@ -529,11 +548,35 @@ export const defineTools = (settings) => {
     type: "function",
     function: {
       name: "get_market_microstructure",
-      description: "按需获取A股盘中微观结构线索（银行间流动性、期指基差、回购利率）。数据来源、合约或时间不完整时只能报告缺口；结果仅供人工复核，不能单独触发熔断、自动减仓或改变市场风险许可。",
+      description: "按需获取A股盘中微观结构线索（GC001/GC007交易所回购代理、期指基差）。交易所回购代理不得等同银行间DR利率；数据来源、合约或时间不完整时只能报告缺口，不能单独触发熔断、自动减仓或改变市场风险许可。",
       parameters: {
         type: "object",
         properties: {},
         required: []
+      }
+    }
+  });
+
+  // ── J. Archive V2 历史只读查询 ──
+  tools.push({
+    type: "function",
+    function: {
+      name: "get_archive_market_history",
+      description: "按需读取当前用户的 Archive V2 官方历史记录。仅返回 OFFICIAL_READY、POST_CLOSE、COMPLETE 且在 asOf 前已发布并可用的活动版本；DEGRADED、SUPERSEDED、VOIDED、LEGACY 记录只计入排除摘要，不进入数值结果。MAIN_FUND_FLOW 可提供 f135、f136、f137、f138、f139、f140 六个东方财富原始金额与两个净流向方向作为上下文；原始单位待核验，仅作带盲区的上下文，不用于 VR、评分、交易动作、单因子许可或精确交易金额。",
+      parameters: {
+        type: "object",
+        properties: {
+          domain: {
+            type: "string",
+            enum: ["TURNOVER", "INDEX_DAILY", "MARKET_BREADTH", "MAIN_FUND_FLOW"],
+            description: "归档历史域。"
+          },
+          startDay: { type: "string", description: "开始日期，格式 YYYY-MM-DD。" },
+          endDay: { type: "string", description: "结束日期，格式 YYYY-MM-DD。" },
+          asOf: { type: "string", description: "证据可见时间上限，必须是 ISO timestamp。" },
+          limit: { type: "integer", minimum: 1, maximum: 60, description: "最多返回的可用记录数，范围 1-60。" }
+        },
+        required: ["domain", "startDay", "endDay", "asOf", "limit"]
       }
     }
   });

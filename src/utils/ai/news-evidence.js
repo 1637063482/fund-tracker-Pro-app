@@ -47,16 +47,18 @@ export const buildNewsEvidencePacket = (items, topic = 'market', now = new Date(
 
   for (const [cluster, clusterItems] of groups) {
     const timely = clusterItems.filter(item => item.dataGaps.length === 0 && item.expiresAt >= nowIso);
-    const hasPrimary = timely.some(item => item.sourceTier === 'primary');
+    const hasPrimary = timely.some(item => item.sourceTier === 'primary' && item.evidenceForm === 'DIRECT_SOURCE_DOCUMENT');
     const professionalDomains = new Set(
-      timely.filter(item => item.sourceTier === 'professional').map(item => item.domain)
+      timely
+        .filter(item => item.sourceTier === 'professional' && item.evidenceForm !== 'SEARCH_SUMMARY')
+        .map(item => item.domain)
     );
     if (hasPrimary || professionalDomains.size >= 2) eligibleClusters.add(cluster);
   }
 
   const finalItems = enriched.map(item => ({
     ...item,
-    evidenceEligible: eligibleClusters.has(item.eventCluster),
+    evidenceEligible: eligibleClusters.has(item.eventCluster) && item.evidenceForm !== 'SEARCH_SUMMARY',
   }));
   return {
     items: finalItems,
@@ -85,9 +87,16 @@ const normalizeNewsItem = (item, topic, nowIso) => {
     domain: getNewsDomain(url),
     time: publication,
     publishedAt: publication,
-    firstSeenAt: typeof item?.firstSeenAt === 'string' ? item.firstSeenAt : nowIso,
+    firstSeenAt: normalizeTimestamp(item?.firstSeenAt) || nowIso,
     expiresAt: publication ? new Date(new Date(publication).getTime() + expiryHours * 3600000).toISOString() : '',
     sourceTier: classifyNewsSourceTier(url),
+    retrieval: item?.retrieval || 'unknown',
+    evidenceForm: ['keyword_news', 'semantic_news', 'keyword_news_fallback'].includes(item?.retrieval)
+      ? 'SEARCH_SUMMARY'
+      : item?.retrieval === 'direct_source_document' ? 'DIRECT_SOURCE_DOCUMENT' : 'SYNDICATED_OR_UNKNOWN',
+    qualityFlags: ['keyword_news', 'semantic_news', 'keyword_news_fallback'].includes(item?.retrieval)
+      ? ['SEARCH_SUMMARY_NOT_ORIGINAL_DOCUMENT']
+      : [],
     eventCluster,
     dataGaps: gaps,
   };

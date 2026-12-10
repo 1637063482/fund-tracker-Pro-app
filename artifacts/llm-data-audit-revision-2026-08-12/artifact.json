@@ -1,0 +1,278 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "Fund Tracker Pro LLM 数据审计修订基线（2026-08-12）",
+    "description": "基于当前 HEAD 对 8.9、8.12 审计及两轮独立复核进行合并修订，建立 23 项发现的新工作基线。",
+    "generatedAt": "2026-08-12T10:52:56+08:00",
+    "blocks": [
+      { "id": "title", "type": "markdown", "body": "# Fund Tracker Pro LLM 数据审计修订基线（2026-08-12）" },
+      {
+        "id": "technical_summary",
+        "type": "markdown",
+        "body": "## 结论：旧报告主干方向可信，但统计、运行模式和实施顺序必须修订\n\n当前工作基线为 **23 项审计发现**：`20 CONFIRMED_CODE_DEFECTS`、`2 PENDING_DECISION_OR_EXTERNAL_EVIDENCE`、`1 ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE`。这不是最终封顶数量，而是 `HEAD=d321069` 的可复核快照。\n\n新增确认两个确定性故障：Gemini 同轮同名工具会按名称回取最后一次结果；单基/组合一键分析调用不存在的 `adapter.sendMessage`，在前置抓取成功后必然失败。原 Ground Truth/精确交易指令仍是 P0 级代码缺陷，但当前被 dispatch 故障阻断，状态记为 `LATENT_P0_BLOCKED_BY_RUNTIME_FAILURE`。"
+      },
+      {
+        "id": "category_intro",
+        "type": "markdown",
+        "body": "## 23 项发现必须按状态分类，而不是全部称为缺陷\n\n20 项已有直接代码证据；目标金额语义和北向字段语义需要产品或外部证据；Archive V2 未接入 LLM 是待所有者接受的架构边界。"
+      },
+      { "id": "category_chart_block", "type": "chart", "chartId": "category_chart" },
+      {
+        "id": "baseline_heading",
+        "type": "markdown",
+        "body": "## 输入快照与可复现元数据\n\n8.9 artifact 当前内容和哈希已不同于此前恢复记录，因此只能称为重建/修订的历史快照。下表记录本次修订前的输入哈希、Git 基线和 dirty paths；生成产物自身不反向计入该快照。"
+      },
+      { "id": "baseline_table_block", "type": "table", "tableId": "baseline_table" },
+      {
+        "id": "runtime_heading",
+        "type": "markdown",
+        "body": "## 两个新增运行时缺陷改变了修复优先级\n\n一键分析不是单纯的 Prompt 风险：当前请求根本不能到达 provider。Gemini 工具回灌也不能按工具名修补，必须按每次调用的唯一 identity 关联。两者都需要独立测试、修复和追踪编号。"
+      },
+      { "id": "runtime_table_block", "type": "table", "tableId": "runtime_table" },
+      {
+        "id": "findings_heading",
+        "type": "markdown",
+        "body": "## 23 项发现的修订状态\n\n`CONFIRMED` 表示当前代码直接证明；`PENDING` 表示实现风险存在但结论依赖产品语义或接口字典；`BOUNDARY_PENDING_ACCEPTANCE` 表示当前架构事实成立，但是否长期接受需要所有者决定。"
+      },
+      { "id": "findings_table_block", "type": "table", "tableId": "findings_table" },
+      {
+        "id": "execution_heading",
+        "type": "markdown",
+        "body": "## 整改必须先止血，再分批恢复能力\n\nBatch 0 先用部署功能开关禁用“重新生成”，保留历史缓存查看；dispatch、四类 provider、Prompt 安全合同和集成测试全部完成前，中间提交不得重新开放入口。所谓原子修复是同一次部署原子生效，不要求单个 Git commit。新债券、波动率、公告和持仓穿透属于独立数据产品 RFC，不阻塞本轮安全整改。"
+      },
+      { "id": "execution_table_block", "type": "table", "tableId": "execution_table" },
+      {
+        "id": "methodology",
+        "type": "markdown",
+        "body": "## 方法与验证边界\n\n本次沿真实入口、orchestrator、adapter、pipeline、ToolRegistry、handler、市场快照和 Archive V2 路径进行静态调用链复核；复用了当前通过的 10 文件/58 测试证据，并复现 scoped ESLint 基线为 54 errors / 0 warnings。没有调用生产 DeepSeek/Gemini、外部行情或 Firestore，因此生产可用性仍需单独验收。Build 成功不证明动态 adapter 接口存在，也不证明算法或真实接口正确。"
+      },
+      {
+        "id": "limitations",
+        "type": "markdown",
+        "body": "## 限制与未决事项\n\n- 目标金额语义未获所有者确认。\n- 北向 f136-f140 缺可核验字段字典/真实样本合同。\n- Archive V2 的宏观 `publishedAt/effectiveAvailableAt` 当前均等于首次抓取时间，版本级 `publishedAt` 又等于 `capturedAt`，不满足严格时间旅行。\n- HTML 为自包含结构，但本环境没有 Chromium，因此只有结构验证，未完成浏览器视觉、交互和来源弹窗验证。\n- 发现数量是当前 HEAD 的工作基线，不代表审计已穷尽所有故障。"
+      },
+      {
+        "id": "next_steps",
+        "type": "markdown",
+        "body": "## 下一步\n\n按拆分后的 Batch 0～5 独立计划执行。首先完成入口禁用；随后在功能开关保持关闭的条件下修复 single-shot dispatch 与安全 Prompt。每个批次独立验收，不把新数据源 RFC 混入本轮收口。最终重新审计时记录输入哈希、HEAD、dirty paths、测试命令、ESLint 差异门禁和浏览器验证状态。"
+      },
+      {
+        "id": "further_questions",
+        "type": "markdown",
+        "body": "## 仍需所有者决定\n\n1. `targetAmount` 是目标总资产还是目标累计盈利？\n2. Archive V2 长期不接入 LLM 是否被接受，还是进入按需只读查询设计？\n3. 北向数据是否有可保存的字段字典和真实响应样本？"
+      }
+    ],
+    "charts": [
+      {
+        "id": "category_chart",
+        "title": "23 项审计发现的状态分类",
+        "description": "三类互斥状态合计 23 项；只有 20 项计入已确认代码缺陷。",
+        "type": "bar",
+        "dataset": "finding_categories",
+        "source": {
+          "id": "category_source",
+          "label": "修订后的发现登记",
+          "path": "artifacts/llm-data-audit-revision-2026-08-12/artifact.json",
+          "query": {
+            "engine": "artifact_snapshot",
+            "description": "按互斥审计状态汇总 23 项发现。",
+            "sql": "SELECT category, count FROM artifact_snapshot.finding_categories ORDER BY sort_order",
+            "tables_used": ["artifact_snapshot.findings", "artifact_snapshot.finding_categories"],
+            "executed_at": "2026-08-12T10:52:56+08:00"
+          }
+        },
+        "encodings": {
+          "x": { "field": "category", "type": "nominal" },
+          "y": { "field": "count", "type": "quantitative" }
+        }
+      }
+    ],
+    "tables": [
+      {
+        "id": "baseline_table",
+        "title": "修订输入与代码基线",
+        "description": "哈希均为本次修订写入前读取的输入值。",
+        "dataset": "baseline",
+        "source": {
+          "id": "baseline_source",
+          "label": "Git 与输入 artifact 元数据",
+          "path": "artifacts/llm-data-audit-revision-2026-08-12/artifact.json",
+          "query": {
+            "engine": "artifact_snapshot",
+            "description": "记录 Git SHA、dirty paths、输入 artifact 哈希和生成方式。",
+            "sql": "SELECT sort_order, item, value, implication FROM artifact_snapshot.baseline ORDER BY sort_order",
+            "tables_used": ["artifact_snapshot.baseline"],
+            "executed_at": "2026-08-12T10:52:56+08:00"
+          }
+        },
+        "columns": [
+          { "field": "sort_order", "label": "#" },
+          { "field": "item", "label": "项目" },
+          { "field": "value", "label": "值" },
+          { "field": "implication", "label": "含义" }
+        ],
+        "defaultSort": { "field": "sort_order", "direction": "asc" }
+      },
+      {
+        "id": "runtime_table",
+        "title": "新增确认的运行时缺陷",
+        "description": "两项均有确定的调用链和独立根因。",
+        "dataset": "runtime_defects",
+        "source": {
+          "id": "runtime_source",
+          "label": "Adapter 与工具结果通道",
+          "path": "src/utils/ai/orchestrator.js",
+          "query": {
+            "engine": "artifact_snapshot",
+            "description": "读取 adapter dispatch 和 Gemini 工具结果关联的静态调用链。",
+            "sql": "SELECT id, severity, finding, evidence, impact, required_fix FROM artifact_snapshot.runtime_defects ORDER BY id",
+            "tables_used": ["artifact_snapshot.runtime_defects"],
+            "executed_at": "2026-08-12T10:52:56+08:00"
+          }
+        },
+        "columns": [
+          { "field": "id", "label": "ID" },
+          { "field": "severity", "label": "级别" },
+          { "field": "finding", "label": "发现" },
+          { "field": "evidence", "label": "代码证据" },
+          { "field": "impact", "label": "影响" },
+          { "field": "required_fix", "label": "修复合同" }
+        ],
+        "defaultSort": { "field": "id", "direction": "asc" }
+      },
+      {
+        "id": "findings_table",
+        "title": "23 项发现登记",
+        "description": "严重度只用于缺陷和待确认风险；架构边界不计入 P0/P1/P2。",
+        "dataset": "findings",
+        "source": {
+          "id": "findings_source",
+          "label": "8.9/8.12 审计与当前代码复核",
+          "path": "artifacts/llm-data-audit-2026-08-09/artifact.json",
+          "query": {
+            "engine": "artifact_snapshot",
+            "description": "合并旧审计发现、独立复核与当前运行链路新增发现。",
+            "sql": "SELECT rank, severity, classification, component, finding, current_evidence, disposition FROM artifact_snapshot.findings ORDER BY rank",
+            "tables_used": ["artifact_snapshot.findings"],
+            "executed_at": "2026-08-12T10:52:56+08:00"
+          }
+        },
+        "columns": [
+          { "field": "rank", "label": "#" },
+          { "field": "severity", "label": "级别" },
+          { "field": "classification", "label": "分类" },
+          { "field": "component", "label": "组件" },
+          { "field": "finding", "label": "发现" },
+          { "field": "current_evidence", "label": "当前证据" },
+          { "field": "disposition", "label": "处置" }
+        ],
+        "defaultSort": { "field": "rank", "direction": "asc" }
+      },
+      {
+        "id": "execution_table",
+        "title": "拆分后的执行批次",
+        "description": "各批次有独立计划和验收门，不再由一个单体计划承载。",
+        "dataset": "execution_batches",
+        "source": {
+          "id": "execution_source",
+          "label": "整改计划索引",
+          "path": "docs/superpowers/plans/2026-08-12-llm-remediation-index.md",
+          "query": {
+            "engine": "artifact_snapshot",
+            "description": "读取拆分计划的依赖、范围和完成条件。",
+            "sql": "SELECT sort_order, batch, purpose, blocked_by, exit_gate, plan_path FROM artifact_snapshot.execution_batches ORDER BY sort_order",
+            "tables_used": ["artifact_snapshot.execution_batches"],
+            "executed_at": "2026-08-12T10:52:56+08:00"
+          }
+        },
+        "columns": [
+          { "field": "sort_order", "label": "#" },
+          { "field": "batch", "label": "批次" },
+          { "field": "purpose", "label": "目标" },
+          { "field": "blocked_by", "label": "依赖" },
+          { "field": "exit_gate", "label": "退出门" },
+          { "field": "plan_path", "label": "计划文件" }
+        ],
+        "defaultSort": { "field": "sort_order", "direction": "asc" }
+      }
+    ],
+    "sources": [
+      { "id": "audit_89", "label": "8.9 重建/修订历史审计快照", "path": "artifacts/llm-data-audit-2026-08-09/artifact.json", "description": "旧版 21 项登记；不视为不可变原始文件。" },
+      { "id": "audit_812_pre_revision", "label": "8.12 修订前更新判定", "path": "artifacts/llm-data-audit-refresh-2026-08-12/artifact.json", "description": "本次修订前的 21 项更新判定。" },
+      { "id": "analysis_runtime", "label": "一键分析运行链路", "path": "src/utils/ai/orchestrator.js", "description": "analysisMode 对 adapter.sendMessage 的不存在调用。" },
+      { "id": "gemini_channel", "label": "Gemini 工具结果通道", "path": "src/utils/ai/tools/channel.js", "description": "按名称覆盖和回取同名工具结果的实现。" },
+      { "id": "plans", "label": "拆分后的整改计划", "path": "docs/superpowers/plans/2026-08-12-llm-remediation-index.md", "description": "Batch 0～5 计划索引和交付边界。" }
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "generatedAt": "2026-08-12T10:52:56+08:00",
+    "status": "ready",
+    "datasets": {
+      "finding_categories": [
+        { "sort_order": 1, "category": "CONFIRMED_CODE_DEFECTS", "count": 20 },
+        { "sort_order": 2, "category": "PENDING_DECISION_OR_EXTERNAL_EVIDENCE", "count": 2 },
+        { "sort_order": 3, "category": "ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE", "count": 1 }
+      ],
+      "baseline": [
+        { "sort_order": 1, "item": "auditAsOf", "value": "2026-08-12T10:52:56+08:00", "implication": "当前修订快照时间，Asia/Shanghai" },
+        { "sort_order": 2, "item": "HEAD", "value": "d321069f120c320bdef7c41acc45d5513b2b74e7", "implication": "本次静态代码基线" },
+        { "sort_order": 3, "item": "origin/main", "value": "c3496afa4f01818f8dcc2ce3f09218629e95fbe5", "implication": "本地 main 在审计时领先 2 个提交" },
+        { "sort_order": 4, "item": "dirty paths before revision", "value": "?? artifacts/; ?? docs/superpowers/plans/2026-08-12-llm-data-audit-remediation.md", "implication": "不把修订产物误认为已提交生产代码" },
+        { "sort_order": 5, "item": "8.9 artifact SHA-256", "value": "9A352762AFC1C26E32A8FCD84E5581D5E902B765C2238932079C101110A3B784", "implication": "当前重建/修订历史快照；与此前恢复哈希不同" },
+        { "sort_order": 6, "item": "8.12 pre-revision artifact SHA-256", "value": "9D9744D8F0CD66B79419379EA7FBCDE0FFE26B2FA943DF46621B52A9D4D758F7", "implication": "本次修订的直接输入" },
+        { "sort_order": 7, "item": "8.12 pre-revision HTML SHA-256", "value": "B64FAB23073B9CFD7A821A145583E4401706C5FC31A79D012140E5F4834EE994", "implication": "修订前自包含 HTML 输入" },
+        { "sort_order": 8, "item": "定向测试证据", "value": "10 files / 58 tests passed", "implication": "不覆盖 single-shot dispatch、Gemini 同名关联或真实生产 API" },
+        { "sort_order": 9, "item": "scoped ESLint baseline", "value": "54 errors / 0 warnings / 10 files", "implication": "后续采用按文件+rule+diff 行的差异门禁" },
+        { "sort_order": 10, "item": "生成命令", "value": "deliver_portable_artifact.mjs --input artifact.json --output report.html", "implication": "生成后记录结构/浏览器验证状态" }
+      ],
+      "runtime_defects": [
+        { "id": "LLM-021", "severity": "P1", "finding": "Gemini 同轮同名工具调用按名称回取最后一次结果", "evidence": "channel.js:19,30-31; gemini.js:110-120", "impact": "不同参数调用可能全部收到最后一个结果，污染基金/市场比较", "required_fix": "按每次调用唯一 identity 和原始 functionCall 顺序关联，覆盖异步反序测试" },
+        { "id": "LLM-022", "severity": "P1", "finding": "一键分析调用不存在的 adapter.sendMessage", "evidence": "orchestrator.js:28; adapters/base.js/openai.js/gemini.js 无实现", "impact": "单基/组合分析在前置抓取成功后必然运行时失败", "required_fix": "功能开关先禁用；同一部署完成统一 single-shot dispatch、四 provider、Prompt 合同和集成测试" }
+      ],
+      "findings": [
+        { "rank": 1, "severity": "P0", "classification": "CONFIRMED", "component": "债券/信用利差", "finding": "用企业债指数涨跌幅减国债指数涨跌幅并命名信用利差", "current_evidence": "tools/handlers.js:944-948", "disposition": "立即禁用伪利差；真实 bp 数据另立 RFC" },
+        { "rank": 2, "severity": "P0", "classification": "CONFIRMED", "component": "基金相关性", "finding": "对 NAV 水平求相关且按数组位置连接", "current_evidence": "tools/handlers.js:228-243", "disposition": "先禁用矩阵，再按共同日期收益率重写" },
+        { "rank": 3, "severity": "P0", "classification": "CONFIRMED", "component": "基金风险指标", "finding": "代理解包、日期连接、MDD 与恢复逻辑错误", "current_evidence": "tools/handlers.js:1177-1252", "disposition": "先禁用决策输出，再重写纯计算" },
+        { "rank": 4, "severity": "P0", "classification": "CONFIRMED", "component": "技术指标", "finding": "MACD 初始化错误；量价分桶退化；布林窗口标签失真", "current_evidence": "tools/handlers.js:360-433,502", "disposition": "立即禁用 MACD/POC/VA；OHLCV 不得恢复为真实 POC/VA" },
+        { "rank": 5, "severity": "P0", "classification": "LATENT_P0_BLOCKED_BY_RUNTIME_FAILURE", "component": "一键分析 Prompt", "finding": "固定快照被称绝对 Ground Truth，并要求精确交易动作", "current_evidence": "prompts/analysis.js:29,97", "disposition": "与 dispatch 修复同一部署原子生效，缺证只给条件式建议" },
+        { "rank": 6, "severity": "P1", "classification": "CONFIRMED", "component": "联网能力开关", "finding": "用户开关未在统一工具能力层生效；Gemini 内置搜索路径不可达", "current_evidence": "orchestrator.js:114-115; registry.js:12-13; adapters", "disposition": "ToolRegistry/defineTools 按 provider、Key、用户开关统一过滤" },
+        { "rank": 7, "severity": "P1", "classification": "CONFIRMED", "component": "工具轮次", "finding": "UI 允许 8/12/20，底层硬上限 6且终止原因不一致", "current_evidence": "tool-budget.js:2,38; PortfolioChat.jsx:1629", "disposition": "统一真实上限、旧值归一化和终止原因" },
+        { "rank": 8, "severity": "P1", "classification": "CONFIRMED", "component": "持仓缓存", "finding": "缓存键只有总市值、基金数和日期", "current_evidence": "precompute.js:8-18", "disposition": "用稳定持仓摘要使同日等市值换仓失效" },
+        { "rank": 9, "severity": "P1", "classification": "CONFIRMED", "component": "NAV 时效", "finding": "lastNav 回退和手工市值无来源、日期、陈旧标记", "current_evidence": "useBaseFundsData.js:37-44", "disposition": "注入 navDate/source/isFallback/isManual/lagDays" },
+        { "rank": 10, "severity": "P1", "classification": "PENDING_DECISION_OR_EXTERNAL_EVIDENCE", "component": "目标进度", "finding": "targetAmount 与累计利润相减可能不符总目标语义", "current_evidence": "usePortfolioStats.js:60-61", "disposition": "等待 DEC-01；公式、UI、Prompt 必须同义" },
+        { "rank": 11, "severity": "P1", "classification": "CONFIRMED", "component": "市场状态", "finding": "顶层 READY 不依赖必需分时/K 线完整度", "current_evidence": "market-data.js:468-552", "disposition": "对必需子域保守聚合并列出缺失路径" },
+        { "rank": 12, "severity": "P1", "classification": "CONFIRMED", "component": "行情时间", "finding": "asOf 使用 fetchedAt 而非观察时间", "current_evidence": "market-data.js:613-616", "disposition": "分离 observedAt/asOf 与 fetchedAt" },
+        { "rank": 13, "severity": "P1", "classification": "CONFIRMED", "component": "历史成交额/VR", "finding": "旧集合未验证正式收盘即可进入 5/20 日历史", "current_evidence": "market-snapshot.js:423-455", "disposition": "先决定旧快照补合同还是迁移 Archive V2" },
+        { "rank": 14, "severity": "P1", "classification": "PENDING_DECISION_OR_EXTERNAL_EVIDENCE", "component": "北向资金", "finding": "f136-f140 只因可转数字就标 READY，语义未验证", "current_evidence": "market-snapshot.js:9,251-272", "disposition": "等待 DEC-02；无映射证据时只能 DEGRADED" },
+        { "rank": 15, "severity": "P1", "classification": "CONFIRMED", "component": "跨资产", "finding": "缺状态/时间/来源且虚称 VIX 已注入", "current_evidence": "tools/handlers.js:915", "disposition": "删除虚假文案并迁移关键元数据" },
+        { "rank": 16, "severity": "P1", "classification": "CONFIRMED", "component": "搜索溯源", "finding": "Exa/Serper 结果丢失 URL", "current_evidence": "search-engines.js:149-181", "disposition": "保留 URL；无 URL 不得称可核验" },
+        { "rank": 17, "severity": "P1", "classification": "CONFIRMED", "component": "微观结构来源", "finding": "自动 Worker 数据标成 HUMAN_REVIEW", "current_evidence": "tools/handlers.js:1306", "disposition": "改为 PROGRAM_PRECOMPUTED 并保留时间/标的" },
+        { "rank": 18, "severity": "P2", "classification": "CONFIRMED", "component": "宏观状态", "finding": "macro READY required 不含 CPI/PMI", "current_evidence": "market-snapshot.js:407-414", "disposition": "完整性合同包含全部必需项" },
+        { "rank": 19, "severity": "P2", "classification": "CONFIRMED", "component": "轻量路由", "finding": "问候仍注入账户汇总和完整 System Prompt", "current_evidence": "context-manager.js; prompts/wrapper.js", "disposition": "显式 minimal wrapper，最小披露" },
+        { "rank": 20, "severity": "P2", "classification": "CONFIRMED", "component": "OCR 重调用", "finding": "确认后调用遗漏 firestoreContext/onStatus", "current_evidence": "components/Chat/actionHandlers.js:60-63", "disposition": "与普通对话使用同一调用上下文" },
+        { "rank": 21, "severity": "P1", "classification": "CONFIRMED", "component": "Gemini 工具结果关联", "finding": "同名调用按名称覆盖并回取最后结果", "current_evidence": "tools/channel.js:19,30-31; adapters/gemini.js:113-120", "disposition": "按唯一调用 identity 关联；覆盖异步反序" },
+        { "rank": 22, "severity": "P1", "classification": "CONFIRMED", "component": "一键分析 dispatch", "finding": "analysisMode 调用不存在的 adapter.sendMessage", "current_evidence": "orchestrator.js:28; adapters 无 sendMessage", "disposition": "Batch 0 先禁用入口，再原子恢复 single-shot" },
+        { "rank": 23, "severity": "—", "classification": "ARCHITECTURE_BOUNDARY_PENDING_ACCEPTANCE", "component": "Archive V2 与 LLM", "finding": "归档证据库当前不接入 LLM", "current_evidence": "src/services/dataArchiveV2/**; src/utils/ai/** 无查询路径", "disposition": "由所有者决定长期接受或进入按需只读设计" }
+      ],
+      "execution_batches": [
+        { "sort_order": 0, "batch": "Batch 0", "purpose": "禁用重新生成并安全恢复 single-shot", "blocked_by": "无；必须最先", "exit_gate": "功能开关保持关闭；四 provider、Prompt 与集成测试全过后同部署开启", "plan_path": "docs/superpowers/plans/2026-08-12-llm-batch-0-analysis-safety.md" },
+        { "sort_order": 1, "batch": "Batch 1", "purpose": "立即禁用会误导决策的输出", "blocked_by": "Batch 0 入口禁用", "exit_gate": "伪利差、错误 MACD、POC/VA、相关/风险决策输出均不可达", "plan_path": "docs/superpowers/plans/2026-08-12-llm-batch-1-risk-containment.md" },
+        { "sort_order": 2, "batch": "Batch 2", "purpose": "修复确定性算法与市场完整性", "blocked_by": "Batch 1", "exit_gate": "纯函数 fixture 可复算；时间/状态合同通过", "plan_path": "docs/superpowers/plans/2026-08-12-llm-batch-2-calculation-integrity.md" },
+        { "sort_order": 3, "batch": "Batch 3", "purpose": "统一 provider、工具、账户与上下文行为", "blocked_by": "Batch 0；DEC-01 只阻塞目标公式子项", "exit_gate": "Gemini identity、联网、轮次、缓存、OCR、轻量/历史路径通过", "plan_path": "docs/superpowers/plans/2026-08-12-llm-batch-3-call-context-consistency.md" },
+        { "sort_order": 4, "batch": "Batch 4", "purpose": "渐进证据合同、历史来源与 Archive 决策", "blocked_by": "Batch 2/3；DEC-02 与 Archive owner decision", "exit_gate": "高风险工具迁移；VR 来源合同明确；时间血缘可审计", "plan_path": "docs/superpowers/plans/2026-08-12-llm-batch-4-evidence-history.md" },
+        { "sort_order": 5, "batch": "Batch 5", "purpose": "差异门禁、真实验收和重新审计", "blocked_by": "Batch 0-4 的本轮范围", "exit_gate": "23 项矩阵、测试、lint 差异、运行时验收和新报告完整", "plan_path": "docs/superpowers/plans/2026-08-12-llm-batch-5-validation-closeout.md" },
+        { "sort_order": 6, "batch": "独立 RFC", "purpose": "真实债券、波动率、官方规则、持仓穿透等新数据产品", "blocked_by": "数据源、许可、维护成本和字段字典", "exit_gate": "不阻塞本轮整改；逐项立项", "plan_path": "docs/ai/rfcs/LLM_DATA_SOURCE_BACKLOG.md" }
+      ]
+    }
+  },
+  "sources": [
+    { "id": "audit_89", "label": "8.9 重建/修订历史审计快照", "path": "artifacts/llm-data-audit-2026-08-09/artifact.json", "description": "旧版 21 项登记；不视为不可变原始文件。" },
+    { "id": "audit_812_pre_revision", "label": "8.12 修订前更新判定", "path": "artifacts/llm-data-audit-refresh-2026-08-12/artifact.json", "description": "本次修订前的 21 项更新判定。" },
+    { "id": "analysis_runtime", "label": "一键分析运行链路", "path": "src/utils/ai/orchestrator.js", "description": "analysisMode 对 adapter.sendMessage 的不存在调用。" },
+    { "id": "gemini_channel", "label": "Gemini 工具结果通道", "path": "src/utils/ai/tools/channel.js", "description": "按名称覆盖和回取同名工具结果的实现。" },
+    { "id": "plans", "label": "拆分后的整改计划", "path": "docs/superpowers/plans/2026-08-12-llm-remediation-index.md", "description": "Batch 0～5 计划索引和交付边界。" }
+  ]
+}

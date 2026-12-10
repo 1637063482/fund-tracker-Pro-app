@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { createPortal } from 'react-dom';
 import { MessageSquare, X, Send, RefreshCw, Trash2, Bot, User, Sparkles, Globe, Target, Brain, Activity, Paperclip, Edit, Check, SlidersHorizontal, Plus, ChevronDown, Share2, MessageCircle, Radar } from 'lucide-react';
 import { chatWithPortfolioAI } from '../../utils/ai';
-import { extractDataFromImage } from '../../services/fileParser';
+import { extractDataFromImage, resolveOcrPageOrImageIndex } from '../../services/fileParser';
 import { debugLog } from '../../utils/debugLog';
 import { renderMarkdown, renderMarkdownForPrint } from '../../utils/renderMarkdown';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
@@ -11,22 +11,79 @@ import { useModalAnimation } from '../../hooks/useModalAnimation';
 import { useFileUpload } from '../../hooks/useFileUpload';
 import { ActionCard } from './ActionCard';
 import { MarketOpportunityPool, getActiveMarketOpportunities } from './MarketOpportunityPool';
-import { dispatchAction, handleMarketOpportunityRecord, handleScoreRecord, migrateLegacySnapshots } from './actionHandlers';
+import {
+  buildAutomaticRecordFailureNotice,
+  dispatchAction,
+  handleMarketOpportunityRecord,
+  handleScoreRecord,
+  migrateLegacySnapshots,
+} from './actionHandlers';
+import { isRequestCancelled, releaseRequestController } from './requestController';
 import { ImageModal } from '../UI/ImageModal';
 import { AppleSelect } from '../UI/AppleSelect';
 import { Tooltip } from '../UI/Tooltip';
 import { AnimatedModal } from '../UI/AnimatedModal';
 import { doc, setDoc, getDoc, getDocs, onSnapshot, collection, query, orderBy, limit, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db, appId } from '../../config/firebase';
-import { buildConversationPatch, formatNewConversationTitle, getConversationTitle, isConversationTitleLocked, selectLastActiveConversation, sortConversationEntries } from '../../utils/conversationMeta';
+import { buildConversationPatch, formatNewConversationTitle, getConversationTitle, isConversationTitleLocked, selectLastActiveConversation, sortConversationEntries, splitLegacyThinking } from '../../utils/conversationMeta';
 import { buildMarketReviewDigest, selectLatestMarketReviews } from '../../utils/ai/market-policy';
+import { selectPriorChatHistory } from '../../utils/ai/context/history';
 import { marketOpportunitiesDao } from '../../services/firestoreDao';
+import { buildInspectionPrompt } from '../../utils/ai/prompts/inspection';
 
 // 渲染AI备忘录核心逻辑：复用对话框的 Markdown 解析器，AI 可自由选择颜色/格式
 const renderMemoText = (text) => {
   if (!text) return text;
   return renderMarkdown(text);
 };
+
+const formatAnswerContractEvidenceStatus = status => (
+  status === 'UNASSESSED'
+    ? '未完成逐条主张审计（UNASSESSED，不代表证据否定）'
+    : status
+);
+
+// 回答合同状态条：正文始终正常流式渲染，证据审计只作为独立的可见状态信息。
+export const AnswerContractStatus = ({ answerContract }) => {
+  if (!answerContract || typeof answerContract !== 'object') return null;
+  const claims = Array.isArray(answerContract.claims) ? answerContract.claims : [];
+  const unsupportedClaims = claims.filter(claim => claim?.supportStatus !== 'SUPPORTED').length;
+  const answerMode = answerContract.answerMode || 'GENERIC';
+  const evidenceStatus = answerContract.evidenceStatus || (claims.length > 0 ? 'UNSUPPORTED' : 'UNKNOWN');
+
+  return (
+    <div
+      role="status"
+      aria-label="回答模式与证据状态"
+      data-testid="answer-contract-status"
+      className="mb-3 flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-2 text-xs text-indigo-900 dark:border-indigo-900/50 dark:bg-indigo-950/30 dark:text-indigo-100"
+    >
+      <span>回答模式：{answerMode}</span>
+      <span>证据状态：{formatAnswerContractEvidenceStatus(evidenceStatus)}</span>
+      {claims.length > 0 && <span>未支持主张：{unsupportedClaims}/{claims.length}</span>}
+    </div>
+  );
+};
+
+const getReplyText = (reply) => (
+  typeof reply === 'string' ? reply : (reply?.content || reply?.text || '')
+);
+
+const getReplyAnswerContract = (reply) => (
+  typeof reply === 'object' && reply !== null ? (reply.answerContract || null) : null
+);
+
+const getReplyReasoning = (reply) => (
+  typeof reply === 'object' && reply !== null && typeof reply.reasoning === 'string'
+    ? (reply.reasoning.trim() || null)
+    : null
+);
+
+const getReplyPendingActions = (reply) => (
+  typeof reply === 'object' && reply !== null
+    ? (Array.isArray(reply.pendingActions) ? reply.pendingActions : (reply.payload || []))
+    : []
+);
 
 // 消息时间格式化：今天显示"今天 HH:mm"，昨天显示"昨天 HH:mm"，更早显示"M月D日 HH:mm"
 const formatMessageTime = (timestamp) => {
@@ -357,8 +414,8 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
       }
       
       // 3. 填入最高级系统指令
-      const inspectionPrompt = "执行例行巡检。\n\n请严格按照第五层批量巡检步骤执行：\n1. 量化重算：get_market_historical_intraday(sh000001,day,120)取ATR/RSI/年筹码 → 遍历权益标的调get_fund_risk_metrics取MDD+IR → 基于ATR×1.5重算网格步长+筹码验证+斐波那契\n2. 执行第四层完整打分\n3. 战术拦截：逐只按标签+得分矩阵分发指令\n4. 防污染墙：禁止单日战术分篡改长线战略备忘\n5. 输出巡检报告：每只标注得分|CIO判定|击球区(ATR步长)|MDD约束|筹码支撑。过时净值/快照数据直接覆写，战略定调仅在基本面逻辑破裂时修改。";
-      setInput(inspectionPrompt.replace('CIO判定', '市场许可'));
+      const inspectionPrompt = buildInspectionPrompt();
+      setInput(inspectionPrompt);
       
       // 4. 延迟 200ms 等待 React 状态更新后触发发送
       setTimeout(() => {
@@ -441,6 +498,7 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
   const messagesEndRef = useRef(null);
   const activeConvIdRef = useRef(activeConvId); // 🌟 追踪当前对话ID，防止AI回复串线
   const pendingConvIdRef = useRef(null); // 🌟 追踪哪个对话有正在进行的AI请求，用于恢复loading状态
+  const requestControllersRef = useRef(new Map());
   // 性能优化：用 ref 持有高频变化的值，避免 useCallback 依赖数组爆炸导致 renderedMessages 频繁重算
   const portfolioStatsRef = useRef(portfolioStats);
   portfolioStatsRef.current = portfolioStats;
@@ -778,7 +836,8 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
         renderedHTML = renderMarkdownForPrint(content);
     } catch (e) {
         // Fallback: 极少数情况报错时做简单降级
-        renderedHTML = content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br/>');
+        const printableContent = splitLegacyThinking(content).content;
+        renderedHTML = printableContent.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br/>');
     }
 
     const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>AI 投资分析报告</title>
@@ -801,6 +860,8 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
     // 🌟 核心防串线：记录发起请求时的对话ID，AI回复回来时做比对
     const requestConvId = activeConvId;
     pendingConvIdRef.current = requestConvId; // 🌟 标记在途请求，切回时恢复loading状态
+    const requestController = new AbortController();
+    requestControllersRef.current.set(requestConvId, requestController);
 
     // 生成用户消息
     const newMessages = [...messages, { role: 'user', content: userMessage || '请帮我分析这张图片中的数据。', timestamp: new Date().toISOString() }];
@@ -816,10 +877,10 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
             // 🌟 新增：将当前选择的引擎传给底层解析器
             const extractedText = await extractDataFromImage(attachment, settings, ocrEngine);
 
+            if (requestController.signal.aborted) return;
+
             // 🌟 防串线检查
             if (activeConvIdRef.current !== requestConvId) {
-              pendingConvIdRef.current = null;
-              setConvLoading(requestConvId, false);
               return;
             }
 
@@ -830,12 +891,16 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
                 status: 'pending',
                 extractedText: extractedText,
                 originalMessage: userMessage,
+                fileName: attachment.name,
+                pageOrImageIndex: resolveOcrPageOrImageIndex(extractedText, attachment.type),
+                extractedAt: new Date().toISOString(),
+                conversationId: requestConvId,
                 // previewUrl: previewUrl
             };
 
             const finalMessages = [...newMessages, {
                 role: 'assistant',
-                content: `我已经为您解析了上传的文件。为确保交易决策基于**绝对真实的数据**，请您先核对以下提取内容，确认无误后再交由大脑进行深度分析：`,
+                content: `我已经为您解析了上传文件。请核对 OCR 文本；确认仅表示“用户确认了转录内容”，不会把它升级为实时行情、官方公告或绝对事实：`,
                 isAction: true,
                 actions: [actionCard],
                 timestamp: new Date().toISOString()
@@ -846,28 +911,39 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
 
             persistConversation(requestConvId, finalMessages).catch(err => console.warn('保存OCR回复失败:', err));
         } catch (e) {
-            console.error(`❌ 文件解析失败 [${requestConvId}]:`, e);
-            if (activeConvIdRef.current === requestConvId) {
-              setMessages([...newMessages, { role: 'assistant', content: `❌ 文件解析失败: ${e.message}`, timestamp: new Date().toISOString() }]);
+            const wasCancelled = isRequestCancelled(e, requestController.signal);
+            if (!wasCancelled) {
+              console.error(`❌ 文件解析失败 [${requestConvId}]:`, e);
+              if (activeConvIdRef.current === requestConvId) {
+                setMessages([...newMessages, { role: 'assistant', content: `❌ 文件解析失败: ${e.message}`, timestamp: new Date().toISOString() }]);
+              }
             }
         } finally {
-            pendingConvIdRef.current = null;
-            setConvLoading(requestConvId, false);
+            releaseRequestController({
+              controllers: requestControllersRef.current,
+              conversationId: requestConvId,
+              controller: requestController,
+              pendingConversationRef: pendingConvIdRef,
+              setLoading: setConvLoading,
+            });
         }
         return; // 🚨 阻断！在这里停止执行，等待用户确认卡片
     }
 
     try {
-      const chatHistory = newMessages.filter((_, idx) => idx > 0 && idx < newMessages.length - 1);
+      const chatHistory = selectPriorChatHistory(newMessages);
 
       // 当前架构：所有非问候消息全量注入（system prompt 缓存命中 10× 折扣，路由省不了多少 token，不如直接全量保质量）
       const activeMarketData = enableMacroRadar
           ? "FETCH_NOW"
-          : "【系统指令：用户已手动关闭大盘雷达，本次对话进入纯净模式。严禁读取、臆测或分析任何 A股、债市的大盘宏观走势！请彻底抛弃大盘数据，完全基于用户的具体基金持仓和提问作答。】";
+          : "【MARKET_DATA_ON_DEMAND】用户已关闭预取大盘雷达，本轮不注入预取行情；若用户询问市场行情，必须主动调用可用的行情/估值/风险工具并仅依据 READY 证据分析，未取得工具证据不得给出市场结论或精确交易建议。】";
       debugLog('%c[大盘雷达] enableMacroRadar=' + enableMacroRadar + ' | activeMarketData=' + (activeMarketData === 'FETCH_NOW' ? 'FETCH_NOW' : 'PURE_MODE'), 'color: #f59e0b; font-weight: bold;');
       const firestoreContext = user && db ? { db, userId: user.uid, appId } : null;
-      const reply = await chatWithPortfolioAI(settings, portfolioStats, chatHistory, userMessage, activeMarketData, useWebSearch, todos, memos, setAiStatus, firestoreContext);
+      const reply = await chatWithPortfolioAI(settings, portfolioStats, chatHistory, userMessage, activeMarketData, useWebSearch, todos, memos, setAiStatus, firestoreContext, { signal: requestController.signal });
       setAiStatus(null);
+      const replyReasoning = getReplyReasoning(reply);
+      const replyCreatedAt = new Date().toISOString();
+      if (requestController.signal.aborted) return;
 
       // 🌟 核心防串线：AI 回复到达时，检查用户是否已切到其他对话
       if (activeConvIdRef.current !== requestConvId) {
@@ -877,20 +953,56 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
           let replyMessages;
           if (typeof reply === 'object' && reply !== null && reply.type === 'ACTION_REQUIRED') {
             // 自动处理 score_record（市场复核快照无需用户确认，即使已切走也要存储）
-            const automaticActs = (reply.payload || []).filter(act => ['score_record', 'market_opportunity_record'].includes(act.toolType));
-            const otherActs = (reply.payload || []).filter(act => !['score_record', 'market_opportunity_record'].includes(act.toolType));
-            await persistAutomaticMarketRecords(automaticActs, user).catch(err => console.error('市场复核自动记录存储失败:', err));
+            const pendingActions = getReplyPendingActions(reply);
+            const automaticActs = pendingActions.filter(act => ['score_record', 'market_opportunity_record'].includes(act.toolType));
+            const otherActs = pendingActions.filter(act => !['score_record', 'market_opportunity_record'].includes(act.toolType));
+            let automaticRecordFailureNotice = '';
+            try {
+              await persistAutomaticMarketRecords(automaticActs, user);
+              if (automaticActs.some(action => action.toolType === 'score_record')) {
+                scoringCacheRef.current = { data: null, fetchedAt: 0 };
+              }
+            } catch (err) {
+              console.error('市场复核自动记录存储失败:', err);
+              automaticRecordFailureNotice = buildAutomaticRecordFailureNotice(err);
+            }
             const archiveActions = otherActs.map((act, idx) => ({ ...act, cardId: `act_${Date.now()}_${idx}`, status: 'pending' }));
-          replyMessages = [...newMessages, { role: 'assistant', content: reply.text || (otherActs.length > 0 ? '已为您生成操作卡片' : ''), isAction: otherActs.length > 0, ...(otherActs.length > 0 ? { actions: archiveActions } : {}), timestamp: new Date().toISOString() }];
+          replyMessages = [...newMessages, {
+            role: 'assistant',
+            content: [
+              getReplyText(reply) || (otherActs.length > 0 ? '已为您生成操作卡片' : ''),
+              automaticRecordFailureNotice,
+            ].filter(Boolean).join('\n\n'),
+            reasoning: replyReasoning,
+            pendingActions: otherActs,
+            ...(getReplyAnswerContract(reply) ? { answerContract: getReplyAnswerContract(reply) } : {}),
+            isAction: otherActs.length > 0,
+            ...(otherActs.length > 0 ? { actions: archiveActions } : {}),
+            createdAt: replyCreatedAt,
+            timestamp: replyCreatedAt
+          }];
           } else {
-            replyMessages = [...newMessages, { role: 'assistant', content: typeof reply === 'string' ? reply : String(reply || ''), timestamp: new Date().toISOString() }];
+            replyMessages = [...newMessages, {
+              role: 'assistant',
+              content: getReplyText(reply),
+              reasoning: replyReasoning,
+              pendingActions: [],
+              ...(getReplyAnswerContract(reply) ? { answerContract: getReplyAnswerContract(reply) } : {}),
+              createdAt: replyCreatedAt,
+              timestamp: replyCreatedAt
+            }];
           }
           persistConversation(requestConvId, replyMessages).catch(err => console.error('❌ 归档AI回复失败:', err));
         } catch (archiveErr) {
           console.error('❌ 归档AI回复时异常:', archiveErr);
         }
-        pendingConvIdRef.current = null;
-        setConvLoading(requestConvId, false);
+        releaseRequestController({
+          controllers: requestControllersRef.current,
+          conversationId: requestConvId,
+          controller: requestController,
+          pendingConversationRef: pendingConvIdRef,
+          setLoading: setConvLoading,
+        });
         return;
       }
 
@@ -898,9 +1010,19 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
       let finalMessages;
       if (typeof reply === 'object' && reply !== null && reply.type === 'ACTION_REQUIRED') {
           // 自动处理 score_record 类型（市场复核快照无需用户确认）
-          const automaticActions = (reply.payload || []).filter(act => ['score_record', 'market_opportunity_record'].includes(act.toolType));
-          const otherActions = (reply.payload || []).filter(act => !['score_record', 'market_opportunity_record'].includes(act.toolType));
-          await persistAutomaticMarketRecords(automaticActions, user).catch(err => console.error('市场复核自动记录存储失败:', err));
+          const pendingActions = getReplyPendingActions(reply);
+          const automaticActions = pendingActions.filter(act => ['score_record', 'market_opportunity_record'].includes(act.toolType));
+          const otherActions = pendingActions.filter(act => !['score_record', 'market_opportunity_record'].includes(act.toolType));
+          let automaticRecordFailureNotice = '';
+          try {
+            await persistAutomaticMarketRecords(automaticActions, user);
+            if (automaticActions.some(action => action.toolType === 'score_record')) {
+              scoringCacheRef.current = { data: null, fetchedAt: 0 };
+            }
+          } catch (err) {
+            console.error('市场复核自动记录存储失败:', err);
+            automaticRecordFailureNotice = buildAutomaticRecordFailureNotice(err);
+          }
           const actionsWithStatus = otherActions.map((act, idx) => ({
               ...act,
               cardId: `act_${Date.now()}_${idx}`,
@@ -908,37 +1030,66 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
           }));
           finalMessages = [...newMessages, {
               role: 'assistant',
-              content: reply.text || (otherActions.length > 0 ? `已为您生成以下操作卡片，请逐一核对：` : ''),
+              content: [
+                getReplyText(reply) || (otherActions.length > 0 ? `已为您生成以下操作卡片，请逐一核对：` : ''),
+                automaticRecordFailureNotice,
+              ].filter(Boolean).join('\n\n'),
+              reasoning: replyReasoning,
+              pendingActions: otherActions,
+              ...(getReplyAnswerContract(reply) ? { answerContract: getReplyAnswerContract(reply) } : {}),
               isAction: otherActions.length > 0,
               ...(otherActions.length > 0 ? { actions: actionsWithStatus } : {}),
-              timestamp: new Date().toISOString()
+              createdAt: replyCreatedAt,
+              timestamp: replyCreatedAt
           }];
       } else {
-          finalMessages = [...newMessages, { role: 'assistant', content: typeof reply === 'string' ? reply : String(reply || ''), timestamp: new Date().toISOString() }];
+          finalMessages = [...newMessages, {
+            role: 'assistant',
+            content: getReplyText(reply),
+            reasoning: replyReasoning,
+            pendingActions: [],
+            ...(getReplyAnswerContract(reply) ? { answerContract: getReplyAnswerContract(reply) } : {}),
+            createdAt: replyCreatedAt,
+            timestamp: replyCreatedAt
+          }];
       }
       setMessages(finalMessages);
 
       // 保存 AI 回复到 Firestore
       persistConversation(requestConvId, finalMessages).catch(err => console.error('❌ 保存AI回复失败:', err));
     } catch (e) {
-      console.error(`❌ AI 对话异常 [${requestConvId}]:`, e);
+      const wasCancelled = isRequestCancelled(e, requestController.signal);
+      if (!wasCancelled) console.error(`❌ AI 对话异常 [${requestConvId}]:`, e);
       // 🌟 始终在当前对话显示错误（仅当用户未切走时）
-      if (activeConvIdRef.current === requestConvId) {
+      if (!wasCancelled && activeConvIdRef.current === requestConvId) {
         const errorMessages = [...newMessages, { role: 'assistant', content: `❌ 抱歉，连接大脑失败：${e.message}`, timestamp: new Date().toISOString() }];
         setMessages(errorMessages);
         persistConversation(requestConvId, errorMessages).catch(err => console.warn('保存错误消息失败:', err));
       }
     } finally {
       // 🌟 无论成功、失败、归档，始终清除该对话的 loading 状态
-      pendingConvIdRef.current = null;
-      setConvLoading(requestConvId, false);
+      releaseRequestController({
+        controllers: requestControllersRef.current,
+        conversationId: requestConvId,
+        controller: requestController,
+        pendingConversationRef: pendingConvIdRef,
+        setLoading: setConvLoading,
+      });
     }
   };
+
+  const handleCancelAiRequest = useCallback(() => {
+    const controller = requestControllersRef.current.get(activeConvIdRef.current);
+    if (controller && !controller.signal.aborted) controller.abort(new DOMException('用户取消请求', 'AbortError'));
+  }, []);
 
   const handleConfirmAction = useCallback(async (action, formData = {}) => {
     if (!user || !db || !action) return;
     if (typeof onAddTodo !== 'function') throw new Error("前端传参丢失：onAddTodo 未定义");
     const confirmConvId = activeConvIdRef.current;
+    const requestController = new AbortController();
+    requestControllersRef.current.set(confirmConvId, requestController);
+    pendingConvIdRef.current = confirmConvId;
     setConvLoading(confirmConvId, true);
     try {
       await dispatchAction(action, formData, {
@@ -950,18 +1101,29 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
         todos: todosRef.current,
         memos: memosRef.current,
         messages: messagesRef.current,
+        signal: requestController.signal,
       });
+      if (requestController.signal.aborted) return;
     } catch (e) {
-      console.error("写入失败:", e);
+      const wasCancelled = isRequestCancelled(e, requestController.signal);
+      if (!wasCancelled) console.error("写入失败:", e);
       setMessages(prev => {
         const newMsgs = prev.map(m => {
           if (m.isAction && m.actions) return { ...m, actions: m.actions.map(a => a.cardId === action.cardId ? { ...a, status: 'cancelled' } : a) };
           return m;
         });
-        return [...newMsgs, { role: 'assistant', content: `❌ 操作失败: ${e.message}`, timestamp: new Date().toISOString() }];
+        return wasCancelled
+          ? newMsgs
+          : [...newMsgs, { role: 'assistant', content: `❌ 操作失败: ${e.message}`, timestamp: new Date().toISOString() }];
       });
     } finally {
-      setConvLoading(confirmConvId, false);
+      releaseRequestController({
+        controllers: requestControllersRef.current,
+        conversationId: confirmConvId,
+        controller: requestController,
+        pendingConversationRef: pendingConvIdRef,
+        setLoading: setConvLoading,
+      });
     }
   }, [user, settings, onAddTodo, onUpdateTodo, onDeleteTodo, enableMacroRadar, useWebSearch, setConvLoading]); // activeConvId/portfolioStats/todos/memos/messages via ref 避免级联重建
 
@@ -1026,7 +1188,12 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
             {msg.role === 'user' ? <User size={14} /> : <Bot size={15} />}
           </div>
           <div className={`px-4 py-3 text-[15px] leading-relaxed min-w-0 overflow-x-auto custom-scrollbar ${msg.role === 'user' ? 'bg-blue-500 text-white rounded-[1.25rem] shadow-apple-sm' : 'bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60 rounded-[1.25rem] shadow-apple-sm'}`}>
-            {msg.role === 'user' ? msg.content : renderMarkdown(msg.content)}
+            {msg.role === 'user' ? msg.content : (
+              <>
+                <AnswerContractStatus answerContract={msg.answerContract} />
+                {renderMarkdown(msg.content, msg.answerContract, msg.reasoning)}
+              </>
+            )}
 
             {/* 🌟 核心：遍历 msg.actions 渲染多个卡片 */}
             {msg.isAction && msg.actions && msg.actions.map(action => (
@@ -1306,12 +1473,12 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
 
                 <button
                   ref={sendBtnRef}
-                  onClick={handleSend}
-                  disabled={isLoading || (!input.trim() && !attachment)}
-                  aria-label="发送消息"
-                  className="p-2.5 bg-blue-500 hover:bg-blue-600 text-white rounded-[0.75rem] transition-all duration-200 ease-spring disabled:opacity-40 disabled:cursor-not-allowed shadow-apple-sm active:scale-[0.94]"
+                  onClick={isLoading ? handleCancelAiRequest : handleSend}
+                  disabled={!isLoading && !input.trim() && !attachment}
+                  aria-label={isLoading ? '停止 AI 请求' : '发送消息'}
+                  className={`p-2.5 text-white rounded-[0.75rem] transition-all duration-200 ease-spring disabled:opacity-40 disabled:cursor-not-allowed shadow-apple-sm active:scale-[0.94] ${isLoading ? 'bg-rose-500 hover:bg-rose-600' : 'bg-blue-500 hover:bg-blue-600'}`}
                 >
-                  <Send size={18} />
+                  {isLoading ? <X size={18} /> : <Send size={18} />}
                 </button>
               </div>
 
@@ -1626,13 +1793,12 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
             </div>
             <div>
               <label className="text-[11px] font-medium text-slate-600 dark:text-slate-300 block mb-1">工具调用最大轮次</label>
-              <AppleSelect value={String(settings.maxToolLoops || 12)} onChange={(val) => onSaveSettings({ maxToolLoops: parseInt(val) })}
+              <AppleSelect value={String(settings.maxToolLoops || 6)} onChange={(val) => onSaveSettings({ maxToolLoops: parseInt(val) })}
                 triggerClassName="px-2.5 py-2 text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-[0.75rem] text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500"
                 options={[
+                  { value: '2', label: '2 轮' },
                   { value: '4', label: '4 轮' },
-                  { value: '8', label: '8 轮' },
-                  { value: '12', label: '12 轮 (默认)' },
-                  { value: '20', label: '20 轮' },
+                  { value: '6', label: '6 轮 (默认)' },
                 ]}
               />
               <p className="text-[9px] text-slate-400 dark:text-slate-500 mt-0.5">更多轮次 = 更深研究，更高 API 调用费用</p>
@@ -1666,8 +1832,9 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
               ) : (scoringHistory || []).length === 0 ? (
                 <div className="text-center text-slate-400 py-8 text-sm">暂无市场复核记录</div>
               ) : (
-                (scoringHistory || []).map((s, i) => {
+                (scoringHistory || []).map(s => {
                   const assessment = s.decisionSummary || buildMarketReviewDigest(s);
+                  const isDegradedReview = s.reviewType === 'DEGRADED_ATTEMPT';
                   return (
                   <div key={s.id} className="bg-slate-50 dark:bg-slate-800/50 rounded-[0.875rem] p-3.5 border border-slate-100 dark:border-slate-700/30">
                     <div className="flex items-center justify-between mb-2">
@@ -1694,26 +1861,34 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
                       </div>
                     </div>
                     {assessment && (
-                      <div className="mb-2.5 rounded-xl border border-indigo-100 bg-indigo-50/60 p-2.5 text-[11px] text-slate-600 dark:border-indigo-900/40 dark:bg-indigo-950/20 dark:text-slate-300">
-                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-indigo-700 dark:text-indigo-300">
-                          <span>{s.reviewType === 'INTRADAY_ALERT' ? '盘中预警' : '收盘正式复核'}</span>
-                          <span>市场许可 {assessment.permission || '未知'}</span>
-                          <span>· 上限 {assessment.equityCeilingPct ?? '?'}%</span>
-                          <span>· 新增风险 {assessment.allowNewRisk ? '允许' : '暂停'}</span>
-                          {assessment.currentEquityPct != null && <span>· 当前 {assessment.currentEquityPct}%</span>}
+                        <div className="mb-2.5 rounded-xl border border-indigo-100 bg-indigo-50/60 p-2.5 text-[11px] text-slate-600 dark:border-indigo-900/40 dark:bg-indigo-950/20 dark:text-slate-300">
+                          <div className="flex flex-wrap items-center gap-1.5 font-medium text-indigo-700 dark:text-indigo-300">
+                          <span>{isDegradedReview ? '证据不足尝试' : s.reviewType === 'INTRADAY_ALERT' ? '盘中预警' : '收盘正式复核'}</span>
+                          {isDegradedReview ? (
+                            <span>· 仅供复盘，未形成正式许可</span>
+                          ) : (
+                            <>
+                              <span>市场许可 {assessment.permission || '未知'}</span>
+                              <span>· 上限 {assessment.equityCeilingPct ?? '?'}%</span>
+                              <span>· 新增风险 {assessment.allowNewRisk ? '允许' : '暂停'}</span>
+                              {assessment.currentEquityPct != null && <span>· 当前 {assessment.currentEquityPct}%</span>}
+                            </>
+                          )}
                         </div>
                         {assessment.dataAsOf && <div className="mt-1 text-[10px] text-slate-400">数据截至 {assessment.dataAsOf}</div>}
-                        <div className="mt-2 grid grid-cols-2 gap-2">
-                          <div className="rounded-lg bg-white/70 p-2 dark:bg-slate-900/40">
-                            <div className="font-medium">7日 {assessment.outlook7d?.scenario || '未记录'} · {assessment.outlook7d?.confidence || '?'}</div>
-                            <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">{assessment.outlook7d?.rationale || '无理由记录'}</div>
+                        {!isDegradedReview && (
+                          <div className="mt-2 grid grid-cols-2 gap-2">
+                            <div className="rounded-lg bg-white/70 p-2 dark:bg-slate-900/40">
+                              <div className="font-medium">7日 {assessment.outlook7d?.scenario || '未记录'} · {assessment.outlook7d?.confidence || '?'}</div>
+                              <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">{assessment.outlook7d?.rationale || '无理由记录'}</div>
+                            </div>
+                            <div className="rounded-lg bg-white/70 p-2 dark:bg-slate-900/40">
+                              <div className="font-medium">20日 {assessment.outlook20d?.scenario || '未记录'} · {assessment.outlook20d?.confidence || '?'}</div>
+                              <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">{assessment.outlook20d?.rationale || '无理由记录'}</div>
+                            </div>
                           </div>
-                          <div className="rounded-lg bg-white/70 p-2 dark:bg-slate-900/40">
-                            <div className="font-medium">20日 {assessment.outlook20d?.scenario || '未记录'} · {assessment.outlook20d?.confidence || '?'}</div>
-                            <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">{assessment.outlook20d?.rationale || '无理由记录'}</div>
-                          </div>
-                        </div>
-                        {assessment.entryPlaybook && (
+                        )}
+                        {!isDegradedReview && assessment.entryPlaybook && (
                           <div className="mt-2 rounded-lg border border-amber-200/70 bg-amber-50/70 p-2 dark:border-amber-900/40 dark:bg-amber-950/20">
                             <div className="font-medium text-amber-800 dark:text-amber-300">入场剧本 · {assessment.entryPlaybook.posture || '未记录'}</div>
                             <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">不追高：{assessment.entryPlaybook.noChaseRule || '未记录'}</div>
@@ -1734,9 +1909,14 @@ export const PortfolioChat = ({ portfolioStats, settings, user, onAddTodo, onUpd
                           </div>
                         )}
                         <div className="mt-2 space-y-1 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+                          {assessment.evidence && <div><span className="font-medium text-slate-600 dark:text-slate-300">已用证据：</span>{assessment.evidence}</div>}
                           <div><span className="font-medium text-slate-600 dark:text-slate-300">反证：</span>{assessment.counterEvidence || '未记录'}</div>
                           <div><span className="font-medium text-slate-600 dark:text-slate-300">数据缺口：</span>{assessment.dataGaps || '未记录'}</div>
-                          <div><span className="font-medium text-slate-600 dark:text-slate-300">上次正式许可：</span>{s.previousPermission || 'NONE'}{s.permissionChanged ? ' → 本次已变更' : ' · 本次维持'}</div>
+                          {isDegradedReview ? (
+                            <div><span className="font-medium text-slate-600 dark:text-slate-300">正式许可：</span>未生成；补齐上述证据后重新复核</div>
+                          ) : (
+                            <div><span className="font-medium text-slate-600 dark:text-slate-300">上次正式许可：</span>{s.previousPermission || 'NONE'}{s.permissionChanged ? ' → 本次已变更' : ' · 本次维持'}</div>
+                          )}
                           <div><span className="font-medium text-slate-600 dark:text-slate-300">变化原因：</span>{s.changeReason || '未记录'}</div>
                           <div><span className="font-medium text-slate-600 dark:text-slate-300">触发条件：</span>{assessment.changeTriggers || '未记录'}</div>
                           {s.outcomes?.t7?.status === 'READY' && (

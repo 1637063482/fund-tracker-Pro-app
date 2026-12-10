@@ -4,6 +4,12 @@
 // 默认情况下，代码会优先读取你在 App 设置面板里配置的 Gemini API Key。
 const FALLBACK_GEMINI_API_KEY = '';
 
+export const resolveOcrPageOrImageIndex = (extractedText, mimeType) => {
+    if (mimeType !== 'application/pdf') return 1;
+    const match = String(extractedText || '').match(/^\s*\[SOURCE_PAGES:\s*([^\]\r\n]+)\]/i);
+    return match ? `MODEL_REPORTED_UNVERIFIED:${match[1].trim()}` : 'MISSING_PDF_PAGE_RANGE';
+};
+
 const fileToBase64 = (file) => {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -55,6 +61,7 @@ const extractWithGeminiPro = async (file, settings, mimeType) => {
 2. 宁可留空，绝不允许自己捏造、估算或修改任何一个数字！
 3. 请仔细核对表格的表头，确保金额与股票名称一一对应，严禁张冠李戴。
 4. 请将提取出的数据组装成一个极度干净、对齐的 Markdown 文本和表格格式输出。不要输出任何寒暄语。
+5. 输出第一行必须是 [SOURCE_PAGES: <你实际使用的页码或页码范围>] ；无法确定时写 [SOURCE_PAGES: UNKNOWN]，不得猜测。
     `;
     
     const targetModel = settings.geminiModel || 'gemini-2.5-flash'; 
@@ -87,7 +94,7 @@ const extractWithGeminiPro = async (file, settings, mimeType) => {
         
         try { 
             data = JSON.parse(responseText); 
-        } catch (e) { 
+        } catch {
             throw new Error(`Google 直连失败，返回了非 JSON 格式 (HTTP ${response.status})。请检查代理节点。`); 
         }
 

@@ -34,7 +34,11 @@ export const SmartInput = ({ value, onChange, placeholder, className, isDate = f
     <input
       type={type}
       value={isEditing ? localValue : (type === "number" ? localValue : evaluateExpression(localValue))}
-      onChange={(e) => setLocalValue(e.target.value)}
+      onChange={(e) => {
+        const nextValue = e.target.value;
+        setLocalValue(nextValue);
+        onChange(nextValue, evaluateExpression(nextValue));
+      }}
       onFocus={() => setIsEditing(true)}
       onBlur={handleBlur}
       disabled={disabled}

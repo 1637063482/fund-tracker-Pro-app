@@ -1,0 +1,5 @@
+# 运行时支持源码与条件工具结果模板
+
+这些文件补充06中已渲染的静态Prompt和动态builder。registry.js保留本轮工具能力通知原文；orchestrator/pipeline与adapters保存真正进入上下文的顺序；tools/handlers.js保留条件性工具结果里的全部指令与数据文本模板，避免只复制静态system而丢失工具轮次内容。文件包含通用运行代码，不能把每个文件算一种独立Prompt。
+
+URL凭据式参数与私人部署域已遮蔽；没有复制fileParser中的fallback凭据声明。来源hash和遮蔽位置见../manifest.json。它们是审计原文上下文，不是可直接运行的新Agent代码。

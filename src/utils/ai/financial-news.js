@@ -1,5 +1,5 @@
 // 财经快讯聚合模块：并行拉取新浪财经免费快讯 + 搜索引擎兜底，去重合并后供 AI 引用
-import { buildProxyUrl } from './proxy';
+import { fetchTextWithProxyFallback } from './proxy';
 import { fetchExaNewsItems, fetchSerperNewsItems, fetchTavilyNewsItems, fetchTavilySearch, fetchSerperSearch } from './search-engines';
 import { debugLog } from '../debugLog';
 import { buildNewsEvidencePacket } from './news-evidence';
@@ -34,16 +34,9 @@ function buildSinaUrl(lid, limit) {
   return `https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=${lid}&k=&num=${limit}&page=1&r=${Math.random()}`;
 }
 
-async function fetchSinaFeed(settings, lid, limit) {
+async function fetchSinaFeed(settings, lid, limit, signal) {
   const targetUrl = buildSinaUrl(lid, limit);
-  const fetchUrl = settings.proxyMode === 'custom' && settings.customProxyUrl
-    ? buildProxyUrl(settings, targetUrl)
-    : targetUrl;
-
-  const res = await fetch(fetchUrl, { cache: 'no-store' });
-  if (!res.ok) return [];
-
-  const text = await res.text();
+  const { text } = await fetchTextWithProxyFallback(settings, targetUrl, { signal });
   let data;
   try { data = JSON.parse(text); } catch { return []; }
 
@@ -53,7 +46,8 @@ async function fetchSinaFeed(settings, lid, limit) {
     .map(item => ({
       title: (item.title || '').replace(/<[^>]+>/g, '').trim(),
       content: (item.intro || '').replace(/<[^>]+>/g, '').trim(),
-      time: item.ctime ? new Date(parseInt(item.ctime) * 1000).toISOString().replace('T', ' ').substring(0, 19) : '',
+      // 保留带 Z 的 ISO 时点；去掉时区会让后续规范化按运行环境本地时区再次偏移。
+      time: item.ctime ? new Date(parseInt(item.ctime) * 1000).toISOString() : '',
       ts: item.ctime ? parseInt(item.ctime) * 1000 : 0,
       source: '新浪',
       url: item.url || item.url_mobile || item.link || '',
@@ -66,10 +60,10 @@ async function fetchSinaFeed(settings, lid, limit) {
   return items.filter(i => now - i.ts < 3 * DAY);
 }
 
-async function fetchAllSina(settings, topic, limit) {
+async function fetchAllSina(settings, topic, limit, signal) {
   const sources = SINA_LID_MAP[topic] || SINA_LID_MAP.market;
   const perSource = Math.ceil(limit / sources.length);
-  const results = await Promise.all(sources.map(s => fetchSinaFeed(settings, s.lid, perSource)));
+  const results = await Promise.all(sources.map(s => fetchSinaFeed(settings, s.lid, perSource, signal)));
   const seen = new Set();
   const merged = [];
   for (const list of results) {
@@ -91,14 +85,14 @@ const SEARCH_TOPIC_MAP = {
   fund:   '公募基金 最新 新闻',
 };
 
-async function fetchSearchNews(settings, topic) {
+async function fetchSearchNews(settings, topic, signal) {
   const query = SEARCH_TOPIC_MAP[topic] || SEARCH_TOPIC_MAP.market;
   const items = [];
 
   // Tavily 为主
   if (settings.tavilyApiKey) {
     try {
-      const text = await fetchTavilySearch(settings.tavilyApiKey, query, 'news', settings, 'd1');
+      const text = await fetchTavilySearch(settings.tavilyApiKey, query, 'news', settings, 'd1', 4, signal);
       if (text) {
         // 解析 Tavily 返回的文本为条目
         const blocks = text.split('---').filter(b => b.trim());
@@ -116,13 +110,15 @@ async function fetchSearchNews(settings, topic) {
           }
         }
       }
-    } catch (e) { /* ignore */ }
+    } catch (e) {
+      if (signal?.aborted || e?.name === 'AbortError') throw e;
+    }
   }
 
   // Serper 补充
   if (settings.serperApiKey && items.length < 4) {
     try {
-      const text = await fetchSerperSearch(settings.serperApiKey, query + ' (site:cls.cn OR site:wallstreetcn.com)', 'qdr:d', 4, settings);
+      const text = await fetchSerperSearch(settings.serperApiKey, query + ' (site:cls.cn OR site:wallstreetcn.com)', 'qdr:d', 4, settings, signal);
       if (text) {
         const blocks = text.split('\n\n---\n');
         for (const block of blocks) {
@@ -138,7 +134,9 @@ async function fetchSearchNews(settings, topic) {
           }
         }
       }
-    } catch (e) { /* ignore */ }
+    } catch (e) {
+      if (signal?.aborted || e?.name === 'AbortError') throw e;
+    }
   }
 
   return items;
@@ -147,14 +145,14 @@ async function fetchSearchNews(settings, topic) {
 // ========================
 // 保留 URL 与发布时间的证据检索：Tavily 时效搜索 + Exa 语义搜索 + Serper 补缺
 // ========================
-async function fetchEvidenceSearchNews(settings, topic) {
+async function fetchEvidenceSearchNews(settings, topic, signal) {
   const query = SEARCH_TOPIC_MAP[topic] || SEARCH_TOPIC_MAP.market;
   const primaryResults = await Promise.all([
     settings.tavilyApiKey
-      ? fetchTavilyNewsItems(settings.tavilyApiKey, query, settings, 'd1', 6)
+      ? fetchTavilyNewsItems(settings.tavilyApiKey, query, settings, 'd1', 6, signal)
       : Promise.resolve([]),
     settings.exaApiKey
-      ? fetchExaNewsItems(settings.exaApiKey, query, settings, 4)
+      ? fetchExaNewsItems(settings.exaApiKey, query, settings, 4, signal)
       : Promise.resolve([]),
   ]);
   const items = primaryResults.flat();
@@ -165,20 +163,22 @@ async function fetchEvidenceSearchNews(settings, topic) {
       'qdr:d',
       4,
       settings,
+      signal,
     ));
   }
   // 未配置结构化检索时保留旧路径作为信息展示；证据契约会将其降为 context。
-  return items.length > 0 ? items : fetchSearchNews(settings, topic);
+  return items.length > 0 ? items : fetchSearchNews(settings, topic, signal);
 }
 
 // ========================
 // 主入口：并行聚合
 // ========================
-export async function fetchFinancialNews(settings, topic = 'market', limit = 12) {
+export async function fetchFinancialNews(settings, topic = 'market', limit = 12, signal) {
+  const fetchedAt = new Date().toISOString();
   // 新浪 + 搜索 并行
   const [sinaItems, searchItems] = await Promise.all([
-    fetchAllSina(settings, topic, limit),
-    fetchEvidenceSearchNews(settings, topic),
+    fetchAllSina(settings, topic, limit, signal),
+    fetchEvidenceSearchNews(settings, topic, signal),
   ]);
 
   // 去重合并（标题相似度简单去重）
@@ -195,7 +195,7 @@ export async function fetchFinancialNews(settings, topic = 'market', limit = 12)
 
   allItems.sort((a, b) => (b.time || '').localeCompare(a.time || ''));
   const final = allItems.slice(0, limit);
-  const evidencePacket = buildNewsEvidencePacket(final, topic);
+  const evidencePacket = buildNewsEvidencePacket(final, topic, fetchedAt);
 
   if (evidencePacket.items.length > 0) {
     debugLog('[财经快讯] 聚合 ' + final.length + ' 条（新浪 ' + sinaItems.length + ' + 搜索 ' + searchItems.length + '）');
@@ -203,6 +203,7 @@ export async function fetchFinancialNews(settings, topic = 'market', limit = 12)
 
   return {
     source: '多源聚合（含语义检索）',
+    fetchedAt,
     items: evidencePacket.items,
     actionableClusters: evidencePacket.actionableClusters,
   };

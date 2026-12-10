@@ -20,7 +20,7 @@ const DOMAIN_DEFINITIONS = [
   { id: 'market', label: '市场行情', kind: 'archive-market' },
   { id: 'breadth', label: '市场宽度', kind: 'archive-breadth' },
   { id: 'turnover', label: '成交额与 VR', kind: 'archive-turnover' },
-  { id: 'northbound', label: '北向资金', kind: 'archive-northbound' },
+  { id: 'mainFundFlow', label: '上证指数主力资金流（东方财富口径）', kind: 'archive-main-fund-flow' },
   { id: 'sectorFlow', label: '行业资金流', kind: 'archive-sectorflow' },
   { id: 'macro', label: '宏观数据', kind: 'archive-macro' },
 ];
@@ -180,6 +180,7 @@ export const ArchiveHistoryWorkspace = ({
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-200">{domain.label}</span>
                     <span className={`h-1.5 w-1.5 rounded-full ${domain.status === 'READY' ? 'bg-emerald-500' : domain.status === 'LEGACY' ? 'bg-violet-500' : domain.status === 'DEGRADED' ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-600'}`} />
                   </div>
+                  {domain.id === 'mainFundFlow' && <div className="mt-2 text-[10px] leading-4 text-slate-500">展示东方财富原始金额；单位待核验；缺失状态保留为 MISSING</div>}
                   {!domain.record && <div className="mt-2 text-[10px] text-slate-400">{selectedDay?.schemaVersion === 'data_archive.v1' ? '旧版无字段级结论' : '未保存'}</div>}
                 </DomainCard>
               );

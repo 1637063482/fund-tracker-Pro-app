@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:fund-tracker-pro:ai-evidence-telemetry:v1",
+  "title": "AI evidence telemetry Firestore documents",
+  "description": "Current application write shapes for one ai_evidence_events document or one ai_evidence_daily document. The application constructs ISO timestamps and the DAO converts them to Firestore Timestamp values. This schema intentionally contains no telemetry consent or opt-in field because none exists in the current write contract.",
+  "oneOf": [
+    { "$ref": "#/$defs/eventDocument" },
+    { "$ref": "#/$defs/dailyDocument" }
+  ],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[a-z0-9][a-z0-9._:-]{0,95}$",
+      "not": { "pattern": "\\b[0-9]{6}\\b" },
+      "description": "Lowercase normalized telemetry identifier. A standalone six-digit fund code is rejected by the builder."
+    },
+    "reasonCode": {
+      "type": ["string", "null"],
+      "maxLength": 96,
+      "pattern": "^[A-Z0-9][A-Z0-9._:-]{0,95}$",
+      "description": "Sanitized code only; absent reasons become null or UNSPECIFIED_REASON."
+    },
+    "eventDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "route",
+        "toolName",
+        "domain",
+        "finalStatus",
+        "reasonCode",
+        "source",
+        "durationMs",
+        "attemptCount",
+        "retried",
+        "fallbackUsed",
+        "recovered",
+        "cancelled",
+        "createdAt",
+        "expiresAt"
+      ],
+      "properties": {
+        "route": {
+          "const": "full_review",
+          "description": "Fixed by the only current chat-pipeline telemetry call site."
+        },
+        "toolName": { "$ref": "#/$defs/identifier" },
+        "domain": {
+          "type": "string",
+          "enum": ["core", "optional"]
+        },
+        "finalStatus": {
+          "type": "string",
+          "enum": ["READY", "MIXED", "DEGRADED", "STALE", "MISSING", "ERROR", "DISABLED", "CANCELLED", "SKIPPED"]
+        },
+        "reasonCode": { "$ref": "#/$defs/reasonCode" },
+        "source": {
+          "$ref": "#/$defs/identifier",
+          "description": "Normalized provider/source identifier; URLs are not retained. A bare http(s) URL without query/hash is reduced to its hostname before normalization; query/hash URLs are rejected."
+        },
+        "durationMs": { "type": "number", "minimum": 0 },
+        "attemptCount": { "type": "integer", "minimum": 1 },
+        "retried": { "type": "boolean" },
+        "fallbackUsed": { "type": "boolean" },
+        "recovered": { "type": "boolean" },
+        "cancelled": { "type": "boolean" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "x-firestore-storage-type": "timestamp"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "x-firestore-storage-type": "timestamp",
+          "description": "No later than createdAt plus 30 days."
+        }
+      },
+      "description": "Normalized event emitted by chat-pipeline. Firestore rules require the same event fields except reasonCode may be omitted at the rules boundary; the current builder always writes it, using null when unavailable.",
+      "x-firestore-path": "artifacts/{appId}/users/{userId}/ai_evidence_events/{autoId}",
+      "x-write-operation": "addDoc; event documents are create-only under current Firestore rules."
+    },
+    "dailyCounter": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "dailyRatio": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Null when its denominator is zero."
+    },
+    "dailyDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dayKey",
+        "eventCount",
+        "readyCount",
+        "mixedCount",
+        "degradedCount",
+        "missingCount",
+        "errorCount",
+        "disabledCount",
+        "cancelledCount",
+        "nonTradingSkipCount",
+        "optionalUnreferencedCount",
+        "providerFormatErrorCount",
+        "proxyErrorCount",
+        "coreEligibleCount",
+        "coreReadyMixedCount",
+        "coreMissingErrorCount",
+        "unexpectedFailureCount",
+        "recoveryEligibleCount",
+        "recoveredCount",
+        "retryCount",
+        "fallbackCount",
+        "durationMsP50",
+        "durationMsP95",
+        "coreReadyMixedRate",
+        "coreMissingErrorRate",
+        "recoverySuccessRate",
+        "cancellationRate",
+        "updatedAt",
+        "expiresAt"
+      ],
+      "properties": {
+        "dayKey": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "UTC calendar day; DAO also verifies that this is a real calendar date and equals the document ID."
+        },
+        "eventCount": { "$ref": "#/$defs/dailyCounter" },
+        "readyCount": { "$ref": "#/$defs/dailyCounter" },
+        "mixedCount": { "$ref": "#/$defs/dailyCounter" },
+        "degradedCount": { "$ref": "#/$defs/dailyCounter" },
+        "missingCount": { "$ref": "#/$defs/dailyCounter" },
+        "errorCount": { "$ref": "#/$defs/dailyCounter" },
+        "disabledCount": { "$ref": "#/$defs/dailyCounter" },
+        "cancelledCount": { "$ref": "#/$defs/dailyCounter" },
+        "nonTradingSkipCount": { "$ref": "#/$defs/dailyCounter" },
+        "optionalUnreferencedCount": { "$ref": "#/$defs/dailyCounter" },
+        "providerFormatErrorCount": { "$ref": "#/$defs/dailyCounter" },
+        "proxyErrorCount": { "$ref": "#/$defs/dailyCounter" },
+        "coreEligibleCount": { "$ref": "#/$defs/dailyCounter" },
+        "coreReadyMixedCount": { "$ref": "#/$defs/dailyCounter" },
+        "coreMissingErrorCount": { "$ref": "#/$defs/dailyCounter" },
+        "unexpectedFailureCount": { "$ref": "#/$defs/dailyCounter" },
+        "recoveryEligibleCount": { "$ref": "#/$defs/dailyCounter" },
+        "recoveredCount": { "$ref": "#/$defs/dailyCounter" },
+        "retryCount": { "$ref": "#/$defs/dailyCounter" },
+        "fallbackCount": { "$ref": "#/$defs/dailyCounter" },
+        "durationMsP50": {
+          "const": null,
+          "description": "The pure reducer can calculate a percentile, but the DAO intentionally nulls per-event delta percentiles because they cannot be merged exactly."
+        },
+        "durationMsP95": { "const": null },
+        "coreReadyMixedRate": { "$ref": "#/$defs/dailyRatio" },
+        "coreMissingErrorRate": { "$ref": "#/$defs/dailyRatio" },
+        "recoverySuccessRate": { "$ref": "#/$defs/dailyRatio" },
+        "cancellationRate": { "$ref": "#/$defs/dailyRatio" },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "x-firestore-storage-type": "timestamp"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "x-firestore-storage-type": "timestamp",
+          "description": "No later than updatedAt plus 180 days; persisted expiry retains the later existing/incoming expiry."
+        }
+      },
+      "description": "Daily document produced by the current telemetry emitter/DAO path. `reduceEvidenceDaily()` also returns p50/p95 values as an in-memory reducer result; `mergeDailyAggregate()` stores both as null for each delta.",
+      "x-firestore-path": "artifacts/{appId}/users/{userId}/ai_evidence_daily/{dayKey}",
+      "x-write-operation": "runTransaction with merge; owner/day in-process queue and transaction maxAttempts=20."
+    }
+  }
+}

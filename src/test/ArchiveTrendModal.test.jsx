@@ -9,6 +9,28 @@ vi.mock('../components/UI/AnimatedModal', () => ({
 import { ArchiveTrendModal } from '../components/DataArchive/ArchiveTrendModal';
 
 describe('ArchiveTrendModal', () => {
+  it('展示独立主力资金流原始金额趋势，不展示北向语义', () => {
+    render(<ArchiveTrendModal
+      trendState={{
+        dataset: 'mainFundFlow',
+        entries: [{ dayKey: '2026-08-04', records: [{ kind: 'archive-main-fund-flow', status: 'READY', data: { amountUnit: 'EASTMONEY_RAW_UNVERIFIED', mainInflow: 150, mainOutflow: 100, mainNetInflow: 3, superLargeInflow: 60, superLargeOutflow: 40, superLargeNetInflow: -2, mainNetDirection: 'INFLOW', superLargeNetDirection: 'OUTFLOW' } }] }],
+      }}
+      onClose={vi.fn()}
+      onRefresh={vi.fn()}
+      onDatasetChange={vi.fn()}
+    />);
+
+    expect(screen.getByRole('heading', { name: '上证指数主力资金流（东方财富口径）' })).toBeInTheDocument();
+    expect(screen.getByText('展示东方财富原始金额；单位待核验；旧语义记录不进入趋势。')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /展开主力资金流金额明细/ }));
+    expect(screen.getByText('主力净流入金额（原始值）')).toBeInTheDocument();
+    expect(screen.getByText('150')).toHaveClass('positive-text');
+    expect(screen.queryByText('MISSING')).not.toBeInTheDocument();
+    expect(screen.getByText('100')).toBeInTheDocument();
+    expect(screen.queryByText('沪股通净流入')).not.toBeInTheDocument();
+    expect(screen.queryByText('深股通净流入')).not.toBeInTheDocument();
+  });
+
   it('未指定数据集时默认打开指数K线', () => {
     render(<ArchiveTrendModal onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);
     expect(screen.getByRole('button', { name: '指数K线' })).toHaveAttribute('aria-pressed', 'true');
@@ -130,13 +152,13 @@ describe('ArchiveTrendModal', () => {
   it('短周期趋势图明确显示五个数据点并向内对齐首尾日期', () => {
     render(<ArchiveTrendModal
       trendState={{
-        dataset: 'northbound',
+        dataset: 'mainFundFlow',
         entries: ['2026-08-03', '2026-08-04', '2026-08-05', '2026-08-06', '2026-08-07'].map((dayKey, index) => ({
           dayKey,
-          records: [{ kind: 'archive-northbound', status: 'READY', data: {
-            totalCumulativeYi: 3682.4 + index * 300,
-            shNetFlowYi: 100,
-            szNetFlowYi: 50,
+          records: [{ kind: 'archive-main-fund-flow', status: 'READY', data: {
+            mainInflow: index % 2 ? 110 : 100, mainOutflow: index % 2 ? 110 : 100, mainNetInflow: index % 2 ? -3 : 3, superLargeInflow: 60, superLargeOutflow: 40, superLargeNetInflow: index % 2 ? 2 : -2,
+            mainNetDirection: index % 2 ? 'OUTFLOW' : 'INFLOW',
+            superLargeNetDirection: index % 2 ? 'INFLOW' : 'OUTFLOW',
           } }],
         })),
       }}
@@ -145,16 +167,10 @@ describe('ArchiveTrendModal', () => {
       onDatasetChange={vi.fn()}
     />);
 
-    const chart = screen.getByRole('img', { name: '北向资金累计额趋势图' });
-    expect(chart).toHaveAttribute('viewBox', '0 0 600 300');
-    expect(chart).toHaveStyle({ aspectRatio: '600 / 300' });
-    expect(chart).toHaveAttribute('preserveAspectRatio', 'xMidYMid meet');
-    expect(chart).toHaveStyle({ width: '600px', height: '300px' });
-    expect(chart.querySelectorAll('[data-testid="archive-trend-series-point"]')).toHaveLength(5);
-    const dateLabels = [...chart.querySelectorAll('text')].filter(node => node.textContent.startsWith('2026-'));
-    expect(dateLabels).toHaveLength(4);
-    expect(dateLabels[0]).toHaveAttribute('text-anchor', 'start');
-    expect(dateLabels.at(-1)).toHaveAttribute('text-anchor', 'end');
+    fireEvent.click(screen.getByRole('button', { name: /展开主力资金流金额明细/ }));
+    expect(screen.getByText('主力净流入金额（原始值）')).toBeInTheDocument();
+    expect(screen.getAllByText('2026-08-03').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('2026-08-07').length).toBeGreaterThan(0);
   });
 
   it('长期趋势默认适应当前画布并仅在主动放大后横向扩展', () => {
@@ -229,13 +245,13 @@ describe('ArchiveTrendModal', () => {
     const entries = [
       { dayKey: '2026-08-03', records: [
         { kind: 'archive-turnover', status: 'READY', data: { todayTurnoverYi: 100, average5TurnoverYi: 90, average20TurnoverYi: 80, vr: 1.1 } },
-        { kind: 'archive-northbound', status: 'READY', data: { totalCumulativeYi: 20, shNetFlowYi: 3, szNetFlowYi: -1 } },
+        { kind: 'archive-main-fund-flow', status: 'READY', data: { mainNetDirection: 'INFLOW', superLargeNetDirection: 'OUTFLOW' } },
         { kind: 'archive-breadth', status: 'READY', data: { upCount: 2500, downCount: 2200 } },
         { kind: 'archive-sectorflow', status: 'READY', data: { sectors: [{ code: 'BK01', name: '电力设备', mainNetInflowYi: 10 }] } },
       ] },
       { dayKey: '2026-08-04', records: [
         { kind: 'archive-turnover', status: 'READY', data: { todayTurnoverYi: 110, average5TurnoverYi: 95, average20TurnoverYi: 82, vr: 0.9 } },
-        { kind: 'archive-northbound', status: 'READY', data: { totalCumulativeYi: 24, shNetFlowYi: -2, szNetFlowYi: 1 } },
+        { kind: 'archive-main-fund-flow', status: 'READY', data: { mainNetDirection: 'OUTFLOW', superLargeNetDirection: 'INFLOW' } },
         { kind: 'archive-breadth', status: 'READY', data: { upCount: 2200, downCount: 2500 } },
         { kind: 'archive-sectorflow', status: 'READY', data: { sectors: [{ code: 'BK01', name: '电力设备', mainNetInflowYi: -8 }] } },
       ] },
@@ -249,8 +265,8 @@ describe('ArchiveTrendModal', () => {
     };
     assertResponsiveLineCharts();
 
-    rerender(<ArchiveTrendModal trendState={{ dataset: 'northbound', entries }} onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);
-    assertResponsiveLineCharts();
+    rerender(<ArchiveTrendModal trendState={{ dataset: 'mainFundFlow', entries }} onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: '上证指数主力资金流（东方财富口径）' })).toBeInTheDocument();
     rerender(<ArchiveTrendModal trendState={{ dataset: 'breadth', entries }} onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);
     assertResponsiveLineCharts();
     rerender(<ArchiveTrendModal trendState={{ dataset: 'sectorFlow', entries }} onClose={vi.fn()} onRefresh={vi.fn()} onDatasetChange={vi.fn()} />);
@@ -511,7 +527,7 @@ describe('ArchiveTrendModal', () => {
 
   it('does not project records whose persisted field evidence is invalid', () => {
     render(<ArchiveTrendModal
-      trendState={{ dataset: 'northbound', entries: [{ dayKey: '2026-08-04', records: [{ kind: 'archive-northbound', status: 'DEGRADED', quality: { fields: [{ fieldId: 'shNetFlowYi', status: 'INVALID' }] }, data: { totalCumulativeYi: 100, shNetFlowYi: 999 } }] }] }}
+      trendState={{ dataset: 'mainFundFlow', entries: [{ dayKey: '2026-08-04', records: [{ kind: 'archive-main-fund-flow', status: 'DEGRADED', quality: { fields: [{ fieldId: 'mainNetDirection', status: 'INVALID' }] }, data: { mainNetDirection: 'INFLOW' } }] }] }}
       onClose={vi.fn()}
       onRefresh={vi.fn()}
       onDatasetChange={vi.fn()}

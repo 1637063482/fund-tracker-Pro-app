@@ -1,4 +1,142 @@
 // Cloudflare Worker 云端定时巡检脚本：通过 Cron 触发器在盘中/收盘/每日/每周自动执行数据抓取与推送通知
+import {
+  CHINABOND_PUBLIC_CURVE_URL,
+  compareCurveSpreadObservations,
+  parseChinaBondPublicCurvePage,
+} from './utils/ai/bond-credit-spread';
+import { fetchMicrostructure } from './my-cors-proxy';
+
+const bondCreditJson = (payload, status = 200) => new Response(JSON.stringify(payload), {
+  status,
+  headers: {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Cache-Control': 'no-store',
+  },
+});
+
+// Worker secret 比较：避免长度和首个差异位置泄漏，统一覆盖 Bearer 与兼容 JSON secret。
+const constantTimeSecretEqual = (provided, expected) => {
+  if (typeof provided !== 'string' || typeof expected !== 'string') return false;
+  const left = new TextEncoder().encode(provided);
+  const right = new TextEncoder().encode(expected);
+  let difference = left.length ^ right.length;
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    difference |= (left[index] || 0) ^ (right[index] || 0);
+  }
+  return difference === 0;
+};
+
+const previousCalendarDate = isoDate => {
+  const date = new Date(`${isoDate}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime())) return null;
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
+};
+
+const fetchPreviousChinaBondCurve = async currentAsOf => {
+  let candidate = previousCalendarDate(currentAsOf);
+  // 最多回看 10 个自然日，覆盖周末与常见短假；失败或日期不匹配时继续回看。
+  for (let attempt = 0; candidate && attempt < 10; attempt += 1) {
+    const url = `https://yield.chinabond.com.cn/cbweb-cbrc-web/cbrc/queryGjqxInfo?workTime=${candidate}&locale=zh_CN`;
+    try {
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: { Accept: 'text/html' },
+      });
+      if (response.ok) {
+        const parsed = parseChinaBondPublicCurvePage(await response.text());
+        // 必须确认页面自身日期等于请求日期，避免把源站回退页误当作前一日。
+        if (parsed.status !== 'MISSING' && parsed.asOf === candidate) return parsed;
+      }
+    } catch {
+      // 前一日只是方向增强证据；无法获取时保留当前水平，不影响主链安全状态。
+    }
+    candidate = previousCalendarDate(candidate);
+  }
+  return null;
+};
+
+const fetchBondCreditSpreadPayload = async () => {
+  const fetchedAt = new Date().toISOString();
+  try {
+    const response = await fetch(CHINABOND_PUBLIC_CURVE_URL, {
+      method: 'GET',
+      headers: { Accept: 'text/html' },
+    });
+    if (!response.ok) {
+      return {
+        status: 502,
+        payload: {
+          schemaVersion: 'bond-credit-spread.v1',
+          status: 'ERROR',
+          reason: `CHINABOND_UPSTREAM_HTTP_${response.status}`,
+          sourceUrl: CHINABOND_PUBLIC_CURVE_URL,
+          fetchedAt,
+          effectiveAvailableAt: fetchedAt,
+          spreads: [],
+        },
+      };
+    }
+    let parsed = parseChinaBondPublicCurvePage(await response.text());
+    let previousAsOf = null;
+    let directionAvailable = false;
+    if (parsed.asOf && parsed.status !== 'MISSING') {
+      const previous = await fetchPreviousChinaBondCurve(parsed.asOf);
+      if (previous) {
+        parsed = compareCurveSpreadObservations(parsed, previous);
+        previousAsOf = parsed.previousAsOf || null;
+        directionAvailable = Boolean(parsed.directionAvailable);
+      }
+    }
+    const staleAfter = parsed.observedAt
+      ? new Date(new Date(parsed.observedAt).getTime() + 96 * 60 * 60 * 1000).toISOString()
+      : null;
+    return {
+      status: parsed.status === 'MISSING' ? 502 : 200,
+      payload: {
+        schemaVersion: 'bond-credit-spread.v1',
+        status: parsed.status,
+        reason: parsed.reason,
+        sourceUrl: CHINABOND_PUBLIC_CURVE_URL,
+        asOf: parsed.asOf || null,
+        observedAt: parsed.observedAt || null,
+        publishedAt: null,
+        scheduledPublicationAt: parsed.observedAt || null,
+        effectiveAvailableAt: fetchedAt,
+        fetchedAt,
+        staleAfter,
+        previousAsOf,
+        directionAvailable,
+        curves: parsed.curves || {},
+        spreads: parsed.observations || [],
+        qualityFlags: [
+          'CCDC_PUBLIC_PAGE',
+          'PUBLISHED_TIME_SCHEDULED_NOT_PAGE_STAMPED',
+          'PUBLIC_PAGE_LICENSE_REVIEW_REQUIRED',
+          ...(!directionAvailable ? ['DIRECTION_UNAVAILABLE_WITHOUT_PRIOR_CURVE'] : []),
+          ...(parsed.status === 'DEGRADED' ? ['CHINABOND_CURVE_PARTIAL'] : []),
+          ...(parsed.qualityFlags || []),
+        ],
+      },
+    };
+  } catch (error) {
+    return {
+      status: 502,
+      payload: {
+        schemaVersion: 'bond-credit-spread.v1',
+        status: 'ERROR',
+        reason: 'CHINABOND_UPSTREAM_UNAVAILABLE',
+        sourceUrl: CHINABOND_PUBLIC_CURVE_URL,
+        fetchedAt,
+        effectiveAvailableAt: fetchedAt,
+        spreads: [],
+      },
+    };
+  }
+};
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -12,16 +150,91 @@ export default {
         headers: {
           'Access-Control-Allow-Origin': '*',
           'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type'
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization'
         }
       });
     }
 
+    // 受保护的中债信用利差：固定官方来源，不走通用代理或旧债券收益率回退。
+    if (request.method === 'GET' && normalizedPath === '/api/bond-credit-spreads') {
+      const configuredSecret = env?.BOND_CREDIT_SPREAD_SECRET || env?.SYNC_SECRET;
+      if (!configuredSecret) {
+        return bondCreditJson({
+          schemaVersion: 'bond-credit-spread.v1',
+          status: 'ERROR',
+          reason: 'BOND_CREDIT_SPREAD_WORKER_NOT_CONFIGURED',
+          sourceUrl: CHINABOND_PUBLIC_CURVE_URL,
+          spreads: [],
+        }, 503);
+      }
+      const authorization = request.headers.get('Authorization') || '';
+      const providedSecret = authorization.startsWith('Bearer ')
+        ? authorization.slice('Bearer '.length)
+        : null;
+      if (!constantTimeSecretEqual(providedSecret, configuredSecret)) {
+        return bondCreditJson({
+          schemaVersion: 'bond-credit-spread.v1',
+          status: 'ERROR',
+          reason: 'UNAUTHORIZED',
+          sourceUrl: CHINABOND_PUBLIC_CURVE_URL,
+          spreads: [],
+        }, 401);
+      }
+      const result = await fetchBondCreditSpreadPayload();
+      return bondCreditJson(result.payload, result.status);
+    }
+
     // 受保护的 POST：完整账本同步
+    // Unified entry for microstructure: use the same Worker URL and SYNC_SECRET as the frontend.
+    if (request.method === 'GET' && normalizedPath === '/api/market-microstructure') {
+      const configuredSecret = env?.SYNC_SECRET;
+      if (!configuredSecret) {
+        return bondCreditJson({
+          status: 'ERROR',
+          reason: 'MICROSTRUCTURE_WORKER_NOT_CONFIGURED',
+          overall_signal: 'DATA_GAP',
+        }, 503);
+      }
+      const authorization = request.headers.get('Authorization') || '';
+      const providedSecret = authorization.startsWith('Bearer ')
+        ? authorization.slice('Bearer '.length)
+        : null;
+      if (!constantTimeSecretEqual(providedSecret, configuredSecret)) {
+        return bondCreditJson({
+          status: 'ERROR',
+          reason: 'UNAUTHORIZED',
+          overall_signal: 'DATA_GAP',
+        }, 401);
+      }
+      try {
+        const result = await fetchMicrostructure();
+        return bondCreditJson(result);
+      } catch (error) {
+        return bondCreditJson({
+          status: 'ERROR',
+          reason: 'MICROSTRUCTURE_UPSTREAM_UNAVAILABLE',
+          overall_signal: 'DATA_GAP',
+          error: error?.message || 'Unknown error',
+        }, 502);
+      }
+    }
+
     if (request.method === 'POST' && normalizedPath === '/api/sync') {
+      const configuredSecret = env?.SYNC_SECRET;
+      if (!configuredSecret) {
+        return new Response(JSON.stringify({ success: false, error: 'SYNC_WORKER_NOT_CONFIGURED' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+        });
+      }
       try {
         const data = await request.json();
-        if (data.syncSecret !== env.SYNC_SECRET) {
+        const authorization = request.headers.get('Authorization') || '';
+        const headerSecret = authorization.startsWith('Bearer ')
+          ? authorization.slice('Bearer '.length)
+          : null;
+        const providedSecret = headerSecret || data.syncSecret;
+        if (!constantTimeSecretEqual(providedSecret, configuredSecret)) {
           return new Response('Unauthorized: 同步密码错误', { status: 401, headers: { 'Access-Control-Allow-Origin': '*' } });
         }
         await env.FUND_DB.put('USER_DATA', JSON.stringify({ funds: data.funds, settings: data.settings, portfolioStats: data.portfolioStats }));
@@ -35,18 +248,11 @@ export default {
 
     // 手动测试巡检
     if (request.method === 'GET' && normalizedPath === '/api/test_cron') {
-      try {
-        const result = await this.runInspection(env, true, request);
-        return new Response('测试巡检执行成功！\n\n推送结果：\n' + result, {
-          headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Access-Control-Allow-Origin': '*' }
-        });
-      } catch (e) {
-        return new Response('测试执行失败: ' + e.message, {
-          headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Access-Control-Allow-Origin': '*' }
-        });
-      }
+      return new Response('Not Found', {
+        status: 404,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Access-Control-Allow-Origin': '*' },
+      });
     }
-
     // 默认响应也带上 CORS 头，方便前端调试
     return new Response('Fund Tracker Pro - Cloudflare Worker is active.', {
       headers: { 'Access-Control-Allow-Origin': '*' }

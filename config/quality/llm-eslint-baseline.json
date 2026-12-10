@@ -1,0 +1,96 @@
+{
+  "schemaVersion": "llm-eslint-baseline.v1",
+  "generatedAt": "2026-08-13T05:46:22.805Z",
+  "baselineSha": "d321069f120c320bdef7c41acc45d5513b2b74e7",
+  "scopeFile": "config/quality/llm-eslint-scope.txt",
+  "scopeHash": "7d109dd4fbfa89e52f595ed3ac483692aaaf7f617e91d0a838f0e43a49a953cd",
+  "eslintVersion": "9.39.4",
+  "files": [
+    "src/components/Chat/ActionCard.jsx",
+    "src/components/Chat/MarketOpportunityPool.jsx",
+    "src/components/Chat/PortfolioChat.jsx",
+    "src/components/Chat/actionHandlers.js",
+    "src/hooks/useBaseFundsData.js",
+    "src/hooks/usePortfolioStats.js",
+    "src/utils/ai/adapters/base.js",
+    "src/utils/ai/adapters/gemini.js",
+    "src/utils/ai/adapters/index.js",
+    "src/utils/ai/adapters/openai.js",
+    "src/utils/ai/context-manager.js",
+    "src/utils/ai/context-router.js",
+    "src/utils/ai/context/history.js",
+    "src/utils/ai/core.js",
+    "src/utils/ai/fifo.js",
+    "src/utils/ai/financial-news.js",
+    "src/utils/ai/index.js",
+    "src/utils/ai/intent-router.js",
+    "src/utils/ai/market-data.js",
+    "src/utils/ai/market-policy.js",
+    "src/utils/ai/market-review-outcomes.js",
+    "src/utils/ai/market-snapshot.js",
+    "src/utils/ai/news-evidence.js",
+    "src/utils/ai/orchestrator.js",
+    "src/utils/ai/pipelines/analysis-pipeline.js",
+    "src/utils/ai/pipelines/chat-pipeline.js",
+    "src/utils/ai/precompute.js",
+    "src/utils/ai/prompts.js",
+    "src/utils/ai/prompts/analysis.js",
+    "src/utils/ai/prompts/index.js",
+    "src/utils/ai/prompts/modules.js",
+    "src/utils/ai/prompts/system.js",
+    "src/utils/ai/prompts/wrapper.js",
+    "src/utils/ai/providers.js",
+    "src/utils/ai/providers/shared.js",
+    "src/utils/ai/proxy.js",
+    "src/utils/ai/result-provenance.js",
+    "src/utils/ai/search-engines.js",
+    "src/utils/ai/tool-budget.js",
+    "src/utils/ai/tool-handlers.js",
+    "src/utils/ai/tools-definitions.js",
+    "src/utils/ai/tools/channel.js",
+    "src/utils/ai/tools/colors.js",
+    "src/utils/ai/tools/handlers.js",
+    "src/utils/ai/tools/registry.js"
+  ],
+  "countsByFileAndRule": {
+    "src/components/Chat/actionHandlers.js": {
+      "no-undef": 1,
+      "no-unused-vars": 1
+    },
+    "src/components/Chat/MarketOpportunityPool.jsx": {
+      "react-refresh/only-export-components": 1
+    },
+    "src/components/Chat/PortfolioChat.jsx": {
+      "no-unused-vars": 3
+    },
+    "src/hooks/useBaseFundsData.js": {
+      "no-empty": 1
+    },
+    "src/utils/ai/adapters/base.js": {
+      "no-unused-vars": 8
+    },
+    "src/utils/ai/financial-news.js": {
+      "no-unused-vars": 2
+    },
+    "src/utils/ai/prompts/analysis.js": {
+      "no-unused-vars": 2
+    },
+    "src/utils/ai/search-engines.js": {
+      "no-unused-vars": 3
+    },
+    "src/utils/ai/tool-handlers.js": {
+      "no-unused-vars": 1
+    },
+    "src/utils/ai/tools/handlers.js": {
+      "no-empty": 5,
+      "no-unused-vars": 24,
+      "no-useless-escape": 2
+    }
+  },
+  "totals": {
+    "files": 10,
+    "filesWithErrors": 10,
+    "errors": 54,
+    "warnings": 0
+  }
+}

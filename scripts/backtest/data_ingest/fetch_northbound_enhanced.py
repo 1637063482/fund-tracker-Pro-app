@@ -1,5 +1,5 @@
 """
-北向资金数据增强脚本
+主力资金流方向快照与北向历史覆盖检查（命名空间分离）
 目标：补全 stock_hsgt_hist_em 可能缺失的少量交易日数据
 
 策略：
@@ -28,17 +28,23 @@ OUTPUT_DIR = os.path.join(os.path.dirname(__file__), '..', 'output')
 SNAPSHOT_URL = "https://push2delay.eastmoney.com/api/qt/stock/get?secid=1.000001&fields=f136,f137,f138,f139,f140"
 
 def fetch_snapshot():
-    """获取今日北向资金快照（用户提供的API）"""
+    """获取今日主力资金流方向快照；不把金额解释为北向数据。"""
     try:
         resp = requests.get(SNAPSHOT_URL, headers={'User-Agent': 'Mozilla/5.0'}, timeout=10)
         data = resp.json().get('data', {})
         return {
             'date': datetime.now().strftime('%Y-%m-%d'),
-            'total_cumulative': round(data.get('f136', 0) / 1e8, 2),  # 亿元
-            'today_net': round(data.get('f137', 0) / 1e8, 2),
-            'sh_cumulative': round(data.get('f138', 0) / 1e8, 2),
-            'sz_cumulative': round(data.get('f139', 0) / 1e8, 2),
-            'today_sh_sz': round(data.get('f140', 0) / 1e8, 2)
+            'domain': 'MAIN_FUND_FLOW',
+            'entityId': '1.000001',
+            'entityName': '上证指数',
+            'main_net_direction': 'INFLOW' if data.get('f137', 0) > 0 else 'OUTFLOW' if data.get('f137', 0) < 0 else 'FLAT',
+            'super_large_net_direction': 'INFLOW' if data.get('f140', 0) > 0 else 'OUTFLOW' if data.get('f140', 0) < 0 else 'FLAT',
+            'raw_field_refs': ['f137', 'f140'],
+            'raw': {field: data.get(field) for field in ('f136', 'f137', 'f138', 'f139', 'f140')},
+            'observedAt': None,
+            'amountsUsable': False,
+            'scoreUsable': False,
+            'actionUsable': False,
         }
     except Exception as e:
         print(f"  [FAIL] 快照API: {e}")
@@ -104,10 +110,8 @@ def main():
     snap = fetch_snapshot()
     if snap:
         print(f"\n今日快照 ({snap['date']}):")
-        print(f"  累计净买入: {snap['total_cumulative']}亿")
-        print(f"  今日净买入: {snap['today_net']}亿")
-        print(f"  沪股通累计: {snap['sh_cumulative']}亿")
-        print(f"  深股通累计: {snap['sz_cumulative']}亿")
+        print(f"  主力净流向方向: {snap['main_net_direction']}")
+        print(f"  超大单净流向方向: {snap['super_large_net_direction']}")
 
     # 2. 拉取akshare历史
     records = fetch_akshare_history()
@@ -142,7 +146,7 @@ def main():
 
     # 4. 可选：保存快照到JSONL
     if snap:
-        fp = os.path.join(OUTPUT_DIR, "northbound_snapshot_today.json")
+        fp = os.path.join(OUTPUT_DIR, "main_fund_flow_snapshot_today.json")
         with open(fp, 'w') as f:
             json.dump(snap, f, ensure_ascii=False)
         print(f"\n  快照已保存: {fp}")

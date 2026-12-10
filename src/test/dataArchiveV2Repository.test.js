@@ -36,6 +36,16 @@ describe('saveOfficialArchive', () => {
     expect((await store.get(`users/u1/archive/2026-08-07/versions/${result.versionId}`)).persistedRecordCount).toBe(2);
   });
 
+  it('fails closed when the quality summary is absent or official permission is not exactly true', async () => {
+    const store = makeStore();
+    const context = bundle();
+    delete context.qualitySummary;
+
+    await expect(saveOfficialArchive({ store, basePath: 'users/u1/archive', ...context })).rejects.toThrow(/quality|save/i);
+    await expect(saveOfficialArchive({ store, basePath: 'users/u1/archive', ...context, qualitySummary: {} })).rejects.toThrow(/quality|save/i);
+    await expect(saveOfficialArchive({ store, basePath: 'users/u1/archive', ...context, qualitySummary: { canSaveOfficial: false, canSaveDegraded: true } })).rejects.toThrow(/quality|save/i);
+  });
+
   it('records SAVE_FAILED and never switches the day pointer after a partial write', async () => {
     const store = makeStore({ failPathIncludes: '/records/breadth' });
     await expect(saveOfficialArchive({ store, basePath: 'users/u1/archive', ...bundle() })).rejects.toMatchObject({ name: 'ArchiveSaveError' });
@@ -50,6 +60,10 @@ describe('saveOfficialArchive', () => {
     const first = await saveOfficialArchive({ store, basePath: 'users/u1/archive', ...bundle('2026-08-07T07:10:20.000Z') });
     const second = await saveOfficialArchive({ store, basePath: 'users/u1/archive', ...bundle('2026-08-07T07:20:20.000Z') });
     expect((await store.get(`users/u1/archive/2026-08-07/versions/${first.versionId}`)).lifecycleStatus).toBe('SUPERSEDED');
+    expect((await store.get(`users/u1/archive/2026-08-07/versions/${first.versionId}`))).toMatchObject({
+      supersededAt: '2026-08-07T07:20:20.000Z',
+      supersededBy: second.versionId,
+    });
     expect((await store.get('users/u1/archive/2026-08-07')).activeOfficialVersionId).toBe(second.versionId);
   });
 

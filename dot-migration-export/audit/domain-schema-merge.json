@@ -1,0 +1,63 @@
+{
+  "domains": [
+    {
+      "source": "schemas/archive_entities.schema.json",
+      "prefix": "archive__",
+      "definitions": 34,
+      "definition_names": {
+        "dayKey": "archive__dayKey",
+        "timestamp": "archive__timestamp",
+        "nonNegativeInteger": "archive__nonNegativeInteger",
+        "recordStatus": "archive__recordStatus",
+        "domainStatus": "archive__domainStatus",
+        "fieldQualityStatus": "archive__fieldQualityStatus",
+        "qualityEntry": "archive__qualityEntry",
+        "qualityEvaluation": "archive__qualityEvaluation",
+        "qualitySnapshot": "archive__qualitySnapshot",
+        "storageMetrics": "archive__storageMetrics",
+        "marketAsset": "archive__marketAsset",
+        "marketPoint": "archive__marketPoint",
+        "marketSeries": "archive__marketSeries",
+        "marketData": "archive__marketData",
+        "breadthData": "archive__breadthData",
+        "turnoverData": "archive__turnoverData",
+        "moneyFlowData": "archive__moneyFlowData",
+        "sectorFlowData": "archive__sectorFlowData",
+        "macroIndicator": "archive__macroIndicator",
+        "macroData": "archive__macroData",
+        "rawDataset": "archive__rawDataset",
+        "archiveRecordV2": "archive__archiveRecordV2",
+        "archiveVersionV2": "archive__archiveVersionV2",
+        "archiveDayV2": "archive__archiveDayV2",
+        "archiveChunkV2": "archive__archiveChunkV2",
+        "archiveCaptureRecord": "archive__archiveCaptureRecord",
+        "archiveSnapshot": "archive__archiveSnapshot",
+        "captureBundle": "archive__captureBundle",
+        "archiveLocalDraft": "archive__archiveLocalDraft",
+        "legacyV1Day": "archive__legacyV1Day",
+        "legacyV1Record": "archive__legacyV1Record",
+        "legacyV1Chunk": "archive__legacyV1Chunk",
+        "legacyAdaptedRecord": "archive__legacyAdaptedRecord",
+        "legacyAdaptedDay": "archive__legacyAdaptedDay"
+      },
+      "source_sha256": "11187d9800e91232c9b5cf2b3debd452988fd8d63aa30c89fe0c165ac6cb7d00",
+      "note": "原域内JSON指针重命名并合入10；不把建议迁移字段说成当前存储字段。"
+    },
+    {
+      "source": "schemas/evidence_telemetry.schema.json",
+      "prefix": "telemetry__",
+      "definitions": 6,
+      "definition_names": {
+        "identifier": "telemetry__identifier",
+        "reasonCode": "telemetry__reasonCode",
+        "eventDocument": "telemetry__eventDocument",
+        "dailyCounter": "telemetry__dailyCounter",
+        "dailyRatio": "telemetry__dailyRatio",
+        "dailyDocument": "telemetry__dailyDocument"
+      },
+      "source_sha256": "7ee795e9c7dc586b0e3cbc7f3ec7117facd2ecd9376bc562e53148fdd2d2939a",
+      "note": "原域内JSON指针重命名并合入10；不把建议迁移字段说成当前存储字段。"
+    }
+  ],
+  "central_definitions": 69
+}

@@ -4,10 +4,13 @@ import {
   buildMarketReviewDigest,
   classifySnapshotForArchive,
   getDailyMarketReviewId,
+  isActiveMarketSession,
+  normalizeMarketReviewTiming,
   normalizeMarketReview,
   selectLatestMarketReviews,
 } from '../utils/ai/market-policy';
 import { defineTools } from '../utils/ai/tools-definitions';
+import { HANDLER_MAP } from '../utils/ai/tools/handlers';
 
 const makeAssessment = (permission = 'NEUTRAL') => ({
   permission,
@@ -41,6 +44,74 @@ const makeAssessment = (permission = 'NEUTRAL') => ({
 });
 
 describe('market review metadata', () => {
+  it('allows intraday alerts only during an active A-share session', () => {
+    expect(isActiveMarketSession(new Date('2026-08-28T02:00:00.000Z'))).toBe(true);
+    expect(isActiveMarketSession(new Date('2026-08-28T04:00:00.000Z'))).toBe(false);
+    expect(isActiveMarketSession(new Date('2026-08-30T02:00:00.000Z'))).toBe(false);
+  });
+
+  it('keeps an intraday alert during an active session but converts it to the latest close afterwards', () => {
+    const activeReview = normalizeMarketReviewTiming({
+      date: '2026-08-28', reviewType: 'INTRADAY_ALERT',
+      evidenceMode: 'READY_BACKED', evidenceStatus: 'READY',
+      evidenceTrace: [{ status: 'READY', observedAt: '2026-08-28T02:00:00.000Z' }],
+      marketAssessment: { dataAsOf: '2026-08-28T02:00:00.000Z' },
+    }, new Date('2026-08-28T02:30:00.000Z'));
+    expect(activeReview).toMatchObject({ date: '2026-08-28', reviewType: 'INTRADAY_ALERT' });
+
+    const afterCloseReview = normalizeMarketReviewTiming({
+      date: '2026-08-28', reviewType: 'INTRADAY_ALERT',
+      evidenceMode: 'READY_BACKED', evidenceStatus: 'READY',
+      evidenceTrace: [{ status: 'READY', observedAt: '2026-08-28T07:00:00.000Z' }],
+      marketAssessment: { dataAsOf: '2026-08-28T07:00:00.000Z' },
+    }, new Date('2026-08-28T08:00:00.000Z'));
+    expect(afterCloseReview).toMatchObject({ date: '2026-08-28', reviewType: 'CLOSE_OFFICIAL' });
+  });
+
+  it('degrades an after-hours intraday request when no READY close evidence exists', () => {
+    const review = normalizeMarketReviewTiming({
+      date: '2026-08-28', reviewType: 'INTRADAY_ALERT',
+      evidenceMode: 'READY_BACKED', evidenceStatus: 'READY',
+      evidenceTrace: [{ status: 'READY', observedAt: '2026-08-28T06:00:00.000Z' }],
+      marketAssessment: { dataAsOf: '2026-08-28T06:00:00.000Z' },
+    }, new Date('2026-08-28T08:00:00.000Z'));
+    expect(review).toMatchObject({ date: '2026-08-28', reviewType: 'DEGRADED_ATTEMPT' });
+  });
+
+  it('keeps a close review official when non-ready evidence is explicitly optional context', () => {
+    const review = normalizeMarketReviewTiming({
+      date: '2026-08-28', reviewType: 'CLOSE_OFFICIAL',
+      evidenceMode: 'READY_BACKED', evidenceStatus: 'READY',
+      evidenceTrace: [
+        { status: 'READY', requiredFor: ['MARKET_PERMISSION'], observedAt: '2026-08-28T07:00:00.000Z' },
+        {
+          status: 'DEGRADED', requiredFor: ['OPTIONAL_CONTEXT'], reason: 'MISSING_PREVIOUS_CLOSE',
+          observedAt: '2026-08-28T07:00:00.000Z',
+        },
+      ],
+      marketAssessment: { dataAsOf: '2026-08-28T07:00:00.000Z' },
+    }, new Date('2026-08-28T08:00:00.000Z'));
+
+    expect(review).toMatchObject({ date: '2026-08-28', reviewType: 'CLOSE_OFFICIAL' });
+  });
+
+  it('degrades a close review when non-ready core market evidence is referenced', () => {
+    const review = normalizeMarketReviewTiming({
+      date: '2026-08-28', reviewType: 'CLOSE_OFFICIAL',
+      evidenceMode: 'READY_BACKED', evidenceStatus: 'READY',
+      evidenceTrace: [
+        { status: 'READY', requiredFor: ['MARKET_PERMISSION'], observedAt: '2026-08-28T07:00:00.000Z' },
+        {
+          status: 'DEGRADED', requiredFor: ['MARKET_PERMISSION'], reason: 'MISSING_MARKET',
+          observedAt: '2026-08-28T07:00:00.000Z',
+        },
+      ],
+      marketAssessment: { dataAsOf: '2026-08-28T07:00:00.000Z' },
+    }, new Date('2026-08-28T08:00:00.000Z'));
+
+    expect(review).toMatchObject({ date: '2026-08-28', reviewType: 'DEGRADED_ATTEMPT' });
+  });
+
   it('uses the review date as the single document ID for both intraday and close reviews', () => {
     expect(getDailyMarketReviewId('2026-08-03')).toBe('2026-08-03');
   });
@@ -53,6 +124,105 @@ describe('market review metadata', () => {
     ]);
 
     expect(latest.map(review => review.id)).toEqual(['latest-close', 'prior-close']);
+  });
+
+  it('does not let a degraded attempt replace a same-day formal review in history', () => {
+    const latest = selectLatestMarketReviews([
+      {
+        id: 'official',
+        date: '2026-08-02',
+        createdAt: '2026-08-02T15:00:00+08:00',
+        reviewType: 'CLOSE_OFFICIAL',
+      },
+      {
+        id: 'degraded',
+        date: '2026-08-02',
+        createdAt: '2026-08-02T16:00:00+08:00',
+        reviewType: 'DEGRADED_ATTEMPT',
+        evidenceStatus: 'DEGRADED',
+      },
+    ]);
+
+    expect(latest.map(review => review.id)).toEqual(['official']);
+  });
+
+  it('keeps a degraded attempt visible when no same-day formal review exists', () => {
+    const latest = selectLatestMarketReviews([
+      {
+        id: 'degraded-only',
+        date: '2026-08-03',
+        createdAt: '2026-08-03T15:00:00+08:00',
+        reviewType: 'DEGRADED_ATTEMPT',
+        evidenceStatus: 'DEGRADED',
+        assessmentContext: { dataGaps: '成交额尚未归档' },
+      },
+    ]);
+
+    expect(latest.map(review => review.id)).toEqual(['degraded-only']);
+  });
+
+  it('builds a visible degraded digest instead of an empty history card', () => {
+    const digest = buildMarketReviewDigest({
+      date: '2026-08-03',
+      createdAt: '2026-08-03T15:00:00+08:00',
+      reviewType: 'DEGRADED_ATTEMPT',
+      requestedReviewType: 'CLOSE_OFFICIAL',
+      changeReason: '成交额官方归档缺失',
+      assessmentContext: {
+        dataAsOf: '2026-08-03',
+        dataGaps: '成交额与量价分布未达到 READY',
+        changeTriggers: '下一交易日补齐成交额后复核',
+      },
+    });
+
+    expect(digest).toMatchObject({
+      reviewType: 'DEGRADED_ATTEMPT',
+      requestedReviewType: 'CLOSE_OFFICIAL',
+      evidenceStatus: 'DEGRADED',
+      dataGaps: '成交额与量价分布未达到 READY',
+      changeTriggers: '下一交易日补齐成交额后复核',
+    });
+  });
+
+  it('rejects an index observation from the trade-plan tool', async () => {
+    const result = await HANDLER_MAP.get('manage_plan_todo')({
+      args: {
+        plans: [{
+          manageType: 'add',
+          fundCode: '000001',
+          fundName: '上证指数',
+          tradeDirection: 'observe',
+          condition: '下一交易日收盘复核',
+          requiresConfirmation: true,
+        }],
+      },
+    });
+
+    expect(result.pendingActions).toEqual([]);
+    expect(result.evidence[0]).toMatchObject({
+      status: 'ERROR',
+      reason: 'INDEX_TARGET_NOT_TRADEABLE',
+    });
+    expect(result.output).toContain('指数');
+  });
+
+  it('does not treat the mutual fund code 000001 as the index when its name is a fund', async () => {
+    const result = await HANDLER_MAP.get('manage_plan_todo')({
+      args: {
+        plans: [{
+          manageType: 'add',
+          fundCode: '000001',
+          fundName: '华夏成长混合',
+          tradeDirection: 'observe',
+          condition: '2026-08-31 收盘复核',
+          requiresConfirmation: true,
+        }],
+      },
+    });
+
+    expect(result.pendingActions).toEqual([
+      expect.objectContaining({ fundCode: '000001', fundName: '华夏成长混合', toolType: 'todo' }),
+    ]);
   });
 
   it('projects a market review into a compact decision digest without source URLs or account totals', () => {
@@ -270,7 +440,20 @@ describe('market review metadata', () => {
     expect(tool.function.parameters.required).toEqual(expect.arrayContaining([
       'reviewType', 'previousPermission', 'permissionChanged', 'changeReason', 'marketAssessment',
     ]));
+    expect(tool.function.parameters.properties.evidenceMode.enum).toEqual(['READY_BACKED', 'DATA_GAP']);
     expect(tool.function.parameters.properties.marketAssessment.required).toContain('entryPlaybook');
+  });
+
+  it('reports a snapshot as pending persistence instead of claiming it is already saved', async () => {
+    const result = await HANDLER_MAP.get('store_scoring_snapshot')({
+      args: { reviewType: 'CLOSE_OFFICIAL' },
+    });
+
+    expect(result.output).toContain('待持久化');
+    expect(result.output).not.toContain('已自动保存');
+    expect(result.pendingActions).toEqual([
+      expect.objectContaining({ toolType: 'score_record', reviewType: 'CLOSE_OFFICIAL' }),
+    ]);
   });
 
   it('separates complete market reviews from legacy additive scorecards without deleting either', () => {

@@ -1,0 +1,792 @@
+[
+  {
+    "path": "scripts/backtest/output/research/factor_audit_csi300_20d_v1.json",
+    "sha256": "dbe6b414b46c0b3142b66a8bb4d21921cd5d24c68fb1504db5c9b718e3b4871b",
+    "researchOnly": true,
+    "horizonTradingDays": 20,
+    "splitDate": "2022-01-01",
+    "signalDefinitions": {
+      "valuation": "raw PE causal percentile: low <=20, high >=80",
+      "trend": "close relative to trailing rolling mean",
+      "breadth": "up ratio: strength >=0.65, weakness <=0.35",
+      "participation": "turnover ratio to trailing mean: expanding >=1.2, contracting <=0.8"
+    },
+    "recordCount": 2793,
+    "excludedIncompleteOutcomes": 20,
+    "summary": {
+      "development": {
+        "__baseline__": {
+          "sampleSize": 1705,
+          "meanForwardReturnPct": 0.56,
+          "medianForwardReturnPct": 0.82,
+          "positiveRatePct": 56.07,
+          "meanMaxDrawdownPct": -3.66
+        },
+        "breadth.broad_strength": {
+          "sampleSize": 527,
+          "meanForwardReturnPct": 0.43,
+          "medianForwardReturnPct": 0.87,
+          "positiveRatePct": 55.22,
+          "meanMaxDrawdownPct": -4.12
+        },
+        "breadth.broad_weakness": {
+          "sampleSize": 525,
+          "meanForwardReturnPct": 0.53,
+          "medianForwardReturnPct": 0.91,
+          "positiveRatePct": 58.29,
+          "meanMaxDrawdownPct": -3.69
+        },
+        "breadth.mixed": {
+          "sampleSize": 653,
+          "meanForwardReturnPct": 0.69,
+          "medianForwardReturnPct": 0.65,
+          "positiveRatePct": 54.98,
+          "meanMaxDrawdownPct": -3.25
+        },
+        "participation.contracting": {
+          "sampleSize": 259,
+          "meanForwardReturnPct": 0.51,
+          "medianForwardReturnPct": 1.31,
+          "positiveRatePct": 57.53,
+          "meanMaxDrawdownPct": -3.65
+        },
+        "participation.expanding": {
+          "sampleSize": 289,
+          "meanForwardReturnPct": 1.41,
+          "medianForwardReturnPct": 1.17,
+          "positiveRatePct": 58.13,
+          "meanMaxDrawdownPct": -3.52
+        },
+        "participation.normal": {
+          "sampleSize": 1156,
+          "meanForwardReturnPct": 0.37,
+          "medianForwardReturnPct": 0.63,
+          "positiveRatePct": 55.28,
+          "meanMaxDrawdownPct": -3.69
+        },
+        "trend.down": {
+          "sampleSize": 707,
+          "meanForwardReturnPct": 0.55,
+          "medianForwardReturnPct": 1.12,
+          "positiveRatePct": 59.69,
+          "meanMaxDrawdownPct": -3.61
+        },
+        "trend.up": {
+          "sampleSize": 939,
+          "meanForwardReturnPct": 0.03,
+          "medianForwardReturnPct": 0.33,
+          "positiveRatePct": 52.08,
+          "meanMaxDrawdownPct": -3.76
+        },
+        "valuation.high_pe": {
+          "sampleSize": 373,
+          "meanForwardReturnPct": 0.54,
+          "medianForwardReturnPct": 1.14,
+          "positiveRatePct": 60.86,
+          "meanMaxDrawdownPct": -2.9
+        },
+        "valuation.low_pe": {
+          "sampleSize": 273,
+          "meanForwardReturnPct": 1.81,
+          "medianForwardReturnPct": 0.95,
+          "positiveRatePct": 59.34,
+          "meanMaxDrawdownPct": -2.99
+        },
+        "valuation.mid_pe": {
+          "sampleSize": 810,
+          "meanForwardReturnPct": 0.45,
+          "medianForwardReturnPct": 0.45,
+          "positiveRatePct": 53.83,
+          "meanMaxDrawdownPct": -2.89
+        }
+      },
+      "confirmation": {
+        "__baseline__": {
+          "sampleSize": 1088,
+          "meanForwardReturnPct": 0.1,
+          "medianForwardReturnPct": -0.68,
+          "positiveRatePct": 45.13,
+          "meanMaxDrawdownPct": -3.18
+        },
+        "breadth.broad_strength": {
+          "sampleSize": 319,
+          "meanForwardReturnPct": 0.33,
+          "medianForwardReturnPct": -0.51,
+          "positiveRatePct": 47.96,
+          "meanMaxDrawdownPct": -3.07
+        },
+        "breadth.broad_weakness": {
+          "sampleSize": 351,
+          "meanForwardReturnPct": 0.25,
+          "medianForwardReturnPct": -0.77,
+          "positiveRatePct": 44.16,
+          "meanMaxDrawdownPct": -3.27
+        },
+        "breadth.mixed": {
+          "sampleSize": 418,
+          "meanForwardReturnPct": -0.21,
+          "medianForwardReturnPct": -0.68,
+          "positiveRatePct": 43.78,
+          "meanMaxDrawdownPct": -3.19
+        },
+        "participation.contracting": {
+          "sampleSize": 89,
+          "meanForwardReturnPct": -0.32,
+          "medianForwardReturnPct": -1.38,
+          "positiveRatePct": 37.08,
+          "meanMaxDrawdownPct": -3.47
+        },
+        "participation.expanding": {
+          "sampleSize": 143,
+          "meanForwardReturnPct": 1.45,
+          "medianForwardReturnPct": 1.04,
+          "positiveRatePct": 58.04,
+          "meanMaxDrawdownPct": -2.47
+        },
+        "participation.normal": {
+          "sampleSize": 856,
+          "meanForwardReturnPct": -0.09,
+          "medianForwardReturnPct": -0.77,
+          "positiveRatePct": 43.81,
+          "meanMaxDrawdownPct": -3.27
+        },
+        "trend.down": {
+          "sampleSize": 560,
+          "meanForwardReturnPct": 0.17,
+          "medianForwardReturnPct": -0.99,
+          "positiveRatePct": 43.93,
+          "meanMaxDrawdownPct": -3.5
+        },
+        "trend.up": {
+          "sampleSize": 528,
+          "meanForwardReturnPct": 0.01,
+          "medianForwardReturnPct": -0.35,
+          "positiveRatePct": 46.4,
+          "meanMaxDrawdownPct": -2.84
+        },
+        "valuation.high_pe": {
+          "sampleSize": 62,
+          "meanForwardReturnPct": -0.84,
+          "medianForwardReturnPct": -0.07,
+          "positiveRatePct": 48.39,
+          "meanMaxDrawdownPct": -3.56
+        },
+        "valuation.low_pe": {
+          "sampleSize": 430,
+          "meanForwardReturnPct": 0.93,
+          "medianForwardReturnPct": -0.38,
+          "positiveRatePct": 46.05,
+          "meanMaxDrawdownPct": -3.02
+        },
+        "valuation.mid_pe": {
+          "sampleSize": 596,
+          "meanForwardReturnPct": -0.41,
+          "medianForwardReturnPct": -0.86,
+          "positiveRatePct": 44.13,
+          "meanMaxDrawdownPct": -3.25
+        }
+      }
+    }
+  },
+  {
+    "path": "scripts/backtest/output/research/factor_audit_csi300_60d_v1.json",
+    "sha256": "b343e9bbab28d19760123594555461a71b41622dd0edfcf6037498805ac16f41",
+    "researchOnly": true,
+    "horizonTradingDays": 60,
+    "splitDate": "2022-01-01",
+    "signalDefinitions": {
+      "valuation": "raw PE causal percentile: low <=20, high >=80",
+      "trend": "close relative to trailing rolling mean",
+      "breadth": "up ratio: strength >=0.65, weakness <=0.35",
+      "participation": "turnover ratio to trailing mean: expanding >=1.2, contracting <=0.8"
+    },
+    "recordCount": 2753,
+    "excludedIncompleteOutcomes": 60,
+    "summary": {
+      "development": {
+        "__baseline__": {
+          "sampleSize": 1705,
+          "meanForwardReturnPct": 1.47,
+          "medianForwardReturnPct": 1.19,
+          "positiveRatePct": 56.77,
+          "meanMaxDrawdownPct": -6.5
+        },
+        "breadth.broad_strength": {
+          "sampleSize": 527,
+          "meanForwardReturnPct": 1.18,
+          "medianForwardReturnPct": 0.66,
+          "positiveRatePct": 54.08,
+          "meanMaxDrawdownPct": -7.4
+        },
+        "breadth.broad_weakness": {
+          "sampleSize": 525,
+          "meanForwardReturnPct": 1.81,
+          "medianForwardReturnPct": 1.66,
+          "positiveRatePct": 57.9,
+          "meanMaxDrawdownPct": -6.26
+        },
+        "breadth.mixed": {
+          "sampleSize": 653,
+          "meanForwardReturnPct": 1.44,
+          "medianForwardReturnPct": 1.21,
+          "positiveRatePct": 58.04,
+          "meanMaxDrawdownPct": -5.97
+        },
+        "participation.contracting": {
+          "sampleSize": 259,
+          "meanForwardReturnPct": 3.95,
+          "medianForwardReturnPct": 3.82,
+          "positiveRatePct": 75.29,
+          "meanMaxDrawdownPct": -5.72
+        },
+        "participation.expanding": {
+          "sampleSize": 289,
+          "meanForwardReturnPct": 0.04,
+          "medianForwardReturnPct": -0.55,
+          "positiveRatePct": 46.71,
+          "meanMaxDrawdownPct": -6.86
+        },
+        "participation.normal": {
+          "sampleSize": 1156,
+          "meanForwardReturnPct": 1.26,
+          "medianForwardReturnPct": 0.89,
+          "positiveRatePct": 55.1,
+          "meanMaxDrawdownPct": -6.59
+        },
+        "trend.down": {
+          "sampleSize": 707,
+          "meanForwardReturnPct": 1.65,
+          "medianForwardReturnPct": 1.05,
+          "positiveRatePct": 56.29,
+          "meanMaxDrawdownPct": -6.18
+        },
+        "trend.up": {
+          "sampleSize": 939,
+          "meanForwardReturnPct": -0.63,
+          "medianForwardReturnPct": 0.79,
+          "positiveRatePct": 54.42,
+          "meanMaxDrawdownPct": -6.99
+        },
+        "valuation.high_pe": {
+          "sampleSize": 373,
+          "meanForwardReturnPct": 1.67,
+          "medianForwardReturnPct": 2.93,
+          "positiveRatePct": 62.47,
+          "meanMaxDrawdownPct": -4.27
+        },
+        "valuation.low_pe": {
+          "sampleSize": 273,
+          "meanForwardReturnPct": 6.92,
+          "medianForwardReturnPct": 3.92,
+          "positiveRatePct": 67.4,
+          "meanMaxDrawdownPct": -4.48
+        },
+        "valuation.mid_pe": {
+          "sampleSize": 810,
+          "meanForwardReturnPct": 0.36,
+          "medianForwardReturnPct": 0.98,
+          "positiveRatePct": 56.67,
+          "meanMaxDrawdownPct": -5.26
+        }
+      },
+      "confirmation": {
+        "__baseline__": {
+          "sampleSize": 1048,
+          "meanForwardReturnPct": 0.72,
+          "medianForwardReturnPct": -0.3,
+          "positiveRatePct": 48.47,
+          "meanMaxDrawdownPct": -5.96
+        },
+        "breadth.broad_strength": {
+          "sampleSize": 311,
+          "meanForwardReturnPct": 1.05,
+          "medianForwardReturnPct": -0.22,
+          "positiveRatePct": 48.55,
+          "meanMaxDrawdownPct": -5.9
+        },
+        "breadth.broad_weakness": {
+          "sampleSize": 333,
+          "meanForwardReturnPct": 1.25,
+          "medianForwardReturnPct": 0.55,
+          "positiveRatePct": 51.35,
+          "meanMaxDrawdownPct": -5.96
+        },
+        "breadth.mixed": {
+          "sampleSize": 404,
+          "meanForwardReturnPct": 0.02,
+          "medianForwardReturnPct": -0.73,
+          "positiveRatePct": 46.04,
+          "meanMaxDrawdownPct": -6.0
+        },
+        "participation.contracting": {
+          "sampleSize": 89,
+          "meanForwardReturnPct": 0.33,
+          "medianForwardReturnPct": 0.41,
+          "positiveRatePct": 52.81,
+          "meanMaxDrawdownPct": -6.17
+        },
+        "participation.expanding": {
+          "sampleSize": 136,
+          "meanForwardReturnPct": 1.2,
+          "medianForwardReturnPct": -0.97,
+          "positiveRatePct": 43.38,
+          "meanMaxDrawdownPct": -5.09
+        },
+        "participation.normal": {
+          "sampleSize": 823,
+          "meanForwardReturnPct": 0.68,
+          "medianForwardReturnPct": -0.26,
+          "positiveRatePct": 48.85,
+          "meanMaxDrawdownPct": -6.08
+        },
+        "trend.down": {
+          "sampleSize": 557,
+          "meanForwardReturnPct": 1.31,
+          "medianForwardReturnPct": 0.44,
+          "positiveRatePct": 50.99,
+          "meanMaxDrawdownPct": -6.81
+        },
+        "trend.up": {
+          "sampleSize": 491,
+          "meanForwardReturnPct": 0.05,
+          "medianForwardReturnPct": -0.58,
+          "positiveRatePct": 45.62,
+          "meanMaxDrawdownPct": -4.98
+        },
+        "valuation.high_pe": {
+          "sampleSize": 27,
+          "meanForwardReturnPct": -1.21,
+          "medianForwardReturnPct": -0.95,
+          "positiveRatePct": 25.93,
+          "meanMaxDrawdownPct": -4.93
+        },
+        "valuation.low_pe": {
+          "sampleSize": 430,
+          "meanForwardReturnPct": 0.99,
+          "medianForwardReturnPct": -0.65,
+          "positiveRatePct": 47.91,
+          "meanMaxDrawdownPct": -5.71
+        },
+        "valuation.mid_pe": {
+          "sampleSize": 591,
+          "meanForwardReturnPct": 0.61,
+          "medianForwardReturnPct": -0.01,
+          "positiveRatePct": 49.92,
+          "meanMaxDrawdownPct": -6.18
+        }
+      }
+    }
+  },
+  {
+    "path": "scripts/backtest/output/research/factor_audit_shanghai_20d_v1.json",
+    "sha256": "0f10aa79f8292757514e18827d6d37fbe53e4a20a4a9b26526f358695cfa6374",
+    "researchOnly": true,
+    "horizonTradingDays": 20,
+    "splitDate": "2022-01-01",
+    "signalDefinitions": {
+      "valuation": "raw PE causal percentile: low <=20, high >=80",
+      "trend": "close relative to trailing rolling mean",
+      "breadth": "up ratio: strength >=0.65, weakness <=0.35",
+      "participation": "turnover ratio to trailing mean: expanding >=1.2, contracting <=0.8"
+    },
+    "recordCount": 2793,
+    "excludedIncompleteOutcomes": 20,
+    "summary": {
+      "development": {
+        "__baseline__": {
+          "sampleSize": 1705,
+          "meanForwardReturnPct": 0.28,
+          "medianForwardReturnPct": 0.49,
+          "positiveRatePct": 54.72,
+          "meanMaxDrawdownPct": -3.54
+        },
+        "breadth.broad_strength": {
+          "sampleSize": 527,
+          "meanForwardReturnPct": 0.3,
+          "medianForwardReturnPct": 0.63,
+          "positiveRatePct": 56.93,
+          "meanMaxDrawdownPct": -3.94
+        },
+        "breadth.broad_weakness": {
+          "sampleSize": 525,
+          "meanForwardReturnPct": 0.15,
+          "medianForwardReturnPct": 0.59,
+          "positiveRatePct": 54.86,
+          "meanMaxDrawdownPct": -3.61
+        },
+        "breadth.mixed": {
+          "sampleSize": 653,
+          "meanForwardReturnPct": 0.38,
+          "medianForwardReturnPct": 0.25,
+          "positiveRatePct": 52.83,
+          "meanMaxDrawdownPct": -3.15
+        },
+        "participation.contracting": {
+          "sampleSize": 259,
+          "meanForwardReturnPct": 0.06,
+          "medianForwardReturnPct": 0.64,
+          "positiveRatePct": 54.05,
+          "meanMaxDrawdownPct": -3.66
+        },
+        "participation.expanding": {
+          "sampleSize": 289,
+          "meanForwardReturnPct": 1.25,
+          "medianForwardReturnPct": 0.87,
+          "positiveRatePct": 58.82,
+          "meanMaxDrawdownPct": -3.41
+        },
+        "participation.normal": {
+          "sampleSize": 1156,
+          "meanForwardReturnPct": 0.1,
+          "medianForwardReturnPct": 0.32,
+          "positiveRatePct": 53.89,
+          "meanMaxDrawdownPct": -3.54
+        },
+        "trend.down": {
+          "sampleSize": 777,
+          "meanForwardReturnPct": 0.71,
+          "medianForwardReturnPct": 1.51,
+          "positiveRatePct": 64.09,
+          "meanMaxDrawdownPct": -3.14
+        },
+        "trend.up": {
+          "sampleSize": 869,
+          "meanForwardReturnPct": -0.71,
+          "medianForwardReturnPct": -0.56,
+          "positiveRatePct": 45.22,
+          "meanMaxDrawdownPct": -3.96
+        },
+        "valuation.high_pe": {
+          "sampleSize": 396,
+          "meanForwardReturnPct": 0.08,
+          "medianForwardReturnPct": 0.29,
+          "positiveRatePct": 55.81,
+          "meanMaxDrawdownPct": -2.49
+        },
+        "valuation.low_pe": {
+          "sampleSize": 248,
+          "meanForwardReturnPct": 2.08,
+          "medianForwardReturnPct": 1.85,
+          "positiveRatePct": 66.53,
+          "meanMaxDrawdownPct": -2.7
+        },
+        "valuation.mid_pe": {
+          "sampleSize": 812,
+          "meanForwardReturnPct": 0.02,
+          "medianForwardReturnPct": 0.15,
+          "positiveRatePct": 51.35,
+          "meanMaxDrawdownPct": -2.9
+        }
+      },
+      "confirmation": {
+        "__baseline__": {
+          "sampleSize": 1088,
+          "meanForwardReturnPct": 0.27,
+          "medianForwardReturnPct": -0.17,
+          "positiveRatePct": 47.89,
+          "meanMaxDrawdownPct": -2.88
+        },
+        "breadth.broad_strength": {
+          "sampleSize": 319,
+          "meanForwardReturnPct": 0.64,
+          "medianForwardReturnPct": 0.5,
+          "positiveRatePct": 53.92,
+          "meanMaxDrawdownPct": -2.66
+        },
+        "breadth.broad_weakness": {
+          "sampleSize": 351,
+          "meanForwardReturnPct": 0.35,
+          "medianForwardReturnPct": -0.25,
+          "positiveRatePct": 47.01,
+          "meanMaxDrawdownPct": -3.1
+        },
+        "breadth.mixed": {
+          "sampleSize": 418,
+          "meanForwardReturnPct": -0.07,
+          "medianForwardReturnPct": -0.4,
+          "positiveRatePct": 44.02,
+          "meanMaxDrawdownPct": -2.86
+        },
+        "participation.contracting": {
+          "sampleSize": 89,
+          "meanForwardReturnPct": -0.03,
+          "medianForwardReturnPct": -0.18,
+          "positiveRatePct": 46.07,
+          "meanMaxDrawdownPct": -3.0
+        },
+        "participation.expanding": {
+          "sampleSize": 143,
+          "meanForwardReturnPct": 1.56,
+          "medianForwardReturnPct": 0.83,
+          "positiveRatePct": 62.94,
+          "meanMaxDrawdownPct": -2.02
+        },
+        "participation.normal": {
+          "sampleSize": 856,
+          "meanForwardReturnPct": 0.09,
+          "medianForwardReturnPct": -0.36,
+          "positiveRatePct": 45.56,
+          "meanMaxDrawdownPct": -3.01
+        },
+        "trend.down": {
+          "sampleSize": 518,
+          "meanForwardReturnPct": 0.5,
+          "medianForwardReturnPct": -0.47,
+          "positiveRatePct": 45.56,
+          "meanMaxDrawdownPct": -3.2
+        },
+        "trend.up": {
+          "sampleSize": 570,
+          "meanForwardReturnPct": 0.07,
+          "medianForwardReturnPct": 0.01,
+          "positiveRatePct": 50.0,
+          "meanMaxDrawdownPct": -2.59
+        },
+        "valuation.high_pe": {
+          "sampleSize": 134,
+          "meanForwardReturnPct": 0.97,
+          "medianForwardReturnPct": 1.12,
+          "positiveRatePct": 61.19,
+          "meanMaxDrawdownPct": -1.89
+        },
+        "valuation.low_pe": {
+          "sampleSize": 114,
+          "meanForwardReturnPct": 2.04,
+          "medianForwardReturnPct": 1.71,
+          "positiveRatePct": 60.53,
+          "meanMaxDrawdownPct": -3.07
+        },
+        "valuation.mid_pe": {
+          "sampleSize": 840,
+          "meanForwardReturnPct": -0.08,
+          "medianForwardReturnPct": -0.47,
+          "positiveRatePct": 44.05,
+          "meanMaxDrawdownPct": -3.01
+        }
+      }
+    }
+  },
+  {
+    "path": "scripts/backtest/output/research/factor_audit_shanghai_60d_v1.json",
+    "sha256": "f2deb5005976858f8c93e259ef0b954b698dd18977068569fe0548d10fea91bc",
+    "researchOnly": true,
+    "horizonTradingDays": 60,
+    "splitDate": "2022-01-01",
+    "signalDefinitions": {
+      "valuation": "raw PE causal percentile: low <=20, high >=80",
+      "trend": "close relative to trailing rolling mean",
+      "breadth": "up ratio: strength >=0.65, weakness <=0.35",
+      "participation": "turnover ratio to trailing mean: expanding >=1.2, contracting <=0.8"
+    },
+    "recordCount": 2753,
+    "excludedIncompleteOutcomes": 60,
+    "summary": {
+      "development": {
+        "__baseline__": {
+          "sampleSize": 1705,
+          "meanForwardReturnPct": 0.67,
+          "medianForwardReturnPct": 0.33,
+          "positiveRatePct": 52.73,
+          "meanMaxDrawdownPct": -6.36
+        },
+        "breadth.broad_strength": {
+          "sampleSize": 527,
+          "meanForwardReturnPct": 0.48,
+          "medianForwardReturnPct": -0.02,
+          "positiveRatePct": 49.53,
+          "meanMaxDrawdownPct": -7.29
+        },
+        "breadth.broad_weakness": {
+          "sampleSize": 525,
+          "meanForwardReturnPct": 0.78,
+          "medianForwardReturnPct": 0.41,
+          "positiveRatePct": 54.1,
+          "meanMaxDrawdownPct": -6.18
+        },
+        "breadth.mixed": {
+          "sampleSize": 653,
+          "meanForwardReturnPct": 0.72,
+          "medianForwardReturnPct": 0.51,
+          "positiveRatePct": 54.21,
+          "meanMaxDrawdownPct": -5.76
+        },
+        "participation.contracting": {
+          "sampleSize": 259,
+          "meanForwardReturnPct": 2.72,
+          "medianForwardReturnPct": 2.5,
+          "positiveRatePct": 71.43,
+          "meanMaxDrawdownPct": -5.93
+        },
+        "participation.expanding": {
+          "sampleSize": 289,
+          "meanForwardReturnPct": -0.43,
+          "medianForwardReturnPct": -1.67,
+          "positiveRatePct": 41.52,
+          "meanMaxDrawdownPct": -6.81
+        },
+        "participation.normal": {
+          "sampleSize": 1156,
+          "meanForwardReturnPct": 0.46,
+          "medianForwardReturnPct": 0.12,
+          "positiveRatePct": 51.3,
+          "meanMaxDrawdownPct": -6.35
+        },
+        "trend.down": {
+          "sampleSize": 777,
+          "meanForwardReturnPct": 1.41,
+          "medianForwardReturnPct": 1.12,
+          "positiveRatePct": 58.69,
+          "meanMaxDrawdownPct": -5.58
+        },
+        "trend.up": {
+          "sampleSize": 869,
+          "meanForwardReturnPct": -2.32,
+          "medianForwardReturnPct": -0.73,
+          "positiveRatePct": 44.19,
+          "meanMaxDrawdownPct": -7.32
+        },
+        "valuation.high_pe": {
+          "sampleSize": 396,
+          "meanForwardReturnPct": 0.26,
+          "medianForwardReturnPct": 0.86,
+          "positiveRatePct": 57.07,
+          "meanMaxDrawdownPct": -3.99
+        },
+        "valuation.low_pe": {
+          "sampleSize": 248,
+          "meanForwardReturnPct": 8.65,
+          "medianForwardReturnPct": 6.76,
+          "positiveRatePct": 79.84,
+          "meanMaxDrawdownPct": -3.61
+        },
+        "valuation.mid_pe": {
+          "sampleSize": 812,
+          "meanForwardReturnPct": -1.11,
+          "medianForwardReturnPct": -0.23,
+          "positiveRatePct": 47.41,
+          "meanMaxDrawdownPct": -5.36
+        }
+      },
+      "confirmation": {
+        "__baseline__": {
+          "sampleSize": 1048,
+          "meanForwardReturnPct": 1.2,
+          "medianForwardReturnPct": 0.23,
+          "positiveRatePct": 52.29,
+          "meanMaxDrawdownPct": -5.27
+        },
+        "breadth.broad_strength": {
+          "sampleSize": 311,
+          "meanForwardReturnPct": 1.51,
+          "medianForwardReturnPct": 0.34,
+          "positiveRatePct": 54.02,
+          "meanMaxDrawdownPct": -5.18
+        },
+        "breadth.broad_weakness": {
+          "sampleSize": 333,
+          "meanForwardReturnPct": 1.6,
+          "medianForwardReturnPct": 0.53,
+          "positiveRatePct": 54.05,
+          "meanMaxDrawdownPct": -5.39
+        },
+        "breadth.mixed": {
+          "sampleSize": 404,
+          "meanForwardReturnPct": 0.62,
+          "medianForwardReturnPct": -0.01,
+          "positiveRatePct": 49.5,
+          "meanMaxDrawdownPct": -5.24
+        },
+        "participation.contracting": {
+          "sampleSize": 89,
+          "meanForwardReturnPct": 0.94,
+          "medianForwardReturnPct": 0.8,
+          "positiveRatePct": 60.67,
+          "meanMaxDrawdownPct": -5.35
+        },
+        "participation.expanding": {
+          "sampleSize": 136,
+          "meanForwardReturnPct": 1.55,
+          "medianForwardReturnPct": 0.12,
+          "positiveRatePct": 52.21,
+          "meanMaxDrawdownPct": -4.42
+        },
+        "participation.normal": {
+          "sampleSize": 823,
+          "meanForwardReturnPct": 1.17,
+          "medianForwardReturnPct": 0.17,
+          "positiveRatePct": 51.4,
+          "meanMaxDrawdownPct": -5.4
+        },
+        "trend.down": {
+          "sampleSize": 506,
+          "meanForwardReturnPct": 1.88,
+          "medianForwardReturnPct": 1.48,
+          "positiveRatePct": 55.93,
+          "meanMaxDrawdownPct": -6.16
+        },
+        "trend.up": {
+          "sampleSize": 542,
+          "meanForwardReturnPct": 0.56,
+          "medianForwardReturnPct": -0.07,
+          "positiveRatePct": 48.89,
+          "meanMaxDrawdownPct": -4.44
+        },
+        "valuation.high_pe": {
+          "sampleSize": 128,
+          "meanForwardReturnPct": 2.32,
+          "medianForwardReturnPct": 2.38,
+          "positiveRatePct": 71.88,
+          "meanMaxDrawdownPct": -3.25
+        },
+        "valuation.low_pe": {
+          "sampleSize": 114,
+          "meanForwardReturnPct": 6.03,
+          "medianForwardReturnPct": 5.27,
+          "positiveRatePct": 96.49,
+          "meanMaxDrawdownPct": -3.98
+        },
+        "valuation.mid_pe": {
+          "sampleSize": 806,
+          "meanForwardReturnPct": 0.34,
+          "medianForwardReturnPct": -1.02,
+          "positiveRatePct": 42.93,
+          "meanMaxDrawdownPct": -5.78
+        }
+      }
+    }
+  },
+  {
+    "path": "scripts/backtest/output/processed/canonical_feature_panel_manifest_v1.json",
+    "version": "p2_feature_panel_v1",
+    "generatedAt": "2026-07-15T04:39:58.599532+00:00",
+    "core": {
+      "rows": 5400,
+      "firstDate": "2015-06-01",
+      "lastDate": "2026-07-10",
+      "schemaFeatureCount": 42,
+      "rowsContentHash": "8a8fd2a17d665049ee6ced5a6d39c006f6e3dec8e316bdd9fafb29f8d3d2fb21"
+    },
+    "enhanced": {
+      "rows": 1702,
+      "firstDate": "2023-01-03",
+      "lastDate": "2026-07-10",
+      "schemaFeatureCount": 46,
+      "rowsContentHash": "daa17f1b571a54be52f9527ccd8bd0ed6299122108eb4631d0ad92fc20388bd7"
+    },
+    "leakageAudit": {
+      "indexTechnicalFutureMutationStable": true,
+      "rollingUsesOnlyCurrentAndPast": true,
+      "valuationPreviousSourceDateOnly": true,
+      "valuationExpandingPercentileUsesHistoryOnly": true,
+      "macroFxNorthboundPreviousSourceDateOnly": true,
+      "breadthExactDateOnly": true,
+      "labelsUseTargetTradingDayHorizonOnly": true,
+      "futureMacroValuationBreadthMutationStable": true,
+      "starPreListingMissing": true,
+      "northboundNoFillAfterStructuralEnd": true,
+      "coreExcludesBreadth": true,
+      "enhancedBreadthMissingNotFilled": true,
+      "noneAvailabilityConsistency": true
+    }
+  }
+]

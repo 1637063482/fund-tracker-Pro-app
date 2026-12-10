@@ -1,0 +1,15 @@
+{
+  "exampleOnly": true,
+  "type": "observe",
+  "fundCode": "000000",
+  "fundName": "模拟基金，非可交易标识",
+  "actionType": "observe",
+  "amount": null,
+  "condition": "DATA_GAP：等待官方资料并重新研究；没有交易授权",
+  "priority": "low",
+  "marketOpportunity": false,
+  "isCompleted": false,
+  "createdAt": "2000-01-04T08:15:00Z",
+  "sourceClaimIds": [],
+  "evidenceRefs": []
+}
